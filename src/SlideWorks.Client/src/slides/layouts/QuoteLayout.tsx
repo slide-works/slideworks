@@ -177,7 +177,7 @@ export function QuoteLayout({ slots, step }: LayoutProps<'quote'>) {
         </figure>
         {source !== undefined ? (
           <p data-testid="quote-source" className={styles.source}>
-            {source}
+            {`Source: ${source}`}
           </p>
         ) : null}
       </div>

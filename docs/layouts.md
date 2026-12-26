@@ -216,7 +216,7 @@ A title opens its link in a new tab. Clicking it does not move the talk to the n
 
 ### Cards
 
-1 to 4 cards. Each has a `title` and `text`, and optionally an `icon` or an `image`, a `badge`, up to 4 `chips`, a `pin` (a short label in the corner), a `tone` and a `fill`. With `fill: "plain"` the card stays white and gets a top rule in its tone. Four cards lay out 2×2.
+1 to 4 cards. Each has a `title` and `text`, and optionally an `icon` or an `image`, a `badge` (with an optional `badgeTone`: `good`, `warn`, `bad` or `info`), up to 4 `chips`, a `pin` (a short label in the corner), a `tone` and a `fill`. With `fill: "plain"` the card stays white and gets a top rule in its tone. Four cards lay out 2×2.
 
 ```json
 {
