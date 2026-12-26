@@ -663,3 +663,12 @@ for (const { width, height, text } of [
     if (text === 100) await expect(page.getByTestId('speaker-notes')).toBeInViewport();
   });
 }
+
+test('screenshot: speaker mode on a phone held sideways', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await open(page, { state: paused() });
+  await mount(<AppRoutes />, route);
+  await live(page);
+  await page.evaluate(() => document.fonts.ready);
+  await expect(page.getByTestId('speaker-page')).toHaveScreenshot('speaker-mode-sideways.png');
+});

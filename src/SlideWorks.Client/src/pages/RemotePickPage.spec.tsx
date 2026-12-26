@@ -42,6 +42,30 @@ test('remote pick page shows a card per live presentation', async ({ mount, page
   await expect(page.getByTestId('app-shell')).toHaveCount(0);
 });
 
+test('screenshot: remote pick page on a phone', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const view = livePresentations();
+  view.presentations.push({
+    ...view.presentations[0],
+    deckId: 'Zz9otherDeck1',
+    title: 'Platform reliability and capacity: the plan for the next four quarters',
+    slide: 2,
+    total: 5,
+    startedLabel: 'started 1 min ago',
+    inControl: null,
+  });
+  await stubApi(page, {
+    '/api/me': { json: { ...me, avatar: { ...me.avatar, pictureUrl: null } } },
+    [LIST]: { json: view },
+    '/api/decks/*/cover*': { json: deckCover },
+  });
+  await mount(<AppRoutes />, { hooksConfig: { route: '/remote' } });
+
+  await expect(page.locator('[data-testid="deck-cover"][data-state="loaded"]')).toHaveCount(2);
+  await page.evaluate(() => document.fonts.ready);
+  await expect(page).toHaveScreenshot('remote-pick-phone.png', { fullPage: true });
+});
+
 test('remote pick page control link opens the talk in speaker mode', async ({ mount, page }) => {
   await stubApi(page, { '/api/me': { json: me }, [LIST]: { json: livePresentations() } });
   await mount(
