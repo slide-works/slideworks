@@ -177,13 +177,13 @@ test('an older reply does not undo a newer event', async ({ mount, page }) => {
 test('a read sent before Add 10 seconds does not undo it', async ({ mount, page }) => {
   const { held } = await withReadHeld(mount, page);
   await page.getByTestId(IDS.add).click();
-  // The server's 12 s and ten more.
-  await expect(page.getByTestId(IDS.left)).toHaveText(/^(1\d|2[0-2]) s left$/);
+  // The server's 12 s and ten more; the held reply says 12.
+  await expect(page.getByTestId(IDS.left)).toHaveText(/^(1[6-9]|2[0-2]) s left$/);
 
   held.release();
   await settle(page);
 
-  await expect(page.getByTestId(IDS.left)).toHaveText(/^(1\d|2[0-2]) s left$/);
+  await expect(page.getByTestId(IDS.left)).toHaveText(/^(1[6-9]|2[0-2]) s left$/);
 });
 
 // Every read from here on fails, as with the network still down; the fake clock runs the waits between retries.
