@@ -49,14 +49,14 @@ export function ProfilePage() {
   }
   const profile = state.kind === 'loaded' ? state.profile : null;
   return (
-    <section data-testid="profile-page" className="grid max-w-2xl gap-5">
+    <section data-testid="profile-page" className="grid grid-cols-1 max-w-2xl gap-5">
       <h2 className="text-lg font-bold tracking-tight text-ink">Profile</h2>
       {profile && (
         <>
           <section
             data-testid="profile-identity-panel"
             aria-labelledby="profile-identity-title"
-            className="panel grid gap-3 p-4"
+            className="panel grid grid-cols-1 gap-3 p-4"
           >
             <h3 id="profile-identity-title" className="text-sm font-bold text-ink">
               Identity
@@ -67,7 +67,7 @@ export function ProfilePage() {
           <section
             data-testid="profile-account-panel"
             aria-labelledby="profile-account-title"
-            className="panel grid gap-3 p-4"
+            className="panel grid grid-cols-1 gap-3 p-4"
           >
             <h3 id="profile-account-title" className="text-sm font-bold text-ink">
               Account

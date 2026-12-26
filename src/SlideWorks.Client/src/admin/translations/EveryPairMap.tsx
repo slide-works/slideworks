@@ -41,7 +41,7 @@ export function EveryPairMap({ view }: AdminTranslationsPartProps): ReactElement
   };
 
   return (
-    <section data-testid={IDS.pairMap} className="panel grid gap-3 px-4 py-4">
+    <section data-testid={IDS.pairMap} className="panel grid grid-cols-1 gap-3 px-4 py-4">
       <h2 className="text-meta font-semibold text-ink">Every pair at a glance</h2>
       <div
         className="grid w-fit gap-1 text-meta text-ink-muted"

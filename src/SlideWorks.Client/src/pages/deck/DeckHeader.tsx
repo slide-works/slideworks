@@ -13,7 +13,10 @@ export function DeckHeader({ view, onShare, onDeleted }: DeckHeaderProps) {
   const count = view.slides.length;
   return (
     <div className="flex flex-wrap items-center gap-3">
-      <h2 data-testid="deck-title" className="text-xl font-bold tracking-tight text-ink">
+      <h2
+        data-testid="deck-title"
+        className="min-w-0 text-xl font-bold tracking-tight wrap-anywhere text-ink"
+      >
         {view.title}
       </h2>
       <span

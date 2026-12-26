@@ -62,7 +62,7 @@ export function DevicesPanel({ devices: initial }: { devices: DeviceRow[] }) {
     <section
       data-testid="profile-devices"
       aria-labelledby="profile-devices-title"
-      className="panel grid gap-3 p-4"
+      className="panel grid grid-cols-1 gap-3 p-4"
     >
       <h3
         id="profile-devices-title"
@@ -82,7 +82,7 @@ export function DevicesPanel({ devices: initial }: { devices: DeviceRow[] }) {
           No phones are signed in.
         </p>
       ) : (
-        <ul className="grid gap-3">
+        <ul className="grid grid-cols-1 gap-3">
           {devices.map((device) => (
             <li
               key={device.id}
@@ -90,7 +90,7 @@ export function DevicesPanel({ devices: initial }: { devices: DeviceRow[] }) {
               data-device-id={device.id}
               className="flex items-start justify-between gap-3 text-meta"
             >
-              <div className="grid">
+              <div className="grid min-w-0 wrap-anywhere">
                 <span data-testid="profile-device-name" className="font-semibold text-ink">
                   {device.deviceName}
                 </span>

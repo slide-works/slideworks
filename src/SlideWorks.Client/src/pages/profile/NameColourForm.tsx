@@ -49,10 +49,10 @@ export function NameColourForm({ identity }: { identity: ProfileIdentity }) {
   }
 
   return (
-    <form data-testid="profile-identity" onSubmit={save} className="grid gap-3">
+    <form data-testid="profile-identity" onSubmit={save} className="grid grid-cols-1 gap-3">
       <div className="flex items-center gap-4">
         <Avatar avatar={saved.avatar} size="lg" testId="profile-avatar" />
-        <div className="grid">
+        <div className="grid min-w-0 wrap-anywhere">
           <span data-testid="profile-name" className="text-sm font-semibold text-ink">
             {saved.name}
           </span>
@@ -61,7 +61,7 @@ export function NameColourForm({ identity }: { identity: ProfileIdentity }) {
           </span>
         </div>
       </div>
-      <div className="grid gap-1">
+      <div className="grid grid-cols-1 gap-1">
         <label htmlFor="profile-name-input" className="text-meta font-medium text-ink">
           Display name
         </label>

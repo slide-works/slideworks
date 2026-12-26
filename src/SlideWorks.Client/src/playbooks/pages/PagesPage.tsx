@@ -99,7 +99,7 @@ export function PagesPage() {
   const rows = load.kind === 'loaded' ? load.rows : [];
 
   return (
-    <section data-testid={PAGES_TEST_IDS.listPage} className="grid gap-5">
+    <section data-testid={PAGES_TEST_IDS.listPage} className="grid grid-cols-1 gap-5">
       <div className="grid gap-1.5">
         <header className="flex flex-wrap items-center gap-3">
           <h1 className="text-lg font-bold tracking-tight text-ink">Pages</h1>

@@ -19,8 +19,8 @@ export function SlideDetails({
   children?: ReactNode;
 }) {
   return (
-    <div className="grid items-start gap-4 text-meta sm:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
-      <section className="panel grid gap-3 p-4">
+    <div className="grid grid-cols-1 items-start gap-4 text-meta wrap-anywhere sm:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+      <section className="panel grid grid-cols-1 gap-3 p-4">
         <h4 className="text-xs font-semibold tracking-wide text-ink-muted uppercase">
           Speaker notes
         </h4>
@@ -37,7 +37,7 @@ export function SlideDetails({
           </div>
         )}
       </section>
-      <section className="panel grid gap-3 p-4">
+      <section className="panel grid grid-cols-1 gap-3 p-4">
         <SlideChecksList slide={slide.number} findings={findings} unchecked={unchecked} />
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5">
           <dt className="text-ink-muted">Layout</dt>

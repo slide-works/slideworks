@@ -82,7 +82,7 @@ export function PageEditorHeader({
         <Link to="/playbooks/pages" className="text-meta text-ink-muted">
           ← Pages
         </Link>
-        <h1 className="text-lg font-bold text-ink">{view.name}</h1>
+        <h1 className="min-w-0 text-lg font-bold wrap-anywhere text-ink">{view.name}</h1>
         <span className="text-meta text-ink-muted">Saved · edited {view.lastEdit}</span>
         <PageShare view={view} onShared={onShared} onUsedInChanged={onUsedInChanged} />
         {view.canEdit && (

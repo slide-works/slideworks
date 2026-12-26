@@ -312,7 +312,9 @@ test.describe('PlaybooksPage shared with you', () => {
         'Through Payments platform',
       );
       await expect(row.getByTestId(PLAYBOOKS_TEST_IDS.rowAccess)).toHaveText(access);
-      await expect(row.getByRole('link')).toHaveAccessibleName(`${action} Launch review`);
+      await expect(row.getByTestId(PLAYBOOKS_TEST_IDS.rowOpen)).toHaveAccessibleName(
+        `${action} Launch review`,
+      );
       await expect(row.getByRole('button', { name: 'Duplicate Launch review' })).toBeVisible();
     });
   }

@@ -32,7 +32,7 @@ export function AdminUserRow({ user, disabled, error, onAction }: Props) {
       tabIndex={-1}
       className="border-b border-edge align-top outline-none last:border-b-0"
     >
-      <td className="px-3 py-2.5">
+      <td className="card-title px-3 py-2.5">
         <div className="flex items-center gap-2.5">
           <Avatar avatar={user.avatar} testId="admin-user-avatar" />
           <div className="grid">
@@ -64,11 +64,11 @@ export function AdminUserRow({ user, disabled, error, onAction }: Props) {
       </td>
       <td
         data-testid="admin-user-when"
-        className="px-3 py-2.5 font-mono text-[12.5px] whitespace-nowrap text-ink-muted"
+        className="card-line px-3 py-2.5 font-mono text-[12.5px] whitespace-nowrap text-ink-muted"
       >
         {whenLine(user)}
       </td>
-      <td className="px-3 py-2">
+      <td className="card-actions px-3 py-2">
         <AdminUserActions user={user} disabled={disabled} onAction={onAction} />
         {error && (
           <p

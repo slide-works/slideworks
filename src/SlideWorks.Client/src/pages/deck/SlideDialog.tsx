@@ -128,7 +128,7 @@ export function SlideDialog({
             </p>
           )}
         </div>
-        <div className="grid gap-3 p-4">
+        <div className="grid grid-cols-1 gap-3 p-4">
           <div
             data-testid={IDS.slide}
             className="touch-pan-y"

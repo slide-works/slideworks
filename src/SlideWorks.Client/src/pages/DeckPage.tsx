@@ -196,7 +196,7 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
   const page = (
     <>
       <DeckHeader view={view} onShare={() => setSharing(true)} onDeleted={onDeleted} />
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_18rem]">
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_18rem]">
         <SlideGrid
           view={view}
           findings={checks.bySlide}
@@ -204,7 +204,7 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
           selected={marked.id === id ? marked.number : 0}
           onSelect={openSlide}
         />
-        <div className="grid gap-4">
+        <div className="grid grid-cols-1 gap-4">
           {view.canEdit && <LookPanel deck={view} onSaved={showLook} />}
           {view.canEdit && (
             <>
@@ -233,7 +233,12 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
 
   return (
     <JoinProvider deckId={view.id} join={view.join} owner={view.canEdit}>
-      <section ref={root} data-testid="deck-page" data-deck-id={view.id} className="grid gap-5">
+      <section
+        ref={root}
+        data-testid="deck-page"
+        data-deck-id={view.id}
+        className="grid grid-cols-1 gap-5"
+      >
         {/* One Q&A control for the card and the dialog's switches. */}
         {view.canEdit ? (
           <QaControlLive deckId={view.id} slide={null}>

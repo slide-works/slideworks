@@ -1,6 +1,7 @@
 import templatesJson from '@contracts/templates.json' with { type: 'json' };
 import { filesText } from '../pages/files/fileWords';
 import { PLAYBOOKS_TEST_IDS } from '../testIds';
+import { OPTIONAL_CELL } from '../../pages/decks/LedgerHead';
 import { Link } from 'react-router-dom';
 import type { PlaybookRowView } from '../types';
 import { SharingPills } from './SharingPills';
@@ -34,7 +35,7 @@ export function partsText({ parts }: PlaybookRowView): string {
   return parts.ownText ? `${pages} + own text` : pages;
 }
 
-const CELL = 'px-3 py-2 align-middle';
+const CELL = 'px-3 py-2 align-middle md:max-xl:px-2';
 const ACTION = 'text-meta font-medium text-accent-dark hover:underline';
 
 // One playbook of the list. Every string the row shows is the playbook's own and is drawn as text.
@@ -58,17 +59,23 @@ export function PlaybookRow({
       data-playbook-id={row.id}
       className="border-b border-edge last:border-b-0 hover:bg-ground/50"
     >
-      <td className={CELL}>
-        <span data-testid={PLAYBOOKS_TEST_IDS.rowName} className="block font-semibold text-ink">
+      <td className={`${CELL} card-title`}>
+        <Link
+          to={href}
+          data-testid={PLAYBOOKS_TEST_IDS.rowName}
+          className="block font-semibold text-ink no-underline hover:text-accent"
+        >
           {row.name}
+        </Link>
+        <span className="block font-mono text-[12px] text-ink-muted md:whitespace-nowrap">
+          {row.shortName}
         </span>
-        <span className="block font-mono text-[12px] text-ink-muted">{row.shortName}</span>
         {!own && row.owner !== null && (
           <span className="block text-[12px] text-ink-muted">by {row.owner}</span>
         )}
       </td>
-      <td className={`${CELL} max-w-sm text-ink-muted`}>{row.purpose}</td>
-      <td className={CELL}>
+      <td className={`${CELL} card-line max-w-sm text-ink-muted`}>{row.purpose}</td>
+      <td data-label="Template" className={CELL}>
         {template === null ? (
           <span className="text-ink-muted">Default template ({DEFAULT_TEMPLATE})</span>
         ) : (
@@ -86,10 +93,13 @@ export function PlaybookRow({
           </span>
         )}
       </td>
-      <td className={`${CELL} font-mono text-[12.5px] whitespace-nowrap text-ink-muted`}>
+      <td
+        data-label="Inputs"
+        className={`${CELL} ${OPTIONAL_CELL} font-mono text-[12.5px] whitespace-nowrap text-ink-muted`}
+      >
         {inputsText(row)}
       </td>
-      <td className={`${CELL} whitespace-nowrap text-ink-muted`}>
+      <td className={`${CELL} ${OPTIONAL_CELL} text-ink-muted`}>
         <span data-testid={PLAYBOOKS_TEST_IDS.rowParts}>{partsText(row)}</span>
         {row.parts.missing > 0 && (
           <span
@@ -114,9 +124,11 @@ export function PlaybookRow({
           accessTestId={PLAYBOOKS_TEST_IDS.rowAccess}
         />
       </td>
-      <td className={`${CELL} whitespace-nowrap text-ink-muted`}>{row.updated}</td>
-      <td className={`${CELL} text-right whitespace-nowrap`}>
-        <span className="inline-flex items-center gap-3">
+      <td data-label="Updated" className={`${CELL} text-ink-muted xl:whitespace-nowrap`}>
+        {row.updated}
+      </td>
+      <td className={`${CELL} card-actions text-right lg:whitespace-nowrap`}>
+        <span className="inline-flex flex-wrap items-center justify-end gap-x-3 max-md:justify-start">
           <Link
             to={href}
             aria-label={`${row.canEdit ? 'Edit' : 'View'} ${row.name}`}

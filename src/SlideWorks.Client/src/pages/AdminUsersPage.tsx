@@ -85,7 +85,7 @@ export function AdminUsersPage() {
 
   const view = state.kind === 'loaded' ? state.view : null;
   return (
-    <section data-testid="admin-users-page" className="grid gap-5">
+    <section data-testid="admin-users-page" className="grid grid-cols-1 gap-5">
       <AdminSubNav />
       <div className="flex flex-wrap items-center gap-3">
         <h2 className="text-lg font-bold tracking-tight text-ink">People</h2>
@@ -100,7 +100,7 @@ export function AdminUsersPage() {
       </div>
       {view && (
         <div className="panel overflow-x-auto">
-          <table data-testid="admin-users-table" className="w-full border-collapse text-meta">
+          <table data-testid="admin-users-table" className="cards w-full border-collapse text-meta">
             <LedgerHead columns={COLUMNS} />
             <tbody ref={tbody}>
               {view.users.map((user) => (

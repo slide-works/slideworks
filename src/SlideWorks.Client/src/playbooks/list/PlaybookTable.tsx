@@ -7,8 +7,8 @@ const COLUMNS = [
   { label: 'Playbook' },
   { label: 'Purpose' },
   { label: 'Template' },
-  { label: 'Inputs' },
-  { label: 'Parts' },
+  { label: 'Inputs', optional: true },
+  { label: 'Parts', optional: true },
   { label: 'Sharing' },
   { label: 'Updated' },
   { label: 'Actions', hidden: true },
@@ -34,7 +34,7 @@ export function PlaybookTable({
 }) {
   return (
     <div className="panel overflow-x-auto">
-      <table aria-label="Playbooks" className="w-full border-collapse text-meta">
+      <table aria-label="Playbooks" className="cards w-full border-collapse text-meta">
         <LedgerHead columns={COLUMNS} />
         {groups
           .filter((group) => group.rows.length > 0)

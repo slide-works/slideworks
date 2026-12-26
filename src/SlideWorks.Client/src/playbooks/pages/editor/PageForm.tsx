@@ -131,7 +131,7 @@ export function PageForm({ view, isNew, onSaved, nameRef }: PageFormProps) {
       <form
         data-testid={PAGE_EDITOR_TEST_IDS.form}
         aria-label={isNew ? 'New page' : view.name}
-        className="grid gap-4"
+        className="grid grid-cols-1 gap-4"
         onSubmit={submit}
       >
         <div className="flex items-center gap-3">
@@ -193,7 +193,7 @@ export function PageForm({ view, isNew, onSaved, nameRef }: PageFormProps) {
             role="alert"
             aria-label="Changed while you were editing"
             data-testid={PAGE_EDITOR_TEST_IDS.conflictCard}
-            className="panel grid gap-2 p-3"
+            className="panel grid grid-cols-1 gap-2 p-3"
           >
             <b className="text-ink">Changed while you were editing</b>
             <p className="text-meta text-ink-muted">{conflict.message}</p>
@@ -220,7 +220,7 @@ export function PageForm({ view, isNew, onSaved, nameRef }: PageFormProps) {
           </div>
         )}
 
-        <label className="grid gap-1">
+        <label className="grid grid-cols-1 gap-1">
           <span className={LABEL}>Name</span>
           <input
             ref={nameRef}
@@ -239,7 +239,7 @@ export function PageForm({ view, isNew, onSaved, nameRef }: PageFormProps) {
           {under('name')}
         </label>
 
-        <label className="grid gap-1">
+        <label className="grid grid-cols-1 gap-1">
           <span className={LABEL}>Short name</span>
           <input
             ref={shortNameRef}
@@ -261,7 +261,7 @@ export function PageForm({ view, isNew, onSaved, nameRef }: PageFormProps) {
           {under('shortName')}
         </label>
 
-        <label className="grid gap-1">
+        <label className="grid grid-cols-1 gap-1">
           <span className={LABEL}>What it is for</span>
           <input
             ref={purposeRef}
@@ -281,7 +281,7 @@ export function PageForm({ view, isNew, onSaved, nameRef }: PageFormProps) {
           {under('purpose')}
         </label>
 
-        <label className="grid gap-1">
+        <label className="grid grid-cols-1 gap-1">
           <span className={LABEL}>Text</span>
           <span className="text-meta text-ink-muted">
             The prompt an agent follows in a playbook, or when you try the page. Name inputs in

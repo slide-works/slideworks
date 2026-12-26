@@ -76,7 +76,7 @@ export function SlidePresent({
         <div
           role="menu"
           aria-label="More ways to present"
-          className="absolute right-0 z-10 mt-2 grid w-64 gap-0.5 rounded-panel border border-edge bg-panel p-1.5 shadow-lg"
+          className="absolute right-0 z-10 mt-2 grid w-64 gap-0.5 rounded-panel border border-edge bg-panel p-1.5 shadow-lg max-sm:fixed max-sm:inset-x-2 max-sm:bottom-2 max-sm:w-auto max-sm:max-h-[calc(100dvh-1rem)] max-sm:overflow-y-auto"
         >
           <Link
             ref={firstItemRef}

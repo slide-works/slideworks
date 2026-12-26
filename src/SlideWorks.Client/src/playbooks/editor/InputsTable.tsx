@@ -32,7 +32,7 @@ export function InputsTable({ inputs, readOnly, showMissing = false, onChange }:
     <section
       data-testid={PLAYBOOKS_TEST_IDS.inputsTable}
       data-read-only={readOnly}
-      className="grid gap-2"
+      className="grid grid-cols-1 gap-2"
     >
       <h2 className="text-base font-bold text-ink">Inputs</h2>
       <p className="text-meta text-ink-muted">
@@ -40,7 +40,7 @@ export function InputsTable({ inputs, readOnly, showMissing = false, onChange }:
         prompt.
       </p>
       {inputs.length > 0 && (
-        <ul className="grid gap-2">
+        <ul className="grid grid-cols-1 gap-2">
           {inputs.map((row, index) => {
             const bad = badRows.includes(index);
             const n = index + 1;
@@ -49,9 +49,9 @@ export function InputsTable({ inputs, readOnly, showMissing = false, onChange }:
             const nameNote = `playbook-input-${n}-name-missing`;
             const descriptionNote = `playbook-input-${n}-description-missing`;
             return (
-              <li key={index} className="panel grid gap-2 p-3">
+              <li key={index} className="panel grid grid-cols-1 gap-2 p-3">
                 <div className="grid items-start gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,1fr)]">
-                  <label className="grid gap-1">
+                  <label className="grid grid-cols-1 gap-1">
                     <span className={LABEL}>Name</span>
                     <input
                       className="field"
@@ -70,7 +70,7 @@ export function InputsTable({ inputs, readOnly, showMissing = false, onChange }:
                       </span>
                     )}
                   </label>
-                  <label className="grid gap-1">
+                  <label className="grid grid-cols-1 gap-1">
                     <span className={LABEL}>Description</span>
                     <input
                       className="field"
@@ -89,7 +89,7 @@ export function InputsTable({ inputs, readOnly, showMissing = false, onChange }:
                       </span>
                     )}
                   </label>
-                  <label className="grid gap-1">
+                  <label className="grid grid-cols-1 gap-1">
                     <span className={LABEL}>Example</span>
                     <input
                       className="field"

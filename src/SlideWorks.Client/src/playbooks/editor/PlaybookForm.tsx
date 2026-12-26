@@ -183,7 +183,7 @@ export function PlaybookForm({ view, isNew, publicPages, onSaved }: PlaybookForm
         ref={form}
         data-testid={PLAYBOOKS_TEST_IDS.form}
         aria-label={isNew ? 'New playbook' : view.name}
-        className="grid gap-4"
+        className="grid grid-cols-1 gap-4"
         onSubmit={submit}
       >
         {offerPage && (
@@ -232,7 +232,7 @@ export function PlaybookForm({ view, isNew, publicPages, onSaved }: PlaybookForm
             role="alert"
             aria-label="Changed while you were editing"
             data-testid={PLAYBOOKS_TEST_IDS.conflictCard}
-            className="panel grid gap-2 p-3"
+            className="panel grid grid-cols-1 gap-2 p-3"
           >
             <b className="text-ink">Changed while you were editing</b>
             <p className="text-meta text-ink-muted">
@@ -259,7 +259,7 @@ export function PlaybookForm({ view, isNew, publicPages, onSaved }: PlaybookForm
           </div>
         )}
 
-        <label className="grid gap-1">
+        <label className="grid grid-cols-1 gap-1">
           <span className={LABEL}>Name</span>
           <input
             data-testid={PLAYBOOKS_TEST_IDS.name}
@@ -278,7 +278,7 @@ export function PlaybookForm({ view, isNew, publicPages, onSaved }: PlaybookForm
           {under('name')}
         </label>
 
-        <label className="grid gap-1">
+        <label className="grid grid-cols-1 gap-1">
           <span className={LABEL}>Short name</span>
           <input
             data-testid={PLAYBOOKS_TEST_IDS.shortName}
@@ -300,7 +300,7 @@ export function PlaybookForm({ view, isNew, publicPages, onSaved }: PlaybookForm
           {under('shortName')}
         </label>
 
-        <label className="grid gap-1">
+        <label className="grid grid-cols-1 gap-1">
           <span className={LABEL}>What it is for</span>
           <input
             data-testid={PLAYBOOKS_TEST_IDS.purpose}

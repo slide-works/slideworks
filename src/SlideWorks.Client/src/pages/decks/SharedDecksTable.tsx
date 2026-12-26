@@ -23,7 +23,7 @@ export function SharedDecksTable({ rows }: { rows: SharedDeckRow[] }) {
       <div className="panel overflow-x-auto">
         <table
           aria-labelledby="shared-with-me-heading"
-          className="w-full border-collapse text-meta"
+          className="cards w-full border-collapse text-meta"
         >
           <LedgerHead columns={COLUMNS} />
           <tbody>

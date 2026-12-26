@@ -56,7 +56,7 @@ export function DecksPage() {
     rows.filter((row) => row.title.toLowerCase().includes(search.trim().toLowerCase()));
 
   return (
-    <section data-testid="decks-page" className="grid gap-5">
+    <section data-testid="decks-page" className="grid grid-cols-1 gap-5">
       {view?.connect.show && <ConnectBanner mcpUrl={view.connect.mcpUrl} />}
 
       <DecksHeader

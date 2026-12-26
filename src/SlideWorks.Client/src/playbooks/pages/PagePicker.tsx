@@ -142,16 +142,19 @@ function OpenPicker({ playbookName, inPlaybook, onPick, onClose }: Omit<PagePick
       widthClassName="max-w-4xl"
       onClose={onClose}
     >
-      <div className="grid gap-0">
-        <h2 id={titleId} className="border-b border-edge p-4 text-base font-bold text-ink">
+      <div className="grid grid-cols-1 gap-0">
+        <h2
+          id={titleId}
+          className="border-b border-edge p-4 text-base font-bold wrap-anywhere text-ink"
+        >
           Add a page to “{playbookName}”
         </h2>
-        <div className="flex items-center gap-2 border-b border-edge p-3">
+        <div className="flex flex-wrap items-center gap-2 border-b border-edge p-3">
           <input
             type="search"
             data-testid={PICKER_TEST_IDS.search}
             aria-label="Search pages"
-            className="field flex-1"
+            className="field min-w-0 flex-1 basis-52"
             placeholder="Search by name, what it's for or owner"
             value={typed}
             onChange={(event) => setTyped(event.target.value)}
@@ -171,10 +174,10 @@ function OpenPicker({ playbookName, inPlaybook, onPick, onClose }: Omit<PagePick
             ))}
           </div>
         </div>
-        <div className="grid min-h-80 grid-cols-[1fr_1fr]">
+        <div className="grid min-h-80 grid-cols-1 content-start sm:grid-cols-2 sm:content-stretch">
           <div
             data-testid={PICKER_TEST_IDS.list}
-            className="max-h-96 overflow-y-auto border-r border-edge"
+            className="max-h-64 overflow-y-auto border-b border-edge sm:max-h-96 sm:border-r sm:border-b-0"
           >
             {listing.kind === 'loading' && <p className="p-4 text-meta text-ink-muted">Loading…</p>}
             {listing.kind === 'failed' && (
@@ -226,7 +229,10 @@ function OpenPicker({ playbookName, inPlaybook, onPick, onClose }: Omit<PagePick
               </div>
             )}
           </div>
-          <div data-testid={PICKER_TEST_IDS.preview} className="grid content-start gap-3 p-4">
+          <div
+            data-testid={PICKER_TEST_IDS.preview}
+            className="grid grid-cols-1 content-start gap-3 p-4 wrap-anywhere"
+          >
             {selected === null && (
               <p className="text-meta text-ink-muted">
                 Select a page to read it before you add it.
@@ -273,9 +279,9 @@ function OpenPicker({ playbookName, inPlaybook, onPick, onClose }: Omit<PagePick
             )}
           </div>
         </div>
-        <div className="flex items-center justify-between gap-2 border-t border-edge p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-edge p-3">
           <p className="text-meta text-ink-muted">It goes at the end. Move it in the list after.</p>
-          <div className="flex gap-2">
+          <div className="ml-auto flex gap-2">
             <button
               type="button"
               data-testid={PICKER_TEST_IDS.cancel}
@@ -386,7 +392,7 @@ function Group({
                 checked={selectedId === row.id}
                 onChange={() => onSelect(row)}
               />
-              <span className="grid flex-1 gap-0.5">
+              <span className="grid min-w-0 flex-1 grid-cols-1 gap-0.5 wrap-anywhere">
                 <span className="flex justify-between gap-2">
                   <span className="text-sm font-semibold text-ink">{row.name}</span>
                   {inPlaybook.includes(row.id) && (

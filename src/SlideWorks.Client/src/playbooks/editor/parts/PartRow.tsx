@@ -27,9 +27,9 @@ export function PartRow({ index, last, part, readOnly, onMove, onRemove, onView 
     .filter((bit) => bit !== null)
     .join(' · ');
   return (
-    <li data-testid={PARTS_TEST_IDS.part} className="panel flex items-center gap-2 p-3">
+    <li data-testid={PARTS_TEST_IDS.part} className="panel flex flex-wrap items-center gap-2 p-3">
       <span className="text-meta text-ink-muted">{index + 1}</span>
-      <div className="grid">
+      <div className="grid min-w-0 flex-1 basis-44 wrap-anywhere">
         <b data-testid={PARTS_TEST_IDS.partName} className="text-ink">
           {part.name}
         </b>
@@ -37,7 +37,7 @@ export function PartRow({ index, last, part, readOnly, onMove, onRemove, onView 
           {meta}
         </span>
       </div>
-      <span className="ml-auto flex gap-1">
+      <span className="ml-auto flex flex-wrap justify-end gap-1">
         <button
           type="button"
           data-testid={PARTS_TEST_IDS.view}

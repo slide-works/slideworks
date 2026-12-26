@@ -63,7 +63,7 @@ export function EditorHeader({ view, onSharingSaved }: EditorHeaderProps) {
         <Link to="/playbooks" className="text-meta text-ink-muted">
           ← Playbooks
         </Link>
-        <h1 className="text-lg font-bold text-ink">{view.name}</h1>
+        <h1 className="min-w-0 text-lg font-bold wrap-anywhere text-ink">{view.name}</h1>
         <span className="text-meta text-ink-muted">Saved · edited {view.lastEdit}</span>
         <SharingPills view={view} />
         <span className="flex-1" />

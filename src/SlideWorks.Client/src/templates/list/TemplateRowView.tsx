@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import type { SharingLevel } from '../../api/types';
+import { OPTIONAL_CELL } from '../../pages/decks/LedgerHead';
 import { bundleUrl } from '../bundle';
 import { TEMPLATES_TEST_IDS } from '../testIds';
 import type { TemplateRow } from '../types';
@@ -20,6 +21,7 @@ function statusOf(row: TemplateRow, kind: RowKind): { label: string; tone: strin
 }
 
 const CELL = 'px-3 py-2 align-middle';
+const NAME = 'block font-semibold text-ink';
 const ACTION = 'text-meta font-medium text-accent-dark hover:underline';
 
 // One template of the list. Every string the row shows is the template's own and is drawn as text.
@@ -37,19 +39,33 @@ export function TemplateRowView({
   onStartFrom(row: TemplateRow): void;
 }) {
   const status = statusOf(row, kind);
+  const editUrl = `/templates/${encodeURIComponent(row.id)}/edit`;
+  const viewUrl = `/t/${encodeURIComponent(row.id)}`;
+  // A built-in has no page of its own, so its name is not a link.
+  const href = kind === 'mine' ? editUrl : kind === 'shared' ? viewUrl : null;
   return (
     <tr
       data-testid={TEMPLATES_TEST_IDS.row}
       data-template-id={row.id}
       className="border-b border-edge last:border-b-0 hover:bg-ground/50"
     >
-      <td className={CELL}>
-        <span data-testid={TEMPLATES_TEST_IDS.rowName} className="block font-semibold text-ink">
-          {row.name}
-        </span>
+      <td className={`${CELL} card-title`}>
+        {href === null ? (
+          <span data-testid={TEMPLATES_TEST_IDS.rowName} className={NAME}>
+            {row.name}
+          </span>
+        ) : (
+          <Link
+            to={href}
+            data-testid={TEMPLATES_TEST_IDS.rowName}
+            className={`${NAME} no-underline hover:text-accent`}
+          >
+            {row.name}
+          </Link>
+        )}
         <span
           data-testid={TEMPLATES_TEST_IDS.rowShortName}
-          className="block font-mono text-[12px] text-ink-muted"
+          className="block font-mono text-[12px] text-ink-muted md:whitespace-nowrap"
         >
           {row.shortName}
         </span>
@@ -57,8 +73,8 @@ export function TemplateRowView({
           <span className="block text-[12px] text-ink-muted">by {row.owner}</span>
         )}
       </td>
-      <td className={`${CELL} text-ink-muted`}>{row.type}</td>
-      <td className={`${CELL} text-ink-muted`}>
+      <td className={`${CELL} ${OPTIONAL_CELL} text-ink-muted`}>{row.type}</td>
+      <td data-label="Palette" className={`${CELL} ${OPTIONAL_CELL} text-ink-muted`}>
         {row.palette}
         {row.paletteLocked && ' · locked'}
       </td>
@@ -70,7 +86,10 @@ export function TemplateRowView({
           {SHARING[row.sharing]}
         </span>
       </td>
-      <td className={`${CELL} text-right font-mono text-[12.5px] text-ink-muted`}>
+      <td
+        data-label="Decks"
+        className={`${CELL} text-right font-mono text-[12.5px] text-ink-muted`}
+      >
         {row.deckCount}
       </td>
       <td className={CELL}>
@@ -81,12 +100,12 @@ export function TemplateRowView({
           {status.label}
         </span>
       </td>
-      <td className={`${CELL} text-right whitespace-nowrap`}>
-        <span className="inline-flex items-center gap-3">
+      <td className={`${CELL} card-actions text-right lg:whitespace-nowrap`}>
+        <span className="inline-flex flex-wrap items-center justify-end gap-x-3 max-md:justify-start">
           {kind === 'mine' && (
             <>
               <Link
-                to={`/templates/${encodeURIComponent(row.id)}/edit`}
+                to={editUrl}
                 aria-label={`Edit ${row.name}`}
                 className={ACTION}
               >
@@ -125,7 +144,7 @@ export function TemplateRowView({
           )}
           {kind === 'shared' && (
             <Link
-              to={`/t/${encodeURIComponent(row.id)}`}
+              to={viewUrl}
               aria-label={`View ${row.name}`}
               className={ACTION}
             >

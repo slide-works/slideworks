@@ -72,7 +72,7 @@ function OpenPhoneConnectDialog({ remoteUrl, onClose, phones }: Omit<Props, 'ope
       widthClassName="max-w-[560px]"
       onClose={onClose}
     >
-      <div className="grid gap-3 px-[18px] pt-4 pb-3">
+      <div className="grid grid-cols-1 gap-3 px-[18px] pt-4 pb-3">
         <h2 id={titleId} className="text-base font-semibold text-ink">
           Control this talk from your phone
         </h2>

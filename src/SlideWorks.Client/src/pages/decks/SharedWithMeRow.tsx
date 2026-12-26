@@ -18,10 +18,10 @@ export function SharedWithMeRow({ row }: { row: SharedDeckRow }) {
         subtitle={row.subtitle}
         to={row.access === 'write' ? `/decks/${row.id}` : row.playUrl}
       />
-      <td data-testid="shared-owner" className="px-3 text-ink">
+      <td data-testid="shared-owner" data-label="Owner" className="px-3 py-2 text-ink">
         {row.ownerName}
       </td>
-      <td className="px-3 whitespace-nowrap text-ink">
+      <td className="px-3 py-2 whitespace-nowrap text-ink">
         <span data-testid="shared-access">{accessLabel(row.access)}</span>
         {row.through !== null && (
           <span data-testid="shared-through" className="block text-xs text-ink-muted">
@@ -29,15 +29,21 @@ export function SharedWithMeRow({ row }: { row: SharedDeckRow }) {
           </span>
         )}
       </td>
-      <td className="px-3 text-right font-mono text-[12.5px] text-ink-muted">{row.slideCount}</td>
+      <td
+        data-label="Slides"
+        className="px-3 py-2 text-right font-mono text-[12.5px] text-ink-muted"
+      >
+        {row.slideCount}
+      </td>
       <LastChangeCell change={row.lastChange} ownDeck={false} />
       <td
         data-testid="deck-updated"
-        className="px-3 text-right font-mono text-[12.5px] whitespace-nowrap text-ink-muted"
+        data-label="Updated"
+        className="px-3 py-2 text-right font-mono text-[12.5px] whitespace-nowrap text-ink-muted"
       >
         {row.updatedLabel}
       </td>
-      <td className="px-3 py-1.5 text-right">
+      <td className="card-actions px-3 py-2 text-right">
         <PresentLink playUrl={row.playUrl} />
       </td>
     </tr>

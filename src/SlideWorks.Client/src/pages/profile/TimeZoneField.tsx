@@ -34,7 +34,7 @@ export function TimeZoneField({ account }: { account: ProfileAccount }) {
   }
 
   return (
-    <form data-testid="profile-time-zone" onSubmit={save} className="grid gap-1">
+    <form data-testid="profile-time-zone" onSubmit={save} className="grid grid-cols-1 gap-1">
       <label htmlFor="profile-time-zone-input" className="text-meta font-medium text-ink">
         Time zone
       </label>

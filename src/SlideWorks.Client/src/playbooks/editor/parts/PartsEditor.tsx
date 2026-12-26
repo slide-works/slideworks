@@ -106,9 +106,9 @@ export function PartsEditor({
   const full = parts.length >= PARTS_LIMIT;
 
   return (
-    <section data-testid={PARTS_TEST_IDS.editor} className="grid gap-2">
+    <section data-testid={PARTS_TEST_IDS.editor} className="grid grid-cols-1 gap-2">
       <span className={LABEL}>Prompt</span>
-      <ol ref={list} className="grid gap-2">
+      <ol ref={list} className="grid grid-cols-1 gap-2">
         {parts.map((part, index) => {
           const common = {
             index,

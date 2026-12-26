@@ -13,9 +13,14 @@ export function OwnedDeckRow({ row }: { row: DeckRow }) {
       className="border-b border-edge last:border-b-0 hover:bg-ground/50"
     >
       <DeckTitleCell title={row.title} subtitle={row.subtitle} to={`/decks/${row.id}`} />
-      <td className="px-3 text-right font-mono text-[12.5px] text-ink-muted">{row.slideCount}</td>
+      <td
+        data-label="Slides"
+        className="px-3 py-2 text-right font-mono text-[12.5px] text-ink-muted"
+      >
+        {row.slideCount}
+      </td>
       <LastChangeCell change={row.lastChange} ownDeck />
-      <td className="px-3">
+      <td className="px-3 py-2">
         <SharingPill
           sharing={row.sharing}
           viewerCount={row.viewerCount}
@@ -24,11 +29,12 @@ export function OwnedDeckRow({ row }: { row: DeckRow }) {
       </td>
       <td
         data-testid="deck-updated"
-        className="px-3 text-right font-mono text-[12.5px] whitespace-nowrap text-ink-muted"
+        data-label="Updated"
+        className="px-3 py-2 text-right font-mono text-[12.5px] whitespace-nowrap text-ink-muted"
       >
         {row.updatedLabel}
       </td>
-      <td className="px-3 py-1.5 text-right">
+      <td className="card-actions px-3 py-2 text-right">
         <PresentLink playUrl={row.playUrl} />
       </td>
     </tr>

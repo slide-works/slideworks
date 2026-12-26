@@ -28,7 +28,7 @@ export function ModelsTab(props: AdminTranslationsPartProps) {
     );
   }
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-1 gap-6">
       <ModelCards {...props} />
       <DefaultPicker {...props} />
       <PairsTable {...props} />

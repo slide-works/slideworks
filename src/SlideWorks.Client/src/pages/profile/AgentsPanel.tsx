@@ -51,7 +51,7 @@ export function AgentsPanel({ agents: initial }: { agents: ProfileAgent[] }) {
     <section
       data-testid="profile-agents"
       aria-labelledby="profile-agents-title"
-      className="panel grid gap-3 p-4"
+      className="panel grid grid-cols-1 gap-3 p-4"
     >
       <h3
         id="profile-agents-title"
@@ -76,15 +76,15 @@ export function AgentsPanel({ agents: initial }: { agents: ProfileAgent[] }) {
           No agents are connected.
         </p>
       ) : (
-        <ul className="grid gap-3">
+        <ul className="grid grid-cols-1 gap-3">
           {agents.map((agent) => (
             <li
               key={agent.id}
               data-testid="profile-agent"
               data-agent-id={agent.id}
-              className="grid gap-2 text-meta"
+              className="grid grid-cols-1 gap-2 text-meta"
             >
-              <div className="grid">
+              <div className="grid min-w-0 wrap-anywhere">
                 <span data-testid="profile-agent-name" className="font-semibold text-ink">
                   {agent.clientName}
                 </span>
@@ -97,7 +97,7 @@ export function AgentsPanel({ agents: initial }: { agents: ProfileAgent[] }) {
               </div>
               {asking === agent.id ? (
                 <div data-testid="profile-agent-confirm" className="grid gap-2">
-                  <p className="text-ink">
+                  <p className="text-ink wrap-anywhere">
                     Disconnect {agent.clientName}? It stops acting for you straight away. Its next
                     call is refused until you connect it again.
                   </p>

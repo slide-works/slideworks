@@ -312,10 +312,10 @@ test.describe('PagesPage shared with you', () => {
 
     const team = page.locator(rowOf('team'));
     await expect(team).toContainText('by Alex Chen');
-    await expect(team.getByRole('link')).toHaveAccessibleName('Edit team');
+    await expect(team.getByTestId(IDS.rowOpen)).toHaveAccessibleName('Edit team');
     await expect(team.getByRole('button', { name: 'Duplicate team' })).toBeVisible();
     const email = page.locator(rowOf('email'));
-    await expect(email.getByRole('link')).toHaveAccessibleName('View email');
+    await expect(email.getByTestId(IDS.rowOpen)).toHaveAccessibleName('View email');
     await expect(email.getByRole('button', { name: 'Duplicate email' })).toBeVisible();
     await expect(page.locator(rowOf('mine')).getByRole('button')).toHaveCount(0);
   });

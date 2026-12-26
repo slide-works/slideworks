@@ -35,8 +35,11 @@ export function MissingPartRow({
           ? `${who} made this page private on ${missing.since}. Runs skip this part, and the agent says so at the end.`
           : `${who} deleted this page on ${missing.since}. Runs skip this part.`;
   return (
-    <li data-testid={PARTS_TEST_IDS.part} className="panel grid gap-1 border-warn p-3">
-      <div className="flex items-center gap-2">
+    <li
+      data-testid={PARTS_TEST_IDS.part}
+      className="panel grid grid-cols-1 gap-1 border-warn p-3 wrap-anywhere"
+    >
+      <div className="flex flex-wrap items-center gap-2">
         <span className="text-meta text-ink-muted">{index + 1}</span>
         <b data-testid={PARTS_TEST_IDS.partName} className="text-ink">
           {part.name ?? 'Missing part'}
@@ -70,7 +73,7 @@ export function MissingPartRow({
         {text}
       </p>
       {!readOnly && (
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button
             type="button"
             data-testid={PARTS_TEST_IDS.findAnother}

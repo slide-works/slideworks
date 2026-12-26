@@ -165,3 +165,67 @@
 :lang(ja) {
   word-break: auto-phrase;
 }
+
+/* List tables on a phone (below md): one card per row. Put `cards` on the table; in each row the name's cell is
+   `card-title`, a cell that takes a whole line is `card-line` and the actions' cell is `card-actions`. The other cells
+   share the line between them, and `data-label` names a value whose column heading is not drawn here. Outside any layer,
+   so that it wins over the cells' utility classes. */
+@media (width < 48rem) {
+  .cards,
+  .cards tbody,
+  .cards th[scope='rowgroup'] {
+    display: block;
+  }
+
+  .cards thead {
+    display: none;
+  }
+
+  .cards tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 0.75rem;
+    row-gap: 0.375rem;
+    padding: 0.75rem;
+  }
+
+  .cards tr:has(> th[scope='rowgroup']) {
+    padding: 0;
+  }
+
+  .cards th[scope='rowgroup'] {
+    flex-basis: 100%;
+  }
+
+  .cards td {
+    display: block;
+    max-width: 100%;
+    min-width: 0;
+    padding: 0;
+    overflow-wrap: anywhere;
+    text-align: left;
+    white-space: normal;
+  }
+
+  .cards td:empty {
+    display: none;
+  }
+
+  .cards td:is(.card-title, .card-line, .card-actions) {
+    flex-basis: 100%;
+  }
+
+  .cards td[data-label]::before {
+    content: attr(data-label) ' ';
+    color: var(--color-ink-muted);
+  }
+
+  .cards td.card-actions :is(a, button) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.75rem;
+    min-width: 2.75rem;
+  }
+}

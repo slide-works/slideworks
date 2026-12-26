@@ -62,7 +62,10 @@ export function PendingPage() {
       );
     case 'pending':
       return (
-        <main data-testid="pending-page" className="mx-auto grid max-w-sm gap-4 px-4 py-16">
+        <main
+          data-testid="pending-page"
+          className="mx-auto grid grid-cols-1 max-w-sm gap-4 px-4 py-16"
+        >
           <h1 data-testid="pending-heading" className="page-title">
             Waiting for approval
           </h1>
