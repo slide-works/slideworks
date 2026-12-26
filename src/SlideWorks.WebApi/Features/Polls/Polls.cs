@@ -4,6 +4,7 @@ using SlideWorks.Core.Polls;
 using SlideWorks.Core.Polls.Questions;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Activity;
+using SlideWorks.WebApi.Features.Clock;
 using SlideWorks.WebApi.Features.Polls.Contracts;
 using SlideWorks.WebApi.Features.Polls.Data;
 using SlideWorks.WebApi.Features.Slides;
@@ -33,6 +34,10 @@ namespace SlideWorks.WebApi.Features.Polls;
 // commit, so an answer is either in Final or refused. Ending the live session calls EndSessionAsync, which closes an open
 // round the same way and discards a draft. Arrival is IPollArrival's: this class knows nothing of it.
 //
+// A round opened on a poll with a limit (SW-11 C1) gets ClosesAt and LimitMs; reopening starts the full limit again, and
+// closing keeps both. RoundDeadlines closes it through CloseDueAsync, and AddTimeAsync moves it. After a commit that
+// changes a deadline, IRoundDeadlines.Changed is called.
+//
 // Per request.
 [RegisterPerRequest(For = typeof(IPolls))]
 public class Polls(
@@ -44,14 +49,20 @@ public class Polls(
     IAudienceRelay relay,
     IPollPublisher publisher,
     ICurrentActor actor,
+    IRoundDeadlines deadlines,
     TimeProvider clock) : IPolls
 {
+    private const int ADDED_SECONDS = 10;
+
+    // Who the change log names when time ran out: no person did it.
+    private const string SYSTEM_ACTOR = "SlideWorks";
+
     public async Task<PollControlView> OpenAsync(string deckId, int slide)
     {
         await using (var transaction = await db.Database.BeginTransactionAsync())
         {
             await LockDeckAsync(deckId);
-            var (poll, _) = await RequirePollAsync(deckId, slide);
+            var (poll, settings) = await RequirePollAsync(deckId, slide);
             var session = await reader.LiveSessionAsync(deckId) ?? throw new ConflictException(PollRefusals.NOT_LIVE);
             var rounds = await reader.RoundsAsync(poll.Id, session, tracked: true);
             var shape = PollReader.ShapeOf(poll.Layout, poll.SlotsJson);
@@ -67,12 +78,15 @@ public class Polls(
             }
             else
             {
-                db.PollRounds.Add(new PollRound { Id = Guid.NewGuid(), PollId = await rows.SlidePollIdAsync(poll.Id), Kind = PollKind.Slide, SlideId = poll.Id, SessionId = session, Number = PollReader.NextNumber(rounds), OpenedAt = now, Shape = shape });
+                draft = new PollRound { Id = Guid.NewGuid(), PollId = await rows.SlidePollIdAsync(poll.Id), Kind = PollKind.Slide, SlideId = poll.Id, SessionId = session, Number = PollReader.NextNumber(rounds), OpenedAt = now, Shape = shape };
+                db.PollRounds.Add(draft);
             }
+            StartClock(draft, settings, now);
             await db.SaveChangesAsync();
             await RecordAsync(deckId, $"opened poll on slide {slide}");
             await transaction.CommitAsync();
         }
+        deadlines.Changed();
         return await AnnounceAsync(deckId, slide);
     }
 
@@ -87,6 +101,7 @@ public class Polls(
             await RecordAsync(deckId, ClosedSummary(slide, answered));
             await transaction.CommitAsync();
         }
+        deadlines.Changed();
         return await AnnounceAsync(deckId, slide);
     }
 
@@ -161,11 +176,17 @@ public class Polls(
             await DiscardAsync(other, now);
             number = PollReader.NextNumber(rounds);
             var opened = settings.Opens == PollOpens.OnArrival ? now : (DateTimeOffset?)null;
-            db.PollRounds.Add(new PollRound { Id = Guid.NewGuid(), PollId = await rows.SlidePollIdAsync(poll.Id), Kind = PollKind.Slide, SlideId = poll.Id, SessionId = session.Value, Number = number, OpenedAt = opened, Shape = opened == null ? null : shape });
+            var round = new PollRound { Id = Guid.NewGuid(), PollId = await rows.SlidePollIdAsync(poll.Id), Kind = PollKind.Slide, SlideId = poll.Id, SessionId = session.Value, Number = number, OpenedAt = opened, Shape = opened == null ? null : shape };
+            if (opened != null)
+            {
+                StartClock(round, settings, now);
+            }
+            db.PollRounds.Add(round);
             await db.SaveChangesAsync();
             await RecordAsync(deckId, $"started round {number} of poll on slide {slide}");
             await transaction.CommitAsync();
         }
+        deadlines.Changed();
         return await AnnounceAsync(deckId, slide);
     }
 
@@ -175,7 +196,7 @@ public class Polls(
         await using (var transaction = await db.Database.BeginTransactionAsync())
         {
             await LockDeckAsync(deckId);
-            var (poll, _) = await RequirePollAsync(deckId, slide);
+            var (poll, settings) = await RequirePollAsync(deckId, slide);
             var session = await reader.LiveSessionAsync(deckId);
             var rounds = session == null ? [] : await reader.RoundsAsync(poll.Id, session.Value, tracked: true);
             if (session == null || Phase(rounds, poll) != PollPhase.Closed)
@@ -184,8 +205,10 @@ public class Polls(
             }
             var other = await OtherSlidesRoundAsync(session.Value, poll.Id);
 
-            await DiscardAsync(other, clock.GetUtcNow());
+            var now = clock.GetUtcNow();
+            await DiscardAsync(other, now);
             var round = rounds.Last(PollReader.IsClosed);
+            StartClock(round, settings, now);
             round.ClosedAt = null;
             round.JoinedAtClose = null;
             round.Final = null;
@@ -195,7 +218,69 @@ public class Polls(
             await RecordAsync(deckId, $"reopened round {number} of poll on slide {slide}");
             await transaction.CommitAsync();
         }
+        deadlines.Changed();
         return await AnnounceAsync(deckId, slide);
+    }
+
+    public async Task<PollControlView> AddTimeAsync(string deckId, int slide, int? seconds)
+    {
+        if (seconds != ADDED_SECONDS)
+        {
+            throw new BadRequestException($"seconds: must be {ADDED_SECONDS}");
+        }
+        await using (var transaction = await db.Database.BeginTransactionAsync())
+        {
+            await LockDeckAsync(deckId);
+            var (poll, _) = await RequirePollAsync(deckId, slide);
+            var round = await OpenRoundOnAsync(deckId, poll.Id) ?? throw new ConflictException(PollRefusals.WRONG_PHASE);
+            await db.LockAsync(RoundLock(round.Id));
+            // The same instant as the answers' rule: at ClosesAt there is still time.
+            if (round.ClosesAt is not { } closesAt || clock.GetUtcNow() > closesAt)
+            {
+                throw new ConflictException(PollRefusals.WRONG_PHASE);
+            }
+            round.ClosesAt = closesAt.AddSeconds(ADDED_SECONDS);
+            round.LimitMs += ADDED_SECONDS * 1000;
+            await db.SaveChangesAsync();
+            await RecordAsync(deckId, $"added {ADDED_SECONDS} seconds to poll on slide {slide}");
+            await transaction.CommitAsync();
+        }
+        deadlines.Changed();
+        return await AnnounceAsync(deckId, slide);
+    }
+
+    public async Task CloseDueAsync(Guid roundId)
+    {
+        var deckId = await db.PollRounds.AsNoTracking()
+            .Where(r => r.Id == roundId)
+            .Join(db.Polls, r => r.PollId, p => p.Id, (_, p) => p.DeckId)
+            .SingleOrDefaultAsync();
+        if (deckId == null)
+        {
+            return;
+        }
+        int? slide;
+        await using (var transaction = await db.Database.BeginTransactionAsync())
+        {
+            await LockDeckAsync(deckId);
+            // Read again under the lock: another instance or the presenter may have closed it, or added time.
+            var round = await db.PollRounds.SingleOrDefaultAsync(r => r.Id == roundId && r.OpenedAt != null && r.ClosedAt == null);
+            if (round?.ClosesAt is not { } closesAt || closesAt + RoundDeadlines.Grace > clock.GetUtcNow())
+            {
+                return;
+            }
+            var poll = await db.Slides.FindAsync(round.SlideId) ?? throw new InvalidOperationException($"Poll round {round.Id} has no slide.");
+            slide = poll.DeletedAt == null ? poll.Position + 1 : null;
+            var answered = await CloseRoundAsync(round, poll);
+            var where = slide == null ? "a deleted slide" : $"slide {slide}";
+            await activity.RecordAsync(deckId, new ActivityEntry(SYSTEM_ACTOR, ActorKind.Person, ActorVia.Web, Tool: null, $"closed poll on {where} when time ran out with {Answers(answered)}", ActorUserId: null));
+            await transaction.CommitAsync();
+        }
+        await relay.RefreshAsync(deckId);
+        if (slide != null)
+        {
+            await publisher.PublishAsync(deckId, slide.Value);
+        }
     }
 
     public Task<PollControlView?> ControlAsync(string deckId, int slide) => reader.ControlAsync(deckId, slide);
@@ -227,6 +312,7 @@ public class Polls(
             }
             await transaction.CommitAsync();
         }
+        deadlines.Changed();
         if (slide != null)
         {
             await relay.RefreshAsync(deckId);
@@ -252,6 +338,13 @@ public class Polls(
             return unclosed.OpenedAt == null ? PollPhase.Draft : PollPhase.Open;
         }
         return rounds.LastOrDefault(PollReader.IsClosed) is { } last && PollReader.IsCurrent(last, slide.Layout, slide.SlotsJson) ? PollPhase.Closed : PollPhase.Draft;
+    }
+
+    // The full limit from now, or no clock without one.
+    private static void StartClock(PollRound round, PollSettings settings, DateTimeOffset now)
+    {
+        round.LimitMs = settings.Limit * 1000;
+        round.ClosesAt = settings.Limit is { } seconds ? now.AddSeconds(seconds) : null;
     }
 
     private static string ClosedSummary(int slide, int answered) => $"closed poll on slide {slide} with {Answers(answered)}";

@@ -13,7 +13,8 @@ public abstract record AnswerResult
     public sealed record Accepted(IReadOnlyList<int> Picks, int Revision, string? Text = null, IReadOnlyList<int>? Values = null) : AnswerResult;
 
     // Nothing was written: the round isn't the open one, the revision doesn't match, or the poll isn't open.
-    public sealed record Stale(GuestPollView Current) : AnswerResult;
+    // Late: the answer arrived after the round's time ran out.
+    public sealed record Stale(GuestPollView Current, bool Late = false) : AnswerResult;
 
     // The picks break a rule, named in Message, such as "picks: at most 2".
     public sealed record Invalid(string Message) : AnswerResult;

@@ -47,10 +47,10 @@ public class QuestionAnswerRaceTests : PollTestFixture
 
     private sealed class GatedValuesWriter(IRoundValuesWriter inner, Gate gate) : IRoundValuesWriter
     {
-        public async Task<RoundWrite> ReplaceValuesAsync(PollRoundRef round, string guestId, IReadOnlyList<int> values, int expectedRevision)
+        public async Task<RoundWrite> ReplaceValuesAsync(PollRoundRef round, string guestId, IReadOnlyList<int> values, int expectedRevision, DateTimeOffset? arrived = null)
         {
             await gate.PassAsync("write");
-            return await inner.ReplaceValuesAsync(round, guestId, values, expectedRevision);
+            return await inner.ReplaceValuesAsync(round, guestId, values, expectedRevision, arrived);
         }
     }
 }

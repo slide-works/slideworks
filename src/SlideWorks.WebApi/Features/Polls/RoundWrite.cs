@@ -1,7 +1,7 @@
 namespace SlideWorks.WebApi.Features.Polls;
 
-// What IRoundAnswerWriter.ReplaceAsync returns (SW-9 Q3), a closed set: the private constructor means only the three cases
-// below exist. Nothing is written for Stale or Closed.
+// What IRoundAnswerWriter.ReplaceAsync returns (SW-9 Q3), a closed set: the private constructor means only the cases below
+// exist. Nothing is written for Stale, Closed or Late.
 public abstract record RoundWrite
 {
     private RoundWrite()
@@ -17,4 +17,7 @@ public abstract record RoundWrite
 
     // The round was not open when its group committed: closed, never opened, or unknown.
     public sealed record Closed() : RoundWrite;
+
+    // The answer arrived after the round's time ran out, whether or not the round has closed yet.
+    public sealed record Late() : RoundWrite;
 }
