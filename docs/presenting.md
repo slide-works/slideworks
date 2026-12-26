@@ -38,7 +38,7 @@ Only the owner's signed-in sessions can drive a talk, on the laptop or from a ph
 | T | Reset the timer |
 | Esc | Close the overview or the open dialog |
 
-The audience window takes the same movement keys (→, PageDown and Space for next, ← and PageUp for previous, Home and End), plus Shift+Space for previous and F for fullscreen. You can drive from its own screen if you have to.
+The audience window takes the same movement keys (→, PageDown and Space for next, ← and PageUp for previous, Home and End), plus Shift+Space for previous, F for fullscreen, and B or . for the blackout. You can drive from its own screen if you have to. If the screen is black and no presenter window or phone is connected any more (closed, reloaded or crashed), the window says so: press B to bring the slide back. A crash is noticed after about half a minute.
 
 ## Deep dives
 

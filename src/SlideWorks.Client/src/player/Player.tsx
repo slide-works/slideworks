@@ -114,13 +114,14 @@ export function Player({
     };
   }, [control, navigation, position, stepCounts, deepDives]);
   const { next, previous, first, last } = moves;
-  // B or . in the owner's live player blacks the room out and brings it back, as it does in the presenter window. It
-  // keeps the position the presentation is at, so it never moves the room.
+  // B or . in the audience window or the owner's live player blacks the room out and brings it back, as it does in the
+  // presenter window, so a screen left black by a window that has gone can be brought back. It keeps the position the
+  // presentation is at, so it never moves the room.
   const black = useMemo(() => {
-    if (audience || !control?.live || control.frozen) return undefined;
+    if (!control?.live || control.frozen) return undefined;
     const { send, latest, skipDeepDives } = control;
     return () => send({ ...(latest?.() ?? position), black: !control.black, skipDeepDives });
-  }, [audience, control, position]);
+  }, [control, position]);
   const driven = audience?.driven ?? false;
 
   const fullscreen = useSyncExternalStore(subscribeFullscreen, isFullscreen);
@@ -165,6 +166,16 @@ export function Player({
         />
         {/* The audience window and the owner's live player both show the room's black screen. */}
         {control?.black && <Blackout />}
+        {/* Only in an audience window with no presenter or phone left to bring the slide back. */}
+        {audience && audience.black && audience.live && !driven && (
+          <p
+            data-testid="blackout-hint"
+            role="status"
+            className="absolute inset-x-0 bottom-3 px-4 text-center font-sans text-sm text-white/80"
+          >
+            Black screen · B to bring the slide back
+          </p>
+        )}
       </div>
       {!driven && (
         <PlayerControls
