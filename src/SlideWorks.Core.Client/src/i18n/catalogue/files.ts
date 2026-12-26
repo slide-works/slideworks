@@ -13,6 +13,7 @@ import qaList from './source/qa-list.json' with { type: 'json' };
 import qaRow from './source/qa-row.json' with { type: 'json' };
 import questions from './source/questions.json' with { type: 'json' };
 import screen from './source/screen.json' with { type: 'json' };
+import time from './source/time.json' with { type: 'json' };
 
 import de from './de.json' with { type: 'json' };
 import es from './es.json' with { type: 'json' };
@@ -42,6 +43,7 @@ export const sourceFiles = [
   qaRow,
   questions,
   screen,
+  time,
 ];
 
 export const languageFiles: Record<string, Record<string, string>> = {
