@@ -4,6 +4,8 @@ import { PLAYBOOKS_TEST_IDS } from '../testIds';
 import { OPTIONAL_CELL } from '../../pages/decks/LedgerHead';
 import { Link } from 'react-router-dom';
 import type { PlaybookRowView } from '../types';
+import type { LooksView } from '../../api/types';
+import { paletteFor } from '../../look/templateLooks';
 import { SharingPills } from './SharingPills';
 import { sharingText } from './sharingText';
 
@@ -38,15 +40,37 @@ export function partsText({ parts }: PlaybookRowView): string {
 const CELL = 'px-3 py-2 align-middle';
 const ACTION = 'text-meta font-medium text-accent-dark hover:underline';
 
+// The template's accent colour, when its palette is one /api/looks has the colours of. A null ref is
+// the default template.
+function Swatch({ looks, templateRef }: { looks: LooksView | null; templateRef: string | null }) {
+  const found = looks?.templates.find((entry) =>
+    templateRef === null ? entry.isDefault : entry.ref === templateRef,
+  );
+  if (!looks || !found) return null;
+  const palette = paletteFor(looks, found);
+  if (!palette || (found.lockedPalette !== null && palette.name !== found.lockedPalette))
+    return null;
+  return (
+    <span
+      aria-hidden
+      data-testid={PLAYBOOKS_TEST_IDS.templateSwatch}
+      className="size-3 shrink-0 rounded-[3px] border border-edge-strong"
+      style={{ backgroundColor: palette.tokens.accent }}
+    />
+  );
+}
+
 // One playbook of the list. Every string the row shows is the playbook's own and is drawn as text.
 export function PlaybookRow({
   row,
   kind,
+  looks,
   duplicating,
   onDuplicate,
 }: {
   row: PlaybookRowView;
   kind: RowKind;
+  looks: LooksView | null;
   duplicating: boolean;
   onDuplicate(row: PlaybookRowView): void;
 }) {
@@ -89,9 +113,13 @@ export function PlaybookRow({
       <td className={`${CELL} card-line max-w-sm text-ink-muted`}>{row.purpose}</td>
       <td data-label="Template" className={CELL}>
         {template === null ? (
-          <span className="text-ink-muted">Default template ({DEFAULT_TEMPLATE})</span>
+          <span className="inline-flex items-center gap-1.5">
+            <Swatch looks={looks} templateRef={null} />
+            <span className="text-ink-muted">Default template ({DEFAULT_TEMPLATE})</span>
+          </span>
         ) : (
           <span className="inline-flex flex-wrap items-center gap-1.5">
+            {template.usable && <Swatch looks={looks} templateRef={template.ref} />}
             <span className="text-ink">{template.name}</span>
             {!template.usable && (
               <span
@@ -122,6 +150,7 @@ export function PlaybookRow({
       </td>
       <td className={CELL}>
         <SharingPills
+          visibility={row.visibility}
           label={sharingText(row, own)}
           canEdit={own ? null : row.canEdit}
           labelTestId={PLAYBOOKS_TEST_IDS.rowVisibility}

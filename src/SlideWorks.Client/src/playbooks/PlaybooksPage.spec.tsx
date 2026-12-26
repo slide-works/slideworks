@@ -1,5 +1,6 @@
 import { PLAYBOOKS_TEST_IDS } from './testIds';
 import { test, expect } from '@playwright/experimental-ct-react';
+import { looks } from '../test-support/fixtures/screens';
 import { playbooks } from '../test-support/fixtures/playbooks';
 import { stubPlaybooksApi } from '../test-support/stubPlaybooksApi';
 import { PlaybooksPageHarness } from './list/testing/PlaybooksPageHarness';
@@ -65,6 +66,19 @@ test.describe('PlaybooksPage', () => {
     await expect(kickoff.getByTestId(PLAYBOOKS_TEST_IDS.rowParts)).toHaveText('1 page + own text');
     await expect(page.getByRole('columnheader', { name: 'Parts' })).toBeVisible();
     await expect(page.getByRole('columnheader', { name: 'Sharing' })).toBeVisible();
+  });
+
+  test('a template the person can use shows its accent colour', async ({ mount, page }) => {
+    const fallback = { ...looks.templates[0], isDefault: true, lockedPalette: null };
+    await stubPlaybooksApi(page, { looks: { json: { ...looks, templates: [fallback] } } });
+    await mount(<PlaybooksPageHarness />);
+    // The row that names no template gets the default's; one the person can't use gets none.
+    const quarterly = page.locator('[data-playbook-id="pbk_Bq7mXr2Vc9Hd"]');
+    await expect(quarterly.getByTestId(PLAYBOOKS_TEST_IDS.templateSwatch)).toHaveCSS(
+      'background-color',
+      /rgb/,
+    );
+    await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.templateSwatch)).toHaveCount(1);
   });
 
   test('list groups yours and public', async ({ mount, page }) => {

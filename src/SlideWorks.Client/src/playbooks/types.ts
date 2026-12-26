@@ -51,6 +51,9 @@ export type PlaybookPartsSummary = {
   files: number;
 };
 
+// GET /api/playbooks/counts: how many the person can see of each, for the tabs.
+export type PlaybookCountsView = { playbooks: number; pages: number };
+
 // The one-time notice about the old sharing levels; the server words the lines.
 export type PlaybookNoticeView = { lines: string[] };
 

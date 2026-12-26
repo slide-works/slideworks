@@ -2,18 +2,34 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { duplicatePage, listPages, pageFailure } from './api';
 import { PageTable } from './list/PageTable';
+import { ScopeChips } from './list/ScopeChips';
 import { appendRows, PAGE_GROUPS } from './list/rows';
 import { PagesEmpty } from './list/PagesEmpty';
 import { PAGES_LIST_TEST_IDS } from './list/testIds';
 import { PAGES_TEST_IDS } from './testIds';
-import type { PageRowView } from './types';
+import type { PageRowView, PageScope } from './types';
 
 const DEBOUNCE_MS = 300;
 
+const NONE_IN: Record<PageScope, string> = {
+  all: 'No pages yet.',
+  yours: 'You have no pages yet.',
+  public: 'No public pages yet.',
+};
+
+// The server's default is `all`, so it is left off.
+const scopeParam = (scope: PageScope) => (scope === 'all' ? undefined : scope);
+
 type Load =
   | { kind: 'loading' }
-  // `query` is the search the rows and the cursor belong to.
-  | { kind: 'loaded'; query: string; rows: PageRowView[]; nextCursor: string | null }
+  // `query` and `scope` are the search and filter the rows and the cursor belong to.
+  | {
+      kind: 'loaded';
+      scope: PageScope;
+      query: string;
+      rows: PageRowView[];
+      nextCursor: string | null;
+    }
   | { kind: 'failed'; message: string };
 
 // /playbooks/pages: the person's pages, those shared with them and every public page, grouped Yours / Shared with you /
@@ -23,6 +39,7 @@ export function PagesPage() {
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [search, setSearch] = useState('');
   const [q, setQ] = useState('');
+  const [scope, setScope] = useState<PageScope>('all');
   const [moreError, setMoreError] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [duplicating, setDuplicating] = useState(false);
@@ -30,14 +47,20 @@ export function PagesPage() {
   // Only the newest list request may write its answer.
   const latest = useRef(0);
 
-  const read = useCallback((query: string) => {
+  const read = useCallback((query: string, shown: PageScope) => {
     const mine = ++latest.current;
-    return listPages({ q: query }).then(
+    return listPages({ q: query, scope: scopeParam(shown) }).then(
       (view) => {
         if (latest.current !== mine) return;
         setMoreError(null);
         setLoadingMore(false);
-        setLoad({ kind: 'loaded', query, rows: view.pages, nextCursor: view.nextCursor });
+        setLoad({
+          kind: 'loaded',
+          scope: shown,
+          query,
+          rows: view.pages,
+          nextCursor: view.nextCursor,
+        });
       },
       (error: unknown) => {
         if (latest.current === mine) {
@@ -54,25 +77,29 @@ export function PagesPage() {
   }, [search]);
 
   useEffect(() => {
-    void read(q);
-  }, [q, read]);
+    void read(q, scope);
+  }, [q, scope, read]);
 
   const retry = () => {
     setLoad({ kind: 'loading' });
-    void read(q);
+    void read(q, scope);
   };
 
+  // Whether the rows shown answer the search and filter as they are now.
+  const current = load.kind === 'loaded' && load.query === q && load.scope === scope;
+
   const loadMore = async () => {
-    // A cursor is only good for the search it came from.
-    if (load.kind !== 'loaded' || load.nextCursor === null || load.query !== q) return;
+    // A cursor is only good for the search and filter it came from.
+    if (load.kind !== 'loaded' || load.nextCursor === null || !current) return;
     const mine = latest.current;
     setLoadingMore(true);
     setMoreError(null);
     try {
-      const view = await listPages({ q, cursor: load.nextCursor });
+      const view = await listPages({ q, scope: scopeParam(scope), cursor: load.nextCursor });
       if (latest.current === mine)
         setLoad({
           kind: 'loaded',
+          scope: load.scope,
           query: load.query,
           rows: appendRows(load.rows, view.pages),
           nextCursor: view.nextCursor,
@@ -104,6 +131,7 @@ export function PagesPage() {
         <header className="flex flex-wrap items-center gap-3">
           <h1 className="text-lg font-bold tracking-tight text-ink">Pages</h1>
           <div className="ml-auto flex flex-wrap items-center gap-3">
+            <ScopeChips scope={scope} testId={PAGES_LIST_TEST_IDS.scope} onChange={setScope} />
             <input
               type="search"
               aria-label="Search pages"
@@ -160,10 +188,10 @@ export function PagesPage() {
         </div>
       )}
 
-      {load.kind === 'loaded' && rows.length === 0 && q === '' && <PagesEmpty />}
-      {load.kind === 'loaded' && rows.length === 0 && q !== '' && (
+      {current && rows.length === 0 && q === '' && load.scope === 'all' && <PagesEmpty />}
+      {current && rows.length === 0 && (q !== '' || load.scope !== 'all') && (
         <p data-testid={PAGES_LIST_TEST_IDS.noMatch} className="text-meta text-ink-muted">
-          No pages match “{q}”.
+          {q !== '' ? `No pages match “${q}”.` : NONE_IN[load.scope]}
         </p>
       )}
       {rows.length > 0 && (
@@ -187,7 +215,7 @@ export function PagesPage() {
           {moreError}
         </p>
       )}
-      {load.kind === 'loaded' && load.nextCursor !== null && load.query === q && (
+      {current && load.nextCursor !== null && (
         <button
           type="button"
           data-testid={PAGES_LIST_TEST_IDS.loadMore}

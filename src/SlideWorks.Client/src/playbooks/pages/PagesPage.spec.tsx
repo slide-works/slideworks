@@ -68,6 +68,32 @@ test.describe('PagesPage', () => {
     );
   });
 
+  test('the chips filter by scope, and an empty scope says so', async ({ mount, page }) => {
+    const requests = await stubPagesApi(page, {
+      list: [listed(threeGroups), listed([threeGroups[0]]), listed([])],
+    });
+    await mount(<PagesPageHarness />);
+    await expect(page.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
+
+    await page.getByTestId(IDS.scope('yours')).click();
+    await expect(page.getByTestId(IDS.row)).toHaveCount(1);
+    expect(requests.at(-1)?.query).toEqual({ scope: 'yours' });
+
+    await page.getByTestId(IDS.scope('public')).click();
+    await expect(page.getByTestId(IDS.noMatch)).toHaveText('No public pages yet.');
+    await expect(page.getByTestId(IDS.empty)).toHaveCount(0);
+  });
+
+  test('public sharing is green with a globe, private is not', async ({ mount, page }) => {
+    await stubPagesApi(page, { list: listed([threeGroups[0], threeGroups[3]]) });
+    await mount(<PagesPageHarness />);
+    const pill = (id: string) => page.locator(rowOf(id)).getByTestId(IDS.rowSharing);
+    await expect(pill('everyone')).toHaveAttribute('data-visibility', 'public');
+    await expect(pill('everyone')).toHaveClass(/pill-ok/);
+    await expect(pill('everyone').locator('svg')).toBeVisible();
+    await expect(pill('mine')).toHaveClass(/pill-neutral/);
+  });
+
   test("search sends q and shows the server's rows", async ({ mount, page }) => {
     const only = { pages: [pages.pages[0]], nextCursor: null };
     const requests = await stubPagesApi(page, {

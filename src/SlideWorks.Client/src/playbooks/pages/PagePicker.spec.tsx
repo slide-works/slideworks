@@ -58,6 +58,31 @@ test.describe('PagePicker', () => {
       .toEqual({ scope: 'yours', q: 'incident' });
   });
 
+  test('the chosen row is marked, and the keyboard moves the choice', async ({ mount, page }) => {
+    await stubPagesApi(page, { get: previewOf(theirs[0], releasesText) });
+    await mount(
+      <PagePicker
+        open
+        playbookName="Sprint review"
+        inPlaybook={[]}
+        onPick={() => {}}
+        onClose={() => {}}
+      />,
+    );
+    const row = page.getByTestId(PICKER_TEST_IDS.row(theirs[0].id));
+    await expect(row).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await row.click();
+    await expect(row).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(page.getByTestId(PICKER_TEST_IDS.previewVisibility)).toHaveText('Public');
+    await expect(page.getByTestId(PICKER_TEST_IDS.previewNote)).toContainText(
+      `You'll get ${theirs[0].owner}'s later edits on the next run.`,
+    );
+
+    await page.keyboard.press('ArrowDown');
+    await expect(row.getByRole('radio')).not.toBeChecked();
+    await expect(page.getByRole('radio', { checked: true })).toBeFocused();
+  });
+
   test('picker shows no match and load more', async ({ mount, page }) => {
     const first = { json: { pages: [pages.pages[0]], nextCursor: 'c2' } };
     const second = { json: { pages: [pages.pages[1]], nextCursor: null } };

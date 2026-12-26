@@ -63,6 +63,7 @@ export function PageRow({
       <td className={`${CELL} card-line max-w-sm text-ink-muted`}>{row.purpose}</td>
       <td className={CELL}>
         <SharingPills
+          visibility={row.visibility}
           label={sharingText(row, own)}
           canEdit={own ? null : row.canEdit}
           labelTestId={PAGES_LIST_TEST_IDS.rowSharing}

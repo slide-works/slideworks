@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { useLooks } from '../look/useLooks';
 import { duplicatePlaybook, listPlaybooks, playbookFailure } from './api';
 import { NoticeBanner } from './list/NoticeBanner';
 import { AgentBanner } from './list/AgentBanner';
@@ -23,6 +24,7 @@ export function PlaybooksPage() {
   const [search, setSearch] = useState('');
   const [duplicating, setDuplicating] = useState(false);
   const [duplicateError, setDuplicateError] = useState<string | null>(null);
+  const looks = useLooks();
 
   const read = useCallback(
     () =>
@@ -114,6 +116,7 @@ export function PlaybooksPage() {
       )}
       {view && found > 0 && (
         <PlaybookTable
+          looks={looks.kind === 'loaded' ? looks.looks : null}
           groups={[
             { kind: 'mine', label: 'Yours', rows: mine },
             { kind: 'shared', label: 'Shared with you', rows: shared },

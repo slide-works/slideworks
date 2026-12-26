@@ -1,6 +1,7 @@
 import { LedgerHead } from '../../pages/decks/LedgerHead';
 import { PLAYBOOKS_TEST_IDS } from '../testIds';
 import type { PlaybookRowView } from '../types';
+import type { LooksView } from '../../api/types';
 import { PlaybookRow, type RowKind } from './PlaybookRow';
 
 const COLUMNS = [
@@ -25,10 +26,12 @@ export type PlaybookGroup = { kind: RowKind; label: string; rows: PlaybookRowVie
 // The groups under one table head. A group with no rows is left out.
 export function PlaybookTable({
   groups,
+  looks,
   duplicating,
   onDuplicate,
 }: {
   groups: PlaybookGroup[];
+  looks: LooksView | null;
   duplicating: boolean;
   onDuplicate(row: PlaybookRowView): void;
 }) {
@@ -61,6 +64,7 @@ export function PlaybookTable({
                   key={row.id}
                   row={row}
                   kind={group.kind}
+                  looks={looks}
                   duplicating={duplicating}
                   onDuplicate={onDuplicate}
                 />

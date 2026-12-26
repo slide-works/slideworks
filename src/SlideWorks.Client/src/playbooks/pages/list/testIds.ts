@@ -1,6 +1,7 @@
 // The test ids of the Pages list. The list's root id stays PAGES_TEST_IDS.listPage.
 export const PAGES_LIST_TEST_IDS = {
   search: 'pages-search',
+  scope: (scope: string) => `pages-scope-${scope}`,
   newPage: 'pages-new',
   groupYours: 'pages-group-yours',
   groupShared: 'pages-group-shared',

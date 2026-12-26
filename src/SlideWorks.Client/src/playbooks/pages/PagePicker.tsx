@@ -11,6 +11,8 @@ import { PAGES_TEST_IDS } from './testIds';
 import type { PageFileView, PageRowView, PageScope } from './types';
 import { sharingText } from '../list/sharingText';
 import { appendRows, PAGE_GROUPS } from './list/rows';
+import { ScopeChips } from './list/ScopeChips';
+import { VisibilityPill } from '../list/VisibilityPill';
 
 export type PagePickerProps = {
   open: boolean;
@@ -22,11 +24,11 @@ export type PagePickerProps = {
 };
 
 const SEARCH_DELAY_MS = 300;
-const TABS: { scope: PageScope; label: string; testId: string }[] = [
-  { scope: 'all', label: 'All', testId: PICKER_TEST_IDS.tabAll },
-  { scope: 'yours', label: 'Yours', testId: PICKER_TEST_IDS.tabYours },
-  { scope: 'public', label: 'Public', testId: PICKER_TEST_IDS.tabPublic },
-];
+const SCOPE_TEST_IDS: Record<PageScope, string> = {
+  all: PICKER_TEST_IDS.tabAll,
+  yours: PICKER_TEST_IDS.tabYours,
+  public: PICKER_TEST_IDS.tabPublic,
+};
 
 // Picks a page to add to a playbook: search and scope on the left, the selected page's text on the right.
 export function PagePicker({ open, ...rest }: PagePickerProps) {
@@ -159,20 +161,7 @@ function OpenPicker({ playbookName, inPlaybook, onPick, onClose }: Omit<PagePick
             value={typed}
             onChange={(event) => setTyped(event.target.value)}
           />
-          <div role="group" aria-label="Show" className="flex gap-1">
-            {TABS.map((tab) => (
-              <button
-                key={tab.scope}
-                type="button"
-                data-testid={tab.testId}
-                aria-pressed={scope === tab.scope}
-                className={scope === tab.scope ? 'btn-primary' : 'btn-ghost'}
-                onClick={() => setScope(tab.scope)}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
+          <ScopeChips scope={scope} testId={(s) => SCOPE_TEST_IDS[s]} onChange={setScope} />
         </div>
         <div className="grid min-h-80 grid-cols-1 content-start sm:grid-cols-2 sm:content-stretch">
           <div
@@ -240,7 +229,14 @@ function OpenPicker({ playbookName, inPlaybook, onPick, onClose }: Omit<PagePick
             )}
             {selected !== null && (
               <>
-                <h3 className="text-base font-bold text-ink">{selected.name}</h3>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="min-w-0 text-base font-bold text-ink">{selected.name}</h3>
+                  <VisibilityPill
+                    visibility={selected.visibility}
+                    label={sharingText(selected, selected.source === 'yours')}
+                    testId={PICKER_TEST_IDS.previewVisibility}
+                  />
+                </div>
                 {preview.kind === 'loading' && <p className="text-meta text-ink-muted">Loading…</p>}
                 {(preview.kind === 'gone' || preview.kind === 'failed') && (
                   <p
@@ -265,6 +261,15 @@ function OpenPicker({ playbookName, inPlaybook, onPick, onClose }: Omit<PagePick
                     >
                       {preview.page.text}
                     </pre>
+                    {preview.page.owner !== null && (
+                      <p
+                        data-testid={PICKER_TEST_IDS.previewNote}
+                        className="text-meta text-ink-muted"
+                      >
+                        You&apos;ll get {preview.page.owner}&apos;s later edits on the next run. If
+                        it goes private or is deleted, it shows as missing in your playbook.
+                      </p>
+                    )}
                     {preview.page.files.length > 0 && (
                       <Brings
                         files={preview.page.files}
@@ -297,7 +302,7 @@ function OpenPicker({ playbookName, inPlaybook, onPick, onClose }: Omit<PagePick
               disabled={!readable}
               onClick={add}
             >
-              Add
+              Add page
             </button>
           </div>
         </div>
@@ -383,7 +388,7 @@ function Group({
           <li key={row.id}>
             <label
               data-testid={PICKER_TEST_IDS.row(row.id)}
-              className="flex cursor-pointer items-start gap-3 border-b border-edge px-4 py-2"
+              className="flex cursor-pointer items-start gap-3 border-b border-l-4 border-edge border-l-transparent py-2 pr-4 pl-3 has-checked:border-l-accent has-checked:bg-accent-soft/50"
             >
               <input
                 type="radio"
@@ -393,14 +398,12 @@ function Group({
                 onChange={() => onSelect(row)}
               />
               <span className="grid min-w-0 flex-1 grid-cols-1 gap-0.5 wrap-anywhere">
-                <span className="flex justify-between gap-2">
-                  <span className="text-sm font-semibold text-ink">{row.name}</span>
+                <span className="flex flex-wrap justify-between gap-2">
+                  <span className="min-w-0 text-sm font-semibold text-ink">{row.name}</span>
                   {inPlaybook.includes(row.id) && (
-                    <span
-                      data-testid={PICKER_TEST_IDS.inPlaybook}
-                      className="text-xs font-semibold text-emerald-700"
-                    >
-                      In this playbook
+                    <span className="text-xs font-semibold whitespace-nowrap text-ok">
+                      <span aria-hidden>✓ </span>
+                      <span data-testid={PICKER_TEST_IDS.inPlaybook}>In this playbook</span>
                     </span>
                   )}
                 </span>

@@ -8,6 +8,8 @@ export const PLAYBOOKS_TEST_IDS = {
   inputsTable: 'playbook-inputs-table',
   aboutTemplateWarning: 'playbook-about-template-warning',
   templateWarning: 'playbook-template-warning',
+  tabCount: (tab: 'playbooks' | 'pages') => `playbooks-tab-count-${tab}`,
+  templateSwatch: 'playbook-template-swatch',
   agentBanner: 'playbooks-agent-banner',
   row: 'playbook-row',
   templateTag: 'playbook-template-tag',
