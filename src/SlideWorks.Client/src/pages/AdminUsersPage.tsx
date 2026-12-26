@@ -92,7 +92,7 @@ export function AdminUsersPage() {
         {view && (
           <span
             data-testid="admin-pending-count"
-            className="rounded-full bg-warn-soft px-2 py-0.5 font-mono text-xs text-warn"
+            className={`pill font-mono ${view.pendingCount === 0 ? 'pill-neutral' : 'pill-warn'}`}
           >
             {view.pendingCount} waiting
           </span>

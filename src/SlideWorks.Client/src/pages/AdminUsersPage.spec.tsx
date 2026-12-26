@@ -100,6 +100,7 @@ test('approve replaces the view', async ({ mount, page }) => {
   await row(page, pat.id).getByTestId('admin-approve').click();
 
   await expect(page.getByTestId('admin-pending-count')).toHaveText('0 waiting');
+  await expect(page.getByTestId('admin-pending-count')).toHaveClass(/pill-neutral/);
   await expect(page.getByTestId('admin-user-row').nth(0).getByTestId('admin-user-name')).toHaveText(
     'Ada Brooks (you)',
   );

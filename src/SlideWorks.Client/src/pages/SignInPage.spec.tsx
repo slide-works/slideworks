@@ -102,3 +102,24 @@ test('options unreachable says so', async ({ mount, page }) => {
   await expect(page.getByTestId('signin-unreachable')).toBeVisible();
   await expect(page.getByTestId('signin-google')).toHaveCount(0);
 });
+
+test('sign-in is a card with the logo, its buttons as wide as the card', async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await stubApi(page, { '/api/signin/options': { json: { google: true, password: true } } });
+  await mount(<AppRoutes />, { hooksConfig: { route: '/signin?error=failed' } });
+  const card = page.getByTestId('auth-card');
+  await expect(card.locator('img')).toBeVisible();
+  await page.getByRole('button', { name: 'Sign in with email' }).click();
+
+  const box = (await card.boundingBox())!;
+  for (const button of [
+    page.getByTestId('signin-google'),
+    page.getByRole('button', { name: 'Sign in', exact: true }),
+  ]) {
+    expect((await button.boundingBox())!.width).toBeGreaterThan(box.width - 60);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { ApiError, api } from '../api/client';
 import type { MeView } from '../api/types';
+import { AUTH_TITLE, AuthCard } from '../components/AuthCard';
 
 type State =
   | { kind: 'checking' }
@@ -53,20 +54,17 @@ export function PendingPage() {
       return <Navigate to="/decks" replace />;
     case 'unreachable':
       return (
-        <main data-testid="pending-page" className="mx-auto max-w-md px-4 py-16 text-center">
-          <h1 data-testid="pending-unreachable" className="page-title">
+        <AuthCard testId="pending-page">
+          <h1 data-testid="pending-unreachable" className={AUTH_TITLE}>
             Can't reach SlideWorks
           </h1>
           <p className="text-meta text-ink-muted">Check your connection, then reload the page.</p>
-        </main>
+        </AuthCard>
       );
     case 'pending':
       return (
-        <main
-          data-testid="pending-page"
-          className="mx-auto grid grid-cols-1 max-w-sm gap-4 px-4 py-16"
-        >
-          <h1 data-testid="pending-heading" className="page-title">
+        <AuthCard testId="pending-page">
+          <h1 data-testid="pending-heading" className={AUTH_TITLE}>
             Waiting for approval
           </h1>
           <p className="text-meta text-ink-muted">
@@ -100,7 +98,7 @@ export function PendingPage() {
               Couldn’t sign out. Try again.
             </p>
           )}
-        </main>
+        </AuthCard>
       );
   }
 }

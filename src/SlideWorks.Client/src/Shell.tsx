@@ -3,7 +3,7 @@ import { Link, Outlet, useLocation } from 'react-router-dom';
 import { api } from './api/client';
 import type { MeView } from './api/types';
 import { AdminLink } from './components/AdminLink';
-import mark from './components/mark.svg';
+import { Brand } from './components/Brand';
 import { UserMenu } from './components/UserMenu';
 import { useNarrowScreen } from './components/useNarrowScreen';
 import { SECTIONS, sectionName } from './sections';
@@ -28,8 +28,7 @@ export function Shell({ me }: { me: MeView }) {
       <header className="sticky top-0 z-10 border-b border-edge bg-panel">
         <div className="mx-auto flex w-full max-w-6xl items-center gap-4 px-4 py-3 sm:px-6">
           <Link to="/decks" className="flex items-center gap-2 text-ink no-underline">
-            <img src={mark} alt="" className="size-6" />
-            <span className="text-sm font-bold tracking-tight">SlideWorks</span>
+            <Brand />
           </Link>
           {narrow ? (
             section !== '' && (

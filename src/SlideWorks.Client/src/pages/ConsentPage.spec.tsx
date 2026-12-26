@@ -39,6 +39,7 @@ test('expired request shows message', async ({ mount, page }) => {
   await expect(page.getByTestId('consent-gone')).toContainText(
     'This request has expired or was already answered',
   );
+  await expect(page.getByRole('heading', { name: 'Request no longer open' })).toBeVisible();
   await expect(page.getByTestId('consent-allow')).toHaveCount(0);
 });
 
@@ -67,3 +68,24 @@ test('no request id shows message', async ({ mount, page }) => {
   await mount(<AppRoutes />, { hooksConfig: { route: '/oauth/consent' } });
   await expect(page.getByTestId('consent-gone')).toBeVisible();
 });
+
+for (const width of [320, 1280]) {
+  test(`a long app name stays inside the card at ${width} px`, async ({ mount, page }) => {
+    const long = { ...consent, clientName: 'Extraordinarilylongagentname'.repeat(4) };
+    await page.setViewportSize({ width, height: 740 });
+    await stubApi(page, { '/api/me': { json: me }, [CONSENT_PATH]: { json: long } });
+    await mount(<AppRoutes />, { hooksConfig: { route: `/oauth/consent?request=${REQUEST}` } });
+    const card = page.getByTestId('auth-card');
+
+    await expect(card.locator('img')).toBeVisible();
+    await expect(card).toContainText('SlideWorks');
+    expect(await card.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
+    // Allow stays first, then Deny.
+    const allow = (await page.getByTestId('consent-allow').boundingBox())!;
+    const deny = (await page.getByTestId('consent-deny').boundingBox())!;
+    expect(allow.x + allow.width).toBeLessThan(deny.x);
+  });
+}
