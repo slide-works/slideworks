@@ -86,6 +86,25 @@ const UNFOLDED = { width: 882, height: 700 };
 const UPRIGHT = { width: 820, height: 1180 };
 const SIDEWAYS = { width: 1180, height: 820 };
 
+async function finger(page: Page) {
+  const touch = await page.context().newCDPSession(page);
+  return (
+    type: 'touchStart' | 'touchMove' | 'touchEnd',
+    ...points: (readonly [number, number])[]
+  ) =>
+    touch.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints: points.map(([x, y], id) => ({ x, y, id })),
+    });
+}
+
+const middleOf = async (box: Locator) => {
+  const { x, y, width, height } = (await box.boundingBox())!;
+  return [x + width / 2, y + height / 2] as const;
+};
+
+const scrollTop = (box: Locator) => box.evaluate((element) => element.scrollTop);
+
 const TURNS = [
   { name: 'remote', touch: true, from: FOLDED, to: UNFOLDED },
   { name: 'remote', touch: true, from: UPRIGHT, to: SIDEWAYS },
@@ -197,6 +216,95 @@ test.describe('on a tablet', () => {
 
     await expect(box).toHaveAttribute('data-slide', String(state.slide + 1));
     await expect.poll(() => box.evaluate((element) => element.scrollTop)).toBe(0);
+  });
+
+  for (const name of ['remote', 'window'] as const) {
+    test(`Notes_WhenTheSlideChangesUnderAThumb_ShouldStartAtTheTop on the ${name}`, async ({
+      mount,
+      page,
+    }) => {
+      const { hub, state } = await openPresenterWindow(page, { view: viewWith(PROSE) });
+      await mount(<AppRoutes />, routeOf(name));
+      const box = await notesBox(page, name);
+      await scrollToPart(page, box, 11);
+      const touch = await finger(page);
+      await touch('touchStart', await middleOf(box));
+
+      for (const next of [1, 2]) {
+        hub.pushState(
+          presentationState({ ...state, seq: state.seq + 10 * next, slide: state.slide + next }),
+        );
+        await expect.poll(() => scrollTop(box)).toBe(0);
+        if (next === 1) await touch('touchEnd');
+        await frames(page);
+        expect(await scrollTop(box)).toBe(0);
+      }
+    });
+  }
+
+  test('Notes_WhenTurnedUnderAThumb_ShouldKeepTheSameParagraphOnceItLifts', async ({
+    mount,
+    page,
+  }) => {
+    await openPresenterWindow(page, { view: viewWith(PROSE) });
+    await mount(<AppRoutes />, routeOf('remote'));
+    const box = await notesBox(page, 'remote');
+    await scrollToPart(page, box, 12);
+    const touch = await finger(page);
+    const [x, y] = await middleOf(box);
+    const header = await middleOf(page.getByTestId('speaker-next'));
+    // A second finger elsewhere stays down when the one on the notes lifts.
+    await touch('touchStart', [x, y], header);
+    await turn(page, box, SIDEWAYS);
+
+    // The one on the notes lifts, the other stays.
+    await touch('touchEnd', [x, y]);
+    await frames(page);
+
+    expect((await topOf(box)).text).toBe('Point 12');
+    await turn(page, box, UPRIGHT);
+    expect((await topOf(box)).text).toBe('Point 12');
+    await touch('touchEnd');
+  });
+
+  test('Notes_WhenTheSlideChangesDuringAFlick_ShouldStartAtTheTop', async ({ mount, page }) => {
+    const { hub, state } = await openPresenterWindow(page, { view: viewWith(PROSE) });
+    await mount(<AppRoutes />, routeOf('remote'));
+    const box = await notesBox(page, 'remote');
+    const touch = await finger(page);
+    const [x, y] = await middleOf(box);
+    await touch('touchStart', [x, y + 100]);
+    for (let step = 1; step <= 5; step++) await touch('touchMove', [x, y + 100 - step * 40]);
+    await touch('touchEnd');
+    const lifted = await scrollTop(box);
+    await page.waitForTimeout(60);
+    // Still running.
+    expect(await scrollTop(box)).toBeGreaterThan(lifted);
+
+    hub.pushState(presentationState({ ...state, seq: state.seq + 10, slide: state.slide + 1 }));
+
+    await expect(box).toHaveAttribute('data-slide', String(state.slide + 1));
+    await page.waitForTimeout(1000);
+    expect(await scrollTop(box)).toBe(0);
+  });
+
+  test('Notes_WhenTheDeckIsOpenedAgainLater_ShouldStartAtTheTop', async ({ mount, page }) => {
+    await openPresenterWindow(page, { view: viewWith(PROSE) });
+    const first = await mount(<AppRoutes />, routeOf('remote'));
+    await scrollToPart(page, await notesBox(page, 'remote'), 11);
+    // A reload doesn't unmount, so leaving the page keeps the time too.
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')));
+    const stored = await page.evaluate(() => Object.values({ ...sessionStorage }).join());
+    expect(stored).toContain('"left":');
+    await first.unmount();
+    await page.evaluate(() => {
+      const now = performance.now.bind(performance);
+      performance.now = () => now() + 2 * 60_000;
+    });
+
+    await mount(<AppRoutes />, routeOf('window'));
+
+    expect(await scrollTop(await notesBox(page, 'window'))).toBe(0);
   });
 
   test('Notes_WhenEditedInBetween_ShouldStartAtTheNearestPartThatExists', async ({

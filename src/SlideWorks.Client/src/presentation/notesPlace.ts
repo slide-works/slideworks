@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef } from 'react';
 
 // The speaker's place in the notes: which part (a paragraph, or one item of a list) is at the top of the box that
-// scrolls them, and how far into it. It stays there when the box or the text changes size, and is kept per deck so that
-// the other page (the remote or the presenter window) starts there too.
+// scrolls them, and how far into it. It stays there when the box or the text changes size, and is kept per deck for a
+// short while so that the other page (the remote or the presenter window), or a reload, starts there too.
 
 export type NotesSlide = { deck: string; slide: string };
 
@@ -15,8 +15,17 @@ export function notesSlide(
   return { deck: view.id, slide: JSON.stringify([number, shown?.layout, shown?.headline]) };
 }
 
-// part null: the very top.
-type Place = { slide: string; part: number | null; into: number };
+// part null: the very top. left: when the page showing it went away.
+type Place = { slide: string; part: number | null; into: number; left?: number };
+
+// An older place is from an earlier talk.
+const KEPT_MS = 60_000;
+
+// Milliseconds that carry over a reload. Only ever compared with each other.
+const stamp = () => performance.timeOrigin + performance.now();
+
+// The box of a new slide is held until it has been this long without scrolling.
+const FLICK_MS = 150;
 
 const keyOf = (deck: string) => `slideworks.notesPlace.${deck}`;
 
@@ -70,9 +79,27 @@ export function useNotesPlace<T extends HTMLElement>(
 ) {
   const ref = useRef<T>(null);
   const kept = useRef<(Place & { deck: string }) | null>(null);
-  const touched = useRef(false);
+  // The fingers that came down on the box and haven't lifted.
+  const fingers = useRef(new Set<number>());
+  // A finger stopped the box being put right.
+  const owed = useRef(false);
+  const lifted = useRef(() => {});
+  const shown = useRef<string>(undefined);
   const deck = at?.deck;
   const slide = at?.slide;
+
+  useLayoutEffect(() => {
+    const leave = () => {
+      if (!kept.current) return;
+      const { deck, ...place } = kept.current;
+      write(deck, { ...place, left: stamp() });
+    };
+    window.addEventListener('pagehide', leave);
+    return () => {
+      window.removeEventListener('pagehide', leave);
+      leave();
+    };
+  }, []);
 
   useLayoutEffect(() => {
     const box = ref.current;
@@ -82,20 +109,40 @@ export function useNotesPlace<T extends HTMLElement>(
       kept.current = { ...place, deck };
       write(deck, place);
     };
-    let place = kept.current?.deck === deck ? kept.current : read(deck);
+    let place: Place | null = kept.current?.deck === deck ? kept.current : null;
+    if (!place) {
+      const stored = read(deck);
+      if (stored?.left !== undefined && stamp() - stored.left < KEPT_MS) place = stored;
+    }
     if (place?.slide !== slide) place = { slide, part: null, into: 0 };
     keep(place);
 
     // What the box was last seen as, to tell the person's scrolling from a resize's and from our own.
     const seen = { size: '', top: 0 };
-    const restore = () => {
-      // Never under a finger, and not while the box is hidden.
-      if (touched.current || box.clientHeight === 0 || !kept.current) return;
-      scrollTo(box, kept.current);
+    const restore = (evenUnderAFinger = false) => {
+      // Not while the box is hidden.
+      if (box.clientHeight === 0 || !kept.current) return;
+      owed.current = !evenUnderAFinger && fingers.current.size > 0;
+      if (!owed.current) scrollTo(box, kept.current);
       seen.size = sizeOf(box);
       seen.top = box.scrollTop;
     };
+    // A flick still running when the slide changes would carry on into the new notes: put the box back until it stops.
+    let held: number | undefined;
+    const letGo = () => {
+      window.clearTimeout(held);
+      held = undefined;
+    };
+    const hold = () => {
+      letGo();
+      held = window.setTimeout(letGo, FLICK_MS);
+    };
     const onScroll = () => {
+      if (held !== undefined) {
+        restore(true);
+        hold();
+        return;
+      }
       const now = sizeOf(box);
       if (now !== seen.size) {
         seen.size = now;
@@ -103,18 +150,44 @@ export function useNotesPlace<T extends HTMLElement>(
       }
       if (box.scrollTop === seen.top) return;
       seen.top = box.scrollTop;
+      owed.current = false;
       keep(measure(box, slide));
     };
     const onTouch = (event: TouchEvent) => {
-      touched.current = event.touches.length > 0;
+      // A new touch wins.
+      letGo();
+      // Forget any finger that left the screen without us hearing of it.
+      const down = new Set([...event.touches].map((touch) => touch.identifier));
+      for (const id of fingers.current) if (!down.has(id)) fingers.current.delete(id);
+      // The end is heard on what was touched: a new slide can take that out of the box.
+      const target = event.target!;
+      for (const { identifier } of event.changedTouches) {
+        fingers.current.add(identifier);
+        const up = (end: Event) => {
+          const gone = [...(end as TouchEvent).changedTouches];
+          if (!gone.some((touch) => touch.identifier === identifier)) return;
+          target.removeEventListener('touchend', up);
+          target.removeEventListener('touchcancel', up);
+          if (fingers.current.delete(identifier) && fingers.current.size === 0) lifted.current();
+        };
+        target.addEventListener('touchend', up, { passive: true });
+        target.addEventListener('touchcancel', up, { passive: true });
+      }
+    };
+    lifted.current = () => {
+      if (owed.current) restore();
     };
 
-    restore();
-    const resizes = new ResizeObserver(restore);
+    const changed = shown.current !== undefined && shown.current !== `${deck} ${slide}`;
+    shown.current = `${deck} ${slide}`;
+    // A flick still running would carry on into the new notes; a box that stops scrolling for a moment drops it.
+    restore(changed);
+    if (changed) hold();
+    const resizes = new ResizeObserver(() => restore());
     resizes.observe(box);
     box.addEventListener('scroll', onScroll, { passive: true });
-    const touches = ['touchstart', 'touchend', 'touchcancel'] as const;
-    for (const type of touches) box.addEventListener(type, onTouch, { passive: true });
+    box.addEventListener('touchstart', onTouch, { passive: true });
+    box.addEventListener('wheel', letGo, { passive: true });
     // A font that arrives late wraps the lines anew without resizing the box.
     let gone = false;
     void document.fonts.ready.then(() => {
@@ -122,9 +195,12 @@ export function useNotesPlace<T extends HTMLElement>(
     });
     return () => {
       gone = true;
+      letGo();
+      box.removeEventListener('wheel', letGo);
       resizes.disconnect();
       box.removeEventListener('scroll', onScroll);
-      for (const type of touches) box.removeEventListener(type, onTouch);
+      box.removeEventListener('touchstart', onTouch);
+      lifted.current = () => {};
     };
   }, [deck, slide, notes, size]);
 
