@@ -1,4 +1,4 @@
-import { useId, useState, type FunctionComponent } from 'react';
+import { useId, type FunctionComponent } from 'react';
 import type { MoveNotice } from '../useMoves';
 import { openTo } from './openTo';
 
@@ -20,7 +20,6 @@ export const SharedNotice: FunctionComponent<SharedNoticeProps> = ({
   dismiss,
 }) => {
   const words = useId();
-  const [undoAsked, setUndoAsked] = useState(false);
   // aria-disabled, not disabled: the button keeps the focus while the change is out, and after one that fails.
   const unlessBusy = (act: () => void) => () => {
     if (!busy) act();
@@ -37,9 +36,9 @@ export const SharedNotice: FunctionComponent<SharedNoticeProps> = ({
           “{notice.deckTitle}” is now shared with {openTo(notice.newAccess)}
         </p>
         <p className="m-0">It’s inside “{notice.parentTitle}”.</p>
-        {/* The page's alert reads it out. It is here too because that alert can be off the screen. */}
-        {undoAsked && error !== null && (
-          <p className="m-0 text-bad" aria-hidden="true" data-testid="shared-notice-error">
+        {/* Why Undo failed. No alert of its own: the notice is a status, so it is read out from here. */}
+        {error !== null && (
+          <p className="m-0 text-bad" data-testid="shared-notice-error">
             {error}
           </p>
         )}
@@ -50,10 +49,7 @@ export const SharedNotice: FunctionComponent<SharedNoticeProps> = ({
         aria-describedby={words}
         aria-disabled={busy}
         data-testid="shared-notice-undo"
-        onClick={unlessBusy(() => {
-          setUndoAsked(true);
-          undo();
-        })}
+        onClick={unlessBusy(undo)}
       >
         Undo
       </button>

@@ -107,8 +107,11 @@ test('an Undo that fails shows the server’s words and keeps the notice', async
 
   await undo(page).click();
 
-  await expect(page.getByRole('alert')).toHaveText('Folder not found');
-  await expect(page.getByTestId('shared-notice-error')).toHaveText('Folder not found');
+  // Once on the page, and inside the status that reads it out.
+  await expect(page.getByText('Folder not found')).toHaveCount(1);
+  await expect(page.getByRole('status').filter({ has: undo(page) })).toContainText(
+    'Folder not found',
+  );
   await expect(undo(page)).toHaveAttribute('aria-disabled', 'false');
   await expect(undo(page)).toBeFocused();
 });
