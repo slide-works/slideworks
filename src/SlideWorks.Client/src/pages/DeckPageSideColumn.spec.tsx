@@ -156,6 +156,28 @@ test('DeckPage_Activity_WhenTheDeckChangesUnderTheDialog_ShouldShowTheNewChange'
   await expect(page.getByTestId('activity-all')).toBeFocused();
 });
 
+test('Activity_WhenTheDeckChangesUnderTheDialog_ShouldRaiseTheCount', async ({ mount, page }) => {
+  const hub = await stubDeckHub(page);
+  const repeated: ActivityRow = { ...deckPage.activity[0]!, summary: 'added a slide' };
+  let view: DeckPageView = { ...deckPage, activity: [repeated, ...changes(6)] };
+  await stubApi(page, stubs(view));
+  await page.route(`**${deckPath}`, (route) => route.fulfill({ json: view }));
+  await mount(<AppRoutes />, route);
+  await expect.poll(() => hub.joined).toEqual([deckPage.id]);
+  await page.getByTestId('activity-all').click();
+  const dialog = page.getByTestId('activity-dialog');
+  const newest = dialog.getByTestId('activity-row').first();
+  await expect(dialog.getByTestId('activity-row')).toHaveCount(7);
+  await expect(newest).not.toContainText('×');
+
+  view = { ...view, activity: [{ ...repeated, atLabel: 'just now' }, ...view.activity] };
+  hub.push({ type: 'deckChanged', deckId: deckPage.id });
+
+  await expect(newest).toContainText('added a slide ×2');
+  await expect(newest).toContainText('just now');
+  await expect(dialog.getByTestId('activity-row')).toHaveCount(7);
+});
+
 test('DeckPage_Activity_ShouldShowPeoplesAvatarsAndAnAiTileForAgents', async ({ mount, page }) => {
   const person: ActivityRow = {
     actor: 'Ada Brooks',

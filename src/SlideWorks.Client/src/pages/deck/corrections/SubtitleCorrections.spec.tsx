@@ -6,6 +6,7 @@ import {
   deckCorrectionsView,
   putDeckCorrectionsRequest,
 } from '../../../test-support/fixtures/deckCorrections';
+import { PHONE, expectNoSidewaysScroll, expectTouchSize } from '../../../test-support/phone';
 import { SubtitleCorrections } from './SubtitleCorrections';
 import { SUBTITLE_CORRECTIONS_TEST_IDS as IDS } from './subtitleCorrectionsTestIds';
 
@@ -140,6 +141,43 @@ test('SubtitleCorrections_When_AtTheMaximum_Should_DisableAdd', async ({ mount, 
   await expect(page.getByTestId(IDS.suggestion).first()).toBeDisabled();
   await page.getByTestId(IDS.remove(1)).click();
   await expect(page.getByTestId(IDS.add)).toBeEnabled();
+});
+
+test('SubtitleCorrections_AtEverySize_ShouldLabelBothBoxes', async ({ mount, page }) => {
+  await stub(page, deckCorrectionsView());
+  await mount(<SubtitleCorrections deckId={DECK} />);
+
+  for (const width of [1280, 360, 320]) {
+    await page.setViewportSize({ width, height: 740 });
+    for (const [label, input, name] of [
+      ['Heard', page.getByTestId(IDS.heard(2)), 'Heard, correction 2'],
+      ['Meant', page.getByTestId(IDS.meant(2)), 'Meant, correction 2'],
+    ] as const) {
+      await expect(input).toHaveAccessibleName(name);
+      const text = page.getByTestId(IDS.row(2)).getByText(label, { exact: true });
+      await expect(text).toBeVisible();
+      const over = (await text.boundingBox())!;
+      const box = (await input.boundingBox())!;
+      expect(over.y + over.height, `${label} at ${width}px`).toBeLessThanOrEqual(box.y);
+      expect(Math.abs(over.x - box.x), `${label} at ${width}px`).toBeLessThanOrEqual(1);
+    }
+    await expectNoSidewaysScroll(page);
+  }
+});
+
+test.describe('on a phone', () => {
+  test.use(PHONE);
+
+  test('SubtitleCorrections_OnATouchScreen_ShouldGiveAddAndRemoveATouchTarget', async ({
+    mount,
+    page,
+  }) => {
+    await stub(page, deckCorrectionsView());
+    await mount(<SubtitleCorrections deckId={DECK} />);
+
+    await expectTouchSize(page.getByTestId(IDS.add));
+    await expectTouchSize(page.getByTestId(IDS.remove(1)));
+  });
 });
 
 const REFUSALS: ReadonlyArray<[string, string]> = [

@@ -36,9 +36,36 @@ function rowKeys(rows: ActivityRow[]): string[] {
   return oldestFirst.reverse();
 }
 
+// A line of the list: a change, and how many times in a row it was made. `row` is the newest of them.
+type Change = { key: string; row: ActivityRow; count: number };
+
+// The same person or agent saying the same thing. Rows carry no id for who made them, so two people with one name are
+// told apart by isMe and their avatar.
+function sameChange(a: ActivityRow, b: ActivityRow): boolean {
+  const who = (row: ActivityRow) =>
+    JSON.stringify([row.actorKind, row.actor, row.isMe, row.avatar ?? null]);
+  return a.summary === b.summary && who(a) === who(b);
+}
+
+// Repeats in a row become one line. It is keyed by its oldest row, so it stays the same line as the count rises.
+function merged(rows: ActivityRow[]): Change[] {
+  const keys = rowKeys(rows);
+  const changes: Change[] = [];
+  rows.forEach((row, index) => {
+    const last = changes.at(-1);
+    if (last && sameChange(last.row, row)) {
+      last.count += 1;
+      last.key = keys[index];
+    } else {
+      changes.push({ key: keys[index], row, count: 1 });
+    }
+  });
+  return changes;
+}
+
 // One change: "Claude added slide 16 · 2 min ago · via MCP". A person's own change (isMe, set by the server) reads
 // "You", on an owner's or a writer's page alike; anyone else's reads by name. An agent keeps the AI tile.
-function Row({ row }: { row: ActivityRow }) {
+function Row({ row, count }: { row: ActivityRow; count: number }) {
   return (
     <li data-testid="activity-row" className="flex gap-2.5 text-meta">
       <span aria-hidden className="shrink-0">
@@ -58,6 +85,7 @@ function Row({ row }: { row: ActivityRow }) {
       <span className="min-w-0 wrap-anywhere">
         <span className="text-ink">
           <b className="font-semibold">{row.isMe ? 'You' : row.actor}</b> {row.summary}
+          {count > 1 && <span className="font-semibold"> ×{count}</span>}
         </span>
         <span className="sr-only"> · </span>
         <span className="block text-xs text-ink-muted">
@@ -78,8 +106,8 @@ function Row({ row }: { row: ActivityRow }) {
 // card opens them all in a dialog, which follows the page's re-reads while it is open.
 export function ActivityFeed({ rows }: ActivityFeedProps) {
   const [open, setOpen] = useState(false);
-  const keys = rowKeys(rows);
-  const more = rows.length > SHORT;
+  const changes = merged(rows);
+  const more = changes.length > SHORT;
   return (
     <section
       data-testid="deck-activity"
@@ -90,8 +118,8 @@ export function ActivityFeed({ rows }: ActivityFeedProps) {
         <p className="text-meta text-ink-faint">Nothing yet.</p>
       ) : (
         <ul className="grid gap-3">
-          {rows.slice(0, SHORT).map((row, index) => (
-            <Row key={keys[index]} row={row} />
+          {changes.slice(0, SHORT).map(({ key, row, count }) => (
+            <Row key={key} row={row} count={count} />
           ))}
         </ul>
       )}
@@ -135,15 +163,16 @@ export function ActivityFeed({ rows }: ActivityFeedProps) {
                 Close
               </button>
             </div>
-            {/* A tab stop, so the keyboard can scroll it. */}
+            {/* A tab stop, so the keyboard can scroll it. relative keeps the rows' screen reader text (absolutely placed)
+                inside the list, or it would stretch the dialog below the last change. */}
             <ul
               data-testid="activity-dialog-list"
               tabIndex={0}
               aria-label="Changes"
-              className="grid grid-cols-1 content-start gap-3 overflow-y-auto p-4"
+              className="relative grid grid-cols-1 content-start gap-3 overflow-y-auto p-4"
             >
-              {rows.map((row, index) => (
-                <Row key={keys[index]} row={row} />
+              {changes.map(({ key, row, count }) => (
+                <Row key={key} row={row} count={count} />
               ))}
             </ul>
           </div>

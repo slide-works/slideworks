@@ -54,30 +54,36 @@ export function SubtitleCorrections({ deckId }: { deckId: string }) {
               const text = `${row.heard} => ${row.meant}`;
               return (
                 <li key={row.key} data-testid={IDS.row(n)} className="flex flex-wrap gap-2">
-                  <input
-                    data-testid={IDS.heard(n)}
-                    ref={(element) => {
-                      if (element) heardInputs.current.set(row.key, element);
-                      else heardInputs.current.delete(row.key);
-                    }}
-                    aria-label={`Heard, correction ${n}`}
-                    value={row.heard}
-                    onChange={(event) => change(row.key, 'heard', event.target.value)}
-                    className="field min-w-0 flex-1"
-                  />
-                  <input
-                    data-testid={IDS.meant(n)}
-                    aria-label={`Meant, correction ${n}`}
-                    value={row.meant}
-                    onChange={(event) => change(row.key, 'meant', event.target.value)}
-                    className="field min-w-0 flex-1"
-                  />
+                  <label className="grid min-w-0 flex-1 gap-1">
+                    <span className="text-xs text-ink-muted">Heard</span>
+                    <input
+                      data-testid={IDS.heard(n)}
+                      ref={(element) => {
+                        if (element) heardInputs.current.set(row.key, element);
+                        else heardInputs.current.delete(row.key);
+                      }}
+                      aria-label={`Heard, correction ${n}`}
+                      value={row.heard}
+                      onChange={(event) => change(row.key, 'heard', event.target.value)}
+                      className="field w-full min-w-0"
+                    />
+                  </label>
+                  <label className="grid min-w-0 flex-1 gap-1">
+                    <span className="text-xs text-ink-muted">Meant</span>
+                    <input
+                      data-testid={IDS.meant(n)}
+                      aria-label={`Meant, correction ${n}`}
+                      value={row.meant}
+                      onChange={(event) => change(row.key, 'meant', event.target.value)}
+                      className="field w-full min-w-0"
+                    />
+                  </label>
                   <button
                     type="button"
                     data-testid={IDS.remove(n)}
                     aria-label={`Remove correction ${text}`}
                     onClick={() => remove(row.key)}
-                    className="text-accent"
+                    className="tap self-end py-2 text-accent"
                   >
                     Remove
                   </button>
@@ -91,7 +97,7 @@ export function SubtitleCorrections({ deckId }: { deckId: string }) {
               data-testid={IDS.add}
               disabled={rows.length >= state.max}
               onClick={() => addRow()}
-              className="text-accent disabled:text-ink-faint"
+              className="tap text-accent disabled:text-ink-faint"
             >
               Add correction
             </button>
