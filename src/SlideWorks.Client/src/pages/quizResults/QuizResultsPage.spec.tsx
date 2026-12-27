@@ -94,7 +94,8 @@ test('keeps the names in view with twenty questions', async ({ mount, page }) =>
   await mount(<AppRoutes />, route);
   const rows = page.getByTestId(IDS.person);
   await expect(rows).toHaveCount(100);
-  const name = page.getByTestId(IDS.name).nth(1);
+  // The cell, not the name in it: the width of the place before the name moves when the web font arrives.
+  const name = page.getByTestId(IDS.person).nth(1).locator('th');
   const before = (await name.boundingBox())!;
   const lastQuestion = page.getByTestId(IDS.question).nth(19);
   await expect(lastQuestion).not.toBeInViewport();
