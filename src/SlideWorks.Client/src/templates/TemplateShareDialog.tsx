@@ -6,6 +6,7 @@ import { ModalDialog } from '../components/sharing/ModalDialog';
 import { Refusal } from '../components/sharing/Refusal';
 import { refusalWords } from '../components/sharing/shareListRequest';
 import { useCopyText } from '../components/useCopyText';
+import { pinFoot } from '../playbooks/sharing/pinFoot';
 import { ApiError } from '../api/client';
 import { templatesApi } from './api';
 import { TEMPLATES_TEST_IDS } from './testIds';
@@ -182,14 +183,6 @@ export function TemplateShareDialog({ templateId, name, onClose }: TemplateShare
                   )}
                 </LevelOption>
               ))}
-              {error !== null && viewersError === null && (
-                <Refusal>
-                  <b>Not saved.</b>
-                  <p role="alert" data-testid="template-share-error">
-                    {refusalWords(error)}
-                  </p>
-                </Refusal>
-              )}
             </fieldset>
             {shown.level === 'link' && <LinkRow link={link} />}
           </>
@@ -225,23 +218,42 @@ export function TemplateShareDialog({ templateId, name, onClose }: TemplateShare
         )}
       </div>
 
-      <footer className="flex items-center gap-3 border-t border-edge px-[18px] py-3">
+      {/* With room, the note and Done are one pinned foot. On a small or short screen only Done and a refusal are
+          pinned: the note there is tall, and tall enough at large text to cover the dialog. */}
+      <footer
+        ref={pinFoot}
+        className="contents sm:[@media(min-height:32rem)]:dialog-foot sm:[@media(min-height:32rem)]:flex sm:[@media(min-height:32rem)]:flex-wrap sm:[@media(min-height:32rem)]:items-center sm:[@media(min-height:32rem)]:gap-3 sm:[@media(min-height:32rem)]:px-[18px]"
+      >
         <p
           id={noteId}
           data-testid="template-share-note"
-          className="flex-1 text-[12.5px] text-ink-muted"
+          className="flex-1 border-t border-edge px-[18px] py-3 text-[12.5px] text-ink-muted sm:[@media(min-height:32rem)]:border-0 sm:[@media(min-height:32rem)]:p-0"
         >
           People you share with can use the template, not edit it. Anyone who can see a deck sees it
           in this template, shared or not.
         </p>
-        <button
-          type="button"
-          data-testid="template-share-done"
-          className="btn-primary py-1.5"
-          onClick={() => void done()}
+        {/* A section for its ref's type, which is the one `pinFoot` takes. */}
+        <section
+          ref={pinFoot}
+          className="dialog-foot flex flex-wrap items-center justify-end gap-2 px-[18px] sm:[@media(min-height:32rem)]:contents"
         >
-          Done
-        </button>
+          {error !== null && viewersError === null && (
+            <Refusal className="order-first max-h-[35dvh] w-full overflow-y-auto">
+              <b>Not saved.</b>
+              <p role="alert" data-testid="template-share-error">
+                {refusalWords(error)}
+              </p>
+            </Refusal>
+          )}
+          <button
+            type="button"
+            data-testid="template-share-done"
+            className="btn-primary py-1.5"
+            onClick={() => void done()}
+          >
+            Done
+          </button>
+        </section>
       </footer>
     </ModalDialog>
   );

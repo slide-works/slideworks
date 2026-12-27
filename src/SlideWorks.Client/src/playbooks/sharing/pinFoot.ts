@@ -3,7 +3,8 @@
 export function pinFoot(foot: HTMLElement) {
   const scroller = foot.closest<HTMLElement>('.overflow-y-auto')!;
   const observer = new ResizeObserver(() => {
-    scroller.style.scrollPaddingBottom = `${foot.offsetHeight + 8}px`;
+    // A foot with no box of its own (`display: contents`) leaves the padding to the one that has.
+    if (foot.offsetHeight > 0) scroller.style.scrollPaddingBottom = `${foot.offsetHeight + 8}px`;
   });
   observer.observe(foot);
   return () => {

@@ -27,6 +27,21 @@ export async function expectTouchSize(locator: Locator) {
   expect(box.height).toBeGreaterThanOrEqual(43.9);
 }
 
+// On screen with nothing drawn over it, so the pinned foot does not hide it.
+export async function expectUncovered(locator: Locator) {
+  await expect(locator).toBeInViewport({ ratio: 1 });
+  await expect
+    .poll(() =>
+      locator.evaluate((el) => {
+        const { left, right, top, bottom } = el.getBoundingClientRect();
+        return [top + 2, bottom - 2].every((y) =>
+          el.contains(document.elementFromPoint((left + right) / 2, y)),
+        );
+      }),
+    )
+    .toBe(true);
+}
+
 // `button` is on screen as the dialog opens, nothing is cut off sideways, and neither the dialog nor a list in it
 // scrolls further than what it shows: hidden text that escapes a list would leave blank space to scroll into.
 export async function expectDialogFits(dialog: Locator, button: Locator) {

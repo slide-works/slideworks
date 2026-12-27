@@ -1,6 +1,7 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ModalDialog } from '../components/sharing/ModalDialog';
+import { pinFoot } from '../playbooks/sharing/pinFoot';
 import { templatesApi } from './api';
 import { refusalText } from './list/refusalText';
 import { TEMPLATES_TEST_IDS } from './testIds';
@@ -55,7 +56,7 @@ export function NewTemplateDialog({ builtIn, initialBuiltIn, onClose }: NewTempl
       widthClassName="max-w-lg"
       onClose={onClose}
     >
-      <form className="grid max-h-[calc(100dvh-3rem)] overflow-y-auto" onSubmit={create}>
+      <form className="grid" onSubmit={create}>
         <header className="grid gap-0.5 border-b border-edge px-5 py-3">
           <h2 id={titleId} className="text-base font-bold text-ink">
             New template
@@ -107,24 +108,31 @@ export function NewTemplateDialog({ builtIn, initialBuiltIn, onClose }: NewTempl
               </label>
             ))}
           </fieldset>
+        </div>
+        <footer ref={pinFoot} className="dialog-foot flex flex-wrap items-center justify-end gap-2">
           {error !== null && (
-            <p id={errorId} role="alert" className="text-meta text-bad">
+            <p
+              id={errorId}
+              role="alert"
+              className="mr-auto max-h-[35dvh] overflow-y-auto text-meta wrap-anywhere text-bad"
+            >
               {error}
             </p>
           )}
-        </div>
-        <footer className="flex justify-end gap-2 border-t border-edge px-5 py-3">
-          <button type="button" className="btn-ghost" onClick={onClose}>
-            Cancel
-          </button>
-          <button
-            type="submit"
-            data-testid={TEMPLATES_TEST_IDS.newCreate}
-            className="btn-primary"
-            disabled={saving || picked === ''}
-          >
-            Create draft
-          </button>
+          {/* The two buttons wrap together, never one alone. */}
+          <span className="flex gap-2">
+            <button type="button" className="btn-ghost" onClick={onClose}>
+              Cancel
+            </button>
+            <button
+              type="submit"
+              data-testid={TEMPLATES_TEST_IDS.newCreate}
+              className="btn-primary"
+              disabled={saving || picked === ''}
+            >
+              Create draft
+            </button>
+          </span>
         </footer>
       </form>
     </ModalDialog>

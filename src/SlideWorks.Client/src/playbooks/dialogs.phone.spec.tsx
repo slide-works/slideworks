@@ -10,6 +10,7 @@ import {
   expectDialogFits,
   expectNoSidewaysScroll,
   expectTouchSize,
+  expectUncovered,
   fontsLoaded,
 } from '../test-support/phone';
 import { stubPagesApi } from '../test-support/stubPagesApi';
@@ -68,21 +69,6 @@ const SIZES = [
 ] as const;
 
 const enlarge = (page: Page) => page.addStyleTag({ content: 'html { font-size: 200% }' });
-
-// On screen with nothing drawn over it, so the pinned foot does not hide it.
-async function expectUncovered(locator: Locator) {
-  await expect(locator).toBeInViewport({ ratio: 1 });
-  await expect
-    .poll(() =>
-      locator.evaluate((el) => {
-        const { left, right, top, bottom } = el.getBoundingClientRect();
-        return [top + 2, bottom - 2].every((y) =>
-          el.contains(document.elementFromPoint((left + right) / 2, y)),
-        );
-      }),
-    )
-    .toBe(true);
-}
 
 // `fits` is false where text at 200% makes a row the dialog shares with others, or a file's own lines, wider than its
 // box; the buttons are still checked.
