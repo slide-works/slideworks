@@ -51,9 +51,10 @@ const JOIN_BAR_FAILED = "Couldn't change the join code on the screen. Try again.
 // Dark across the whole screen, with the content kept to a phone's width.
 const PAGE_CLASS =
   'flex h-dvh w-full flex-col bg-slate-950 px-[max(0px,calc(50%-14rem))] text-slate-100';
-// Held sideways, the slide takes the left half and the notes and buttons the right, across the whole screen.
+// Held sideways, or on a wide touch screen, the slide takes the left half and the notes and buttons the right, across
+// the whole screen.
 const SIDEWAYS_CLASS =
-  'sideways:grid sideways:grid-cols-2 sideways:grid-rows-[auto_minmax(0,1fr)_auto] sideways:px-0';
+  'sideways:grid pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:grid sideways:grid-cols-2 pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:grid-cols-2 sideways:grid-rows-[auto_minmax(0,1fr)_auto] pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:grid-rows-[auto_minmax(0,1fr)_auto] sideways:px-0 pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:px-0';
 
 // On a short touch screen the space between the parts closes up, so two lines of notes stay in view with two strips
 // folded at 320x568. No button gets smaller.
@@ -379,7 +380,7 @@ function SpeakerMode({
       {showSheet && (
         <div
           ref={sheetRef}
-          className="min-h-0 flex-1 overflow-auto sideways:col-span-2 sideways:row-span-3"
+          className="min-h-0 flex-1 overflow-auto sideways:col-span-2 pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:col-span-2 sideways:row-span-3 pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:row-span-3"
         >
           <SlidesSheet
             view={view}
@@ -398,7 +399,7 @@ function SpeakerMode({
       )}
       {/* Hidden, not removed, behind the slides sheet: a strip stays folded or open as the speaker left it. */}
       <div ref={remoteRef} hidden={showSheet} className="contents">
-        <div className="min-w-0 sideways:col-start-1 sideways:row-start-1">
+        <div className="min-w-0 sideways:col-start-1 pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:col-start-1 sideways:row-start-1 pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:row-start-1">
           <StatusBar
             status={status}
             timerState={state.timer.state}
@@ -411,15 +412,15 @@ function SpeakerMode({
             onTimerTap={onTimerTap}
           />
         </div>
-        <div className="min-w-0 sideways:col-start-2 sideways:row-start-1 sideways:pt-2">
+        <div className="min-w-0 sideways:col-start-2 pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:col-start-2 sideways:row-start-1 pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:row-start-1 sideways:pt-2 pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:pt-2">
           {other !== null && <ControlBanner name={other.name} onTakeControl={takeControl} />}
         </div>
         {/* The middle scrolls when it is too tall, so the buttons stay on screen and the notes keep some room. */}
         <div
           data-testid="speaker-middle"
-          className="flex min-h-0 flex-1 flex-col overflow-y-auto sideways:contents"
+          className="flex min-h-0 flex-1 flex-col overflow-y-auto sideways:contents pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:contents"
         >
-          <div className="mt-2 grid shrink-0 gap-3 pointer-coarse:[@media(max-height:600px)]:mt-1 pointer-coarse:[@media(max-height:600px)]:gap-1 sideways:col-start-1 sideways:row-span-2 sideways:row-start-2 sideways:min-h-0 sideways:content-start sideways:overflow-y-auto">
+          <div className="mt-2 grid shrink-0 gap-3 pointer-coarse:[@media(max-height:600px)]:mt-1 pointer-coarse:[@media(max-height:600px)]:gap-1 sideways:col-start-1 pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:col-start-1 sideways:row-span-2 pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:row-span-2 sideways:row-start-2 pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:row-start-2 sideways:min-h-0 pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:min-h-0 sideways:content-start pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:content-start sideways:overflow-y-auto pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:overflow-y-auto">
             <PresenterWindowNote
               onClosed={() => (other ? focusTakeControl() : nextRef.current?.focus())}
             />
@@ -444,7 +445,10 @@ function SpeakerMode({
                 </p>
               </div>
             )}
-            <NowSlide view={view} slide={state.slide} step={state.step} black={state.black} />
+            {/* A foldable's cover screen is wide and short: a narrower slide leaves room for the notes. */}
+            <div className="mx-auto w-full pointer-coarse:[@media(orientation:portrait)_and_(min-width:440px)_and_(max-width:599px)_and_(max-height:700px)]:max-w-[calc(75dvh-90px)]">
+              <NowSlide view={view} slide={state.slide} step={state.step} black={state.black} />
+            </div>
             <NextRow
               view={view}
               slide={state.slide}
@@ -453,7 +457,7 @@ function SpeakerMode({
               skipDeepDives={skip}
             />
           </div>
-          <div className="flex grow flex-col sideways:col-start-2 sideways:row-start-2 sideways:min-h-0 sideways:overflow-y-auto">
+          <div className="flex grow flex-col sideways:col-start-2 pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:col-start-2 sideways:row-start-2 pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:row-start-2 sideways:min-h-0 pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:min-h-0 sideways:overflow-y-auto pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:overflow-y-auto">
             {/* While another phone holds control, nothing here may change the talk: a disabled fieldset disables
                   every button inside it, the Q&A sheet's too. */}
             <StripRow disabled={other !== null}>
@@ -475,7 +479,7 @@ function SpeakerMode({
             </div>
           </div>
         </div>
-        <div className="min-w-0 sideways:col-start-2 sideways:row-start-3">
+        <div className="min-w-0 sideways:col-start-2 pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:col-start-2 sideways:row-start-3 pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:row-start-3">
           {(error || refreshFailed) && (
             <p data-testid="speaker-error" role="alert" className="mx-4 mt-2 text-sm text-red-300">
               {error || REFRESH_FAILED}
