@@ -105,7 +105,17 @@ export function Player({
   const session = useLiveSessionContext();
   const live = session.live;
   const ownPosition = useRef<PlayerPosition>(FIRST_POSITION);
-  const liveDrive = useLiveDrive(deck.id, live && !audience, ownPosition, session.reportError);
+  const isQuiz = useCallback(
+    (slide: number) => deck.slides[slide - 1]?.layout === 'quiz',
+    [deck.slides],
+  );
+  const liveDrive = useLiveDrive(
+    deck.id,
+    live && !audience,
+    ownPosition,
+    session.reportError,
+    isQuiz,
+  );
   const control = audience ?? liveDrive;
   const navigation = usePlayerNavigation(
     stepCounts,
