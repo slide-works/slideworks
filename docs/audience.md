@@ -1,11 +1,11 @@
 # The audience
 
-How guests join a live talk from their phones, answer polls and other questions, ask questions and react.
+How guests join a live talk from their phones, answer polls and other questions, play a quiz, ask questions and react.
 
 ## Joining
 
 - Every deck has a standing six-digit join code. **Go live** (the live chip in the player) opens a session behind it, and **End** closes it. Guests who arrive before Go live wait in a lobby.
-- A guest opens `/join` and types the code, or scans the QR code, which opens `/j/<code>`. There is no name and no account. The phone mirrors the slide on screen, with no notes, timer or other slides sent to it.
+- A guest opens `/join` and types the code, or scans the QR code, which opens `/j/<code>`. There is no account, and no name unless a [quiz](#quiz) gives them one. The phone mirrors the slide on screen, with no notes, timer or other slides sent to it.
 - The `join` layout shows the code, the QR code and, if the layout allows it, how many have joined. A deck setting puts a small QR code and the code on every slide while live.
 - The joined count, on the live chip and the `join` layout, counts each guest who joined the session once. It doesn't drop when a guest's phone locks or switches app, which closes the connection. A response rate still divides by the guests connected now.
 - Set `SLIDEWORKS_JOIN_URL` for a short join domain such as `https://slideworks.live`. See [`self-hosting.md`](self-hosting.md#live-audience-join) for DNS, TLS and what the proxy must keep.
@@ -18,7 +18,7 @@ How guests join a live talk from their phones, answer polls and other questions,
 - While the deck is live, a poll that opens on arrival opens when the presenter reaches its slide. A poll set to open by hand waits for Open. Either kind closes when the presenter moves to another slide. Coming back to a poll that opens on arrival reopens its round, with the answers it already had, so a poll is open whenever the presenter is on it; Close pressed on the slide holds until the presenter leaves. A phone that joined keeps showing the slide, and the poll card, with the question and the options, takes the place of the waiting card below it. A guest answers with a tap. Pick several has a Send button. A guest can change an answer while the poll is open, and each answer counts once. If the network drops as an answer is sent, the phone keeps it and sends it by itself while the round is still open, and it never replaces a newer answer given in the meantime.
 - The presenter window has a poll panel and the phone remote has a poll strip. Both open and close the poll, reveal the counts, show the correct answer and start a new round, and earlier rounds are kept. In the presenter window the keys are `P` (open or close), `R` (reveal) and `A` (show answer). New round has no key.
 - Only a person who can present the deck can run a poll, and the server checks it on every call. An agent with edit access can open and close a poll on a live deck (`open_poll`, `close_poll`) and read its results (`get_poll_results`), but can't reveal, show the answer or start a new round.
-- Counts a guest may not see are never sent to that guest, and nobody can list who picked what: results are totals only.
+- Counts a guest may not see are never sent to that guest, and nobody can list who picked what: results are totals only. A [quiz](#quiz) does record who answered what.
 - A guest can send 30 answers a minute. The server publishes new counts at most twice a second for each deck.
 - The response rate of each closed round (the guests who answered, out of the guests who had joined when it closed) is SW-6's Measure, a query in [`measures.md`](measures.md). The 1,000-voter load run is in [`load.md`](load.md).
 
@@ -151,6 +151,95 @@ An agent adds a question with `add_slide`. Its `poll` object takes `results` and
 - A grid gives each idea's average place. It leaves out the single dots, in `open_poll` and `close_poll` too.
 - A guess gives how many guessed in each part of the range, and the middle guess. It never gives the real number. An agent that can edit the deck has that from `update_poll`, and `open_poll` and `close_poll` return it in `settings`.
 - A pin gives its pins, grouped where they are close, and the busiest of nine parts of the picture.
+
+## Quiz
+
+A quiz is one slide, with the `quiz` layout, that holds 1 to 20 questions. Each question has 2 to 4 answers to pick one from, or is true or false. An agent writes it ([example](#adding-a-quiz-with-an-agent)). The room plays it on their phones, under names, for points. It runs only while the deck is live.
+
+The slide's steps are a start screen, each question in turn, a leaderboard after the questions that ask for one, and the winners. The leaderboard shows the top three and the biggest climb from below them. The winners are revealed third, second, first, one press each.
+
+### Running it
+
+Use the presenter window or the phone remote; the buttons are the same, in English.
+
+1. On the start screen, wait for people to join and pick names, then move on.
+2. A question shows **Get ready** for three seconds and then opens. A quiz set to open by hand waits for **Start the question** first. **Start the clock now** skips the wait.
+3. While it is open you have **Close question** and **Add 10 seconds**. It also closes by itself when the time runs out.
+4. Press **Show the answer**, then move on.
+5. At the winners, press once for each place.
+
+In the presenter window, `P` starts or closes a question, `A` shows the answer and → moves on. **Run this question again** replaces that question's answers. **Play the quiz again**, at the end, keeps the names and starts the points at zero. Both ask first.
+
+Moving to another slide closes an open question, and its answers count. Coming back to the quiz lands where you left it. Agents can't run a quiz: `open_poll` and `close_poll` are refused.
+
+### Scoring
+
+The first answer a guest sends is the one that counts, and they can't change it. A wrong answer or none scores nothing.
+
+| `scoring` | A right answer scores | Equal points | Default time per question |
+|---|---|---|---|
+| `speed` (default) | Up to 1,000, falling evenly to 0 at the time limit. Halfway through, 500 | Share a place | 20 s |
+| `accuracy` | 1,000 | Less total answering time places higher; equal time shares the place | 60 s |
+
+Added seconds count as part of the limit. In total answering time, a question someone didn't answer counts its whole limit, also one asked before they joined. Shared places are numbered 1, 1, 3. If nobody has a point, the winners slide says so and shows no podium.
+
+The right answers are only in the quiz's settings, never on the slide. Anyone who can open the deck can read the questions and options before the talk. A phone gets each question only when it comes up.
+
+If an answer key is wrong, have an agent correct it once that question has closed. Everyone's points in the game being played are counted again, and phones show the new standing within a few seconds. Earlier games and talks that have ended keep their points.
+
+### Names
+
+A guest picks a name of up to 20 characters, which everyone in the room can see. A name already taken gets a suggestion, and words on a block list are refused. They can change it on the start screen, while a question waits for its clock, on a leaderboard and at the winners.
+
+Names are also given to people who didn't choose one, such as `Calm Badger`: when their phone reaches the quiz after the start screen, or when they answer. The suggestions are in English in every language.
+
+You can take a name away with the ✕ beside it. The presenter window lists the names on its start screen; later, and on the phone remote, they are behind **Names**. That person gets a suggested name, keeps their points and can't pick the removed name again. A guest's name holds for every quiz in the same talk.
+
+### What guests are told
+
+Under the name box, a phone says that everyone in the room can see the name, and that the presenter can see what the guest answers, which is kept with the talk. Under a question it says "Your first tap counts." and that the presenter can see it. The privacy sheet on the phone says the same things, and that outside a quiz the presenter sees totals, not who answered what.
+
+A phone shows its own points and place once an answer is shown or a leaderboard is up, and at the winners after all three places are out. While nobody has a point, it shows no place. It never shows other people's names.
+
+### What is kept, and who can read it
+
+SlideWorks keeps each player's name, the random ID of their browser, and every answer with the time it took, including answers that a second run of a question replaced. Nothing expires, and nothing in the app removes them. Deleting the deck puts it in the Trash, where its results can't be opened, and restoring it brings them back.
+
+| Who | What they can read |
+|---|---|
+| The room | Names on the start screen, the leaderboard and the winners |
+| People who can present the deck | All names and standings during the talk. Afterwards, at `/decks/<deck id>/quiz-results`, who picked what each time the quiz was played. The deck page and the presenter's panel link to it |
+| The PDF, which only people who can present can download | The last talk's final leaderboard, ten rows at most, and no one's answers |
+| An agent that can edit the deck | `get_poll_results`: the first 50 places with names and points, and each question's totals. Not who picked what, or which option was right |
+
+The page anyone with the link can open shows no names.
+
+### Adding a quiz with an agent
+
+One `add_slide` call makes the whole quiz. As in the examples above, the deck id is left out.
+
+```json
+{
+  "layout": "quiz",
+  "slots": {
+    "title": "On-call basics: what did you learn?",
+    "questions": [
+      { "question": "Who do you page first when the site is down?", "options": ["The person on call", "Your manager", "The whole team"], "leaderboard": true },
+      { "question": "It is fine to roll back before you know the cause.", "kind": "true-false" },
+      { "question": "Where do you write down what happened?", "options": ["A private note", "The incident log"] }
+    ]
+  },
+  "quiz": { "scoring": "speed", "limit": 20, "opens": "onArrival", "correct": [1, 1, 2] }
+}
+```
+
+- `correct` has one number for each question, counted from 1. On a true-or-false question, 1 is True and 2 is False. It is required. `scoring` and `limit` default as in the table above, and `limit` is 5 to 600 seconds. `opens` is `onArrival` (the default) or `manual`.
+- The correct answers never go in `slots`.
+- `title` has to fit three lines on the start screen.
+- `leaderboard` can't be set on the last question, which the winners follow.
+- `add_slides` takes the same `quiz` object on each quiz entry.
+
+Change it with `update_slide`, which takes the slots, the slide's revision and, if settings change, `quiz`. What you leave out of `quiz` is kept, but changing any question's text, kind, options or order needs `quiz.correct` again. Once a question has been played in the current talk, you can only reword, and change `correct`, `limit` and `opens`; the number and order of questions and options, each question's kind, the leaderboards, the scoring and the layout stay. While a question is on, from **Get ready** until it closes, nothing on the slide can change, and it can't be deleted. `set_notes` and `move_slide` still work. `update_poll` and `add_poll_option` are refused on a quiz slide.
 
 ## Q&A and reactions
 

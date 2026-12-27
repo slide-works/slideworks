@@ -25,6 +25,7 @@ Guests scan a QR code or type a six-digit code, with no app and no account. They
 
 - follow the slides on their own phone
 - answer polls, rate statements, rank items, share out 100 points, place ideas on a 2×2 grid, guess a number, pin a spot on a picture and add to word clouds
+- play a timed quiz under a name, with a leaderboard and winners
 - ask questions, upvote other people's and send reactions
 - read translated slides, and live subtitles of what you say, in their own language
 
