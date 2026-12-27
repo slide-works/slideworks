@@ -405,6 +405,31 @@ test('says right or wrong with no place when the server gives none', async ({ mo
   await expect(at(page, IDS.verdict)).toHaveText('Not this time. The answer was “Roll it back”.');
 });
 
+// While nobody has a point everyone shares first, so no verdict names a place.
+for (const [sample, words] of [
+  ['shownRight', 'You got it.'],
+  ['shownWrong', 'Not this time. The answer was “Roll it back”.'],
+  ['shownNoAnswer', 'The answer was “Roll it back”.'],
+] as const) {
+  test(`leaves the place out of ${sample} while the best score is 0`, async ({ mount, page }) => {
+    const view = quizGuestView(sample);
+    await phone(page, mount, sample, {
+      view: { ...view, quiz: { ...view.quiz!, gained: 0, points: 0, place: 1 } },
+    });
+
+    await expect(at(page, IDS.verdict)).toHaveText(words);
+  });
+}
+
+test('gives someone with no points their place once others have some', async ({ mount, page }) => {
+  const view = quizGuestView('shownWrong');
+  await phone(page, mount, 'shownWrong', {
+    view: { ...view, quiz: { ...view.quiz!, gained: 0, points: 0, place: 31 } },
+  });
+
+  await expect(at(page, IDS.verdict)).toHaveText('Not this time. You’re 31st of 38.');
+});
+
 test('forgets the old answer when a question is played again', async ({ mount, page }) => {
   const { move } = await phone(page, mount, 'openSent');
   await expect(answer(page, 1)).toHaveAttribute('aria-pressed', 'true');

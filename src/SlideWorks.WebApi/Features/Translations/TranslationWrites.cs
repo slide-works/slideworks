@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Agoda.IoC.Core;
 using Microsoft.EntityFrameworkCore;
+using SlideWorks.Core.Polls.Quiz;
 using SlideWorks.Core.Slides;
 using SlideWorks.Core.Translations;
 using SlideWorks.WebApi.Data;
@@ -190,11 +191,25 @@ public class TranslationWrites(
                 return;
             }
             _merged = SlideTranslation.Merge(_layout, _slots, _entries, dropUnmatchedEmphasis: false);
-            var validation = SlideValidator.Validate(_layout, _merged.Slots, widths, Slide.Surface);
+            var validation = SlideValidator.Validate(_layout, _merged.Slots, widths, Slide.Surface, KeptTitle(_layout, language.Code));
             if (!validation.IsValid)
             {
                 throw new BadRequestException($"slide {Number} in {language.EnglishName}: {validation.Error}");
             }
+        }
+
+        // The title this write leaves as it was, in the primary language or in this one, or null when it brings a new one.
+        // So a quiz title saved before its rule doesn't stop the slide's other lines being translated.
+        private string? KeptTitle(LayoutDefinition layout, string code)
+        {
+            if (layout.Name != QuizContent.LAYOUT)
+            {
+                return null;
+            }
+            var stored = SlideTranslationsJson.Read(Slide.TranslationsJson).GetValueOrDefault(code);
+            var before = SlideTranslation.Merge(layout, _slots, stored, dropUnmatchedEmphasis: false).Slots;
+            var title = QuizContent.TitleOf(_merged.Slots);
+            return title == QuizContent.TitleOf(before) || title == QuizContent.TitleOf(_slots) ? title : null;
         }
 
         // Stores the lines and stamps the slide with the deck's new revision, when they changed.

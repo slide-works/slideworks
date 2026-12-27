@@ -2,6 +2,7 @@ using Agoda.IoC.Core;
 using Microsoft.EntityFrameworkCore;
 using SlideWorks.Core.Polls;
 using SlideWorks.Core.Polls.Questions;
+using SlideWorks.Core.Polls.Quiz;
 using SlideWorks.Core.Slides;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Activity;
@@ -81,7 +82,8 @@ public class SlideEdits(
                 && slide.Surface == SlideChecks.SurfaceToStore(template, slide.Layout, null);
             var kept = autoFilled ? null : slide.Surface;
             var surface = request.Surface is { } given ? given.Value : kept;
-            var (definition, report) = await SlideChecks.ReportAsync(drafts.Over(images), deck.Id, template, layout, slots, surface);
+            var keptTitle = slide.Layout == QuizContent.LAYOUT ? QuizContent.TitleOf(SlideJson.Slots(slide)) : null;
+            var (definition, report) = await SlideChecks.ReportAsync(drafts.Over(images), deck.Id, template, layout, slots, surface, keptTitle);
             if (!report.IsValid)
             {
                 throw new BadRequestException(QuizDrafts.WithSlotErrors(slide.Layout, layout, slots, request.Quiz, report.Errors));

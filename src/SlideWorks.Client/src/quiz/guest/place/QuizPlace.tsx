@@ -4,7 +4,7 @@ import { nobodyScored } from '../../slides/texts';
 import type { QuizActivity, QuizGuest } from '../../types';
 import { useFocusHandOn } from '../question/useFocusHandOn';
 import { useSaidOnce } from '../question/useSaidOnce';
-import type { QuizPlaceRow } from '../quizState';
+import { nobodyHasAPoint, type QuizPlaceRow } from '../quizState';
 import {
   changeMyName,
   finalResultHeading,
@@ -43,9 +43,6 @@ function knownOf(standing: QuizGuest | null): Standing | null {
   return standing as Standing;
 }
 
-// Level on no points at all, everyone is first: nobody is told a place or that they won, as on the big screen.
-const nobodyHas = ({ place, points }: Standing) => place === 1 && points === 0;
-
 const MUTED = 'text-[0.84375rem] text-(--sw-muted)';
 
 // A guest's own place on the leaderboard and at the end (C11). While the winners are revealed it shows none.
@@ -56,7 +53,7 @@ export function QuizPlace({ row, quiz, presenter, standing, onChangeName }: Quiz
   function line() {
     if (known === null) return null;
     let words = nobodyScored(t);
-    if (!nobodyHas(known)) {
+    if (!nobodyHasAPoint(known)) {
       words = t('{said} {rest}', {
         said: ordinalPlace(t, known.place),
         rest: ofPlayersWithPoints(t, known.of, known.points),
@@ -99,7 +96,7 @@ export function QuizPlace({ row, quiz, presenter, standing, onChangeName }: Quiz
         {known.name}
       </p>
     );
-    if (nobodyHas(known))
+    if (nobodyHasAPoint(known))
       return (
         <>
           {name}

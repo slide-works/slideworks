@@ -18,6 +18,12 @@ public sealed record QuizContent(string Title, IReadOnlyList<QuizQuestion> Quest
             root.GetProperty("questions").EnumerateArray().Select(QuestionOf).ToList());
     }
 
+    // The title of any slots, or null where they have none that is text: unlike Of, they need not have passed validation.
+    public static string? TitleOf(JsonElement slots)
+        => slots.ValueKind == JsonValueKind.Object && slots.TryGetProperty("title", out var title) && title.ValueKind == JsonValueKind.String
+            ? title.GetString()
+            : null;
+
     private static QuizQuestion QuestionOf(JsonElement slot)
     {
         var trueFalse = slot.TryGetProperty("kind", out var kind) && kind.GetString() == TRUE_FALSE;

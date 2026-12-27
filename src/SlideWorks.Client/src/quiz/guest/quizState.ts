@@ -94,3 +94,8 @@ function noticeOf({ quiz, guest }: QuizStateInput): QuizNoticeState | null {
 export function quizStateOf(input: QuizStateInput): QuizState {
   return { row: rowOf(input), notice: noticeOf(input) };
 }
+
+// Level on no points at all, everyone is first (C9): a guest is then told no place and nobody that they won, as on the
+// big screen. A guest's own points and place are enough to know it: once anyone has a point, first place has some.
+export const nobodyHasAPoint = ({ place, points }: Pick<QuizGuest, 'place' | 'points'>) =>
+  place === 1 && points === 0;

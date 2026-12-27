@@ -14,6 +14,9 @@ public sealed class SlotValidation
     // The glyph widths the fit rules wrap text with: the built-in fonts', unless the deck's template brings its own.
     public FitWidths Widths { get; init; } = FitWidths.Default;
 
+    // The quiz title the slide already has, which HeadingRules doesn't check again; null on a new slide.
+    public string? KeptTitle { get; init; }
+
     // Every failure counted, including those past MAX_ERRORS.
     public int ErrorCount { get; private set; }
 

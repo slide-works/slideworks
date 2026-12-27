@@ -110,6 +110,31 @@ public class HeadingRulesTests
         Validate("join", $$"""{ "kicker": "{{new string('a', 24)}}" }""").Errors.ShouldHaveSingleItem();
     }
 
+    // A quiz's heading is its title, which the start screen has room to draw in three lines at the floor.
+    [TestCase("What one thing would help your team ship smaller changes every week while keeping review fast and feedback close what on")]
+    [TestCase("WHAT ONE THING WOULD HELP YOUR TEAM SHIP SMALLER CHANGES EVERY WEEK WHILE KEEPING REVIEW FAST AND FEEDBACK CLOSE WHAT ON")]
+    public void Validate_WhenAQuizTitleIsAHundredAndTwentyOrdinaryCharacters_ShouldAccept(string title)
+    {
+        title.Length.ShouldBe(120);
+        Validate("quiz", Quiz(title)).Errors.ShouldBeEmpty();
+    }
+
+    [Test]
+    public void Validate_WhenAQuizTitleFillsExactlyThreeLinesAtTheFloor_ShouldAccept()
+    {
+        Validate("quiz", Quiz(new string('W', 93))).Errors.ShouldBeEmpty();
+    }
+
+    [Test]
+    public void Validate_WhenAQuizTitleIsOneCharacterOverThreeLines_ShouldSayToShortenIt()
+    {
+        Validate("quiz", Quiz(new string('W', 94))).Errors
+            .ShouldHaveSingleItem().ShouldBe("quiz.title: title: too much text to fit in 3 lines (it wraps to about 4 even at the smallest size); shorten it");
+    }
+
+    private static string Quiz(string title) =>
+        $$"""{ "title": "{{title}}", "questions": [{ "question": "Ready?", "options": ["Yes", "No"] }] }""";
+
     private static string Bullets(string? headline = null, string? kicker = null) =>
         $$"""{ {{(kicker is null ? "" : $"\"kicker\": \"{kicker}\",")}} "headline": "{{headline ?? "Short"}}", "items": [{ "text": "t" }] }""";
 

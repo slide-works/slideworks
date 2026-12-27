@@ -39,7 +39,7 @@ public static class SlideChecks
     // The same check as ValidateAsync, without refusing: a dry run and a batch both need the fit report
     // of a slide that does not fit. An unknown layout is still a refusal, as add_slide's is.
     public static async Task<(LayoutDefinition Definition, SlideValidationResult Result)> ReportAsync(
-        IDeckImages images, string deckId, ResolvedTemplate template, string layout, JsonElement slots, string? surface)
+        IDeckImages images, string deckId, ResolvedTemplate template, string layout, JsonElement slots, string? surface, string? keptTitle = null)
     {
         var definition = template.FindLayout(layout);
         if (definition is null)
@@ -57,7 +57,7 @@ public static class SlideChecks
                 ?? $"layout: \"{layout}\" is not a layout of this deck's template; call list_layouts for the ones it has");
         }
 
-        var result = SlideValidator.Validate(definition, slots, template.FitWidths, surface);
+        var result = SlideValidator.Validate(definition, slots, template.FitWidths, surface, keptTitle);
         if (!result.IsValid)
         {
             return (definition, result with { Errors = QuizDrafts.SayWhereCorrectGoes(result.Errors) });

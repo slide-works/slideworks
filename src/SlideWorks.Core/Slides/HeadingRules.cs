@@ -14,6 +14,9 @@ namespace SlideWorks.Core.Slides;
 // Quote has its own headline fit (QuoteLayout) and close its own shrink (CloseLayout); image with
 // position "right" is checked at full size by ImageLayout, which is stricter than the floor.
 //
+// Quiz: its heading is `title`, and the start screen has room for three lines of it at the floor. The title a slide
+// already has is not checked again (SlotValidation.KeptTitle), so a quiz saved before this rule can still be edited.
+//
 // Kicker: one row, uppercase, with letter-spacing. The client (Kicker) sets it at 32 px and shrinks it to
 // KICKER_SIZE to keep one row, so the row is checked at KICKER_SIZE. Every letter is counted as a capital, as the client
 // uppercases it, and the spacing folds into the em (em + spacing, in em units) because SlideFit.Lines
@@ -24,6 +27,7 @@ internal static class HeadingRules
     public const double HEADLINE_FLOOR = 48;
     public const double HEADLINE_WIDTH = 1560;
     public const int HEADLINE_LINES = 2;
+    public const int QUIZ_TITLE_LINES = 3;
 
     private const double KICKER_SIZE = 20;
     private const double KICKER_SPACING = 0.18;
@@ -39,7 +43,12 @@ internal static class HeadingRules
 
         if (Text(slots, "headline") is { } headline && layout is not ("quote" or "close") && !IsImageRight(layout, slots))
         {
-            CheckHeadline(headline, path, validation);
+            CheckHeadline(headline, "headline", HEADLINE_LINES, path, validation);
+        }
+
+        if (layout == "quiz" && Text(slots, "title") is { } title && title != validation.KeptTitle)
+        {
+            CheckHeadline(title, "title", QUIZ_TITLE_LINES, path, validation);
         }
     }
 
@@ -54,12 +63,13 @@ internal static class HeadingRules
         _ => (KICKER_SIZE, KICKER_SPACING, KICKER_WIDTH),
     };
 
-    public static void CheckHeadline(string text, string path, SlotValidation validation)
+    // field is the slot the heading is in, and budget the most lines it may take at the floor.
+    private static void CheckHeadline(string text, string field, int budget, string path, SlotValidation validation)
     {
         var lines = SlideFit.Lines(text, HEADLINE_WIDTH, HEADLINE_FLOOR, validation.Widths.Head);
-        if (lines > HEADLINE_LINES)
+        if (lines > budget)
         {
-            validation.Fail($"{path}.headline", $"headline: too much text to fit in {HEADLINE_LINES} lines (it wraps to about {lines} even at the smallest size); shorten it");
+            validation.Fail($"{path}.{field}", $"{field}: too much text to fit in {budget} lines (it wraps to about {lines} even at the smallest size); shorten it");
         }
     }
 

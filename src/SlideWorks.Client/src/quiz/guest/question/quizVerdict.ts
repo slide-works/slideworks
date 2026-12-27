@@ -2,6 +2,7 @@
 // the read made at this place in the quiz, never from the tap alone.
 import type { TFunction } from '@slideworks/core/i18n';
 import type { QuizGuest } from '../../types';
+import { nobodyHasAPoint } from '../quizState';
 import { noAnswerNoPoints, notThisTime, youGotIt } from '../texts';
 
 export type QuizVerdictState = { outcome: 'right' | 'miss' | 'none'; words: string };
@@ -12,8 +13,11 @@ export function quizVerdict(
   t: TFunction,
   correct: number,
   answers: string[],
-  { answer: mine, gained, place, of }: QuizGuest,
+  standing: QuizGuest,
 ): QuizVerdictState {
+  const { answer: mine, gained, of } = standing;
+  // While nobody has a point everyone shares first, so the place is left out, as on the leaderboard.
+  const place = nobodyHasAPoint(standing) ? null : standing.place;
   const answer = answers[correct - 1];
   if (mine === null)
     return {
