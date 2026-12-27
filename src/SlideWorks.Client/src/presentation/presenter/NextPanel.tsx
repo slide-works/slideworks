@@ -8,6 +8,8 @@ type Props = {
   // Deep dives after the current slide, and whether next skips them.
   deepDivesAhead: number;
   skipDeepDives: boolean;
+  // TODO: the tablet layout uses this to draw Next as one row, with a small picture beside the words.
+  tablet?: boolean;
 };
 
 // What next shows: the slide's next reveal, the next slide (naming the deep dives it skips), or the end of the deck.

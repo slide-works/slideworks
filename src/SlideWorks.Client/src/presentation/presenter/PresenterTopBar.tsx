@@ -1,8 +1,21 @@
-import { isValidElement, type ReactNode } from 'react';
+import { isValidElement, useState, type ReactNode, type Ref } from 'react';
 import type { PresenterView } from '../../api/types';
 import { formatClock, formatElapsed } from '../format';
 import { TalkLength } from '../TalkLength';
 import type { PresentationConnection, PresentationState, TimerCommand } from '../types';
+import { PresenterMoreMenu } from './PresenterMoreMenu';
+
+// What the bar needs on a tablet, where it is one row of at most 56 px and the rest is in the More panel.
+export type TopBarTablet = {
+  notesShown: boolean;
+  onNotes(): void;
+  phonesConnected: number;
+  onPhone(): void;
+  // The audience window: here now, here and since closed, or never here.
+  audience: 'open' | 'closed' | 'never';
+  onAudience(): void;
+  moreRef: Ref<HTMLButtonElement>;
+};
 
 type Props = {
   view: PresenterView;
@@ -16,6 +29,11 @@ type Props = {
   captionsChip?: ReactNode;
   // The Reading in counter (SW-886 K11), drawn just before the live chip. Its wrapper renders only when given.
   readingIn?: ReactNode;
+  tablet?: TopBarTablet;
+  // On a tablet liveChip is the status alone, in the bar: these are the More panel's live controls, and the live
+  // error, shown on a line under the bar while the panel is closed.
+  liveControls?: ReactNode;
+  liveError?: ReactNode;
 };
 
 const FIVE_MINUTES_MS = 5 * 60 * 1000;
@@ -83,7 +101,11 @@ export function PresenterTopBar({
   liveChip,
   readingIn,
   captionsChip,
+  tablet,
+  liveControls,
+  liveError,
 }: Props) {
+  const [moreOpen, setMoreOpen] = useState(false);
   const running = state.timer.state === 'running';
   const paused = state.timer.state === 'paused';
   const startName = paused ? 'Resume timer' : 'Start timer';
@@ -96,6 +118,132 @@ export function PresenterTopBar({
   const phones = state.connected.filter((c) => c.role === 'phone');
   const iconButton =
     'inline-grid size-7 place-items-center rounded-lg bg-white/[.07] text-slate-200 hover:bg-white/[.14] focus-visible:outline-2 focus-visible:outline-indigo-300';
+
+  const timeLeft =
+    leftMs === null
+      ? null
+      : leftMs >= 0
+        ? `${formatElapsed(leftMs)} left`
+        : `${formatElapsed(-leftMs)} over`;
+  const timer = (
+    <div className="grid justify-items-center gap-0.5">
+      <span
+        data-testid="presenter-timer"
+        data-state={state.timer.state}
+        data-tone={tone}
+        className={`font-mono text-[22px] font-medium leading-none tabular-nums tracking-[.02em] ${TONE_CLASS[tone]} ${paused ? 'opacity-60' : ''}`}
+      >
+        {formatElapsed(elapsedMs)}
+      </span>
+      {paused && (
+        <span
+          data-testid="presenter-timer-paused"
+          className="text-[10px] font-semibold uppercase leading-none tracking-[.08em] text-slate-300"
+        >
+          Paused
+        </span>
+      )}
+    </div>
+  );
+  const pause = (
+    <button
+      type="button"
+      data-testid="presenter-timer-pause"
+      className={iconButton}
+      aria-label={running ? 'Pause timer' : startName}
+      title={running ? 'Pause timer' : startName}
+      onClick={() => onTimer(running ? 'pause' : 'resume')}
+    >
+      <svg aria-hidden viewBox="0 0 24 24" fill="currentColor" className="size-3.5">
+        {running ? (
+          <>
+            <rect x="6" y="5" width="4" height="14" rx="1" />
+            <rect x="14" y="5" width="4" height="14" rx="1" />
+          </>
+        ) : (
+          <path d="M7 5l12 7-12 7z" />
+        )}
+      </svg>
+    </button>
+  );
+  const devices = (
+    <>
+      {audience.length === 0 ? (
+        <span
+          data-testid="presenter-no-audience"
+          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-white/[.06] px-2.5 py-1 text-xs text-slate-400"
+        >
+          <i aria-hidden className="size-[7px] rounded-full bg-slate-500" />
+          <span className={TEXT_WHEN_SHORT_OF_ROOM}>No audience window</span>
+        </span>
+      ) : (
+        audience.map((c) => <Chip key={c.clientId} connection={c} />)
+      )}
+      {phones.map((c) => (
+        <Chip key={c.clientId} connection={c} />
+      ))}
+    </>
+  );
+
+  if (tablet) {
+    const { moreRef, ...panel } = tablet;
+    const position = `${state.slide}${state.step > 0 ? `.${state.step}` : ''} / ${view.slides.length}`;
+    return (
+      <>
+        <header
+          data-testid="presenter-top-bar"
+          className="flex h-14 shrink-0 items-center gap-3 border-b border-slate-800 px-3 text-[13px] whitespace-nowrap text-slate-200"
+        >
+          <span data-testid="presenter-position" className="font-mono text-sm">
+            {position}
+          </span>
+          {timer}
+          {timeLeft !== null && (
+            <span data-testid="presenter-time-left" className="text-[11.5px] text-slate-400">
+              {timeLeft}
+            </span>
+          )}
+          {pause}
+          <div className="ml-auto flex items-center gap-2">
+            {isRenderable(liveChip) && (
+              <div data-testid="presenter-live-chip" className="flex items-center gap-2">
+                {liveChip}
+              </div>
+            )}
+            <button
+              ref={moreRef}
+              type="button"
+              data-testid="presenter-more"
+              aria-haspopup="dialog"
+              className="h-9 rounded-lg bg-white/[.07] px-3 font-semibold hover:bg-white/[.14] focus-visible:outline-2 focus-visible:outline-indigo-300"
+              onClick={(event) => {
+                // A tap doesn't focus a button in every browser, and the panel gives the focus back to what had it.
+                event.currentTarget.focus();
+                setMoreOpen(true);
+              }}
+            >
+              More
+            </button>
+          </div>
+        </header>
+        {!moreOpen && liveError && <div className="bg-[#c0362c]/25 px-4 py-2">{liveError}</div>}
+        {moreOpen && (
+          <PresenterMoreMenu
+            view={view}
+            state={state}
+            clockMinutes={clockMinutes}
+            onTimer={onTimer}
+            tablet={panel}
+            readingIn={readingIn}
+            captionsChip={captionsChip}
+            liveControls={liveControls}
+            devices={devices}
+            onClose={() => setMoreOpen(false)}
+          />
+        )}
+      </>
+    );
+  }
 
   return (
     <header
@@ -127,29 +275,10 @@ export function PresenterTopBar({
         {isRenderable(captionsChip) && captionsChip}
         {isRenderable(liveChip) && <div data-testid="presenter-live-chip">{liveChip}</div>}
         <div className="flex items-center gap-2.5">
-          {/* Paused sits under the time, so saying it takes no width from the row. */}
-          <div className="grid justify-items-center gap-0.5">
-            <span
-              data-testid="presenter-timer"
-              data-state={state.timer.state}
-              data-tone={tone}
-              className={`font-mono text-[22px] font-medium leading-none tabular-nums tracking-[.02em] ${TONE_CLASS[tone]} ${paused ? 'opacity-60' : ''}`}
-            >
-              {formatElapsed(elapsedMs)}
-            </span>
-            {paused && (
-              <span
-                data-testid="presenter-timer-paused"
-                className="text-[10px] font-semibold uppercase leading-none tracking-[.08em] text-slate-300"
-              >
-                Paused
-              </span>
-            )}
-          </div>
+          {timer}
           <div className="text-[11.5px] leading-tight text-slate-400">
             <div data-testid={leftMs === null ? undefined : 'presenter-time-left'}>
-              {leftMs !== null &&
-                `${leftMs >= 0 ? `${formatElapsed(leftMs)} left` : `${formatElapsed(-leftMs)} over`} of `}
+              {timeLeft !== null && `${timeLeft} of `}
               <TalkLength
                 deckId={view.id}
                 minutes={state.talkMinutes}
@@ -165,25 +294,7 @@ export function PresenterTopBar({
               </b>
             </div>
           </div>
-          <button
-            type="button"
-            data-testid="presenter-timer-pause"
-            className={iconButton}
-            aria-label={running ? 'Pause timer' : startName}
-            title={running ? 'Pause timer' : startName}
-            onClick={() => onTimer(running ? 'pause' : 'resume')}
-          >
-            <svg aria-hidden viewBox="0 0 24 24" fill="currentColor" className="size-3.5">
-              {running ? (
-                <>
-                  <rect x="6" y="5" width="4" height="14" rx="1" />
-                  <rect x="14" y="5" width="4" height="14" rx="1" />
-                </>
-              ) : (
-                <path d="M7 5l12 7-12 7z" />
-              )}
-            </svg>
-          </button>
+          {pause}
           <button
             type="button"
             data-testid="presenter-timer-reset"
@@ -205,22 +316,7 @@ export function PresenterTopBar({
           </button>
         </div>
         <span aria-hidden className="h-[26px] w-px bg-slate-800" />
-        <div className="flex flex-wrap items-center gap-2">
-          {audience.length === 0 ? (
-            <span
-              data-testid="presenter-no-audience"
-              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-white/[.06] px-2.5 py-1 text-xs text-slate-400"
-            >
-              <i aria-hidden className="size-[7px] rounded-full bg-slate-500" />
-              <span className={TEXT_WHEN_SHORT_OF_ROOM}>No audience window</span>
-            </span>
-          ) : (
-            audience.map((c) => <Chip key={c.clientId} connection={c} />)
-          )}
-          {phones.map((c) => (
-            <Chip key={c.clientId} connection={c} />
-          ))}
-        </div>
+        <div className="flex flex-wrap items-center gap-2">{devices}</div>
       </div>
     </header>
   );

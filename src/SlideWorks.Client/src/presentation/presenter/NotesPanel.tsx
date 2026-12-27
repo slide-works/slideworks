@@ -6,6 +6,8 @@ type Props = {
   size: number;
   onSmaller(): void;
   onLarger(): void;
+  // TODO: the tablet layout uses this to have the notes fill the room left and scroll inside their own box.
+  tablet?: boolean;
 };
 
 // The current slide's speaker notes, with A− and A+ to change their size.

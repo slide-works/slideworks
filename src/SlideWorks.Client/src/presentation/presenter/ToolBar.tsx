@@ -20,6 +20,15 @@ export type ToolBarProps = {
   overviewRef?: Ref<HTMLButtonElement>;
   phoneRef?: Ref<HTMLButtonElement>;
   questionsRef?: Ref<HTMLButtonElement>;
+  // Given on a tablet: one 64 px row that never wraps, with the tools on the left half, Previous and Next on the right
+  // half, and no Notes or Phone tool (the top bar's More panel has them).
+  tablet?: {
+    // The accessible names of the move buttons, naming where each goes.
+    nextName: string;
+    previousName: string;
+    onNext(): void;
+    onPrevious(): void;
+  };
 };
 
 // The Questions tool's test id and its count badge's (SW-9). SW-4's other tool ids are literals below.
@@ -45,23 +54,116 @@ export function ToolBar({
   overviewRef,
   phoneRef,
   questionsRef,
+  tablet,
 }: ToolBarProps) {
+  const compact = tablet !== undefined;
+  const overview = (
+    <Tool
+      compact={compact}
+      testId="presenter-tool-overview"
+      pressed={overviewOpen}
+      shortcut="O"
+      icon={ICONS.overview}
+      onClick={onOverview}
+      buttonRef={overviewRef}
+    >
+      Overview
+    </Tool>
+  );
+  const skip = (
+    <Tool
+      compact={compact}
+      testId="presenter-tool-skip"
+      pressed={skipDeepDives}
+      shortcut="D"
+      icon={ICONS.skip}
+      onClick={onSkip}
+    >
+      Skip deep dives
+    </Tool>
+  );
+  const blackout = (
+    <Tool
+      compact={compact}
+      testId="presenter-tool-black"
+      pressed={black}
+      shortcut="B"
+      icon={ICONS.black}
+      onClick={onBlack}
+    >
+      Blackout
+    </Tool>
+  );
+  const questions = onQuestions && (
+    <Tool
+      compact={compact}
+      testId={QUESTIONS_TOOL_TEST_ID}
+      pressed={questionsOpen}
+      shortcut="Q"
+      icon={ICONS.questions}
+      onClick={onQuestions}
+      buttonRef={questionsRef}
+    >
+      Questions
+      {questionsCount !== undefined && questionsCount > 0 && (
+        <span
+          data-testid={QUESTIONS_TOOL_COUNT_TEST_ID}
+          className="rounded-full bg-[#8ea5ff] px-1.5 text-[10.5px] font-semibold text-[#0a0e16]"
+        >
+          <span className="sr-only">, </span>
+          {questionsCount}
+          <span className="sr-only"> to answer</span>
+        </span>
+      )}
+    </Tool>
+  );
+
+  if (tablet) {
+    return (
+      <nav
+        aria-label="Presenter tools"
+        className="grid h-16 shrink-0 grid-cols-2 gap-3 border-t border-[#1f2937] px-3 py-1.5"
+      >
+        <div className="flex min-w-0 gap-1">
+          {overview}
+          {skip}
+          {blackout}
+          {questions}
+        </div>
+        <div className="flex min-w-0 gap-2">
+          <button
+            type="button"
+            data-testid="presenter-previous"
+            aria-label={tablet.previousName}
+            title={tablet.previousName}
+            className={`${MOVE} w-18 shrink-0`}
+            onClick={tablet.onPrevious}
+          >
+            <Icon className="size-6">{ICONS.previous}</Icon>
+          </button>
+          <button
+            type="button"
+            data-testid="presenter-next-button"
+            aria-label={tablet.nextName}
+            title={tablet.nextName}
+            className={`${MOVE} flex-1`}
+            onClick={tablet.onNext}
+          >
+            <Icon className="size-6">{ICONS.next}</Icon>
+          </button>
+        </div>
+      </nav>
+    );
+  }
+
   return (
     <nav
       aria-label="Presenter tools"
       className="flex flex-wrap items-center gap-2 border-t border-[#1f2937] px-4 pt-2.5 pb-3.5"
     >
+      {overview}
       <Tool
-        testId="presenter-tool-overview"
-        pressed={overviewOpen}
-        shortcut="O"
-        icon={ICONS.overview}
-        onClick={onOverview}
-        buttonRef={overviewRef}
-      >
-        Overview
-      </Tool>
-      <Tool
+        compact={false}
         testId="presenter-tool-notes"
         pressed={notesShown}
         shortcut="N"
@@ -70,46 +172,9 @@ export function ToolBar({
       >
         Notes
       </Tool>
-      <Tool
-        testId="presenter-tool-skip"
-        pressed={skipDeepDives}
-        shortcut="D"
-        icon={ICONS.skip}
-        onClick={onSkip}
-      >
-        Skip deep dives
-      </Tool>
-      <Tool
-        testId="presenter-tool-black"
-        pressed={black}
-        shortcut="B"
-        icon={ICONS.black}
-        onClick={onBlack}
-      >
-        Blackout
-      </Tool>
-      {onQuestions && (
-        <Tool
-          testId={QUESTIONS_TOOL_TEST_ID}
-          pressed={questionsOpen}
-          shortcut="Q"
-          icon={ICONS.questions}
-          onClick={onQuestions}
-          buttonRef={questionsRef}
-        >
-          Questions
-          {questionsCount !== undefined && questionsCount > 0 && (
-            <span
-              data-testid={QUESTIONS_TOOL_COUNT_TEST_ID}
-              className="rounded-full bg-[#8ea5ff] px-1.5 text-[10.5px] font-semibold text-[#0a0e16]"
-            >
-              <span className="sr-only">, </span>
-              {questionsCount}
-              <span className="sr-only"> to answer</span>
-            </span>
-          )}
-        </Tool>
-      )}
+      {skip}
+      {blackout}
+      {questions}
       <button
         ref={phoneRef}
         type="button"
@@ -127,6 +192,9 @@ export function ToolBar({
   );
 }
 
+const MOVE =
+  'grid place-items-center rounded-md bg-white/10 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-[#8ea5ff]';
+
 // The phone remote's icons for the same things, so one tool looks the same on both.
 const ICONS = {
   overview: (
@@ -141,6 +209,8 @@ const ICONS = {
   skip: <path d="M5 12h14M13 6l6 6-6 6M3 5v14" />,
   black: <rect x="3" y="5" width="18" height="14" rx="2" fill="currentColor" />,
   questions: <path d="M4 5h16v11H9l-5 4z" />,
+  previous: <path d="M15 6l-6 6 6 6" />,
+  next: <path d="M9 6l6 6-6 6" />,
   phone: (
     <>
       <rect x="7" y="2" width="10" height="20" rx="2" />
@@ -149,7 +219,7 @@ const ICONS = {
   ),
 };
 
-function Icon({ children }: { children: ReactNode }) {
+function Icon({ children, className = 'size-3.5' }: { children: ReactNode; className?: string }) {
   return (
     <svg
       aria-hidden
@@ -159,7 +229,7 @@ function Icon({ children }: { children: ReactNode }) {
       strokeWidth="2"
       strokeLinecap="round"
       strokeLinejoin="round"
-      className="size-3.5"
+      className={className}
     >
       {children}
     </svg>
@@ -174,9 +244,25 @@ type ToolProps = {
   onClick(): void;
   buttonRef?: Ref<HTMLButtonElement>;
   children: ReactNode;
+  // The tablet bar's tool: the icon over the words, an equal share of the row, and no key to name.
+  compact: boolean;
 };
 
-function Tool({ testId, pressed, shortcut, icon, onClick, buttonRef, children }: ToolProps) {
+const TOOL =
+  'rounded-md bg-white/5 font-medium hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-[#8ea5ff] aria-pressed:bg-[#8ea5ff]/20 aria-pressed:ring-1 aria-pressed:ring-[#8ea5ff]/60';
+const WIDE_TOOL = `inline-flex items-center gap-2 px-3 py-1.5 text-[12.5px] ${TOOL}`;
+const COMPACT_TOOL = `flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-0.5 text-center text-[11px] leading-tight ${TOOL}`;
+
+function Tool({
+  testId,
+  pressed,
+  shortcut,
+  icon,
+  onClick,
+  buttonRef,
+  compact,
+  children,
+}: ToolProps) {
   return (
     <button
       ref={buttonRef}
@@ -184,17 +270,19 @@ function Tool({ testId, pressed, shortcut, icon, onClick, buttonRef, children }:
       data-testid={testId}
       aria-pressed={pressed}
       aria-keyshortcuts={shortcut}
-      className="inline-flex items-center gap-2 rounded-md bg-white/5 px-3 py-1.5 text-[12.5px] font-medium hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-[#8ea5ff] aria-pressed:bg-[#8ea5ff]/20 aria-pressed:ring-1 aria-pressed:ring-[#8ea5ff]/60"
+      className={compact ? COMPACT_TOOL : WIDE_TOOL}
       onClick={onClick}
     >
       <Icon>{icon}</Icon>
       {children}
-      <kbd
-        aria-hidden
-        className="rounded border border-[#334155] px-1.5 py-0.5 font-mono text-[10.5px] text-[#64748b]"
-      >
-        {shortcut}
-      </kbd>
+      {!compact && (
+        <kbd
+          aria-hidden
+          className="rounded border border-[#334155] px-1.5 py-0.5 font-mono text-[10.5px] text-[#64748b]"
+        >
+          {shortcut}
+        </kbd>
+      )}
     </button>
   );
 }

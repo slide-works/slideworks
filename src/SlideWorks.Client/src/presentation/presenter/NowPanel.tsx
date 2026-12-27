@@ -12,6 +12,8 @@ type Props = {
   previousName: string;
   onNext(): void;
   onPrevious(): void;
+  // On a tablet the bottom bar has Previous and Next, and the top bar the position: neither is drawn here.
+  tablet?: boolean;
 };
 
 // The presenter window's largest pane: the slide the audience sees now, at its current step, with the count, the
@@ -25,6 +27,7 @@ export function NowPanel({
   previousName,
   onNext,
   onPrevious,
+  tablet = false,
 }: Props) {
   const total = view.slides.length;
   const steps = view.slides[slide - 1]?.steps ?? 0;
@@ -61,47 +64,54 @@ export function NowPanel({
       </div>
 
       <div className="flex items-center gap-3">
-        <button
-          type="button"
-          data-testid="presenter-previous"
-          aria-label={previousName}
-          title={previousName}
-          className="grid size-8 place-items-center rounded-md bg-white/10 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-[#8ea5ff]"
-          onClick={onPrevious}
-        >
-          <svg
-            viewBox="0 0 24 24"
-            className="size-4"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.2"
-            aria-hidden
-          >
-            <path d="M15 6l-6 6 6 6" />
-          </svg>
-        </button>
-        <button
-          type="button"
-          data-testid="presenter-next-button"
-          aria-label={nextName}
-          title={nextName}
-          className="grid size-8 place-items-center rounded-md bg-white/10 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-[#8ea5ff]"
-          onClick={onNext}
-        >
-          <svg
-            viewBox="0 0 24 24"
-            className="size-4"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.2"
-            aria-hidden
-          >
-            <path d="M9 6l6 6-6 6" />
-          </svg>
-        </button>
-        <span data-testid="presenter-position" className="min-w-16 text-center font-mono text-sm">
-          {step > 0 ? `${slide}.${step} / ${total}` : count}
-        </span>
+        {!tablet && (
+          <>
+            <button
+              type="button"
+              data-testid="presenter-previous"
+              aria-label={previousName}
+              title={previousName}
+              className="grid size-8 place-items-center rounded-md bg-white/10 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-[#8ea5ff]"
+              onClick={onPrevious}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                className="size-4"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                aria-hidden
+              >
+                <path d="M15 6l-6 6 6 6" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              data-testid="presenter-next-button"
+              aria-label={nextName}
+              title={nextName}
+              className="grid size-8 place-items-center rounded-md bg-white/10 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-[#8ea5ff]"
+              onClick={onNext}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                className="size-4"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                aria-hidden
+              >
+                <path d="M9 6l6 6-6 6" />
+              </svg>
+            </button>
+            <span
+              data-testid="presenter-position"
+              className="min-w-16 text-center font-mono text-sm"
+            >
+              {step > 0 ? `${slide}.${step} / ${total}` : count}
+            </span>
+          </>
+        )}
         {steps > 0 && (
           <span className="flex gap-1" aria-label={`Reveal ${step} of ${steps}`} role="img">
             {Array.from({ length: steps }, (_, at) => (

@@ -264,7 +264,7 @@ function neutral(button: string): string {
   return `${button} bg-white/10 text-white hover:bg-white/15`;
 }
 
-function LiveError({ message }: { message: string }) {
+export function LiveError({ message }: { message: string }) {
   return (
     <span data-testid="live-chip-error" role="alert" className="text-xs text-bad-soft">
       {message}
