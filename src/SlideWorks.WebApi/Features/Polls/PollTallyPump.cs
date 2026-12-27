@@ -10,7 +10,8 @@ namespace SlideWorks.WebApi.Features.Polls;
 // inside the half second after a publish wait for it to pass and go out together then, so the last change before a quiet
 // period always goes out. A deck's window closes after a half second with nothing to publish.
 //
-// A publish that throws, a cancellation included, is logged and the pump carries on, unless the pump is stopping. It never
+// A publish that throws, a cancellation included, is logged and its slide stays marked, so it is tried again at the window's
+// next turn, a half second after the last, unless the pump is stopping. It never
 // publishes a poll event itself: PollPublisher does. TimeProvider drives the half second, so tests step it with a fake
 // clock. On stop it
 // drops its subscription and timers and waits for publishes already running.
@@ -183,6 +184,8 @@ public sealed class PollTallyPump(
         catch (Exception e) when (e is not OperationCanceledException || !IsStopped)
         {
             logger.LogError(e, "Publishing the poll on slide {Slide} of deck {DeckId} failed", slide, deckId);
+            // Its last change may be its last ever. The window is still open, so this waits for the next turn.
+            Mark(deckId, slide);
         }
     }
 
