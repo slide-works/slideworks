@@ -89,10 +89,14 @@ function mouseGrid(panel: boolean): PresenterGridClasses {
 
 // The box is measured by Now (sideways), so Now can give up width when a message line takes some of the height.
 // What lies over the grid (the overview) is placed in this box.
-const TABLET_BOX = 'relative flex min-h-0 flex-1 flex-col overflow-hidden';
-const TABLET_GRID = 'grid min-h-0 flex-1 gap-3 overflow-hidden p-3';
-const NOW = 'grid min-w-0 content-start [grid-area:now]';
-const NEXT = 'group/next min-w-0 [grid-area:next]';
+// A room under 17rem high is a short screen with large text: there the gaps and paddings stay small.
+const TABLET_BOX = 'relative flex min-h-0 flex-1 flex-col overflow-hidden [container:room/size]';
+const TABLET_GRID =
+  'grid min-h-0 flex-1 gap-3 overflow-hidden p-3 [@container_room_(max-height:17rem)]:gap-[8px] [@container_room_(max-height:17rem)]:p-[8px]';
+const NOW =
+  'grid min-w-0 content-start [grid-area:now] [@container_room_(max-height:17rem)]:*:gap-[4px]';
+const NEXT =
+  'group/next min-w-0 [grid-area:next] [@container_room_(max-height:17rem)]:*:gap-y-[8px]';
 // Under another panel the questions' heading is as high as the button stuck to the top of the box (PANEL_OPEN), which
 // then stands beside it and covers neither the heading nor what is under it.
 const PANELS =
@@ -105,7 +109,8 @@ export const PANEL_OPEN = {
   button:
     'absolute top-0 right-0 inline-flex min-h-11 min-w-11 cursor-pointer items-center gap-1.5 rounded-md border border-[#334155] bg-[#1e293b] px-3 font-semibold whitespace-nowrap text-white shadow-lg focus-visible:outline-2 focus-visible:outline-[#93a8ff]',
 };
-const NOTES = 'flex min-h-0 min-w-0 flex-col [grid-area:notes]';
+const NOTES =
+  'flex min-h-0 min-w-0 flex-col [grid-area:notes] [@container_room_(max-height:17rem)]:*:gap-[4px] [@container_room_(max-height:17rem)]:[&_[data-testid=presenter-notes-body]]:py-[12px]';
 // A cell that has a height of its own, and a 16:9 picture in it that is no higher than the cell. The rem are the
 // heading and the lines around the picture.
 const NOW_FITS =
@@ -146,10 +151,13 @@ function sidewaysGrid(panel: boolean): PresenterGridClasses {
     ? "[grid-template-areas:'now_next_notes'_'panel_panel_notes']"
     : "[grid-template-areas:'now_now_notes'_'next_next_notes']";
   return {
-    box: `${TABLET_BOX} [container-type:size]`,
+    box: TABLET_BOX,
     grid: `${TABLET_GRID} ${columns} ${rows} ${areas}`,
-    // Without a panel, 8.5rem of the height stays for Now's own lines, the gaps and Next's label and note.
-    now: panel ? NOW : `${NOW} *:mx-auto *:w-full *:max-w-[calc((100cqh-8.5rem)*16/9)]`,
+    // Without a panel, 8.5rem of the height stays for Now's own lines, the gaps and Next's label and note. With large
+    // text on a short screen they need 144 px, but the picture keeps 200 px of width before Next's note keeps its room.
+    now: panel
+      ? NOW
+      : `${NOW} *:mx-auto *:w-full *:max-w-[calc((100cqh-8.5rem)*16/9)] [@container_room_(max-height:17rem)]:*:max-w-[max(calc((100cqh-144px)*16/9),min(calc((100cqh-104px)*16/9),200px))]`,
     side: 'contents',
     // Next measures the height left for it, to know whether its picture fits.
     next: panel ? NEXT : `${NEXT} min-h-0 overflow-hidden [container-type:size]`,
@@ -167,7 +175,7 @@ function sidewaysNoNotesGrid(panel: boolean): PresenterGridClasses {
   return {
     box: TABLET_BOX,
     grid: `${TABLET_GRID} ${layout}`,
-    now: `${NOW} ${NOW_FITS}`,
+    now: `${NOW} ${NOW_FITS} [@container_room_(max-height:17rem)]:*:max-w-[calc((100cqh-48px)*16/9)]`,
     side: 'contents',
     next: NEXT,
     nextRow: panel,
@@ -222,10 +230,11 @@ export function presenterGridClasses(
 export const TABLET_NEXT_CLASSES = {
   section:
     'group-data-[next=row]/next:grid-cols-[120px_minmax(0,1fr)] group-data-[next=row]/next:grid-rows-[auto_1fr] group-data-[next=row]/next:gap-x-3',
-  heading: 'gap-2 group-data-[next=row]/next:col-start-2 group-data-[next=row]/next:row-start-1',
+  heading:
+    'gap-2 group-data-[next=row]/next:col-start-2 group-data-[next=row]/next:row-start-1 [@container_room_(max-height:17rem)]:*:min-w-0 [@container_room_(max-height:17rem)]:*:truncate',
   picture:
     'group-data-[next=row]/next:col-start-1 group-data-[next=row]/next:row-span-2 group-data-[next=row]/next:row-start-1 group-data-[next=row]/next:self-start group-data-[next=row]/next:[@container(max-height:95px)]:hidden',
-  note: 'group-data-[next=row]/next:col-start-2 group-data-[next=row]/next:row-start-2',
+  note: 'group-data-[next=row]/next:col-start-2 group-data-[next=row]/next:row-start-2 group-data-[next=row]/next:[@container_room_(max-height:17rem)]:truncate group-data-[next=row]/next:[@container(max-height:2.2rem)]:sr-only',
   // Without the picture the words take the whole row.
   words:
     'group-data-[next=row]/next:[@container(max-height:95px)]:col-start-1 group-data-[next=row]/next:[@container(max-height:95px)]:col-span-2',

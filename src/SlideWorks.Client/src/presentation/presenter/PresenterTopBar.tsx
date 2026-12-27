@@ -319,7 +319,7 @@ export function PresenterTopBar({
           </span>
         )}
       </div>
-      <div className="ml-auto flex flex-wrap items-center gap-3.5">
+      <div className="ml-auto flex min-w-0 flex-wrap items-center gap-3.5">
         {/* ReadingIn draws nothing while translations are off: the empty wrapper then takes no place or gap in the row. */}
         {isRenderable(readingIn) && (
           <div data-testid="presenter-reading-in" className="empty:hidden">
@@ -327,8 +327,13 @@ export function PresenterTopBar({
           </div>
         )}
         {isRenderable(captionsChip) && captionsChip}
-        {isRenderable(liveChip) && <div data-testid="presenter-live-chip">{liveChip}</div>}
-        <div className="flex items-center gap-2.5">
+        {isRenderable(liveChip) && (
+          <div data-testid="presenter-live-chip" className="min-w-0">
+            {liveChip}
+          </div>
+        )}
+        {/* With large text on a narrow screen the buttons go to a row of their own. */}
+        <div className="flex flex-wrap items-center gap-2.5">
           {timer}
           <div className="text-[11.5px] leading-tight text-slate-400">
             <div data-testid={leftMs === null ? undefined : 'presenter-time-left'}>
