@@ -11,4 +11,7 @@ public interface IAudienceActivity
     Task<PollActivity?> ForDeckAsync(string deckId, string? language);
 
     Task<PollActivity?> ForCodeAsync(string code, string? language);
+
+    // The same for a caller that has just read the deck's live session: a guest's read, which GuestActivities shares.
+    Task<PollActivity?> ForSessionAsync(string deckId, Guid sessionId, string? language);
 }

@@ -11,14 +11,14 @@ using SlideWorks.WebApi.Realtime;
 namespace SlideWorks.WebApi.Features.Polls;
 
 // What one guest's phone gets for a join code (V5, guest-poll.json): the activity on screen, which only IAudienceActivity
-// builds; this guest's own answer in its round; and the round's tally, with counts only when PollVisibility.GuestSees says
+// builds, once for the phones that ask at the same time (GuestActivities); this guest's own answer in its round; and the round's tally, with counts only when PollVisibility.GuestSees says
 // this guest may see them. On a question (SW-10 C5) the tally has Room in place of counts, under the same rule. Answered
 // always goes (D21). An open round's tally is IPollTallies'; a closed round's is its Final, read through ClosedRounds.
 // Once a guess's real number is shown (C6), Guess says how this guest's compares, from the round's Final. On a quiz the view
 // is IQuizGuestViews' (SW-11 C10).
 // Nothing here reads another guest's answer.
 [RegisterPerRequest]
-public class GuestPollViews(AppDbContext db, IAudienceSessions sessions, IAudienceActivity activities, IPollTallies tallies, PollRows rows, ClosedRounds closedRounds, TimeProvider clock, IQuizGuestViews quizzes)
+public class GuestPollViews(AppDbContext db, IAudienceSessions sessions, GuestActivities activities, IPollTallies tallies, PollRows rows, ClosedRounds closedRounds, TimeProvider clock, IQuizGuestViews quizzes)
 {
     private static readonly GuestPollView _nothing = new(null, null, null, false);
 
@@ -61,7 +61,7 @@ public class GuestPollViews(AppDbContext db, IAudienceSessions sessions, IAudien
         {
             return _nothing;
         }
-        var activity = await activities.ForCodeAsync(code, language);
+        var activity = await activities.ForSessionAsync(seat.DeckId, sessionId, language);
         // A quiz (SW-11 C10) has its own view, on every step and with no tally: a phone never gets the poll's.
         if (activity?.Quiz is not null)
         {

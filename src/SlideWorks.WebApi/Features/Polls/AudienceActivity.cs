@@ -35,6 +35,8 @@ public class AudienceActivity(AppDbContext db, IAudienceSessions sessions, IPres
             ? await BuildAsync(found.DeckId, Guid.Parse(session), language)
             : null;
 
+    public Task<PollActivity?> ForSessionAsync(string deckId, Guid sessionId, string? language) => BuildAsync(deckId, sessionId, language);
+
     private async Task<PollActivity?> BuildAsync(string deckId, Guid session, string? language)
     {
         if (await presentations.GetAsync(deckId) is not { } presentation || await ShownAsync(deckId, presentation.Slide) is not { } shown)

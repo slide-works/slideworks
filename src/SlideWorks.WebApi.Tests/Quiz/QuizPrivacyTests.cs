@@ -2,9 +2,11 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.SignalR.Client;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.Core.Polls;
 using SlideWorks.Core.Polls.Quiz;
+using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Polls;
 using SlideWorks.WebApi.Features.Polls.Contracts;
 using SlideWorks.WebApi.Features.Polls.Data;
@@ -15,11 +17,12 @@ using SlideWorks.WebApi.Tests.Support;
 namespace SlideWorks.WebApi.Tests.Quiz;
 
 // What a phone may never be sent of a quiz (C10), over every path it has: the hub's pushes, JoinAudience and SetLanguage,
-// the join page's state, GET …/poll and a refused answer, in the primary language and another. Only the standings are a
-// fake. Each secret carries a marker, and each check first finds the markers the guest may see at that point.
-[TestFixture]
+// the join page's state, GET …/poll and a refused answer, in the primary language and another. It runs with fake standings
+// and again with the real ones. Each secret carries a marker, and each check first finds the markers the guest may see at that point.
+[TestFixture(false)]
+[TestFixture(true)]
 [CancelAfter(120000)]
-public class QuizPrivacyTests : PollTestFixture
+public class QuizPrivacyTests(bool realBoards) : PollTestFixture
 {
     private const string OTHER_NAME = "OTHER-NAME-ALPHA";
     private const string SECOND_NAME = "OTHER-NAME-BETA";
@@ -47,7 +50,10 @@ public class QuizPrivacyTests : PollTestFixture
     // The running of the quiz is faked too: this class writes the rows itself, so a move must change none.
     protected override void ConfigurePollServices(IServiceCollection services)
     {
-        FakeQuizBoards.AddTo(services);
+        if (!realBoards)
+        {
+            FakeQuizBoards.AddTo(services);
+        }
         FakeQuizRounds.AddTo(services);
     }
 
@@ -57,7 +63,10 @@ public class QuizPrivacyTests : PollTestFixture
         var quiz = await QuizAsync();
         var one = await quiz.Seed.PlayerAsync(quiz.Deck.SessionId, "other-1", OTHER_NAME);
         var two = await quiz.Seed.PlayerAsync(quiz.Deck.SessionId, "other-2", SECOND_NAME);
-        Boards.Set(quiz.Run.Id, [new(one.Id, 900, 1, 2000, 1, null, 900), new(two.Id, 500, 1, 9000, 2, null, 500)]);
+        if (!realBoards)
+        {
+            Boards.Set(quiz.Run.Id, [new(one.Id, 900, 1, 2000, 1, null, 900), new(two.Id, 500, 1, 9000, 2, null, 500)]);
+        }
         await using var guest = await GuestClient.ConnectAsync(Factory);
         await guest.Connection.InvokeAsync("JoinAudience", quiz.Deck.Code);
         await using var thai = await GuestClient.ConnectAsync(Factory);
@@ -211,6 +220,8 @@ public class QuizPrivacyTests : PollTestFixture
     {
         var (quiz, guest, thai) = watch;
         await quiz.RunStepAsync(step);
+        // The rows are written here, so the Revision is raised here, as running the quiz would: the real standings read it.
+        await RaiseAsync(quiz);
         await MoveAsync(quiz.Deck.DeckId, quiz.Deck.Slide, step);
         await Factory.Services.GetRequiredService<IPollPublisher>().PublishAsync(quiz.Deck.DeckId, quiz.Deck.Slide);
         await Factory.Services.GetRequiredService<IAudienceEvents>().PublishAsync(new AudienceEnded(quiz.Deck.DeckId));
@@ -276,6 +287,13 @@ public class QuizPrivacyTests : PollTestFixture
                 received.SelectMany(r => Found(r.Json, "correct")).ShouldNotBeEmpty($"step {step}");
             }
         }
+    }
+
+    private async Task RaiseAsync(LiveQuiz quiz)
+    {
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await db.QuizRuns.Where(r => r.Id == quiz.Run.Id).ExecuteUpdateAsync(s => s.SetProperty(r => r.Revision, r => r.Revision + 1));
     }
 
     private static int LiveOptions(int question) => (question == 1 ? LiveQuiz.Q1_OPTIONS : LiveQuiz.Q3_OPTIONS).Length;

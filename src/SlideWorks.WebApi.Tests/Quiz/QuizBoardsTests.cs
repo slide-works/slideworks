@@ -40,6 +40,45 @@ public class QuizBoardsTests : PollTestFixture
         all[0].Select(s => (s.Player, s.Place)).ShouldBe([(ploy.Id, 1), (noor.Id, 2)]);
     }
 
+    // Thirty guests with no name on a board each add a player: one load is out and one waits, however many versions are asked.
+    [Test]
+    public async Task Of_WhenItChangesWhileALoadIsOut_ShouldLoadOnceMoreForEveryoneWhoWaits()
+    {
+        var (quiz, _, _) = await PlayedAsync();
+        _reads.Reset();
+        _reads.Hold();
+        var asked = new List<Task<IReadOnlyList<QuizStanding>>> { Boards.OfAsync(quiz.Run.Id) };
+        await _reads.Held;
+        for (var index = 0; index < 10; index++)
+        {
+            await quiz.Seed.PlayerAsync(quiz.Deck.SessionId, $"late-{index}", $"Late {index}");
+            asked.Add(Boards.OfAsync(quiz.Run.Id));
+        }
+        await quiz.Seed.PlayerAsync(quiz.Deck.SessionId, "latest", "Latest");
+
+        _reads.Release();
+        var all = await Task.WhenAll(asked);
+
+        _reads.Count.ShouldBe(2);
+        all.Skip(1).ShouldAllBe(standings => standings.Count >= 12);
+    }
+
+    // SQLite reads on the thread that asks: the load is put on another, so that who asks can wait without holding one.
+    [Test]
+    public async Task Of_WhenTheReadBlocksItsThread_ShouldNotBlockWhoeverAsks()
+    {
+        var (quiz, _, _) = await PlayedAsync();
+        using var blocked = new ManualResetEventSlim();
+        _reads.BlockOn(blocked);
+
+        var asking = Task.Factory.StartNew(() => Boards.OfAsync(quiz.Run.Id), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        var first = await Task.WhenAny(asking, Task.Delay(CallCounter.DefaultLimit));
+        blocked.Set();
+
+        first.ShouldBe(asking);
+        (await await asking).Count.ShouldBe(2);
+    }
+
     [Test]
     public async Task Of_WhenTheRevisionMoves_ShouldReadAgain()
     {
@@ -187,6 +226,20 @@ public class QuizBoardsTests : PollTestFixture
     {
         private int _count;
         private int _fail;
+        private ManualResetEventSlim? _block;
+        private TaskCompletionSource? _release;
+        private readonly TaskCompletionSource _held = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        // Completes when a read is being held.
+        public Task Held => _held.Task;
+
+        // Holds the next reads until Release.
+        public void Hold() => _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public void Release() => _release?.SetResult();
+
+        // Keeps the next read's thread until the event is set.
+        public void BlockOn(ManualResetEventSlim block) => _block = block;
 
         public int Count => Volatile.Read(ref _count);
 
@@ -194,7 +247,7 @@ public class QuizBoardsTests : PollTestFixture
 
         public void FailNext() => Interlocked.Exchange(ref _fail, 1);
 
-        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
         {
             if (command.CommandText.Contains("\"PollAnswers\"", StringComparison.Ordinal) && command.CommandText.StartsWith("SELECT", StringComparison.Ordinal))
             {
@@ -203,8 +256,14 @@ public class QuizBoardsTests : PollTestFixture
                     throw new TimeoutException("The read failed.");
                 }
                 Interlocked.Increment(ref _count);
+                Interlocked.Exchange(ref _block, null)?.Wait(cancellationToken);
+                if (_release is { } release)
+                {
+                    _held.TrySetResult();
+                    await release.Task;
+                }
             }
-            return ValueTask.FromResult(result);
+            return result;
         }
     }
 }

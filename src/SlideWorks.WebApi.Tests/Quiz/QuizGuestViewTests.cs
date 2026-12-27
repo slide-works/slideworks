@@ -2,8 +2,10 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.SignalR.Client;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.Core.Polls.Quiz;
+using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Quiz;
 using SlideWorks.WebApi.Tests.Support;
 using SlideWorks.WebApi.Tests.Support.ApiOnly;
@@ -22,6 +24,8 @@ public class QuizGuestViewTests : PollTestFixture
     private readonly SqlCommandCounter _commands = new();
 
     private Func<Task>? _whileTheStandingsAreRead;
+
+    private Func<Task>? _afterTheStandingsAreRead;
 
     protected override void ConfigurePollServices(IServiceCollection services)
     {
@@ -135,6 +139,75 @@ public class QuizGuestViewTests : PollTestFixture
         await NoneAsync(quiz, guest);
 
         _whileTheStandingsAreRead.ShouldBeNull();
+    }
+
+    // The presenter moves on, and the next question opens and closes, within one read of a leaderboard or the winners.
+    [TestCase(2)]
+    [TestCase(8)]
+    public async Task View_WhenTheNextQuestionRunsWhileABoardIsRead_ShouldHaveNoPoints(int step)
+    {
+        var (quiz, guest) = await PlayedAsync();
+        await using var _ = guest;
+        await quiz.RunStepAsync(step);
+        _whileTheStandingsAreRead = async () =>
+        {
+            _whileTheStandingsAreRead = null;
+            await quiz.RunStepAsync(3);
+            var second = await quiz.Seed.OpenAsync(quiz.Run, 2);
+            await quiz.Seed.AnswerAsync(second.Id, guest.GuestId, 1, 1000);
+            await quiz.Seed.CloseAsync(second.Id);
+        };
+
+        await NoneAsync(quiz, guest);
+
+        _whileTheStandingsAreRead.ShouldBeNull();
+    }
+
+    // The open question closes, so the standings count it, and a replay opens before they are checked again.
+    [Test]
+    public async Task View_WhenAQuestionClosesAndIsReplayedWithinOneRead_ShouldHaveNoPoints()
+    {
+        var (quiz, guest) = await PlayedAsync();
+        await using var _ = guest;
+        await quiz.RunStepAsync(3);
+        var second = await quiz.Seed.OpenAsync(quiz.Run, 2);
+        await quiz.Seed.AnswerAsync(second.Id, guest.GuestId, 1, 1000);
+        _whileTheStandingsAreRead = async () =>
+        {
+            _whileTheStandingsAreRead = null;
+            await quiz.Seed.CloseAsync(second.Id);
+        };
+        _afterTheStandingsAreRead = async () =>
+        {
+            _afterTheStandingsAreRead = null;
+            await quiz.Seed.OpenAsync(quiz.Run, 2);
+        };
+
+        await NoneAsync(quiz, guest);
+
+        _afterTheStandingsAreRead.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task View_OnAQuestionThatIsNotTheLastCounted_ShouldHaveNoGain()
+    {
+        var (quiz, guest) = await PlayedAsync();
+        await using var _ = guest;
+        await quiz.RunStepAsync(3);
+        var second = await quiz.Seed.OpenAsync(quiz.Run, 2);
+        var open = (await ReadAsync(quiz, guest)).GetProperty("quiz");
+        await quiz.Seed.CloseAsync(second.Id, shown: true);
+        // As closing does: the standings are worked out again.
+        await RaiseAsync(quiz);
+        var shown = (await ReadAsync(quiz, guest)).GetProperty("quiz");
+
+        await quiz.RunStepAsync(1);
+        var steppedBack = (await ReadAsync(quiz, guest)).GetProperty("quiz");
+
+        open.GetProperty("gained").ValueKind.ShouldBe(JsonValueKind.Null);
+        shown.GetProperty("gained").GetInt32().ShouldBe(0);
+        steppedBack.GetProperty("gained").ValueKind.ShouldBe(JsonValueKind.Null);
+        steppedBack.GetProperty("points").GetInt32().ShouldBe(900);
     }
 
     [Test]
@@ -283,6 +356,13 @@ public class QuizGuestViewTests : PollTestFixture
         _commands.Texts.ShouldNotContain(text => text.Contains("INSERT", StringComparison.Ordinal) || text.Contains("UPDATE", StringComparison.Ordinal));
     }
 
+    private async Task RaiseAsync(LiveQuiz quiz)
+    {
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await db.QuizRuns.Where(r => r.Id == quiz.Run.Id).ExecuteUpdateAsync(s => s.SetProperty(r => r.Revision, r => r.Revision + 1));
+    }
+
     private async Task<LiveQuiz> QuizAsync() => await LiveQuiz.CreateAsync(Factory.Services, await SeedPollAsync());
 
     private async Task<GuestClient> GuestAsync(LiveQuiz quiz, string? name)
@@ -337,7 +417,12 @@ public class QuizGuestViewTests : PollTestFixture
             {
                 await during();
             }
-            return await inner.OfAsync(runId);
+            var standings = await inner.OfAsync(runId);
+            if (test._afterTheStandingsAreRead is { } after)
+            {
+                await after();
+            }
+            return standings;
         }
     }
 }

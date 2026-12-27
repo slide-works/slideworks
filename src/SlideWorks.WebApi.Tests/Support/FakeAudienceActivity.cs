@@ -35,6 +35,8 @@ public sealed class FakeAudienceActivity : IAudienceActivity
         }
     }
 
+    public Task<PollActivity?> ForSessionAsync(string deckId, Guid sessionId, string? language) => ForDeckAsync(deckId, language);
+
     public Task<PollActivity?> ForCodeAsync(string code, string? language)
     {
         lock (_gate)

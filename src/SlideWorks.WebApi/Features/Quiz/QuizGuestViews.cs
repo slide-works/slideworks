@@ -28,17 +28,7 @@ public class QuizGuestViews(AppDbContext db, IQuizBoards boards, IQuizPlayers pl
             player = await players.EnsureAsync(sessionId, guestId, quiz.Stage == QuizStage.Question ? quiz.Question : null);
         }
 
-        var runId = Guid.Parse(quiz.Run);
-        IReadOnlyList<QuizStanding>? standings = null;
-        if (await MayKnowAsync(runId, quiz))
-        {
-            standings = await boards.OfAsync(runId);
-            // Asked again: a question that closed while they were read is in them, and its answer isn't shown.
-            if (!await MayKnowAsync(runId, quiz))
-            {
-                standings = null;
-            }
-        }
+        var (standings, gainedHere) = await KnownAsync(Guid.Parse(quiz.Run), quiz, activity);
         var of = standings?.Count ?? await db.QuizPlayers.CountAsync(p => p.SessionId == sessionId);
         var own = player is null ? null : standings?.FirstOrDefault(s => s.Player == player.Id);
 
@@ -54,32 +44,53 @@ public class QuizGuestViews(AppDbContext db, IQuizBoards boards, IQuizPlayers pl
             own?.Moved,
             own?.Right,
             own?.TimeMs,
-            own?.Gained,
+            gainedHere ? own?.Gained : null,
             mine is { ElapsedMs: { } elapsed } ? new QuizGuestAnswer(mine.Picks[0], elapsed) : null);
         return new GuestPollView(activity, mine, null, false, Quiz: guest);
     }
 
-    // Whether points and places may be told now (C10): on a leaderboard, after the last place of the winners, and elsewhere
-    // once the answer to the last question that counts is shown.
-    private async Task<bool> MayKnowAsync(Guid runId, QuizActivity quiz) => quiz.Stage switch
+    // The standings when points and places may be told now (C10), else null: on a leaderboard, after the last place of the
+    // winners, and elsewhere once the answer to the last question that counts is shown. GainedHere is false on a question
+    // whose round isn't the one Gained is measured by, so that a phone never shows one question another's points.
+    //
+    // The rounds are read again after the standings, because the presenter may have moved on while they were read, and what
+    // closed in the meantime is in them. On a question, any round opened since the first read is a reason to leave them out.
+    // A leaderboard and the winners have no first read: the activity's Number is the next round's, so a round opened with
+    // that number or a higher one was opened after the screen was read.
+    private async Task<(IReadOnlyList<QuizStanding>? Standings, bool GainedHere)> KnownAsync(Guid runId, QuizActivity quiz, PollActivity activity)
     {
-        QuizStage.Board => true,
-        QuizStage.Winners => quiz.Revealed >= ALL_PLACES,
-        _ => await LastAnswerShownAsync(runId),
-    };
+        if (quiz.Stage == QuizStage.Winners && quiz.Revealed < ALL_PLACES)
+        {
+            return default;
+        }
+        var before = quiz.Stage is QuizStage.Board or QuizStage.Winners ? null : await CountedAsync(runId);
+        if (before is { LastShown: false })
+        {
+            return default;
+        }
+        var standings = await boards.OfAsync(runId);
+        var after = await CountedAsync(runId);
+        var may = before is null
+            ? after.LastShown || after.HighestOpened < activity.Number
+            : after.LastShown && after.HighestOpened == before.HighestOpened;
+        return may
+            ? (standings, quiz.Stage != QuizStage.Question || after.LastRound?.ToString() == activity.Round)
+            : default;
+    }
 
-    // The rounds that count are QuizCounting's: each question's last opened one, when closed. False while none has closed.
-    private async Task<bool> LastAnswerShownAsync(Guid runId)
+    // The last round that counts, by QuizCounting's rule (each question's last opened one, when closed), and the highest
+    // number of an opened round of the run.
+    private async Task<Counted> CountedAsync(Guid runId)
     {
         var opened = await db.PollRounds.AsNoTracking()
             .Where(r => r.QuizRunId == runId && r.Kind == PollKind.Quiz && r.OpenedAt != null)
-            .Select(r => new { r.Question, r.Number, r.OpenedAt, r.ClosedAt, r.AnswerShownAt })
+            .Select(r => new { r.Id, r.Question, r.Number, r.OpenedAt, r.ClosedAt, r.AnswerShownAt })
             .ToListAsync();
         var last = opened.GroupBy(r => r.Question)
             .Select(question => question.MaxBy(r => r.Number)!)
             .Where(r => r.ClosedAt != null)
             .MaxBy(r => (r.OpenedAt, r.Number));
-        return last?.AnswerShownAt != null;
+        return new Counted(last?.Id, last?.AnswerShownAt != null, opened.Count == 0 ? 0 : opened.Max(r => r.Number));
     }
 
     // The guest's own answer in the round on screen, or null.
@@ -92,4 +103,6 @@ public class QuizGuestViews(AppDbContext db, IQuizBoards boards, IQuizPlayers pl
         var answer = await db.PollAnswers.AsNoTracking().SingleOrDefaultAsync(a => a.RoundId == roundId && a.GuestId == guestId);
         return answer is null ? null : new MyAnswer(answer.Picks, answer.Revision, ElapsedMs: answer.ElapsedMs);
     }
+
+    private sealed record Counted(Guid? LastRound, bool LastShown, int HighestOpened);
 }
