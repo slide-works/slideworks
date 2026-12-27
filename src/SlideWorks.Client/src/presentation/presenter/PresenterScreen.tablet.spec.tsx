@@ -113,137 +113,152 @@ const panelBox = (panel: Locator) =>
 
 test.use({ hasTouch: true });
 
-test('Screen_WhenOpenedAtEachTabletAndFoldSize_ShouldShowSlideAndNotesWithoutScrolling', async ({
-  mount,
-  page,
-}) => {
-  const { hub, state } = await open(mount, page);
-  const notes = page.getByTestId('presenter-notes');
+// Two groups of the sizes, a test each to stay well inside the time limit. Both turn the screen as they go.
+const SIZE_GROUPS = {
+  iPads: Object.entries(SIZES).filter(([name]) => name.startsWith('ipad')),
+  androidAndFolds: Object.entries(SIZES).filter(([name]) => !name.startsWith('ipad')),
+};
 
-  for (const [name, size] of Object.entries(SIZES)) {
-    await resize(page, size);
-    await expectOneScreen(page, name);
-    await expectNextWhole(page, name);
-    await expectInViewport(page, notes, `${name} notes`);
-    expect(await noteLines(page), name).toBeGreaterThanOrEqual(leastLines(name));
-    for (const id of ['presenter-notes-smaller', 'presenter-notes-larger']) {
-      const button = await box(page, id);
-      expect(Math.min(button.width, button.height), `${name} ${id}`).toBeGreaterThanOrEqual(44);
+for (const [group, sizes] of Object.entries(SIZE_GROUPS)) {
+  test(`Screen_WhenOpenedAtEachTabletAndFoldSize_ShouldShowSlideAndNotesWithoutScrolling_${group}`, async ({
+    mount,
+    page,
+  }) => {
+    const { hub, state } = await open(mount, page);
+    const notes = page.getByTestId('presenter-notes');
+
+    for (const [name, size] of sizes) {
+      await resize(page, size);
+      await expectOneScreen(page, name);
+      await expectNextWhole(page, name);
+      await expectInViewport(page, notes, `${name} notes`);
+      expect(await noteLines(page), name).toBeGreaterThanOrEqual(leastLines(name));
+      for (const id of ['presenter-notes-smaller', 'presenter-notes-larger']) {
+        const button = await box(page, id);
+        expect(Math.min(button.width, button.height), `${name} ${id}`).toBeGreaterThanOrEqual(44);
+      }
+
+      const now = await box(page, 'presenter-now');
+      const next = await box(page, 'presenter-next');
+      const note = await box(page, 'presenter-notes');
+      if (size.width > size.height) {
+        // Notes on the right half at full height; Next under Now.
+        expect(note.x, name).toBeGreaterThan(size.width / 2 - 1);
+        expect(note.y, name).toBe(now.y);
+        expect(next.y, name).toBeGreaterThan(now.y + now.height);
+      } else {
+        expect(now.width / (now.width + next.width), name).toBeCloseTo(0.6, 1);
+        expect(next.y, name).toBe(now.y);
+        expect(note.y, name).toBeGreaterThan(now.y + now.height);
+        expect(note.width, name).toBeGreaterThan(size.width - 30);
+      }
     }
 
-    const now = await box(page, 'presenter-now');
-    const next = await box(page, 'presenter-next');
-    const note = await box(page, 'presenter-notes');
-    if (size.width > size.height) {
-      // Notes on the right half at full height; Next under Now.
-      expect(note.x, name).toBeGreaterThan(size.width / 2 - 1);
-      expect(note.y, name).toBe(now.y);
-      expect(next.y, name).toBeGreaterThan(now.y + now.height);
-    } else {
-      expect(now.width / (now.width + next.width), name).toBeCloseTo(0.6, 1);
-      expect(next.y, name).toBe(now.y);
-      expect(note.y, name).toBeGreaterThan(now.y + now.height);
-      expect(note.width, name).toBeGreaterThan(size.width - 30);
+    // Next drops its picture where less than 96 px is left under Now, and keeps its words.
+    const picture = page.getByTestId('presenter-next').locator(':scope > div');
+    await resize(page, TABLET_SIZES.duoSideways);
+    await expect(picture).toBeHidden();
+    await expect(page.getByTestId('presenter-next-label')).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTestId('presenter-next-note')).toBeInViewport({ ratio: 1 });
+    await resize(page, TABLET_SIZES.ipad11Sideways);
+    await expect(picture).toBeVisible();
+    expect((await rect(picture)).width).toBe(120);
+
+    // With the notes hidden, Now takes the room.
+    const before = new Map<string, number>();
+    for (const [name, size] of sizes) {
+      await resize(page, size);
+      before.set(name, (await box(page, 'presenter-now')).width);
     }
-  }
+    await page.getByTestId('presenter-more').tap();
+    await page.getByTestId('presenter-tool-notes').tap();
+    await page.getByTestId('presenter-more-close').tap();
+    await expect(notes).toHaveCount(0);
+    for (const [name, size] of sizes) {
+      await resize(page, size);
+      await expectOneScreen(page, `${name} without notes`);
+      await expectNextWhole(page, `${name} without notes`);
+      const width = (await box(page, 'presenter-now')).width;
+      expect(width, `${name} without notes`).toBeGreaterThan(before.get(name)! * 1.15);
+    }
+    await page.getByTestId('presenter-more').tap();
+    await page.getByTestId('presenter-tool-notes').tap();
+    await page.getByTestId('presenter-more-close').tap();
 
-  // Next drops its picture where less than 96 px is left under Now, and keeps its words.
-  const picture = page.getByTestId('presenter-next').locator(':scope > div');
-  await resize(page, TABLET_SIZES.duoSideways);
-  await expect(picture).toBeHidden();
-  await expect(page.getByTestId('presenter-next-label')).toBeInViewport({ ratio: 1 });
-  await expect(page.getByTestId('presenter-next-note')).toBeInViewport({ ratio: 1 });
-  await resize(page, TABLET_SIZES.ipad11Sideways);
-  await expect(picture).toBeVisible();
-  expect((await rect(picture)).width).toBe(120);
+    // Black, with no audience window: the room may be looking at this very screen.
+    await page.getByTestId('presenter-tool-black').tap();
+    hub.pushState({ ...state, seq: undefined, black: true });
+    const badge = page.getByTestId('presenter-black-badge');
+    await expect(badge).toContainText('The slide is black for guests');
+    await expect(badge).toContainText('Tap Blackout to bring the slide back');
+    for (const [name, size] of sizes) {
+      await resize(page, size);
+      await expectOneScreen(page, `${name} black`);
+      expect(
+        await badge.evaluate((el) => el.scrollHeight - el.clientHeight),
+        `${name} black`,
+      ).toBeLessThanOrEqual(0);
+    }
 
-  // With the notes hidden, Now takes the room.
-  const before = new Map<string, number>();
-  for (const [name, size] of Object.entries(SIZES)) {
-    await resize(page, size);
-    before.set(name, (await box(page, 'presenter-now')).width);
-  }
-  await page.getByTestId('presenter-more').tap();
-  await page.getByTestId('presenter-tool-notes').tap();
-  await page.getByTestId('presenter-more-close').tap();
-  await expect(notes).toHaveCount(0);
-  for (const [name, size] of Object.entries(SIZES)) {
-    await resize(page, size);
-    await expectOneScreen(page, `${name} without notes`);
-    await expectNextWhole(page, `${name} without notes`);
-    const width = (await box(page, 'presenter-now')).width;
-    expect(width, `${name} without notes`).toBeGreaterThan(before.get(name)! * 1.15);
-  }
-  await page.getByTestId('presenter-more').tap();
-  await page.getByTestId('presenter-tool-notes').tap();
-  await page.getByTestId('presenter-more-close').tap();
+    const audience = { clientId: 'k-2', role: 'audience' as const, label: 'Projector' };
+    hub.pushState({
+      ...state,
+      seq: undefined,
+      black: true,
+      connected: [...state.connected, audience],
+    });
+    await expect(badge).toContainText('Audience sees a black screen');
 
-  // Black, with no audience window: the room may be looking at this very screen.
-  await page.getByTestId('presenter-tool-black').tap();
-  hub.pushState({ ...state, seq: undefined, black: true });
-  const badge = page.getByTestId('presenter-black-badge');
-  await expect(badge).toContainText('The slide is black for guests');
-  await expect(badge).toContainText('Tap Blackout to bring the slide back');
-  for (const [name, size] of Object.entries(SIZES)) {
-    await resize(page, size);
-    await expectOneScreen(page, `${name} black`);
-    expect(
-      await badge.evaluate((el) => el.scrollHeight - el.clientHeight),
-      `${name} black`,
-    ).toBeLessThanOrEqual(0);
-  }
-
-  const audience = { clientId: 'k-2', role: 'audience' as const, label: 'Projector' };
-  hub.pushState({
-    ...state,
-    seq: undefined,
-    black: true,
-    connected: [...state.connected, audience],
+    // The audience window closes: its line takes height, and the notes keep most of theirs.
+    hub.pushState({ ...state, seq: undefined });
+    await expect(page.getByTestId('presenter-audience-closed')).toBeVisible();
+    for (const [name, size] of sizes) {
+      await resize(page, size);
+      await expectOneScreen(page, `${name} with a message`);
+      await expectNextWhole(page, `${name} with a message`);
+      expect(await noteLines(page), `${name} with a message`).toBeGreaterThanOrEqual(7);
+    }
   });
-  await expect(badge).toContainText('Audience sees a black screen');
+}
 
-  // The audience window closes: its line takes height, and the notes keep most of theirs.
-  hub.pushState({ ...state, seq: undefined });
-  await expect(page.getByTestId('presenter-audience-closed')).toBeVisible();
-  for (const [name, size] of Object.entries(SIZES)) {
-    await resize(page, size);
-    await expectOneScreen(page, `${name} with a message`);
-    await expectNextWhole(page, `${name} with a message`);
-    expect(await noteLines(page), `${name} with a message`).toBeGreaterThanOrEqual(7);
-  }
-});
+type Presenter = Awaited<ReturnType<typeof open>>;
 
-test('Screen_WhenAPanelOpens_ShouldKeepTheNotesOnScreen', async ({ mount, page }) => {
-  const { hub, state } = await open(mount, page);
-  const notes = page.getByTestId('presenter-notes');
-  const body = page.getByTestId('presenter-notes-body');
-  const node = await body.elementHandle();
-  await body.evaluate((el) => el.scrollTo(0, 150));
-
-  const panels = [
-    {
-      name: 'poll',
-      testId: 'poll-panel-state',
-      show: async () => hub.pushState({ ...state, seq: undefined, slide: 9 }),
+const PANELS = [
+  {
+    name: 'poll',
+    testId: 'poll-panel-state',
+    show: async ({ hub, state }: Presenter) =>
+      hub.pushState({ ...state, seq: undefined, slide: 9 }),
+  },
+  {
+    name: 'answers',
+    testId: OPEN_PRESENTER_IDS.panel,
+    show: async ({ hub, state }: Presenter) =>
+      hub.pushState({ ...state, seq: undefined, slide: 7 }),
+  },
+  {
+    name: 'questions',
+    testId: 'qa-panel',
+    show: async ({ hub, state }: Presenter, page: Page) => {
+      hub.pushState({ ...state, seq: undefined });
+      await page.getByTestId('presenter-tool-questions').tap();
     },
-    {
-      name: 'answers',
-      testId: OPEN_PRESENTER_IDS.panel,
-      show: async () => hub.pushState({ ...state, seq: undefined, slide: 7 }),
-    },
-    {
-      name: 'questions',
-      testId: 'qa-panel',
-      show: async () => {
-        hub.pushState({ ...state, seq: undefined });
-        await page.getByTestId('presenter-tool-questions').tap();
-      },
-    },
-  ];
+  },
+];
 
-  for (const panel of panels) {
+for (const panel of PANELS) {
+  test(`Screen_WhenAPanelOpens_ShouldKeepTheNotesOnScreen_${panel.name}`, async ({
+    mount,
+    page,
+  }) => {
+    const presenter = await open(mount, page);
+    const notes = page.getByTestId('presenter-notes');
+    const body = page.getByTestId('presenter-notes-body');
+    const node = await body.elementHandle();
+    await body.evaluate((el) => el.scrollTo(0, 150));
+
     await resize(page, TABLET_SIZES.ipad11Upright);
-    await panel.show();
+    await panel.show(presenter, page);
     const shown = page.getByTestId(panel.testId);
     await expect(shown, panel.name).toBeVisible();
 
@@ -295,20 +310,21 @@ test('Screen_WhenAPanelOpens_ShouldKeepTheNotesOnScreen', async ({ mount, page }
     await page.getByTestId('presenter-more').tap();
     await page.getByTestId('presenter-tool-notes').tap();
     await page.getByTestId('presenter-more-close').tap();
-  }
 
-  // A panel opening and closing moves the notes and draws nothing anew.
-  await page.getByTestId('presenter-tool-questions').tap();
-  await expect(page.getByTestId('qa-panel')).toHaveCount(0);
-  // The notes box has its new size a frame later; a scroll before that is taken for the resize's own.
-  await resize(page, TABLET_SIZES.ipad11Upright);
-  const kept = (await body.elementHandle())!;
-  await kept.evaluate((el) => el.scrollTo(0, 150));
-  await page.getByTestId('presenter-tool-questions').tap();
-  await expect(page.getByTestId('qa-panel')).toBeVisible();
-  expect(await kept.evaluate((el) => el.isConnected && el.scrollTop)).toBe(150);
-  expect(node).not.toBeNull();
-});
+    // Once is enough: a panel opening and closing moves the notes and draws nothing anew.
+    if (panel.name !== 'questions') return;
+    await page.getByTestId('presenter-tool-questions').tap();
+    await expect(page.getByTestId('qa-panel')).toHaveCount(0);
+    // The notes box has its new size a frame later; a scroll before that is taken for the resize's own.
+    await resize(page, TABLET_SIZES.ipad11Upright);
+    const kept = (await body.elementHandle())!;
+    await kept.evaluate((el) => el.scrollTo(0, 150));
+    await page.getByTestId('presenter-tool-questions').tap();
+    await expect(page.getByTestId('qa-panel')).toBeVisible();
+    expect(await kept.evaluate((el) => el.isConnected && el.scrollTop)).toBe(150);
+    expect(node).not.toBeNull();
+  });
+}
 
 test('Overview_WhenOpen_ShouldLeaveMoreInReachAndTheSlideAfterClosing', async ({ mount, page }) => {
   await open(mount, page);
