@@ -22,7 +22,7 @@ export function usedInSecondLine(row: PageRowView, kind: PageRowKind): string | 
 }
 
 const CELL = 'px-3 py-2 align-middle';
-const ACTION = 'text-meta font-medium text-accent-dark hover:underline';
+const ACTION = 'tap text-meta font-medium text-accent-dark hover:underline';
 
 // One page of the list. Every string the row shows is the page's own and is drawn as text.
 export function PageRow({

@@ -38,7 +38,7 @@ export function partsText({ parts }: PlaybookRowView): string {
 }
 
 const CELL = 'px-3 py-2 align-middle';
-const ACTION = 'text-meta font-medium text-accent-dark hover:underline';
+const ACTION = 'tap text-meta font-medium text-accent-dark hover:underline';
 
 // The template's accent colour, when its palette is one /api/looks has the colours of. A null ref is
 // the default template.

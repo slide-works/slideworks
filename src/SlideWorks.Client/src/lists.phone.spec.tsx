@@ -286,3 +286,42 @@ test('a hidden column label is held by its column heading', async ({ mount, page
 
   expect(holder).toBe('TH');
 });
+
+test.describe('RowActions_OnATouchScreen_ShouldEachBe44PxApart', () => {
+  test.use({ hasTouch: true });
+
+  for (const { name, path, row } of EVERY_LIST.filter(({ path }) =>
+    path.startsWith('/playbooks'),
+  )) {
+    test(name, async ({ mount, page }) => {
+      await openRoute(mount, page, path, 900);
+      await expect(page.locator(row).first()).toBeVisible();
+      await fontsLoaded(page);
+
+      let pairs = 0;
+      for (const item of await page.locator(row).all()) {
+        const edit = item.getByRole('link', { name: /^(Edit|View) / });
+        await expectTouchSize(edit);
+        const duplicate = item.getByRole('button', { name: /^Duplicate / });
+        if ((await duplicate.count()) === 0) continue;
+        pairs += 1;
+        await expectTouchSize(duplicate);
+        const [a, b] = [(await edit.boundingBox())!, (await duplicate.boundingBox())!];
+        const apart = a.y + a.height <= b.y || a.x + a.width <= b.x;
+        expect(apart).toBe(true);
+      }
+      expect(pairs).toBeGreaterThan(0);
+    });
+  }
+});
+
+test.describe('DeckSearch_OnATouchScreen_ShouldBe44PxHigh', () => {
+  test.use({ hasTouch: true });
+
+  for (const width of [360, 900]) {
+    test(`at ${width} px`, async ({ mount, page }) => {
+      await openRoute(mount, page, '/decks', width);
+      await expectTouchSize(page.getByTestId('decks-search'));
+    });
+  }
+});

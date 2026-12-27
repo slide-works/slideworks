@@ -30,7 +30,7 @@ export function DecksHeader({ deckCount, search, searchRef, onSearch, newDeck }:
         aria-label="Search decks"
         placeholder="Search decks"
         data-testid="decks-search"
-        className="field ml-auto w-full py-1.5 sm:w-56"
+        className="field ml-auto w-full py-1.5 sm:w-56 pointer-coarse:min-h-11"
         value={search}
         onChange={(event) => onSearch(event.target.value)}
       />
