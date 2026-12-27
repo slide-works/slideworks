@@ -177,8 +177,9 @@ test('TopBar_WhenTextIsTwiceTheSize_ShouldStayOnOneRowWithEverythingInReach', as
   await longest(page, window);
   await doubleText(page);
   const status = statusBox(page);
+  const live = page.getByTestId('presenter-live-chip');
+  const position = page.getByTestId('presenter-position');
   const parts = [
-    page.getByTestId('presenter-position'),
     page.getByTestId('presenter-timer').locator('..'),
     page.getByTestId('presenter-timer-pause'),
     status,
@@ -187,19 +188,35 @@ test('TopBar_WhenTextIsTwiceTheSize_ShouldStayOnOneRowWithEverythingInReach', as
 
   for (const name of ['smallest', 'duoUpright', 'ipad11Upright', 'ipad13Sideways'] as const) {
     await resize(page, SIZES[name]);
-    await expectOneRow(page, parts, name);
+    const short = SIZES[name].width < 640;
+    await expectOneRow(page, short ? parts : [position, ...parts], name);
+    // The subtitles chip is whole, with nothing to scroll to; the live status scrolls beside it.
+    expect(await status.evaluate((el) => el.scrollWidth - el.clientWidth), name).toBe(0);
     const room = await rect(status);
-    expect(room.width, name).toBeGreaterThanOrEqual(44);
-    // Each end of what is in there can be scrolled to.
-    await status.evaluate((el) => el.scrollTo(0, 0));
-    expect((await box(page, CAPTIONS_TEST_IDS.ccChip)).x, name).toBeGreaterThanOrEqual(room.x);
-    await status.evaluate((el) => el.scrollTo(el.scrollWidth, 0));
+    const chip = await box(page, CAPTIONS_TEST_IDS.ccChip);
+    expect(chip.x, name).toBeGreaterThanOrEqual(room.x - 0.5);
+    expect(chip.x + chip.width, name).toBeLessThanOrEqual(room.x + room.width + 0.5);
+    const code = await rect(live);
+    expect(code.width, name).toBeGreaterThanOrEqual(44);
+    await live.evaluate((el) => el.scrollTo(el.scrollWidth, 0));
     const count = await box(page, 'live-chip-count');
-    expect(count.x + count.width, name).toBeLessThanOrEqual(room.x + room.width);
+    expect(count.x + count.width, name).toBeLessThanOrEqual(code.x + code.width);
   }
 
-  // The number of slides gives way to the rest, and is still read out.
+  // The slide's number leaves the shortest bar only while the chip has something to say.
   await resize(page, SIZES.smallest);
+  expect((await rect(position)).width).toBeLessThanOrEqual(1);
+  // Offline is the longest of the chip's short forms.
+  window.hub.pushAudienceEvent(captionsState('reconnecting', { state: 'reconnecting' }));
+  await expect(page.getByTestId('captions-cc-chip-short')).toHaveText('Offline');
+  const offline = await box(page, CAPTIONS_TEST_IDS.ccChip);
+  const room = await rect(status);
+  expect(offline.x).toBeGreaterThanOrEqual(room.x - 0.5);
+  expect(offline.x + offline.width).toBeLessThanOrEqual(room.x + room.width + 0.5);
+  window.hub.pushAudienceEvent(captionsState('pausedLeftApp', { state: 'live', pausedBy: null }));
+  await expect.poll(async () => (await rect(position)).width).toBeGreaterThan(40);
+
+  // The number of slides gives way to the rest, and is still read out.
   await expect(page.getByTestId('presenter-position')).toHaveText('128.12 / 256');
   expect((await rect(page.getByText('/ 256', { exact: true }))).width).toBeLessThanOrEqual(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(600);
@@ -284,6 +301,20 @@ test('MorePanel_WhenOpened_ShouldOfferEveryControlLeftOutOfTheBar', async ({ mou
   await doubleText(page);
   await resize(page, SIZES.smallest);
   await expectAllInReach(page, 'smallest at 200%');
+});
+
+test('MorePanel_WhenTextIsTwiceTheSize_ShouldSitUnderTheBar', async ({ mount, page }) => {
+  await open(mount, page);
+  await doubleText(page);
+  for (const [name, size] of Object.entries(SIZES)) {
+    await resize(page, size);
+    await more(page).tap();
+    const bar = await box(page, 'presenter-top-bar');
+    const sheet = await rect(panelOf(page));
+    expect(sheet.y, name).toBeGreaterThanOrEqual(bar.y + bar.height);
+    expect(sheet.y + sheet.height, name).toBeLessThanOrEqual(size.height);
+    await page.getByTestId('presenter-more-close').tap();
+  }
 });
 
 test('MorePanel_WhenTheBackdropOverNextIsTapped_ShouldCloseAndNotMoveTheTalk', async ({

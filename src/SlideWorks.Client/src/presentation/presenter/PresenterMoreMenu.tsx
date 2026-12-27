@@ -24,8 +24,9 @@ const ROW_BUTTON = `${BUTTON} w-full justify-between! gap-3 text-left`;
 const SECTION = 'grid grid-cols-1 gap-2 empty:hidden';
 
 // The presenter window's More panel on a tablet: everything the one-row top bar leaves out. A modal dialog, so the page
-// behind is inert and the talk's keys are off; Esc, Close or a tap beside it closes it. It sits between the two bars and
-// scrolls inside itself; its name, Close and a live error stay at its top.
+// behind is inert and the talk's keys are off; Esc, Close or a tap beside it closes it. It sits between the two bars
+// (under the top one's h-14, which grows with the text) and scrolls inside itself; its name, Close and a live error stay
+// at its top.
 export function PresenterMoreMenu({
   view,
   state,
@@ -60,7 +61,7 @@ export function PresenterMoreMenu({
       ref={ref}
       data-testid="presenter-more-panel"
       aria-label="More controls"
-      className="fixed top-[56px] right-2 bottom-auto left-auto m-0 max-h-[calc(100dvh-128px)] w-[min(20rem,calc(100%-1rem))] overflow-y-auto overscroll-contain rounded-xl border border-gray-800 bg-[#111827] p-0 text-[0.8125rem] text-slate-100 backdrop:bg-black/50"
+      className="fixed top-14 right-2 bottom-auto left-auto m-0 max-h-[calc(100dvh-3.5rem-72px)] w-[min(20rem,calc(100%-1rem))] overflow-y-auto overscroll-contain rounded-xl border border-gray-800 bg-[#111827] p-0 text-[0.8125rem] text-slate-100 backdrop:bg-black/50"
       onPointerDown={(event) => {
         pressedBeside.current = event.target === event.currentTarget;
       }}

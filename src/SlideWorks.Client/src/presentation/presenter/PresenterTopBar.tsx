@@ -199,15 +199,18 @@ export function PresenterTopBar({
     const position = `${state.slide}${state.step > 0 ? `.${state.step}` : ''}`;
     // One row from 600 px wide. Sizes of text are in rem, so that they grow with it; the gaps are not, to leave it
     // the room. What gives way as room gets short (the container is in rem too): the word "joined" and a subtitles
-    // chip that is all well, then the number of slides, and last the subtitles chip and the live status, which scroll
-    // sideways between the timer and More.
+    // chip that is all well, then the number of slides, then the live status, which scrolls sideways between the timer
+    // and More. A subtitles chip with something to say stays whole: in the shortest bar the slide's number leaves for it.
     return (
       <>
         <header
           data-testid="presenter-top-bar"
-          className="@container/topbar flex h-14 shrink-0 items-center gap-[8px] border-b border-slate-800 px-[10px] text-[0.8125rem] whitespace-nowrap text-slate-200"
+          className="group/topbar @container/topbar flex h-14 shrink-0 items-center gap-[8px] border-b border-slate-800 px-[10px] text-[0.8125rem] whitespace-nowrap text-slate-200"
         >
-          <span data-testid="presenter-position" className="relative shrink-0 font-mono text-sm">
+          <span
+            data-testid="presenter-position"
+            className="relative shrink-0 font-mono text-sm @max-[20rem]/topbar:group-has-[[data-state]:is([role=status]):not([data-state=live])]/topbar:sr-only"
+          >
             {position}
             <span className="@max-[36rem]/topbar:sr-only"> / {view.slides.length}</span>
           </span>
@@ -244,11 +247,16 @@ export function PresenterTopBar({
           >
             {pauseIcon}
           </button>
-          {/* Holds what is read out but not seen (relative), and a focus ring (the padding). */}
+          {/* Holds what is read out but not seen (relative), and a focus ring (the padding). The live status scrolls
+              in a box of its own; this one scrolls only where the two have no room. */}
           <div className="relative ml-auto flex min-w-[44px] items-center gap-[8px] overflow-x-auto p-[3px]">
             {isRenderable(captionsChip) && captionsChip}
             {isRenderable(liveChip) && (
-              <div data-testid="presenter-live-chip" className="flex items-center gap-[8px]">
+              // The padding holds a focus ring, and the margin takes its room back.
+              <div
+                data-testid="presenter-live-chip"
+                className="relative -m-[3px] flex min-w-[44px] items-center gap-[8px] overflow-x-auto p-[3px]"
+              >
                 {liveChip}
               </div>
             )}
