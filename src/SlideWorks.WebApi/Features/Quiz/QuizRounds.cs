@@ -37,6 +37,7 @@ public class QuizRounds(
     IPollPublisher publisher,
     ICurrentActor actor,
     IRoundDeadlines deadlines,
+    IReceivedAnswers received,
     TimeProvider clock) : IQuizRounds
 {
     private const string NOT_A_QUIZ = "Quiz not found";
@@ -46,6 +47,11 @@ public class QuizRounds(
     private const string SYSTEM_ACTOR = "SlideWorks";
 
     private const int ADDED_SECONDS = 10;
+
+    // How long a close waits for the answers already received, so that they are in its Final: the clock's, which nobody is
+    // waiting on, and the presenter's.
+    private static readonly TimeSpan _timedCloseWait = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan _handCloseWait = TimeSpan.FromMilliseconds(500);
 
     // Get ready: how long a scheduled question waits before it opens.
     private static readonly TimeSpan _getReady = TimeSpan.FromSeconds(3);
@@ -94,6 +100,8 @@ public class QuizRounds(
     public async Task<PollControlView?> CloseAsync(string deckId, int slide, QuizActionRequest at)
     {
         bool readable;
+        // Before the transaction: the answers need the round's lock.
+        await WaitForAnswersAsync(at);
         await using (var transaction = await db.Database.BeginTransactionAsync())
         {
             await LockDeckAsync(deckId);
@@ -332,6 +340,7 @@ public class QuizRounds(
         {
             return false;
         }
+        await received.WhenStoredAsync(roundId, _timedCloseWait);
         await using (var transaction = await db.Database.BeginTransactionAsync())
         {
             await LockDeckAsync(deckId);
@@ -382,6 +391,23 @@ public class QuizRounds(
         }
         deadlines.Changed();
         await PublishAsync(deckId, ended.Slide is { } slide ? [slide] : []);
+    }
+
+    // The presenter's close, ahead of its checks: waits for the answers of the open round it names, when it names one.
+    private async Task WaitForAnswersAsync(QuizActionRequest at)
+    {
+        if (!Guid.TryParse(at.Run, out var run))
+        {
+            return;
+        }
+        var open = await db.PollRounds.AsNoTracking()
+            .Where(r => r.QuizRunId == run && r.Question == at.Question && r.Kind == PollKind.Quiz && r.OpenedAt != null && r.ClosedAt == null)
+            .Select(r => (Guid?)r.Id)
+            .SingleOrDefaultAsync();
+        if (open is { } round)
+        {
+            await received.WhenStoredAsync(round, _handCloseWait);
+        }
     }
 
     private static ConflictException WrongPhase() => new(PollRefusals.WRONG_PHASE);

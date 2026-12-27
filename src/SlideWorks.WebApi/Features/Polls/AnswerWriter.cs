@@ -24,7 +24,9 @@ namespace SlideWorks.WebApi.Features.Polls;
 // A quiz round (SW-11 C8) differs in that an answer is never replaced, whatever revision is expected: a guest who has one
 // gets it back as it was written, even once the round is closed or the time has run out, so a repeat hears what the first
 // send heard. Its first answer is written with ElapsedMs, from the round's opening to the request's arrival, 0 to the limit;
-// one that arrived before the opening is Stale.
+// one that arrived before the opening is Stale. One that arrived while the round was open and is committed only after the
+// close is Late, so that its phone isn't told that no answer was sent. A close keeps that rare by waiting first for the
+// answers noted here (IReceivedAnswers).
 //
 // Tallies are counted from the database when read (D18), so nothing is loaded before the write. After the commit: IPollTallies.ApplyAsync
 // once per written answer, in order, then each waiter gets its result. A group that fails to commit fails every waiter in it, and nothing of it is applied. Disposing the writer
@@ -35,7 +37,8 @@ namespace SlideWorks.WebApi.Features.Polls;
 [RegisterSingleton(Concrete = true)]
 [RegisterSingleton(For = typeof(IRoundAnswerWriter), Factory = typeof(Seam))]
 [RegisterSingleton(For = typeof(IRoundValuesWriter), Factory = typeof(ValuesSeam))]
-public sealed class AnswerWriter : IRoundAnswerWriter, IRoundValuesWriter, IDisposable
+[RegisterSingleton(For = typeof(IReceivedAnswers), Factory = typeof(ReceivedSeam))]
+public sealed class AnswerWriter : IRoundAnswerWriter, IRoundValuesWriter, IReceivedAnswers, IDisposable
 {
     public const int MAX_GROUP = 200;
 
@@ -47,6 +50,9 @@ public sealed class AnswerWriter : IRoundAnswerWriter, IRoundValuesWriter, IDisp
     // so the queue is bounded by the room; a bound would only turn a burst into refusals.
     private readonly Channel<Queued> _queue = Channel.CreateUnbounded<Queued>(new UnboundedChannelOptions { SingleReader = true });
     private readonly CancellationTokenSource _stopping = new();
+    private readonly Lock _gate = new();
+    // By round, the answers noted as received; a round with none has no entry.
+    private readonly Dictionary<Guid, HashSet<Received>> _received = [];
 
     public AnswerWriter(IServiceScopeFactory scopes, IPollTallies tallies, TimeProvider clock, ILogger<AnswerWriter> log)
     {
@@ -78,6 +84,48 @@ public sealed class AnswerWriter : IRoundAnswerWriter, IRoundValuesWriter, IDisp
     // or was not closed before its time ran out. A round closed early by hand did not run out.
     public static bool RanOut(DateTimeOffset? closesAt, DateTimeOffset? closedAt, DateTimeOffset arrived)
         => closesAt is { } end && arrived > end && (closedAt is null || closedAt >= end);
+
+    // Whether a quiz answer that arrived then was received while the round still took answers, and the round has closed since.
+    public static bool MissedTheClose(DateTimeOffset? openedAt, DateTimeOffset? closedAt, DateTimeOffset arrived)
+        => openedAt is { } opened && closedAt is { } closed && arrived >= opened && arrived < closed;
+
+    public IDisposable Receive(Guid roundId)
+    {
+        var received = new Received(this, roundId);
+        lock (_gate)
+        {
+            if (!_received.TryGetValue(roundId, out var round))
+            {
+                _received[roundId] = round = [];
+            }
+            round.Add(received);
+        }
+        return received;
+    }
+
+    public async Task WhenStoredAsync(Guid roundId, TimeSpan limit)
+    {
+        Task[] waiting;
+        lock (_gate)
+        {
+            waiting = _received.TryGetValue(roundId, out var round) ? [.. round.Select(r => r.Done)] : [];
+        }
+        if (waiting.Length > 0)
+        {
+            await Task.WhenAny(Task.WhenAll(waiting), Task.Delay(limit, _clock, CancellationToken.None));
+        }
+    }
+
+    private void Forget(Guid roundId, Received received)
+    {
+        lock (_gate)
+        {
+            if (_received.TryGetValue(roundId, out var round) && round.Remove(received) && round.Count == 0)
+            {
+                _received.Remove(roundId);
+            }
+        }
+    }
 
     private Task<RoundWrite> Queue(Queued queued)
     {
@@ -229,7 +277,8 @@ public sealed class AnswerWriter : IRoundAnswerWriter, IRoundValuesWriter, IDisp
             .Select(r => new { r.Id, r.OpenedAt, r.ClosedAt, r.ClosesAt, r.LimitMs })
             .ToDictionaryAsync(r => r.Id, stopping);
         var open = rounds.Values.Where(r => r.OpenedAt != null && r.ClosedAt == null).Select(r => r.Id).ToHashSet();
-        var late = group.Where(q => q.Arrived is { } arrived && rounds.TryGetValue(q.RoundId, out var r) && RanOut(r.ClosesAt, r.ClosedAt, arrived)).ToHashSet();
+        var late = group.Where(q => q.Arrived is { } arrived && rounds.TryGetValue(q.RoundId, out var r)
+            && (RanOut(r.ClosesAt, r.ClosedAt, arrived) || (q.Round.Kind == PollKind.Quiz && MissedTheClose(r.OpenedAt, r.ClosedAt, arrived)))).ToHashSet();
         // A quiz's stored answer is read even when its round has closed, to hand it back.
         var read = open.Union(group.Where(q => q.Round.Kind == PollKind.Quiz).Select(q => q.RoundId)).ToList();
         var guestIds = group.Where(q => read.Contains(q.RoundId)).Select(q => q.GuestId).Distinct().ToList();
@@ -300,10 +349,29 @@ public sealed class AnswerWriter : IRoundAnswerWriter, IRoundValuesWriter, IDisp
 
     private sealed record Kept(Queued Queued, RoundWrite.Written Answer);
 
+    private sealed class Received(AnswerWriter writer, Guid roundId) : IDisposable
+    {
+        private readonly TaskCompletionSource _done = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task Done => _done.Task;
+
+        public void Dispose()
+        {
+            writer.Forget(roundId, this);
+            _done.TrySetResult();
+        }
+    }
+
     // Resolves IRoundAnswerWriter to the app's one AnswerWriter.
     public sealed class Seam : IComponentFactory<IRoundAnswerWriter>
     {
         public IRoundAnswerWriter Build(IComponentResolver c) => c.Resolve<AnswerWriter>();
+    }
+
+    // Resolves IReceivedAnswers to the same one.
+    public sealed class ReceivedSeam : IComponentFactory<IReceivedAnswers>
+    {
+        public IReceivedAnswers Build(IComponentResolver c) => c.Resolve<AnswerWriter>();
     }
 
     // Resolves IRoundValuesWriter to the same one.

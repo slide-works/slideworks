@@ -40,6 +40,10 @@ public class QuizAnswerTests : PollTestFixture
     // What happens before a guest is named, for the guests a test sets it for.
     private readonly ConcurrentDictionary<string, Func<Task>> _naming = new();
 
+    // The waits a close has begun for received answers: the limit it gave, and the wait itself.
+    private readonly ConcurrentQueue<(TimeSpan Limit, Task Waiting)> _waits = new();
+    private TaskCompletionSource _waited = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
     private QuizRowSeed Quiz => new(Factory.Services);
 
     private FakePollTallies Tallies => Factory.Services.GetRequiredService<FakePollTallies>();
@@ -54,10 +58,21 @@ public class QuizAnswerTests : PollTestFixture
             services.Remove(source);
         }
         services.ConfigureAppDbContext(options => options.AddInterceptors(_sql));
+        services.Remove(services.Single(d => d.ServiceType == typeof(IReceivedAnswers)));
+        services.AddSingleton<IReceivedAnswers>(provider => new WatchedAnswers(provider.GetRequiredService<AnswerWriter>(), (limit, waiting) =>
+        {
+            _waits.Enqueue((limit, waiting));
+            _waited.TrySetResult();
+        }));
     }
 
     [SetUp]
-    public void NewMinute() => Clock.Advance(TimeSpan.FromMinutes(2));
+    public void NewMinute()
+    {
+        Clock.Advance(TimeSpan.FromMinutes(2));
+        _waits.Clear();
+        _waited = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
 
     [Test]
     public async Task Answer_WhenSentTwice_ShouldKeepTheFirst()
@@ -156,7 +171,7 @@ public class QuizAnswerTests : PollTestFixture
         (await AnswersAsync(round.Id)).ShouldBeEmpty();
     }
 
-    // The writer itself, since no route can send an answer that arrived before the round it names was opened.
+    // The writer itself: by a route it takes a round that opens between the answer's arrival and the checks.
     [Test]
     public async Task Answer_WhenItArrivedBeforeTheOpening_ShouldBeStale()
     {
@@ -198,6 +213,91 @@ public class QuizAnswerTests : PollTestFixture
         response.Status.ShouldBe(HttpStatusCode.OK);
         response.Body.GetProperty("elapsedMs").GetInt32().ShouldBe(1234);
         (await AnswersAsync(round.Id)).Single().ElapsedMs.ShouldBe(1234);
+    }
+
+    // Sent in time and still being handled when the clock closes the question: the close waits for it.
+    [TestCase(false, 2000)]
+    [TestCase(true, 500)]
+    public async Task Answer_WhenTheCloseComesFirst_ShouldStillBeCounted(bool byHand, int limitMs)
+    {
+        var (poll, run, round) = await OpenQuestionAsync();
+        var guest = await SeatAsync(poll);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var held = _sql.Hold("\"QuizPlayers\"", release.Task);
+        var answer = SubmitAsync(poll, guest, round.Id);
+        await BoundedAsync(held);
+        Clock.Advance(byHand ? TimeSpan.FromSeconds(5) : TimeSpan.FromMilliseconds(LIMIT_MS + 500));
+
+        var close = CloseAsync(poll, run, round.Id, byHand);
+        await BoundedAsync(_waited.Task);
+        var (limit, waiting) = _waits.Single();
+        var waitedForIt = !waiting.IsCompleted;
+        release.SetResult();
+        var result = await BoundedAsync(answer);
+        await BoundedAsync(close);
+
+        limit.ShouldBe(TimeSpan.FromMilliseconds(limitMs));
+        waitedForIt.ShouldBeTrue();
+        result.ShouldBeOfType<AnswerResult.Accepted>();
+        (await FinalOfAsync(round.Id)).Answered.ShouldBe(1);
+    }
+
+    // A close doesn't wait for ever, and an answer it left behind hears that it came too late, not that it wasn't sent.
+    [TestCase(false, 2000)]
+    [TestCase(true, 500)]
+    public async Task Answer_WhenTheCloseGivesUp_ShouldSayItWasLate(bool byHand, int limitMs)
+    {
+        var (poll, run, round) = await OpenQuestionAsync();
+        var guest = await SeatAsync(poll);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var held = _sql.Hold("\"QuizPlayers\"", release.Task);
+        var answer = SubmitAsync(poll, guest, round.Id);
+        await BoundedAsync(held);
+        Clock.Advance(byHand ? TimeSpan.FromSeconds(5) : TimeSpan.FromMilliseconds(LIMIT_MS + 500));
+
+        var close = CloseAsync(poll, run, round.Id, byHand);
+        await BoundedAsync(_waited.Task);
+        Clock.Advance(TimeSpan.FromMilliseconds(limitMs));
+        await BoundedAsync(close);
+        release.SetResult();
+        var result = await BoundedAsync(answer);
+
+        result.ShouldBeOfType<AnswerResult.Stale>().Late.ShouldBeTrue();
+        (await FinalOfAsync(round.Id)).Answered.ShouldBe(0);
+    }
+
+    // The route's checks are given a body that takes 4 seconds to be read, or one that takes until after the end.
+    [Test]
+    public async Task Answer_WhenTheBodyComesLate_ShouldBeTimedFromTheBody()
+    {
+        var (poll, _, round) = await OpenQuestionAsync();
+        var slow = await SeatAsync(poll);
+        var tooSlow = await SeatAsync(poll);
+
+        var accepted = await SubmitBodyAsync(poll, slow, round.Id, TimeSpan.FromSeconds(4));
+        var refused = await SubmitBodyAsync(poll, tooSlow, round.Id, TimeSpan.FromMilliseconds(LIMIT_MS));
+
+        accepted.ShouldBeOfType<AnswerResult.Accepted>().ElapsedMs.ShouldBe(4000);
+        refused.ShouldBeOfType<AnswerResult.Stale>().Late.ShouldBeTrue();
+        (await AnswersAsync(round.Id)).Single().ElapsedMs.ShouldBe(4000);
+    }
+
+    // A poll's answer keeps the time its request came in (C1), however long its body takes.
+    [Test]
+    public async Task Answer_WhenAPollsBodyComesLate_ShouldStillCount()
+    {
+        var poll = await SeedPollAsync();
+        var round = await Rows.RoundAsync(poll.SlideId, poll.SessionId);
+        await using (var scope = Factory.Services.CreateAsyncScope())
+        {
+            var end = Clock.GetUtcNow().AddSeconds(10);
+            await scope.ServiceProvider.GetRequiredService<AppDbContext>().PollRounds.Where(r => r.Id == round.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(r => r.ClosesAt, end));
+        }
+
+        var result = await SubmitBodyAsync(poll, await SeatAsync(poll), round.Id, TimeSpan.FromSeconds(30));
+
+        result.ShouldBeOfType<AnswerResult.Accepted>();
     }
 
     [Test]
@@ -400,6 +500,30 @@ public class QuizAnswerTests : PollTestFixture
         return await scope.ServiceProvider.GetRequiredService<AppDbContext>().QuizPlayers.AsNoTracking().Where(p => p.SessionId == poll.SessionId).ToListAsync();
     }
 
+    // The clock's close, or the presenter's.
+    private async Task CloseAsync(SeededPoll poll, QuizRun run, Guid roundId, bool byHand)
+    {
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var rounds = scope.ServiceProvider.GetRequiredService<IQuizRounds>();
+        if (byHand)
+        {
+            await rounds.CloseAsync(poll.DeckId, poll.Slide, new QuizActionRequest(run.Id.ToString(), 1));
+        }
+        else
+        {
+            (await rounds.CloseDueAsync(roundId)).ShouldBeTrue();
+        }
+    }
+
+    // PUT …/poll/answer as the route's own checks see it, with a body that is this long in coming.
+    private async Task<AnswerResult> SubmitBodyAsync(SeededPoll poll, string guest, Guid round, TimeSpan delay)
+    {
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var json = JsonSerializer.SerializeToUtf8Bytes(new { round = round.ToString(), picks = new[] { 1 }, revision = 0 });
+        await using var body = new SlowBody(json, () => Clock.Advance(delay));
+        return await scope.ServiceProvider.GetRequiredService<GuestPolls>().SubmitAsync(poll.Code, null, guest, body, IPAddress.Loopback);
+    }
+
     private async Task<PollFinal> FinalOfAsync(Guid roundId)
     {
         await using var scope = Factory.Services.CreateAsyncScope();
@@ -465,12 +589,46 @@ public class QuizAnswerTests : PollTestFixture
         public Task<PollControlView> RenameAsync(string deckId, int slide, string player) => real.RenameAsync(deckId, slide, player);
     }
 
+    // A body that takes its time: the clock goes on before the first of it is read.
+    private sealed class SlowBody(byte[] content, Action wait) : MemoryStream(content)
+    {
+        private Action? _wait = wait;
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            Interlocked.Exchange(ref _wait, null)?.Invoke();
+            return base.ReadAsync(buffer, cancellationToken);
+        }
+    }
+
+    // The writer's own notes of received answers, telling the test of each wait a close begins.
+    private sealed class WatchedAnswers(IReceivedAnswers real, Action<TimeSpan, Task> waits) : IReceivedAnswers
+    {
+        public IDisposable Receive(Guid roundId) => real.Receive(roundId);
+
+        public Task WhenStoredAsync(Guid roundId, TimeSpan limit)
+        {
+            var waiting = real.WhenStoredAsync(roundId, limit);
+            waits(limit, waiting);
+            return waiting;
+        }
+    }
+
     // The commands of one call, and a signal for the next transaction it begins.
     private sealed class SqlLog : DbCommandInterceptor, IDbTransactionInterceptor
     {
         // Set in the flow of one call: what the app reads beside it, and the writer's own loop, are left out.
         private readonly AsyncLocal<ConcurrentQueue<string>?> _commands = new();
         private TaskCompletionSource? _begin;
+        private (string Table, TaskCompletionSource Held, Task Release)? _hold;
+
+        // Holds the next read that names the table until release completes; what is returned completes once it is held.
+        public Task Hold(string table, Task release)
+        {
+            var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _hold = (table, held, release);
+            return held.Task;
+        }
 
         public async Task<(T Result, IReadOnlyList<string> Commands)> CountAsync<T>(Func<Task<T>> act)
         {
@@ -494,10 +652,16 @@ public class QuizAnswerTests : PollTestFixture
             return ValueTask.FromResult(result);
         }
 
-        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
         {
             _commands.Value?.Enqueue(command.CommandText);
-            return ValueTask.FromResult(result);
+            if (_hold is { } hold && command.CommandText.Contains(hold.Table, StringComparison.Ordinal))
+            {
+                _hold = null;
+                hold.Held.SetResult();
+                await hold.Release;
+            }
+            return result;
         }
 
         public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)

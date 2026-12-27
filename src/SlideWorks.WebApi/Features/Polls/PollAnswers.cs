@@ -19,6 +19,10 @@ namespace SlideWorks.WebApi.Features.Polls;
 // known code that isn't live has no poll: its view is empty and an answer to it is stale. A stale answer whose request
 // arrived after its round's time ran out says so (SW-11 C1), whether the round has closed yet or not.
 //
+// A quiz answer arrived when its body had been read, which is when SubmitAsync is called: points come from that time, so a
+// client can't send its headers early and pick later. It is noted as received (IReceivedAnswers) before anything is read,
+// for the quiz's close to wait for.
+//
 // A round that isn't the open poll's may be the quiz's (SW-11 C8). There the first answer that arrives counts: a guest who
 // has one in the round sent gets it again, open or closed, whatever this one says. Else the quiz's round must be open, the
 // picks exactly one of the question's options. The reply is the guest's own pick and time, never whether it is right.
@@ -28,7 +32,7 @@ namespace SlideWorks.WebApi.Features.Polls;
 // a name is given one once the answer is stored, and the answer stands when that fails. A repeat tries again, as the guest's
 // next read does: the standings leave out an answer whose guest has no player row.
 [RegisterPerRequest(For = typeof(IPollAnswers))]
-public class PollAnswers(AppDbContext db, GuestPollViews views, PollRows rows, AnswerLimiter limiter, IRoundAnswerWriter writer, IRoundValuesWriter valuesWriter, QuizRoundRows quizRounds, IQuizPlayers players, ILogger<PollAnswers> log) : IPollAnswers
+public class PollAnswers(AppDbContext db, GuestPollViews views, PollRows rows, AnswerLimiter limiter, IRoundAnswerWriter writer, IRoundValuesWriter valuesWriter, QuizRoundRows quizRounds, IQuizPlayers players, IReceivedAnswers received, TimeProvider clock, ILogger<PollAnswers> log) : IPollAnswers
 {
     private const string OPTIONS_SLOT = "options";
     private const string PICK_EXACTLY_ONE = "picks: pick exactly one";
@@ -38,6 +42,9 @@ public class PollAnswers(AppDbContext db, GuestPollViews views, PollRows rows, A
 
     public async Task<AnswerResult> SubmitAsync(string code, string guestId, AnswerRequest request, string? language, DateTimeOffset? arrived = null)
     {
+        // Both before anything waits.
+        var read = clock.GetUtcNow();
+        using var receiving = Guid.TryParse(request.Round, out var noted) ? received.Receive(noted) : null;
         var seat = await views.SeatAsync(code, guestId);
         if (seat is null)
         {
@@ -54,8 +61,13 @@ public class PollAnswers(AppDbContext db, GuestPollViews views, PollRows rows, A
         var round = await rows.OpenRoundAsync(sessionId);
         if (round?.OpenedAt is null || !Guid.TryParse(request.Round, out var asked) || asked != round.Id)
         {
-            return await QuizAsync(sessionId, guestId, request, arrived)
-                ?? await StaleAsync(seat, code, guestId, language, await RanOutAsync(sessionId, request.Round, arrived));
+            var other = await SentRoundAsync(sessionId, request.Round);
+            if (other?.Kind != PollKind.Quiz)
+            {
+                return await StaleAsync(seat, code, guestId, language, arrived is { } at && other is not null && AnswerWriter.RanOut(other.ClosesAt, other.ClosedAt, at));
+            }
+            var quiz = await QuizAsync(sessionId, guestId, request, read);
+            return quiz.Result ?? await StaleAsync(seat, code, guestId, language, quiz.Late);
         }
         var mine = await views.MineAsync(round.Id, guestId);
         if ((mine?.Revision ?? 0) != request.Revision)
@@ -147,14 +159,11 @@ public class PollAnswers(AppDbContext db, GuestPollViews views, PollRows rows, A
         return await views.MineAsync(round.Id, guestId) is null ? null : round.Id.ToString();
     }
 
-    // An answer to a quiz round, or null when it is stale: the round sent holds none of the guest's and isn't the session's
-    // open quiz round, or the writer found it closed or the answer late.
-    private async Task<AnswerResult?> QuizAsync(Guid sessionId, string guestId, AnswerRequest request, DateTimeOffset? arrived)
+    // An answer to a quiz round. A null Result is stale: the round sent holds none of the guest's and isn't the session's open
+    // quiz round, or the writer found it closed or the answer late.
+    private async Task<(AnswerResult? Result, bool Late)> QuizAsync(Guid sessionId, string guestId, AnswerRequest request, DateTimeOffset arrived)
     {
-        if (!Guid.TryParse(request.Round, out var asked))
-        {
-            return null;
-        }
+        var asked = Guid.Parse(request.Round);
         var open = await quizRounds.UnclosedAsync(sessionId);
         if (open?.Id != asked || open.OpenedAt is null)
         {
@@ -172,10 +181,11 @@ public class PollAnswers(AppDbContext db, GuestPollViews views, PollRows rows, A
                 .SingleOrDefaultAsync();
             if (earlier is null)
             {
-                return null;
+                var sent = await SentRoundAsync(sessionId, request.Round);
+                return (null, sent is not null && (AnswerWriter.RanOut(sent.ClosesAt, sent.ClosedAt, arrived) || AnswerWriter.MissedTheClose(sent.OpenedAt, sent.ClosedAt, arrived)));
             }
             await NameAsync(earlier.Named, sessionId, guestId, earlier.Question, asked);
-            return Stored(earlier.Answer.Picks, earlier.Answer.Revision, earlier.Answer.ElapsedMs);
+            return (Stored(earlier.Answer.Picks, earlier.Answer.Revision, earlier.Answer.ElapsedMs), false);
         }
         // A left join, not a nested select: SQLite has no APPLY.
         var found = await (
@@ -194,28 +204,29 @@ public class PollAnswers(AppDbContext db, GuestPollViews views, PollRows rows, A
         if (found.Mine is { } stored)
         {
             await NameAsync(found.Named, sessionId, guestId, open.Question, open.Id);
-            return Stored(stored.Picks, stored.Revision, stored.ElapsedMs);
+            return (Stored(stored.Picks, stored.Revision, stored.ElapsedMs), false);
         }
         if (request.Picks is not { } picks)
         {
-            return new AnswerResult.Invalid(AnswerBody.PICKS_REQUIRED);
+            return (new AnswerResult.Invalid(AnswerBody.PICKS_REQUIRED), false);
         }
         if (picks.Count != 1)
         {
-            return new AnswerResult.Invalid(PICK_EXACTLY_ONE);
+            return (new AnswerResult.Invalid(PICK_EXACTLY_ONE), false);
         }
         var optionCount = QuizOptionCountOf(found.SlotsJson, open.Question!.Value);
         if (picks[0] < 0 || picks[0] >= optionCount)
         {
-            return new AnswerResult.Invalid($"picks: unknown option {picks[0]}");
+            return (new AnswerResult.Invalid($"picks: unknown option {picks[0]}"), false);
         }
         var target = new PollRoundRef(found.DeckId, PollKind.Quiz, found.Position + 1, open.SlideId, sessionId.ToString(), open.Id.ToString(), optionCount);
-        if (await writer.ReplaceAsync(target, guestId, picks, expectedRevision: 0, arrived: arrived) is not RoundWrite.Written written)
+        var outcome = await writer.ReplaceAsync(target, guestId, picks, expectedRevision: 0, arrived: arrived);
+        if (outcome is not RoundWrite.Written written)
         {
-            return null;
+            return (null, outcome is RoundWrite.Late);
         }
         await NameAsync(found.Named, sessionId, guestId, open.Question, open.Id);
-        return Stored(written.Picks, written.Revision, written.ElapsedMs);
+        return (Stored(written.Picks, written.Revision, written.ElapsedMs), false);
     }
 
     private static AnswerResult.Accepted Stored(IReadOnlyList<int> picks, int revision, int? elapsedMs)
@@ -259,16 +270,24 @@ public class PollAnswers(AppDbContext db, GuestPollViews views, PollRows rows, A
     // Whether the round the guest answered, open or not, had run out of time when the request arrived.
     private async Task<bool> RanOutAsync(Guid sessionId, string? roundId, DateTimeOffset? arrived)
     {
-        if (arrived is not { } at || !Guid.TryParse(roundId, out var asked))
+        if (arrived is not { } at)
         {
             return false;
         }
-        var times = await db.PollRounds.AsNoTracking()
-            .Where(r => r.Id == asked && r.SessionId == sessionId && (r.Kind == PollKind.Slide || r.Kind == PollKind.Quiz))
-            .Select(r => new { r.ClosesAt, r.ClosedAt })
-            .SingleOrDefaultAsync();
-        return times != null && AnswerWriter.RanOut(times.ClosesAt, times.ClosedAt, at);
+        var sent = await SentRoundAsync(sessionId, roundId);
+        return sent is not null && AnswerWriter.RanOut(sent.ClosesAt, sent.ClosedAt, at);
     }
+
+    // The session's slide or quiz round the guest named, open or not, or null.
+    private async Task<SentRound?> SentRoundAsync(Guid sessionId, string? roundId)
+        => Guid.TryParse(roundId, out var asked)
+            ? await db.PollRounds.AsNoTracking()
+                .Where(r => r.Id == asked && r.SessionId == sessionId && (r.Kind == PollKind.Slide || r.Kind == PollKind.Quiz))
+                .Select(r => new SentRound(r.Kind, r.OpenedAt, r.ClosedAt, r.ClosesAt))
+                .SingleOrDefaultAsync()
+            : null;
+
+    private sealed record SentRound(PollKind Kind, DateTimeOffset? OpenedAt, DateTimeOffset? ClosedAt, DateTimeOffset? ClosesAt);
 
     // The poll slide's option count, from its options slot (V1).
     private static int OptionCountOf(string slotsJson)

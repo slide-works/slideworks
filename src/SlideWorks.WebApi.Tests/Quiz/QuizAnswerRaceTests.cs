@@ -115,13 +115,15 @@ public class QuizAnswerRaceTests : PollTestFixture
         {
             sends.Add(Writer.ReplaceAsync(target, guest, [2], 0, arrived: round.OpenedAt));
             sends.Add(Writer.ReplaceAsync(target, newcomer, [2], 0, arrived: round.OpenedAt));
+            Clock.Advance(TimeSpan.FromSeconds(1));
             var now = Clock.GetUtcNow();
             await db.PollRounds.Where(r => r.Id == round.Id).ExecuteUpdateAsync(s => s.SetProperty(r => r.ClosedAt, now));
         });
         var results = await BoundedAsync(Task.WhenAll(sends));
 
         results[0].ShouldBeOfType<RoundWrite.Written>().Picks.ShouldBe([1]);
-        results[1].ShouldBeOfType<RoundWrite.Closed>();
+        // It arrived while the question was open, so its phone is told it came too late, not that it sent nothing.
+        results[1].ShouldBeOfType<RoundWrite.Late>();
         (await AnswersAsync(round.Id)).Select(a => a.GuestId).ShouldBe([guest]);
     }
 
