@@ -10,7 +10,6 @@ export const QUIZ_RESULTS_TEST_IDS = {
   title: 'quiz-results-title',
   subline: 'quiz-results-subline',
   talk: 'quiz-results-talk',
-  download: 'quiz-results-download',
   nobody: 'quiz-results-nobody',
   table: 'quiz-results-table',
   question: 'quiz-results-question',

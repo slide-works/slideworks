@@ -1,9 +1,9 @@
-import { getQuizResults, quizResultsCsvHref } from './api';
+import { getQuizResults } from './api';
 import { ResultsTable } from './ResultsTable';
 import { QUIZ_RESULTS_TEST_IDS as IDS } from './testIds';
 import { useRead } from './useRead';
 
-// One played quiz: when it was, its download and who picked what.
+// One played quiz: when it was and who picked what.
 export function QuizRun({ deckId, run }: { deckId: string; run: string }) {
   const results = useRead(`${deckId}/${run}`, () => getQuizResults(deckId, run));
   if (results.kind === 'loading') {
@@ -24,19 +24,9 @@ export function QuizRun({ deckId, run }: { deckId: string; run: string }) {
   const count = value.people.length;
   return (
     <>
-      <div className="flex flex-wrap items-center gap-3">
-        <p data-testid={IDS.subline} className="text-meta text-ink-muted">
-          {value.playedOn} · {count} {count === 1 ? 'person' : 'people'}
-        </p>
-        <a
-          data-testid={IDS.download}
-          href={quizResultsCsvHref(deckId, run)}
-          download
-          className="btn-ghost"
-        >
-          Download CSV
-        </a>
-      </div>
+      <p data-testid={IDS.subline} className="text-meta text-ink-muted">
+        {value.playedOn} · {count} {count === 1 ? 'person' : 'people'}
+      </p>
       {count === 0 ? (
         <p data-testid={IDS.nobody} className="panel px-4 py-3 text-meta text-ink-muted">
           Nobody played this time.

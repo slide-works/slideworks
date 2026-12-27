@@ -23,8 +23,6 @@ public sealed class QuizResultsPage(IPage page)
 
     public ILocator Talk => page.GetByTestId("quiz-results-talk");
 
-    public ILocator Download => page.GetByTestId("quiz-results-download");
-
     public ILocator Nobody => page.GetByTestId("quiz-results-nobody");
 
     public ILocator Table => page.GetByTestId("quiz-results-table");

@@ -66,11 +66,6 @@ test('shows who picked what', async ({ mount, page }) => {
   const second = page.getByTestId(IDS.person).nth(1).getByTestId(IDS.answer);
   await expect(second).toHaveText(['B ✓ right3.0 s', 'No answer', 'B ✓ right3.0 s']);
   await expect(second.first()).toHaveAttribute('title', 'Roll it back');
-  await expect(page.getByTestId(IDS.download)).toHaveAttribute(
-    'href',
-    `${resultsPath}/${newest.run}/export`,
-  );
-
   await page.getByTestId(IDS.talk).selectOption(older.run);
 
   await expect(page.getByTestId(IDS.subline)).toHaveText(`${older.playedOn} · 1 person`);

@@ -1,5 +1,5 @@
 using System.Diagnostics;
-using System.Text;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using SlideWorks.Core.Polls;
 using SlideWorks.Core.Polls.Quiz;
@@ -9,83 +9,28 @@ using SlideWorks.WebApi.Tests.Support;
 
 namespace SlideWorks.WebApi.Tests.Quiz;
 
-// The CSV of one run: what a guest typed stays text in a spreadsheet, the numbers are the page's, and 1,000 players don't
-// cost more queries than one.
+// The read of one run: 1,000 players don't cost more queries than one.
 [TestFixture]
-public class QuizResultsExportTests : QuizResultsFixture
+public class QuizResultsQueryTests : QuizResultsFixture
 {
-    [TestCase("=1+1", "'=1+1")]
-    [TestCase("+66 1", "'+66 1")]
-    [TestCase("-2", "'-2")]
-    [TestCase("@sum", "'@sum")]
-    [TestCase("\tTab", "'\tTab")]
-    [TestCase("=A1,B2", "\"'=A1,B2\"")]
-    [TestCase("Ploy, the first", "\"Ploy, the first\"")]
-    [TestCase("The \"one\"", "\"The \"\"one\"\"\"")]
-    [TestCase("two\r\nlines", "\"two\r\nlines\"")]
-    [TestCase("a;=1", "\"a;=1\"")]
-    [TestCase("عبدالرحمن 2", "عبدالرحمن 2")]
-    public async Task Export_WhenANameIsAwkward_ShouldKeepItAsText(string name, string cell)
-    {
-        var seeded = await SeedQuizAsync();
-        await PlayerAsync(seeded, "guest-ploy", name);
-        var run = await RunAsync(seeded);
-        await PlayAsync(run, 1, ("guest-ploy", 0, 3000));
-
-        var csv = await ExportAsync(seeded, run);
-
-        csv.ShouldContain($"\r\n1,{cell},The primary,right,3.000,850\r\n", Case.Sensitive);
-    }
-
     [Test]
-    public async Task Export_ShouldHoldTheNumbersThePageShows()
-    {
-        var seeded = await SeedQuizAsync();
-        await PlayerAsync(seeded, "guest-ploy", "Ploy");
-        await PlayerAsync(seeded, "guest-noor", "Noor");
-        var run = await RunAsync(seeded, scoring: QuizScoringMode.Accuracy);
-        await PlayAsync(run, 1, ("guest-ploy", 0, 2500));
-        await PlayAsync(run, 2, ("guest-ploy", 0, 1001), ("guest-noor", 1, 4000));
-
-        var response = await Client.GetAsync($"{ResultsUrl(seeded.DeckId)}/{run.Id}/export");
-        var bytes = await response.Content.ReadAsByteArrayAsync();
-
-        response.Content.Headers.ContentType!.ToString().ShouldBe("text/csv; charset=utf-8");
-        response.Content.Headers.ContentDisposition!.FileName.ShouldNotBeNull().ShouldEndWith($"-{run.Id.ToString()[..8]}.csv");
-        bytes.Take(3).ShouldBe(Encoding.UTF8.GetPreamble());
-        Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3).ShouldBe(
-            "Place,Name,Q1: Who is paged first?,Q1 result (right answer: The primary),Q1 seconds,"
-            + "Q2: A page can wait until morning.,Q2 result (right answer: False),Q2 seconds,Points,Total seconds\r\n"
-            + "1,Ploy,The primary,right,2.500,True,wrong,1.001,1000,3.501\r\n"
-            + "2,Noor,,,,False,right,4.000,1000,24.000\r\n");
-    }
-
-    [Test]
-    public async Task Export_WithAThousandPlayersAndTwentyQuestions_ShouldTakeTheQueriesOfOnePlayer()
+    public async Task Get_WithAThousandPlayersAndTwentyQuestions_ShouldTakeTheQueriesOfOnePlayer()
     {
         const int QUESTIONS = 20;
         const int PLAYERS = 1000;
         var (small, smallRun) = await SeedBigAsync(questions: 1, players: 1);
         var (big, bigRun) = await SeedBigAsync(QUESTIONS, PLAYERS);
 
-        var (_, few) = await CountedAsync(() => ExportAsync(small, smallRun));
+        var (_, few) = await CountedAsync(async () => (await RunResultsAsync(small, smallRun)).GetRawText());
         var clock = Stopwatch.StartNew();
-        var (csv, many) = await CountedAsync(() => ExportAsync(big, bigRun));
-        var exported = clock.Elapsed;
-        clock.Restart();
-        var (results, read) = await CountedAsync(async () => (await RunResultsAsync(big, bigRun)).GetRawText());
+        var (results, many) = await CountedAsync(async () => (await RunResultsAsync(big, bigRun)).GetRawText());
         await TestContext.Progress.WriteLineAsync(
-            $"export: {exported.TotalMilliseconds:0} ms, {many.Count} queries, {csv.Length} chars; "
-            + $"results: {clock.Elapsed.TotalMilliseconds:0} ms, {read.Count} queries, {results.Length} chars");
+            $"results: {clock.Elapsed.TotalMilliseconds:0} ms, {many.Count} queries, {results.Length} chars");
 
-        csv.Split("\r\n", StringSplitOptions.RemoveEmptyEntries).Length.ShouldBe(PLAYERS + 1);
+        JsonDocument.Parse(results).RootElement.GetProperty("people").GetArrayLength().ShouldBe(PLAYERS);
         few.Count.ShouldBeGreaterThan(0);
         many.Count.ShouldBe(few.Count);
-        read.Count.ShouldBe(few.Count);
     }
-
-    private async Task<string> ExportAsync(SeededPoll seeded, QuizRun run)
-        => await Client.GetStringAsync($"{ResultsUrl(seeded.DeckId)}/{run.Id}/export");
 
     private async Task<(string Body, IReadOnlyList<string> Sql)> CountedAsync(Func<Task<string>> request)
     {
@@ -107,7 +52,7 @@ public class QuizResultsExportTests : QuizResultsFixture
     private async Task<(SeededPoll Seeded, QuizRun Run)> SeedBigAsync(int questions, int players)
     {
         var seeded = await SeedPollAsync();
-        var slots = System.Text.Json.JsonSerializer.Serialize(new
+        var slots = JsonSerializer.Serialize(new
         {
             title = "Big",
             questions = Enumerable.Range(1, questions).Select(q => new { question = $"Question {q}?", options = new[] { "A", "B", "C", "D" } }),

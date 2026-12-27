@@ -10,6 +10,3 @@ export const getQuizResultsList = (deckId: string) =>
 
 export const getQuizResults = (deckId: string, run: string) =>
   api.get<QuizResults>(`${quizResultsPath(deckId)}/${encodeURIComponent(run)}`);
-
-export const quizResultsCsvHref = (deckId: string, run: string) =>
-  `${quizResultsPath(deckId)}/${encodeURIComponent(run)}/export`;

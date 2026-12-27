@@ -46,7 +46,6 @@ public class QuizResultsTests : QuizResultsFixture
 
     [TestCase("")]
     [TestCase("/{run}")]
-    [TestCase("/{run}/export")]
     public async Task Get_WhenTheCallerCanOnlyView_ShouldBeForbidden(string route)
     {
         var seeded = await SeedQuizAsync();
@@ -64,7 +63,6 @@ public class QuizResultsTests : QuizResultsFixture
 
     [TestCase("")]
     [TestCase("/{run}")]
-    [TestCase("/{run}/export")]
     public async Task Get_WhenTheCallerCanEdit_ShouldBeAllowed(string route)
     {
         var seeded = await SeedQuizAsync();
@@ -83,7 +81,6 @@ public class QuizResultsTests : QuizResultsFixture
 
     [TestCase("")]
     [TestCase("/{run}")]
-    [TestCase("/{run}/export")]
     public async Task Get_WhenTheCallerCannotView_ShouldBeNotFound(string route)
     {
         var seeded = await SeedQuizAsync();
@@ -100,7 +97,6 @@ public class QuizResultsTests : QuizResultsFixture
 
     [TestCase("")]
     [TestCase("/{run}")]
-    [TestCase("/{run}/export")]
     public async Task Get_WhenNotSignedInOrNotApproved_ShouldBeRefused(string route)
     {
         var seeded = await SeedQuizAsync();
@@ -117,7 +113,6 @@ public class QuizResultsTests : QuizResultsFixture
     }
 
     [TestCase("/{run}")]
-    [TestCase("/{run}/export")]
     public async Task Get_WhenTheRunIsAnotherDecks_ShouldBeNotFound(string route)
     {
         var theirs = await SeedQuizAsync();
@@ -288,12 +283,12 @@ public class QuizResultsTests : QuizResultsFixture
         await PlayAsync(run, 1, (GUEST, 0, 2000));
 
         var bodies = new List<string>();
-        foreach (var route in new[] { "", "/{run}", "/{run}/export" })
+        foreach (var route in new[] { "", "/{run}" })
         {
             bodies.Add(await Client.GetStringAsync(Url(seeded, run, route)));
         }
 
-        bodies.Count.ShouldBe(3);
+        bodies.Count.ShouldBe(2);
         bodies.Skip(1).ShouldAllBe(body => body.Contains("Ploy", StringComparison.Ordinal));
         bodies.ShouldAllBe(body => !body.Contains(GUEST, StringComparison.Ordinal));
     }
