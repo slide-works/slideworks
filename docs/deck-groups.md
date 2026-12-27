@@ -2,6 +2,8 @@
 
 The Decks page has three ways to keep decks together. None of them is shown in the phone app, which lists decks flat.
 
+On this page, you have a parent when it is yours, or shared with you by name or through a team. A link to it doesn't count, even though you can open it with one.
+
 | What | What it does | Who sees it |
 |---|---|---|
 | Folder | Files decks by topic. A deck is in one folder or none | Only you |
@@ -14,6 +16,7 @@ You can file and pin your own decks and decks shared with you by name, through a
 
 - A folder name can be up to 60 characters. You can have up to 100 folders, and no two with the same name, ignoring case.
 - Deleting a folder keeps its decks. They are then in no folder.
+- You can pin a deck inside a parent you have.
 - A deck inside a parent you have is in the parent's folder and can't be filed by itself. If you have the deck but not its parent, you file the deck itself.
 - A pinned deck inside a parent is listed at the top and stays in its parent too.
 
@@ -49,7 +52,7 @@ Sharing a parent covers the decks inside, whoever owns them. Only the parent get
 
 Nothing tells a person who can open only a deck inside that there is a parent: no title, id, count, activity entry, error or event. They see the deck's own level and counts. The one difference is that a deck anyone with the link can open says so, even when that comes from the parent.
 
-The deck's owner is the exception. If the parent's owner stops sharing it with them, the Decks page still says their deck is inside a deck that is no longer shared with them, without its title, so they can take it out.
+The deck's owner is the exception. If the parent's owner stops sharing the parent with them by name or through a team, the Decks page still says their deck is inside a deck that is no longer shared with them, without its title, so they can take it out.
 
 ## Deleting and restoring
 
@@ -73,13 +76,13 @@ A deck deleted by itself from inside a parent is restored into it, if the parent
 | `delete_folder` | Deletes a folder and keeps its decks. Needs `confirmed` |
 | `move_to_folder` | Files a deck, or takes it out of its folder with `none` |
 | `pin_deck` | Pins or unpins a deck |
-| `set_parent` | Puts a deck inside another, or takes it out with `none`. `now_shared_with` says who the parent is open to when the move opened the deck to more people |
-| `set_sharing` | On a parent, covers the decks inside. `decksInside` counts them, and `inside` says what a deck's parent opens it to |
-| `delete_deck` | For a parent, takes `inside`: the ids of your own decks in it. Answers `decks_inside` and `decks_moved_out` |
+| `set_parent` | Puts a deck inside another, or takes it out with `none`. When the move opened the deck to more people, `now_shared_with` gives the parent's level and how many people and teams it is open to, never their names |
+| `set_sharing` | On a parent, covers the decks inside. `decksInside` counts them. For a deck inside a parent, `inside` says what the parent opens it to. It is `null` when the parent opens the deck to nobody, and its `title` is `null` when the parent is hidden from you |
+| `delete_deck` | Needs `confirmed`. For a parent, takes `inside`: the ids of your own decks in it. Answers `decks_inside` and `decks_moved_out` |
 | `list_deleted_decks` | Lists a parent once, with the titles that went with it in `decksInside` |
-| `restore_deck` | Restores a parent with those decks and answers how many in `decks_inside` |
+| `restore_deck` | Needs `confirmed`. Restores a parent with those decks and answers how many in `decks_inside` |
 
-`parent` is given only when you have the parent too. `hidden_parent` is true only for your own deck inside a parent you can't open.
+`parent` is given only when you have the parent too. `hidden_parent` is true only for your own deck inside a parent that is no longer shared with you by name or through a team. You may still be able to open that parent with its link.
 
 ## In the code
 
@@ -91,4 +94,4 @@ A deck deleted by itself from inside a parent is restored into it, if the parent
 | `Features/Decks/Folders/` | Folders and pins (`/api/folders`, `PUT /api/decks/{id}/folder` and `/pin`) |
 | `Features/Decks/DeckQueries.cs` | What each caller is told of a parent |
 
-The page's grouping is in `src/SlideWorks.Client/src/pages/decks/arrange.ts`. A write that changes which decks are inside a parent holds the lock `deck:{parent id}`. Two tests in `src/SlideWorks.WebApi.Tests/Guards/` hold the rules: `DeckAccessGuardTests` (who may read a deck's sharing) and `DeckFamilyGuardTests` (who may write `ParentId` and `DeletedWithId`).
+The page's grouping is in `src/SlideWorks.Client/src/pages/decks/arrange.ts`. A write that changes which decks are inside a parent holds the lock `deck:{parent id}`. The one exception is deleting a deck that holds none from inside a parent, which locks only that deck. Two tests in `src/SlideWorks.WebApi.Tests/Guards/` hold the rules: `DeckAccessGuardTests` (who may read a deck's sharing) and `DeckFamilyGuardTests` (who may write `ParentId` and `DeletedWithId`).
