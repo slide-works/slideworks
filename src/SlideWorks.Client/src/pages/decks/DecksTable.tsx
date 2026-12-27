@@ -1,6 +1,8 @@
-import type { DeckRow } from '../../api/types';
+import type { LibraryRow } from '../../api/types';
+import type { Entry } from './arrange';
+import { DeckSection } from './DeckSection';
+import type { DeckList } from './FamilyRows';
 import { LedgerHead } from './LedgerHead';
-import { OwnedDeckRow } from './OwnedDeckRow';
 
 const COLUMNS = [
   { label: 'Deck' },
@@ -11,8 +13,21 @@ const COLUMNS = [
   { label: 'Present', hidden: true },
 ];
 
-// The presenter's own decks, as a ledger.
-export function DecksTable({ rows }: { rows: DeckRow[] }) {
+export type DecksTableSection = {
+  name: 'pinned' | 'rest';
+  title: string | null;
+  entries: Entry<LibraryRow>[];
+  closed: boolean;
+  onToggle(): void;
+};
+
+export const hasFamily = (entries: Entry<LibraryRow>[]) =>
+  entries.some((entry) => entry.kind === 'family' && entry.inside.length > 0);
+
+// The presenter's own decks and their pins, as a ledger. A shared deck in it (pinned, or inside one of their own)
+// fills the same columns.
+export function DecksTable({ sections, list }: { sections: DecksTableSection[]; list: DeckList }) {
+  const spaced = sections.some((section) => hasFamily(section.entries));
   return (
     <div className="panel overflow-x-auto">
       <table
@@ -21,11 +36,16 @@ export function DecksTable({ rows }: { rows: DeckRow[] }) {
         className="cards w-full border-collapse text-meta md:max-xl:[&_:is(th,td)]:px-2"
       >
         <LedgerHead columns={COLUMNS} />
-        <tbody>
-          {rows.map((row) => (
-            <OwnedDeckRow key={row.id} row={row} />
-          ))}
-        </tbody>
+        {sections.map(({ name, ...section }) => (
+          <DeckSection
+            key={name}
+            name={name}
+            {...section}
+            list={list}
+            spaced={spaced}
+            columns={COLUMNS.length}
+          />
+        ))}
       </table>
     </div>
   );

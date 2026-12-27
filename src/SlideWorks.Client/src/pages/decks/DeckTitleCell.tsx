@@ -3,26 +3,45 @@ import { Link } from 'react-router-dom';
 
 type DeckTitleCellProps = {
   title: string;
-  subtitle: string | null;
+  subtitle: ReactNode;
   to: string;
   thumb: ReactNode;
+  // The family toggle, or the space one takes, before the picture.
+  toggle?: ReactNode;
+  // A deck inside another one.
+  indented?: boolean;
+  // Pills and lines under the subtitle.
+  notes?: ReactNode;
 };
 
 // The deck's picture, then its title, linked, with its subtitle underneath.
-export function DeckTitleCell({ title, subtitle, to, thumb }: DeckTitleCellProps) {
+export function DeckTitleCell({
+  title,
+  subtitle,
+  to,
+  thumb,
+  toggle,
+  indented,
+  notes,
+}: DeckTitleCellProps) {
   return (
     <td className="card-title px-3 py-2">
-      <div className="flex items-center gap-3">
+      <div
+        className={`flex items-center gap-3 ${indented ? 'ml-2 border-l-2 border-edge-strong pl-3' : ''}`}
+      >
+        {toggle}
         {thumb}
         <div className="min-w-0 flex-1">
           <Link
             to={to}
+            draggable={false}
             data-testid="deck-title"
             className="line-clamp-2 font-semibold text-ink no-underline hover:text-accent"
           >
             {title}
           </Link>
           {subtitle && <small className="line-clamp-2 text-xs text-ink-faint">{subtitle}</small>}
+          {notes}
         </div>
       </div>
     </td>

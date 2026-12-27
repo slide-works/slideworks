@@ -14,7 +14,14 @@ import {
 import { pages } from './test-support/fixtures/pages';
 import { adminTranslations } from './test-support/fixtures/adminTranslations';
 import { playbookEditor, playbooks } from './test-support/fixtures/playbooks';
-import { adminUsers, deckPage, flatLibrary, me, profile } from './test-support/fixtures/screens';
+import {
+  adminUsers,
+  decksLibrary,
+  deckPage,
+  flatLibrary,
+  me,
+  profile,
+} from './test-support/fixtures/screens';
 import { templateEditor, templates } from './test-support/fixtures/templates';
 import { stubApi } from './test-support/stubApi';
 import { stubPagesApi } from './test-support/stubPagesApi';
@@ -424,3 +431,41 @@ test('a long deck title takes two lines at most', async ({ mount, page }) => {
 
   expect(Math.round(lines)).toBeLessThanOrEqual(2);
 });
+
+// Folders, pins, a family and shared rows among own ones, with names that have nowhere to break.
+const grouped = {
+  ...decksLibrary,
+  folders: decksLibrary.folders.map((folder) => ({ ...folder, name: LONG })),
+  decks: decksLibrary.decks.map((row) => ({ ...row, title: TITLE, subtitle: LONG })),
+  sharedWithMe: decksLibrary.sharedWithMe.map((row) => ({
+    ...row,
+    title: TITLE,
+    ownerName: LONG,
+    through: LONG,
+  })),
+};
+
+for (const width of [360, 320]) {
+  for (const text of [100, 200]) {
+    test(`/decks grouped, with a family open, fits ${width} px at ${text}% text`, async ({
+      mount,
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 740 });
+      await stubApi(page, { '/api/me': { json: admin }, '/api/decks': { json: grouped } });
+      await mount(<AppRoutes />, { hooksConfig: { route: '/decks' } });
+      await page.addStyleTag({ content: `html { font-size: ${text}% }` });
+      await fontsLoaded(page);
+
+      await page.getByTestId('family-toggle').click();
+      await expect(page.locator('tr[data-deck-id]')).toHaveCount(7);
+      expect(await pageWidth(page)).toBeLessThanOrEqual(width);
+      await page.getByTestId('decks-search').fill('quarterly');
+      await expect(page.getByTestId('deck-folder').first()).toBeVisible();
+      expect(await pageWidth(page)).toBeLessThanOrEqual(width);
+
+      await page.getByTestId('row-menu-toggle').first().click();
+      await inside(page.getByTestId('row-menu'), width);
+    });
+  }
+}

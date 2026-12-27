@@ -1,42 +1,67 @@
-import type { SharedDeckRow } from '../../api/types';
+import type { LibraryRow } from '../../api/types';
 import { Avatar } from '../../components/Avatar';
 import { AccessPill } from '../deck/AccessPill';
 import { DeckThumb } from './DeckThumb';
 import { DeckTitleCell } from './DeckTitleCell';
+import { rowAttributes, rowClass, type RowProps } from './FamilyRows';
 import { LastChangeCell } from './LastChangeCell';
 import { PresentLink } from './PresentLink';
 
 // A deck someone shared with the signed-in person. The title opens the deck page when they can edit it, the
-// player when they can only view it.
-export function SharedWithMeRow({ row }: { row: SharedDeckRow }) {
+// player when they can only view it. Among the presenter's own decks, the owner goes under the title and the access
+// where their rows show sharing.
+export function SharedWithMeRow({
+  row,
+  columns,
+  actions,
+  toggle,
+  indented,
+  alone,
+  notes,
+  menuOpen,
+}: RowProps & { row: LibraryRow & { own: false } }) {
+  const owner = (
+    <span className="flex items-center gap-2">
+      <Avatar avatar={row.ownerAvatar} testId="shared-owner-avatar" />
+      <span data-testid="shared-owner" className="min-w-0">
+        {row.ownerName}
+      </span>
+    </span>
+  );
+  const access = (
+    <td className="px-3 py-2 whitespace-nowrap text-ink">
+      <AccessPill access={row.access} testId="shared-access" />
+      {row.through !== null && (
+        <span data-testid="shared-through" className="mt-0.5 block text-xs text-ink-muted">
+          Through {row.through}
+        </span>
+      )}
+    </td>
+  );
   return (
-    <tr
-      data-testid="shared-row"
-      data-deck-id={row.id}
-      className="border-b border-edge last:border-b-0 hover:bg-ground/50"
-    >
+    <tr data-testid="shared-row" {...rowAttributes(row, menuOpen)} className={rowClass(indented)}>
       <DeckTitleCell
         title={row.title}
-        subtitle={row.subtitle}
+        subtitle={alone === undefined ? row.subtitle : null}
         thumb={<DeckThumb row={row} />}
         to={row.access === 'write' ? `/decks/${row.id}` : row.playUrl}
+        toggle={toggle}
+        indented={indented}
+        notes={
+          <>
+            {columns === 'own' && <span className="block text-xs text-ink-muted">{owner}</span>}
+            {notes}
+          </>
+        }
       />
-      <td data-label="Owner" className="px-3 py-2 text-ink">
-        <span className="flex items-center gap-2">
-          <Avatar avatar={row.ownerAvatar} testId="shared-owner-avatar" />
-          <span data-testid="shared-owner" className="min-w-0">
-            {row.ownerName}
-          </span>
-        </span>
-      </td>
-      <td className="px-3 py-2 whitespace-nowrap text-ink">
-        <AccessPill access={row.access} testId="shared-access" />
-        {row.through !== null && (
-          <span data-testid="shared-through" className="mt-0.5 block text-xs text-ink-muted">
-            Through {row.through}
-          </span>
-        )}
-      </td>
+      {columns === 'shared' && (
+        <>
+          <td data-label="Owner" className="px-3 py-2 text-ink">
+            {owner}
+          </td>
+          {access}
+        </>
+      )}
       <td
         data-label="Slides"
         className="px-3 py-2 text-right font-mono text-[12.5px] text-ink-muted"
@@ -44,6 +69,7 @@ export function SharedWithMeRow({ row }: { row: SharedDeckRow }) {
         {row.slideCount}
       </td>
       <LastChangeCell change={row.lastChange} ownDeck={false} />
+      {columns === 'own' && access}
       <td
         data-testid="deck-updated"
         data-label="Updated"
@@ -51,8 +77,11 @@ export function SharedWithMeRow({ row }: { row: SharedDeckRow }) {
       >
         {row.updatedLabel}
       </td>
-      <td className="card-actions px-3 py-2 text-right">
-        <PresentLink playUrl={row.playUrl} />
+      <td className="card-actions px-3 py-2">
+        <div className="flex items-center gap-1 md:justify-end">
+          {actions}
+          <PresentLink playUrl={row.playUrl} />
+        </div>
       </td>
     </tr>
   );

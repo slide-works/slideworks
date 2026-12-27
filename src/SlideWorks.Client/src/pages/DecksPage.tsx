@@ -1,28 +1,34 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { ApiError, api } from '../api/client';
-import type { DecksLibraryView } from '../api/types';
+import type { LibraryRow } from '../api/types';
 import { NewDeckDialog } from '../look/NewDeckDialog';
+import { arrange, type Entry, type Place } from './decks/arrange';
 import { ConnectBanner } from './decks/ConnectBanner';
 import { DecksEmpty } from './decks/DecksEmpty';
 import { DecksHeader } from './decks/DecksHeader';
 import { DecksLoading } from './decks/DecksLoading';
+import { DecksTable, type DecksTableSection } from './decks/DecksTable';
+import { DeleteHost } from './decks/families/DeleteHost';
+import { SharedNotice } from './decks/families/SharedNotice';
+import type { DeckList, SectionName } from './decks/FamilyRows';
+import { FolderRail } from './decks/folders/FolderRail';
+import { RowMenu } from './decks/menu/RowMenu';
 import { NoMatch } from './decks/NoMatch';
-import { DecksTable } from './decks/DecksTable';
+import { PinButton } from './decks/pins/PinButton';
+import { useDeckDrag } from './decks/pins/useDeckDrag';
 import { SharedDecksTable } from './decks/SharedDecksTable';
+import { useLibrary } from './decks/useLibrary';
+import { useMoves } from './decks/useMoves';
 
-type Library =
-  | { kind: 'loading' }
-  | { kind: 'loaded'; view: DecksLibraryView }
-  | { kind: 'failed'; message: string };
+const rowKey = (section: SectionName, deckId: string) => `${section}:${deckId}`;
 
-// /decks: the decks library, from one GET /api/decks (DecksLibraryView). Search
-// filters the rows by title in the browser. "+ New deck" opens the New deck
-// dialog, which goes to the new deck's page once it's created; closing the
-// dialog puts focus back on "+ New deck".
+// /decks: the decks library, from GET /api/decks (DecksLibraryView), arranged into pins, families and the folder the
+// address names (?folder=<id> or ?folder=none). Search looks through every folder's titles in the browser. "+ New
+// deck" opens the New deck dialog, which goes to the new deck's page once it's created; closing the dialog puts focus
+// back on "+ New deck".
 export function DecksPage() {
   const navigate = useNavigate();
-  const [library, setLibrary] = useState<Library>({ kind: 'loading' });
+  const { view, failure, reading, rows, reload } = useLibrary();
   const [search, setSearch] = useState('');
   // /decks?template=<ref> opens the New deck dialog on that template. The parameter is read once and removed.
   const [searchParams, setSearchParams] = useSearchParams();
@@ -30,6 +36,14 @@ export function DecksPage() {
   const [newDeckOpen, setNewDeckOpen] = useState(startTemplate !== null);
   const newDeckButton = useRef<HTMLButtonElement>(null);
   const searchBox = useRef<HTMLInputElement>(null);
+  const rootRef = useRef<HTMLElement>(null);
+
+  // The families the person opened. A search keeps its own choices, so clearing it brings these back.
+  const [openFamilies, setOpenFamilies] = useState<ReadonlySet<string>>(new Set());
+  const [searchToggles, setSearchToggles] = useState<ReadonlyMap<string, boolean>>(new Map());
+  const [closed, setClosed] = useState<ReadonlySet<SectionName>>(new Set());
+  const [menu, setMenu] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<LibraryRow | null>(null);
 
   useEffect(() => {
     if (!searchParams.has('template')) return;
@@ -38,43 +52,184 @@ export function DecksPage() {
     setSearchParams(rest, { replace: true });
   }, [searchParams, setSearchParams]);
 
-  useEffect(() => {
-    let active = true;
-    api.get<DecksLibraryView>('/api/decks').then(
-      (view) => active && setLibrary({ kind: 'loaded', view }),
-      (error: unknown) =>
-        active &&
-        setLibrary({
-          kind: 'failed',
-          message: error instanceof ApiError ? error.message : "Can't reach SlideWorks.",
-        }),
-    );
-    return () => {
-      active = false;
-    };
-  }, []);
+  const everyRow = [...rows.own, ...rows.shared];
+  const moves = useMoves({
+    reload,
+    titleOf: (deckId) => everyRow.find((row) => row.id === deckId)?.title ?? '',
+    openFamily: (deckId) => setOpenFamilies((was) => new Set(was).add(deckId)),
+  });
+  useDeckDrag(rootRef, view, moves);
 
-  const view = library.kind === 'loaded' ? library.view : null;
-  const matches = <T extends { title: string }>(rows: T[]) =>
-    rows.filter((row) => row.title.toLowerCase().includes(search.trim().toLowerCase()));
-  const own = view ? matches(view.decks) : [];
-  const shared = view ? matches(view.sharedWithMe) : [];
-  const noMatch =
-    view !== null &&
-    own.length === 0 &&
-    shared.length === 0 &&
-    view.decks.length + view.sharedWithMe.length > 0 &&
-    search.trim() !== '';
+  // A control to focus once no change or read is out, so that the row is where it will stay.
+  const toFocus = useRef<{ deckId: string; control: 'menu' | 'pin' } | null>(null);
+  const [focusAsked, setFocusAsked] = useState(0);
+  const focusRow = useCallback((deckId: string, control: 'menu' | 'pin') => {
+    toFocus.current = { deckId, control };
+    setFocusAsked((asked) => asked + 1);
+  }, []);
+  useEffect(() => {
+    const wanted = toFocus.current;
+    if (!wanted || moves.busy || reading) return;
+    toFocus.current = null;
+    const testId = wanted.control === 'menu' ? 'row-menu-toggle' : 'pin-toggle';
+    const found = [
+      ...(rootRef.current?.querySelectorAll(`tr[data-deck-id="${CSS.escape(wanted.deckId)}"]`) ??
+        []),
+    ].sort(
+      (a, b) =>
+        Number(a.closest('[data-section="pinned"]') !== null) -
+        Number(b.closest('[data-section="pinned"]') !== null),
+    );
+    const control = found
+      .map((row) => row.querySelector<HTMLElement>(`[data-testid="${testId}"]`))
+      .find((element) => element !== null);
+    (control ?? searchBox.current)?.focus();
+  }, [focusAsked, moves.busy, reading, view]);
+
+  const folder = searchParams.get('folder');
+  const place: Place =
+    folder === 'none' || view?.folders.some((known) => known.id === folder) ? folder! : 'all';
+  const searching = search.trim() !== '';
+  const changeSearch = (next: string) => {
+    setSearch(next);
+    setSearchToggles(new Map());
+    setMenu(null);
+  };
+  const changePlace = (next: Place) => {
+    const params = new URLSearchParams(searchParams);
+    if (next === 'all') params.delete('folder');
+    else params.set('folder', next);
+    setSearchParams(params);
+    changeSearch('');
+  };
+
+  const { pinned, rest, shared } = arrange<LibraryRow>(rows, { place, search });
+  const nothing = !pinned.length && !rest.length && !shared.length;
+  const noMatch = view !== null && searching && nothing && everyRow.length > 0;
+  const folderName = (id: string | null) =>
+    view?.folders.find((known) => known.id === id)?.name ?? null;
+
+  const isOpen = (entry: Entry<LibraryRow>) =>
+    entry.kind === 'family' &&
+    ((searching ? searchToggles.get(entry.deck.id) : undefined) ??
+      (entry.openedBySearch || openFamilies.has(entry.deck.id)));
+
+  // The rows on screen, to say where the notice goes and whether the open popover's row is still there.
+  const shown = (section: SectionName, entries: Entry<LibraryRow>[]) =>
+    pinned.length && closed.has(section)
+      ? []
+      : entries.flatMap((entry) => [
+          rowKey(section, entry.deck.id),
+          ...(entry.kind === 'family' && isOpen(entry)
+            ? entry.shown.map((row) => rowKey(section, row.id))
+            : []),
+        ]);
+  const onScreen = [...shown('rest', rest), ...shown('shared', shared), ...shown('pinned', pinned)];
+  if (menu !== null && !onScreen.includes(menu)) setMenu(null);
+  const noticeAt = onScreen.find((key) => key.endsWith(`:${moves.notice?.deckId}`)) ?? null;
+
+  const notice = moves.notice && (
+    <div
+      data-testid="notice-place"
+      className="max-md:fixed max-md:inset-x-2 max-md:bottom-2 max-md:z-30"
+    >
+      <SharedNotice
+        notice={moves.notice}
+        busy={moves.busy}
+        error={moves.error}
+        undo={() => {
+          const { deckId } = moves.notice!;
+          void moves.undo().then((undone) => undone && focusRow(deckId, 'menu'));
+        }}
+        dismiss={() => {
+          focusRow(moves.notice!.deckId, 'menu');
+          moves.dismiss();
+        }}
+      />
+    </div>
+  );
+
+  const list: DeckList = {
+    isOpen,
+    toggle: (deckId, open) => {
+      if (searching) setSearchToggles((was) => new Map(was).set(deckId, open));
+      else
+        setOpenFamilies((was) => {
+          const next = new Set(was);
+          if (open) next.add(deckId);
+          else next.delete(deckId);
+          return next;
+        });
+    },
+    menuOpen: (row, section) => menu === rowKey(section, row.id),
+    actions: (row, section) => (
+      <>
+        <PinButton deck={row} moves={moves} focusRow={focusRow} />
+        <RowMenu
+          deck={row}
+          library={view!}
+          moves={moves}
+          open={menu === rowKey(section, row.id)}
+          onOpen={(open) => setMenu(open ? rowKey(section, row.id) : null)}
+          close={() => {
+            setMenu(null);
+            focusRow(row.id, 'menu');
+          }}
+          reload={reload}
+          onDelete={() => {
+            setMenu(null);
+            setDeleting(row);
+          }}
+        />
+      </>
+    ),
+    below: (row, section) =>
+      noticeAt === rowKey(section, row.id) && (
+        <tr className="max-md:border-0! max-md:p-0!">
+          <td colSpan={section === 'shared' ? 7 : 6} className="md:px-3 md:py-2">
+            {notice}
+          </td>
+        </tr>
+      ),
+    folderName: (row) => (searching ? folderName(row.folderId) : null),
+  };
+
+  const section = (
+    name: 'pinned' | 'rest',
+    title: string,
+    entries: Entry<LibraryRow>[],
+  ): DecksTableSection => ({
+    name,
+    title: pinned.length ? title : null,
+    entries,
+    closed: closed.has(name),
+    onToggle: () =>
+      setClosed((was) => {
+        const next = new Set(was);
+        if (!next.delete(name)) next.add(name);
+        return next;
+      }),
+  });
+  const sections = [
+    section('pinned', 'Pinned', pinned),
+    section('rest', place === 'all' ? 'Everything else' : (folderName(place) ?? 'No folder'), rest),
+  ].filter((each) => each.entries.length > 0);
 
   return (
-    <section data-testid="decks-page" className="grid grid-cols-1 gap-5">
+    <section ref={rootRef} data-testid="decks-page" className="grid grid-cols-1 gap-5">
       {view?.connect.show && <ConnectBanner mcpUrl={view.connect.mcpUrl} />}
 
       <DecksHeader
-        deckCount={view ? own.length : null}
+        deckCount={
+          view
+            ? rows.own.filter((row) =>
+                row.title.toLowerCase().includes(search.trim().toLowerCase()),
+              ).length
+            : null
+        }
         search={search}
         searchRef={searchBox}
-        onSearch={setSearch}
+        onSearch={changeSearch}
         newDeck={
           <button
             type="button"
@@ -100,22 +255,69 @@ export function DecksPage() {
         onCreated={(created) => navigate(`/decks/${created.id}`)}
       />
 
-      {library.kind === 'failed' && (
+      {failure !== null && (
         <p role="alert" data-testid="decks-error" className="panel px-4 py-3 text-meta text-bad">
-          {library.message}
+          {failure}
+        </p>
+      )}
+      {moves.error !== null && (
+        <p
+          role="alert"
+          data-testid="decks-move-error"
+          className="panel px-4 py-3 text-meta text-bad"
+        >
+          {moves.error}
         </p>
       )}
 
-      {library.kind === 'loading' && <DecksLoading />}
+      {view === null && failure === null && <DecksLoading />}
 
-      {view && view.decks.length === 0 && !noMatch && <DecksEmpty />}
-      {own.length > 0 && <DecksTable rows={own} />}
-      {shared.length > 0 && <SharedDecksTable rows={shared} />}
-      {noMatch && (
-        <NoMatch
-          search={search.trim()}
-          onClear={() => {
-            setSearch('');
+      {view && (
+        <div className="flex flex-col gap-5 md:flex-row md:items-start">
+          {(everyRow.length > 0 || view.folders.length > 0) && (
+            <FolderRail
+              library={view}
+              place={place}
+              searching={searching}
+              onPlace={changePlace}
+              reload={reload}
+            />
+          )}
+          <div className="grid min-w-0 grid-cols-1 gap-5 md:flex-1">
+            {view.decks.length === 0 && place === 'all' && !noMatch && <DecksEmpty />}
+            {sections.length > 0 && <DecksTable sections={sections} list={list} />}
+            {nothing && !searching && place !== 'all' && (
+              <p data-testid="folder-empty" className="panel px-4 py-8 text-center text-ink-muted">
+                Nothing in this folder yet. Drag a deck here, or use ⋯ on a deck.
+              </p>
+            )}
+            {shared.length > 0 && <SharedDecksTable entries={shared} list={list} />}
+            {noticeAt === null && notice}
+            {noMatch && (
+              <NoMatch
+                search={search.trim()}
+                onClear={() => {
+                  changeSearch('');
+                  searchBox.current?.focus();
+                }}
+              />
+            )}
+          </div>
+        </div>
+      )}
+
+      {view && deleting && (
+        <DeleteHost
+          deck={everyRow.find((row) => row.id === deleting.id) ?? deleting}
+          library={view}
+          reload={reload}
+          onCancel={() => {
+            setDeleting(null);
+            focusRow(deleting.id, 'menu');
+          }}
+          onDeleted={() => {
+            setDeleting(null);
+            void reload();
             searchBox.current?.focus();
           }}
         />
