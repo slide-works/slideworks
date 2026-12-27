@@ -87,6 +87,35 @@ public class QuizPrintTests : QuizResultsFixture
     }
 
     [Test]
+    public async Task Print_WhenTheOnlyClosedQuestionIsBeingReplayed_ShouldKeepTheRunBefore()
+    {
+        var seeded = await SeedQuizAsync();
+        await PlayerAsync(seeded, "guest-a", PLOY);
+        await PlayAsync(await RunAsync(seeded), 1, ("guest-a", 0, 3000));
+        var again = await RunAsync(seeded, number: 2);
+        await PlayAsync(again, 1, ("guest-a", 0, 2000));
+        Places((await QuizzesAsync(seeded)).ShouldHaveSingleItem()).ShouldBe([(1, PLOY, 900, 2000)]);
+
+        await Quiz.OpenAsync(again, 1);
+
+        Places((await QuizzesAsync(seeded)).ShouldHaveSingleItem()).ShouldBe([(1, PLOY, 850, 3000)]);
+    }
+
+    [Test]
+    public async Task Print_WhenTheFirstRunsOnlyQuestionIsBeingReplayed_ShouldHaveNoResult()
+    {
+        var seeded = await SeedQuizAsync();
+        await PlayerAsync(seeded, "guest-a", PLOY);
+        var run = await RunAsync(seeded);
+        await PlayAsync(run, 1, ("guest-a", 0, 3000));
+        (await QuizzesAsync(seeded)).ShouldHaveSingleItem();
+
+        await Quiz.OpenAsync(run, 1);
+
+        (await QuizzesAsync(seeded)).ShouldBeEmpty();
+    }
+
+    [Test]
     public async Task Print_WhenTheTalkStoppedAfterQuestionTwo_ShouldCountThoseTwo()
     {
         var seeded = await SeedQuizAsync();
@@ -178,6 +207,27 @@ public class QuizPrintTests : QuizResultsFixture
 
         (await QuizzesAsync(seeded)).ShouldBeEmpty();
     }
+
+    // The results page's list follows the same rule.
+    [Test]
+    public async Task List_WhenARunsOnlyClosedQuestionIsBeingReplayed_ShouldLeaveTheRunOut()
+    {
+        var seeded = await SeedQuizAsync();
+        await PlayerAsync(seeded, "guest-a", PLOY);
+        var first = await RunAsync(seeded);
+        await PlayAsync(first, 1, ("guest-a", 0, 3000));
+        var again = await RunAsync(seeded, number: 2);
+        await PlayAsync(again, 1, ("guest-a", 0, 2000));
+        (await RunsAsync(seeded)).ShouldBe([again.Id.ToString(), first.Id.ToString()]);
+
+        await Quiz.OpenAsync(again, 1);
+
+        (await RunsAsync(seeded)).ShouldBe([first.Id.ToString()]);
+        (await Client.GetAsync($"{ResultsUrl(seeded.DeckId)}/{again.Id}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    private async Task<IReadOnlyList<string>> RunsAsync(SeededPoll seeded)
+        => [.. (await ReadAsync(ResultsUrl(seeded.DeckId))).GetProperty("sessions").EnumerateArray().Select(s => s.GetProperty("run").GetString()!)];
 
     private static IReadOnlyList<(int Place, string Name, int Points, int TimeMs)> Places(JsonElement quiz)
         =>

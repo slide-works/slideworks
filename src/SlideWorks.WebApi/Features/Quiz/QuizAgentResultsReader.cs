@@ -12,20 +12,26 @@ namespace SlideWorks.WebApi.Features.Quiz;
 [RegisterPerRequest]
 public class QuizAgentResultsReader(AppDbContext db, QuizResultsReader results, QuizLastRuns lastRuns, IPublicUrls urls)
 {
+    // A big room's whole leaderboard is more than an agent can read.
+    private const int ROWS = 50;
+
     public async Task<QuizAgentResults> ReadAsync(string deckId, QuizSlide quiz)
     {
         var runs = (await lastRuns.ListAsync(deckId)).Where(run => run.SlideId == quiz.Slide.Id).ToList();
         var sessionIds = runs.Select(run => run.SessionId).ToList();
-        var starts = await db.AudienceSessions.AsNoTracking().Where(s => sessionIds.Contains(s.Id))
-            .ToDictionaryAsync(s => s.Id, s => s.StartedAt);
+        var talks = await db.AudienceSessions.AsNoTracking().Where(s => sessionIds.Contains(s.Id))
+            .Select(s => new { s.Id, s.StartedAt, s.EndedAt })
+            .ToDictionaryAsync(s => s.Id);
         var sessions = new List<QuizAgentSession>();
-        foreach (var run in runs.OrderBy(run => starts[run.SessionId]))
+        foreach (var run in runs.OrderBy(run => talks[run.SessionId].StartedAt))
         {
             var read = await results.ReadAsync(run);
             sessions.Add(new QuizAgentSession(
-                starts[run.SessionId],
+                talks[run.SessionId].StartedAt,
+                talks[run.SessionId].EndedAt == null,
                 read.Scoring,
-                [.. read.People.Select(QuizPlace.From)],
+                read.People.Count,
+                [.. read.People.Take(ROWS).Select(QuizPlace.From)],
                 [.. read.Questions.Select(QuizAgentQuestion.From)]));
         }
         return new QuizAgentResults(quiz.Content.Title, $"{urls.Base}/decks/{Uri.EscapeDataString(deckId)}/quiz-results", sessions);
