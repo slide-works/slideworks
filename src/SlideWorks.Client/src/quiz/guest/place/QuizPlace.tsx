@@ -1,6 +1,8 @@
+import { useRef } from 'react';
 import { useT } from '../../../i18n/useT';
 import { nobodyScored } from '../../slides/texts';
 import type { QuizActivity, QuizGuest } from '../../types';
+import { useFocusHandOn } from '../question/useFocusHandOn';
 import { useSaidOnce } from '../question/useSaidOnce';
 import type { QuizPlaceRow } from '../quizState';
 import {
@@ -67,6 +69,9 @@ export function QuizPlace({ row, quiz, presenter, standing, onChangeName }: Quiz
     return { key, words };
   }
   const said = useSaidOnce(line());
+  // The next question takes the card: focus on the button goes to its heading.
+  const change = useRef<HTMLButtonElement>(null);
+  useFocusHandOn(change);
 
   function body() {
     if (row === 'revealing')
@@ -167,6 +172,7 @@ export function QuizPlace({ row, quiz, presenter, standing, onChangeName }: Quiz
         {body()}
       </div>
       <button
+        ref={change}
         type="button"
         data-testid={IDS.change}
         onClick={onChangeName}

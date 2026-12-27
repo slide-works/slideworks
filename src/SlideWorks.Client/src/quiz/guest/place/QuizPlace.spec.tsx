@@ -14,6 +14,7 @@ import { stubDeckHub } from '../../../test-support/stubDeckHub';
 import { stubPollApi } from '../../../test-support/stubPollApi';
 import type { QuizGuest, QuizScoring } from '../../types';
 import { QUIZ_NAME_TEST_IDS } from '../name/testIds';
+import { QUIZ_QUESTION_TEST_IDS } from '../question/testIds';
 import { QUIZ_CARD_TEST_IDS } from '../testIds';
 import { QuizPlaceSheet, type QuizPlaceSheetCard } from './QuizPlaceSheet';
 import { QUIZ_PLACE_TEST_IDS as IDS } from './testIds';
@@ -173,6 +174,16 @@ test('says nobody scored, and names no place or winner', async ({ mount, page })
   await expect(at(page, IDS.won)).toHaveCount(0);
 });
 
+test('says nobody scored in accuracy, whatever the time taken', async ({ mount, page }) => {
+  await phone(page, mount, 'boardAccuracy', {
+    part: { points: 0, place: 1, moved: 0, right: 0, timeMs: 38_000 },
+  });
+
+  await expect(at(page, IDS.nobody)).toHaveText('Nobody scored this time');
+  await expect(at(page, IDS.place)).toHaveCount(0);
+  await expect(at(page, IDS.time)).toHaveCount(0);
+});
+
 test('gives a late joiner with no points their place', async ({ mount, page }) => {
   await phone(page, mount, 'boardUp', { part: { points: 0, place: 30, moved: null } });
 
@@ -230,6 +241,79 @@ test('offers a change of name', async ({ mount, page }) => {
   await expect(at(page, QUIZ_NAME_TEST_IDS.root)).toBeAttached();
 });
 
+test('takes a corrected place without a wait line, and reads it out only when it changed', async ({
+  mount,
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const { api, move } = await phone(page, mount, 'winnersFirst');
+  await expect(at(page, IDS.won)).toBeVisible();
+  await expect(at(page, IDS.announce)).not.toHaveText('');
+  const heard = await listen(page);
+
+  // The answer key is corrected: the server pushes the same place again.
+  move('winnersFirst', { place: 5, points: 1700 });
+
+  await expect(at(page, IDS.place)).toHaveText('5th', { timeout: 15_000 });
+  await expect(at(page, IDS.won)).toHaveCount(0);
+  await expect(at(page, IDS.waiting)).toHaveCount(0);
+  await expect.poll(heard).toEqual(['5th of 38 · 1,700 points']);
+
+  // Another that leaves this guest where they are.
+  const reads = api.gets;
+  move('winnersFirst', { place: 5, points: 1700 });
+  await expect.poll(() => api.gets, { timeout: 15_000 }).toBeGreaterThan(reads);
+  await expect(at(page, IDS.place)).toHaveText('5th');
+  expect(await heard()).toEqual(['5th of 38 · 1,700 points']);
+});
+
+test('does not read the place out again after a step back and on', async ({ mount, page }) => {
+  test.setTimeout(45_000);
+  const { move } = await phone(page, mount, 'winnersDone');
+  await expect(at(page, IDS.announce)).toHaveText('4th of 38 · 1,500 points');
+  const heard = await listen(page);
+
+  move('winnersRevealingSecond');
+  await expect(at(page, IDS.lookUp)).toBeVisible();
+  await expect(at(page, IDS.announce)).toHaveText('');
+  move('winnersDone');
+
+  await expect(at(page, IDS.place)).toHaveText('4th', { timeout: 10_000 });
+  await expect(at(page, IDS.announce)).toHaveText('');
+  expect(await heard()).toEqual([]);
+});
+
+test('hands the focus to the question that takes the card from the button', async ({
+  mount,
+  page,
+}) => {
+  const { move } = await phone(page, mount, 'boardUp');
+  await at(page, IDS.change).focus();
+  await expect(at(page, IDS.change)).toBeFocused();
+
+  move('waiting');
+
+  await expect(at(page, QUIZ_QUESTION_TEST_IDS.heading)).toBeFocused();
+});
+
+for (const sample of ['boardUp', 'winnersDone'] as const) {
+  test(`says why the place on ${sample} could not be read`, async ({ mount, page }) => {
+    const join = guestView('live');
+    const activity = quizActivity(sample);
+    const hub = await stubDeckHub(page, { audience: { state: join.state } });
+    await stubApi(page, { '/api/join/482913': { json: join } });
+    const api = await stubPollApi(page, { view: { ...viewWith(sample), activity } });
+    api.queueGet({ status: 400, json: { error: 'no_guest' } });
+    await mount(<AppRoutes />, { hooksConfig: { route: '/j/482913' } });
+    await expect(page.getByTestId(GUEST_TEST_IDS.activityWaiting)).toBeVisible();
+
+    hub.pushActivity(activity);
+
+    await expect(at(page, QUIZ_CARD_TEST_IDS.refused)).toContainText('cookie');
+    await expect(at(page, IDS.waiting)).toHaveCount(0);
+  });
+}
+
 // Each state of one scoring, from quiz.json: the leaderboard, the reveal, a final place, the winner, the wait and nobody
 // scored.
 function sheet(scoring: QuizScoring, part: Partial<QuizGuest> = {}): QuizPlaceSheetCard[] {
@@ -250,6 +334,7 @@ function sheet(scoring: QuizScoring, part: Partial<QuizGuest> = {}): QuizPlaceSh
     card('final', accuracy ? 'winnersDoneAccuracy' : 'winnersDone'),
     card('final', 'winnersFirst'),
     card('board', 'boardUp', null),
+    // In accuracy too, everyone is first while nobody has a point, however long they took.
     card('final', 'winnersNobodyScored', quizGuestView('winnersNobodyScored').quiz!),
   ];
 }

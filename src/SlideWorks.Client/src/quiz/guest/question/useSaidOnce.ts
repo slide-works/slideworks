@@ -12,6 +12,9 @@ export function useSaidOnce(line: Line | null): string {
   const key = line?.key;
   const words = line?.words;
 
+  // A line that goes is forgotten, so it isn't said a second time when it comes back.
+  if (said !== null && said.key !== key) setSaid(null);
+
   useEffect(() => {
     if (key === undefined || words === undefined || heard.has(key)) return;
     const timer = setTimeout(() => {
