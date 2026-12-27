@@ -68,6 +68,18 @@ public class QuizRoutesTests : PollTestFixture
     }
 
     [Test]
+    public async Task Close_WhenThereIsNoViewToGive_ShouldBeNotFound()
+    {
+        var deck = await DeckAsync();
+        Rounds.CloseWithoutView(deck, SLIDE);
+
+        var response = await Client.PostAsJsonAsync($"/api/decks/{deck}/quiz/{SLIDE}/close", new { run = "x", question = 1 });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        Rounds.CallsFor(deck).ShouldBe([$"Close {SLIDE}"]);
+    }
+
+    [Test]
     public async Task Players_WhenListed_ShouldMatchTheSample()
     {
         var deck = await DeckAsync();

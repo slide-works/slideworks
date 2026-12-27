@@ -36,6 +36,7 @@ const CONTROL_QUIZ = [
   'lead',
   'playing',
   'podium',
+  'presenter',
   'ready',
   'step',
   'wall',

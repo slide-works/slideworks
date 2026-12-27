@@ -12,9 +12,14 @@ namespace SlideWorks.WebApi.Features.Quiz;
 // A change the room can see (a new row, a new name) raises the Revision of the session's current runs ("Revision =
 // Revision + 1" in the database, never a tracked save) and calls IQuizChanges.Changed for their quiz slides, found from the
 // session where a method isn't given them. It never publishes. A refusal writes nothing, raises nothing and marks nothing.
+//
+// Row order, as IQuizRounds: in every transaction that writes both, QuizPlayer rows before the QuizRun row.
+//
+// FromQuestion is set for every player when the row is made, however the name came: 1 on the start screen, k on question k,
+// null on a board or the winners, and null when no quiz is on screen.
 public interface IQuizPlayers
 {
-    // Sets the guest's name. Accepted with the stored name (setting one's own name again included), or Taken with a free
+    // Sets the guest's name. A new row's FromQuestion is worked out here from what is on screen (above). Accepted with the stored name (setting one's own name again included), or Taken with a free
     // suggestion. BadRequestException name_required, name_too_long or name_refused; TooManyRequestsException
     // too_many_attempts after 10 tries a minute for a guest.
     Task<QuizNameResult> SetNameAsync(string deckId, Guid sessionId, string guestId, string? name);
@@ -23,8 +28,8 @@ public interface IQuizPlayers
     Task<string> SuggestAsync(Guid sessionId, string guestId);
 
     // The guest's player row, untracked: the one they have, unchanged, or a new one with a suggested name, Assigned true and
-    // FromQuestion = question (1-based, the question on screen, or null when none is). Two calls at once make one row. It
-    // has no limit of its own and refuses nothing.
+    // FromQuestion = question, which the caller gives by the rule above (1 on the start screen, k on question k, null on a
+    // board or the winners). Two calls at once make one row. It has no limit of its own and refuses nothing.
     Task<QuizPlayer> EnsureAsync(Guid sessionId, string guestId, int? question);
 
     // The live session's players, newest first, 200 at most. NotFoundException for a slide that isn't a quiz,

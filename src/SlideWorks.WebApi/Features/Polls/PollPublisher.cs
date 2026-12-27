@@ -1,8 +1,9 @@
 using Agoda.IoC.Core;
 using SlideWorks.Core.Polls;
 using SlideWorks.WebApi.Features.Polls.Contracts;
-using SlideWorks.WebApi.Realtime;
+using SlideWorks.WebApi.Features.Quiz;
 using SlideWorks.WebApi.Realtime.LiveState;
+using SlideWorks.WebApi.Realtime;
 
 namespace SlideWorks.WebApi.Features.Polls;
 
@@ -80,7 +81,7 @@ public sealed class PollPublisher(IServiceScopeFactory scopes, IPollTallies tall
             return new PollTally(deckId, target, round, view.Answered, null, new TallyRoom(sees ? numbers : null));
         }
 
-        await events.PublishDeliveredAsync(new PollControl(deckId, view with { Clock = RoundClocks.Restamp(view.Clock, clock.GetUtcNow()) }));
+        await events.PublishDeliveredAsync(new PollControl(deckId, ActivityClocks.Restamp(view, clock.GetUtcNow())));
         await events.PublishDeliveredAsync(Tally(PollTallyTarget.Audience, roomSees));
         if (open && control.Settings.Results == PollResults.AfterAnswer)
         {

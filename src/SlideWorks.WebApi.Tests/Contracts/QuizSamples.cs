@@ -21,6 +21,7 @@ public static class QuizSamples
 
     private const string TITLE = "On-call basics: what did you learn?";
     private const string PLOY = "Ploy";
+    private const string PRESENTER = "Sam Rivera";
     private const string THAI = "กิตติพงษ์ ศรีสุวรรณวงศ์ดีนะ";
     private const string ARABIC = "عبدالرحمن بن يوسف اد";
     private const string CAPTAIN = "Captain Rollback";
@@ -416,7 +417,8 @@ public static class QuizSamples
             board,
             podium is null ? null : new QuizPodiumView(podium.Rows.Select(ToRow).ToList(), podium.TiedMore, podium.SharedFirst),
             moment.Revealed,
-            QuizStandings.Lead(standings));
+            QuizStandings.Lead(standings),
+            PRESENTER);
         return new PollControlView(
             131,
             4,

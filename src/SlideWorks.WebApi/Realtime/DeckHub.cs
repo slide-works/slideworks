@@ -1,17 +1,18 @@
-using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using SlideWorks.Core.Polls;
-using SlideWorks.WebApi.Features.Qa;
+using SlideWorks.Core.Translations;
 using SlideWorks.WebApi.Features.Join;
 using SlideWorks.WebApi.Features.Polls;
+using SlideWorks.WebApi.Features.Qa;
+using SlideWorks.WebApi.Features.Quiz;
 using SlideWorks.WebApi.Features.Sharing;
 using SlideWorks.WebApi.Features.Translations;
-using SlideWorks.WebApi.Infrastructure.RateLimits;
 using SlideWorks.WebApi.Infrastructure.Identity;
-using SlideWorks.Core.Translations;
+using SlideWorks.WebApi.Infrastructure.RateLimits;
 using SlideWorks.WebApi.Realtime.Captions;
 using SlideWorks.WebApi.Realtime.Presenting;
+using System.Security.Claims;
 
 namespace SlideWorks.WebApi.Realtime;
 
@@ -416,7 +417,7 @@ public sealed class DeckHub(
             readingIn.Changed(before);
         }
         // Restamped last, after the roster and the count, so the clock's now is the moment of sending.
-        return state with { Activity = RoundClocks.Restamp(state.Activity, clock.GetUtcNow()) };
+        return state with { Activity = ActivityClocks.Restamp(state.Activity, clock.GetUtcNow()) };
     }
 
     // The guest picked a language to read the slides in (SW-883 K5). The same checks as JoinAudience, in the same order,

@@ -30,6 +30,8 @@ export type QuizActivity = {
   // The winners' places shown, 0 to 3.
   revealed: number;
   now: number;
+  // Not on the wire: performance.now() when the message arrived (time/received.ts), which opensInMs counts down from.
+  receivedAt?: number;
 };
 
 // A guest's answer to the question on screen.
@@ -91,6 +93,8 @@ export type QuizControl = Omit<QuizActivity, 'revealed'> & {
   revealed: number;
   // The points between first and second.
   lead: number | null;
+  // The presenter's name, as phones show it.
+  presenter: string;
 };
 
 // GET /api/decks/{id}/quiz-results: each played quiz of each session, newest first. `playedOn` is the date and time of day, ready to show.

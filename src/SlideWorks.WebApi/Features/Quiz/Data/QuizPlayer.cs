@@ -17,7 +17,7 @@ public class QuizPlayer
     // The name was suggested for someone who hadn't picked one.
     public bool Assigned { get; set; }
 
-    // The question on screen when the name was assigned, or null.
+    // Where the quiz was when the row was made: 1 on the start screen, k on question k, null on a board or the winners (C8).
     public int? FromQuestion { get; set; }
 
     // The presenter changed the name, and the guest hasn't picked one since.

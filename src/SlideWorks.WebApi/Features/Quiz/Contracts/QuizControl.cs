@@ -7,7 +7,7 @@ namespace SlideWorks.WebApi.Features.Quiz.Contracts;
 // the guests in the session and Playing the players in the run. Wall is the newest 21 names, newest first. Correct
 // (1-based) is there on every phase of a question, and GotRight once it has opened. Board is there on a board step and
 // Podium on a winners step where somebody scored. Lead is the points between first and second, null with fewer than two
-// players.
+// players. Presenter is the presenter's name as phones show it.
 public sealed record QuizControl(
     string Run,
     QuizStage Stage,
@@ -29,4 +29,5 @@ public sealed record QuizControl(
     QuizBoard? Board,
     QuizPodiumView? Podium,
     int Revealed,
-    int? Lead);
+    int? Lead,
+    string Presenter);

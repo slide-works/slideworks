@@ -20,7 +20,7 @@ public class StubQuizViews(IQuizSlides quizzes, TimeProvider clock) : IQuizViews
             return null;
         }
         var control = new QuizControl(RUN, QuizStage.Start, 0, quiz.Settings.Scoring, quiz.Settings.Limit, quiz.Content.Questions.Count,
-            null, null, null, null, clock.GetUtcNow().ToUnixTimeMilliseconds(), 0, 0, 0, [], null, null, null, null, 0, null);
+            null, null, null, null, clock.GetUtcNow().ToUnixTimeMilliseconds(), 0, 0, 0, [], null, null, null, null, 0, null, "Sam Rivera");
         return new PollControlView(1, slide, null, 1, PollPhase.Draft, PollSettings.Default, "", [], 0, 0, [], false, false, false, [], Quiz: control);
     }
 

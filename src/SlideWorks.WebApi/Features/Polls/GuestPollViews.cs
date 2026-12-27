@@ -1,10 +1,11 @@
 using Agoda.IoC.Core;
 using Microsoft.EntityFrameworkCore;
-using SlideWorks.Core.Polls;
 using SlideWorks.Core.Polls.Questions;
+using SlideWorks.Core.Polls;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Polls.Contracts;
 using SlideWorks.WebApi.Features.Polls.Data;
+using SlideWorks.WebApi.Features.Quiz;
 using SlideWorks.WebApi.Realtime;
 
 namespace SlideWorks.WebApi.Features.Polls;
@@ -49,7 +50,7 @@ public class GuestPollViews(AppDbContext db, IAudienceSessions sessions, IAudien
         var view = await ReadAsync(seat, code, guestId, language);
         // Last, after every read, so the clock's now is the moment of sending.
         return view.Activity is { } activity
-            ? view with { Activity = activity with { Clock = RoundClocks.Restamp(activity.Clock, clock.GetUtcNow()) } }
+            ? view with { Activity = ActivityClocks.Restamp(activity, clock.GetUtcNow()) }
             : view;
     }
 
