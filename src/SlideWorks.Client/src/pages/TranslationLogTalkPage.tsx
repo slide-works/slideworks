@@ -70,7 +70,10 @@ function TranslationLogTalkContent({ runId }: { runId: string }) {
       <AdminSubNav />
       <div className="grid gap-1">
         {back}
-        <h2 data-testid={IDS.title} className="text-lg font-bold tracking-tight text-ink">
+        <h2
+          data-testid={IDS.title}
+          className="text-lg font-bold tracking-tight wrap-anywhere text-ink"
+        >
           {view.deckTitle}
         </h2>
         <p data-testid={IDS.subline} className="text-meta text-ink-muted">
