@@ -34,4 +34,6 @@ export const QUIZ_NAME_TEST_IDS = {
   // "You joined during question {n}, …"
   noticeJoined: 'quiz-notice-joined',
   noticeChange: 'quiz-notice-change',
+  // What a screen reader hears of a notice
+  noticeAnnounce: 'quiz-notice-announce',
 } as const;

@@ -56,4 +56,7 @@ public sealed class GuestQuizName(IPage page)
     public ILocator NoticeJoined => page.GetByTestId("quiz-notice-joined");
 
     public ILocator NoticeChange => page.GetByTestId("quiz-notice-change");
+
+    // What a screen reader hears of a notice
+    public ILocator NoticeAnnounce => page.GetByTestId("quiz-notice-announce");
 }

@@ -49,7 +49,16 @@ export function QuizCard({ code, activity, status, presenter, onPicked }: QuizCa
     return () => onPicked?.(false);
   }, [onPicked, picked]);
 
-  const noticeFor = notice && (
+  // A name given while a question is open waits until the guest has answered or the question closes: coming in over the
+  // answers, it would push them down under a finger. One that was there when the answers came up stays.
+  const open = quiz.phase === 'open' && !picked;
+  const answersUp = open && !editing ? `${quiz.run}/${quiz.question}/${view.activity.round}` : null;
+  const [upWithout, setUpWithout] = useState<string | null>(null);
+  if (answersUp !== null && notice === null && upWithout !== answersUp) setUpWithout(answersUp);
+  if (!open && upWithout !== null) setUpWithout(null);
+  const held = notice?.kind === 'assigned' && answersUp !== null && upWithout === answersUp;
+
+  const noticeFor = notice && !held && (
     <QuizNotice
       {...notice}
       presenter={presenter}
