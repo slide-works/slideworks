@@ -147,6 +147,20 @@ public class QuizRoutesTests : PollTestFixture
         (await BodyAsync(response)).GetRawText().ShouldBe(JsonSerializer.Serialize(Example("quiz-actions.json").GetProperty("suggestion")));
     }
 
+    [Test]
+    public async Task Name_WhenTheDeckIsNotLive_ShouldBeNoSessionAndReachNoSeam()
+    {
+        var seeded = await SeedPollAsync();
+        await using var guest = await SeatedAsync(seeded);
+        (await Client.DeleteAsync($"/api/decks/{seeded.DeckId}/live")).EnsureSuccessStatusCode();
+
+        var response = await guest.PutPathAsync($"/api/join/{seeded.Code}/quiz/name", new { name = "Ploy" });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await BodyAsync(response)).GetProperty("error").GetString().ShouldBe("no_session");
+        Players.CallsFor(guest.GuestId).ShouldBeEmpty();
+    }
+
     // A guest that has joined the live session, as the join page does.
     private async Task<GuestClient> SeatedAsync(SeededPoll seeded)
     {
