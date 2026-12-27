@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { LiveChip } from '../live/LiveChip';
 import { formatHash, type PlayerPosition } from './parseHash';
@@ -21,6 +21,7 @@ type PlayerControlsProps = {
   owner?: boolean;
   // What leads the bar: the way back to the deck, for those who have one.
   leading?: ReactNode;
+  nextRef?: Ref<HTMLButtonElement>;
 };
 
 // On a narrow phone the buttons are 40 px wide, so the bar stays on one row from 320 to 430 px, with 8 px between them
@@ -131,6 +132,7 @@ export function PlayerControls({
   liveChip = true,
   owner = false,
   leading,
+  nextRef,
 }: PlayerControlsProps) {
   const progress = total > 0 ? (position.slide / total) * 100 : 0;
   return (
@@ -158,6 +160,7 @@ export function PlayerControls({
         </svg>
       </button>
       <button
+        ref={nextRef}
         type="button"
         data-testid="player-next"
         aria-label="Next"
