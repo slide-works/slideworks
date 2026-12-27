@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import type { ItemSharingView } from '../../api/types';
 import { MoreMenu } from '../../components/MoreMenu';
 import { shareLabel } from '../../components/sharing/shareLabel';
+import { askAgain, askToLeave } from '../../components/unsaved/askToLeave';
 import { duplicatePlaybook, playbookFailure } from '../api';
 import { PlaybookShareDialog } from '../sharing/PlaybookShareDialog';
 import { PLAYBOOK_EDITOR_TEST_IDS } from './testIds';
@@ -30,6 +31,8 @@ export function EditorHeader(props: EditorHeaderProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const duplicate = async () => {
+    // Asked first: a copy made before "Stay" would be left behind.
+    if (!(await askToLeave())) return;
     setBusy(true);
     setError(null);
     try {
@@ -37,6 +40,7 @@ export function EditorHeader(props: EditorHeaderProps) {
       void navigate(`/playbooks/${copy.id}`);
     } catch (failure) {
       setError(playbookFailure(failure).message);
+      askAgain();
     } finally {
       setBusy(false);
     }

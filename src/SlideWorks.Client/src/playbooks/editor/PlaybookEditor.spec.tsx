@@ -635,6 +635,46 @@ test.describe('PlaybookEditor leaving', () => {
     await expect(question(page)).toBeVisible();
   });
 
+  test('PlaybookEditor_WhenStayingInsteadOfDuplicating_ShouldMakeNoCopy', async ({
+    mount,
+    page,
+  }) => {
+    const copy = { ...own, id: 'pb_copy' };
+    await stubApp(page);
+    let made = 0;
+    await page.route(/\/api\/playbooks\/[^/]+\/duplicate$/, (request) => {
+      made += 1;
+      return made === 1
+        ? request.fulfill({ status: 500, json: { error: 'failed', message: 'Not copied.' } })
+        : request.fulfill({ status: 201, json: copy });
+    });
+    await mount(app, inApp);
+    await open(page, own.id);
+    await page.getByLabel('What it is for').fill('Half a sentence');
+    const duplicate = async () => {
+      await page.getByRole('button', { name: 'More' }).click();
+      await page.getByRole('menuitem', { name: 'Duplicate' }).click();
+    };
+
+    await duplicate();
+    await page.getByTestId('leave-stay').click();
+    await expect(question(page)).toBeHidden();
+    expect(made).toBe(0);
+
+    // A copy that fails leaves the person here, so the next move asks again.
+    await duplicate();
+    await page.getByTestId('leave-go').click();
+    await expect(page.getByRole('alert')).toHaveText('Not copied.');
+    await page.getByRole('link', { name: '← Playbooks' }).click();
+    await page.getByTestId('leave-stay').click();
+
+    await duplicate();
+    await page.getByTestId('leave-go').click();
+    await expect(location(page)).toHaveText(`/playbooks/${copy.id}`);
+    await expect(question(page)).toHaveCount(0);
+    expect(made).toBe(2);
+  });
+
   test('PlaybookEditor_WhenDeleted_ShouldLeaveWithoutAsking', async ({ mount, page }) => {
     await stubApp(page);
     await mount(app, inApp);
