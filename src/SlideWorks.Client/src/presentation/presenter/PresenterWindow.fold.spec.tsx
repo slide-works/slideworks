@@ -10,12 +10,14 @@ import { fontsLoaded } from '../../test-support/phone';
 test.use({ hasTouch: true });
 test.afterEach(({ page }) => unfold(page));
 
+// lines: the fewest whole lines of notes the upper half shows.
 const SIZES = [
-  { width: 700, height: 882 },
-  { width: 673, height: 841 },
+  { width: 700, height: 882, lines: 9 },
+  { width: 673, height: 841, lines: 9 },
+  // Book-style foldables held sideways also have the fold across.
+  { width: 1020, height: 650, lines: 7 },
+  { width: 841, height: 673, lines: 8 },
 ];
-// The fewest whole lines of notes the upper half shows.
-const LEAST_LINES = 9;
 
 type Mount = Parameters<Parameters<typeof test>[2]>[0]['mount'];
 
@@ -138,7 +140,7 @@ for (const size of SIZES) {
             expect(shown.y, what).toBeLessThanOrEqual(16);
             // The whole height of the upper half.
             expect(shown.y + shown.height, what).toBeCloseTo(fold.upper - 12, 0);
-            expect(await noteLines(page), what).toBeGreaterThanOrEqual(LEAST_LINES);
+            expect(await noteLines(page), what).toBeGreaterThanOrEqual(size.lines);
           } else {
             expect(now.x + now.width / 2, what).toBeCloseTo(size.width / 2, 0);
           }
@@ -220,8 +222,13 @@ test('Window_WhenHalfOpen_ShouldKeepMoreOffTheFold', async ({ mount, page }) => 
       const at = await box(page, 'presenter-more-panel');
       const button = await box(page, 'presenter-more');
       expect(at.y, what).toBeGreaterThanOrEqual(fold.lower);
-      expect(at.y + at.height, what).toBeLessThanOrEqual(button.y);
-      expect(at.y + at.height, what).toBeGreaterThan(button.y - 8);
+      // With too little room above the button, the panel runs down over the two bars.
+      if (button.y - fold.lower < 212) {
+        expect(at.y + at.height, what).toBeCloseTo(size.height - 8, 0);
+      } else {
+        expect(at.y + at.height, what).toBeLessThanOrEqual(button.y);
+        expect(at.y + at.height, what).toBeGreaterThan(button.y - 8);
+      }
       expect(await misplaced(panel, fold), what).toEqual([]);
       // What doesn't fit is reached by scrolling the panel itself.
       expect(await panel.evaluate((el) => el.scrollHeight - el.clientHeight), what).toBeGreaterThan(
@@ -242,6 +249,41 @@ test('Window_WhenHalfOpen_ShouldKeepMoreOffTheFold', async ({ mount, page }) => 
     .poll(async () => (await box(page, 'presenter-more-panel')).y)
     .toBeGreaterThanOrEqual(fold.lower);
   expect(flat.upper).toBeLessThan(fold.upper);
+});
+
+test('Window_WhenHalfOpenWithLargeText_ShouldReachEveryControlInMore', async ({ mount, page }) => {
+  await open(mount, page);
+  await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+  const panel = page.getByTestId('presenter-more-panel');
+  for (const size of [
+    { width: 841, height: 600 },
+    { width: 1020, height: 650 },
+  ]) {
+    for (const foldWidth of [0, 24]) {
+      const what = `${size.width}x${size.height}, fold ${foldWidth}`;
+      const fold = await foldHalfOpen(page, size, foldWidth);
+      await page.getByTestId('presenter-more').tap();
+      const at = await box(page, 'presenter-more-panel');
+      expect(at.y, what).toBeGreaterThanOrEqual(fold.lower);
+      expect(at.y + at.height, what).toBeLessThanOrEqual(size.height);
+      expect(at.height, what).toBeGreaterThanOrEqual(200);
+
+      const controls = panel.locator('button');
+      expect(await controls.count(), what).toBeGreaterThan(3);
+      for (const control of await controls.all()) {
+        // Whether a tap at its middle lands on it, once it is scrolled to.
+        const reached = await control.evaluate((el) => {
+          el.scrollIntoView({ block: 'end' });
+          const { x, y, width, height } = el.getBoundingClientRect();
+          return el.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+        });
+        expect(reached, `${what}: ${await control.textContent()}`).toBe(true);
+      }
+      // Close stayed in view over all of that.
+      await page.getByTestId('presenter-more-close').tap();
+      await expect(panel).toHaveCount(0);
+    }
+  }
 });
 
 test('Window_WhenHalfOpened_ShouldKeepTheNotesPlace', async ({ mount, page }) => {

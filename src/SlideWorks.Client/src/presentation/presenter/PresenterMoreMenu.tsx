@@ -25,6 +25,8 @@ type Props = {
 const UNDER_BAR = 'top-14 bottom-auto max-h-[calc(100dvh-3.5rem-72px)]';
 const ABOVE_BUTTON =
   'top-auto bottom-(--more-bottom) max-h-[calc(100dvh-var(--fold-lower)-var(--more-bottom)-8px)]';
+// Less room than this above the button, as with large text sideways, and the panel runs down over the bars instead.
+const LEAST_HEIGHT = 200;
 
 const BUTTON =
   'inline-flex min-h-11 min-w-11 items-center justify-center rounded-md bg-white/10 px-3 font-semibold hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-[#8ea5ff]';
@@ -33,8 +35,8 @@ const SECTION = 'grid grid-cols-1 gap-2 empty:hidden';
 
 // The presenter window's More panel on a tablet: everything the one-row top bar leaves out. A modal dialog, so the page
 // behind is inert and the talk's keys are off; Esc, Close or a tap beside it closes it. It sits between the two bars
-// (under the top one's h-14, which grows with the text), or above its button in the lower half of a half-open screen,
-// and scrolls inside itself; its name, Close and a live error stay at its top.
+// (under the top one's h-14, which grows with the text), or above its button in the lower half of a half-open screen
+// (over the bars where that leaves too little room), and scrolls inside itself; its name, Close and a live error stay at its top.
 export function PresenterMoreMenu({
   view,
   state,
@@ -67,7 +69,10 @@ export function PresenterMoreMenu({
     if (!halfOpen) return;
     const place = () => {
       const top = button.current!.getBoundingClientRect().top;
-      ref.current!.style.setProperty('--more-bottom', `${window.innerHeight - top + 4}px`);
+      const dialog = ref.current!;
+      dialog.style.setProperty('--more-bottom', `${window.innerHeight - top + 4}px`);
+      if (parseFloat(getComputedStyle(dialog).maxHeight) < LEAST_HEIGHT)
+        dialog.style.setProperty('--more-bottom', '8px');
     };
     place();
     window.addEventListener('resize', place);
