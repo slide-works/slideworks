@@ -62,7 +62,7 @@ export function StatusBar({
       : 'Start the timer';
 
   return (
-    <div className="grid grid-cols-1 gap-2 px-4 pt-4">
+    <div className="grid grid-cols-1 gap-2 px-4 pt-4 pointer-coarse:[@media(max-height:600px)]:pt-2">
       <div className="flex items-center gap-2">
         <span
           data-testid="speaker-status"

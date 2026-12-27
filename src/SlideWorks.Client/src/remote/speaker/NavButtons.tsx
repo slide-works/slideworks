@@ -25,7 +25,7 @@ export function NavButtons({
   previousRef,
 }: Props) {
   return (
-    <div className="grid grid-cols-[76px_minmax(0,1fr)] gap-2 px-4 pt-2.5 pb-1.5">
+    <div className="grid grid-cols-[76px_minmax(0,1fr)] gap-2 px-4 pt-2.5 pb-1.5 pointer-coarse:[@media(max-height:600px)]:pt-1">
       <button
         ref={previousRef}
         type="button"

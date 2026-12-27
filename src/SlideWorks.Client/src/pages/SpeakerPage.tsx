@@ -398,7 +398,7 @@ function SpeakerMode({
       )}
       {/* Hidden, not removed, behind the slides sheet: a strip stays folded or open as the speaker left it. */}
       <div ref={remoteRef} hidden={showSheet} className="contents">
-        <div className="min-w-0 sideways:col-start-1 sideways:row-start-1 pointer-coarse:[@media(max-height:600px)]:[&>div]:pt-2">
+        <div className="min-w-0 sideways:col-start-1 sideways:row-start-1">
           <StatusBar
             status={status}
             timerState={state.timer.state}
@@ -475,8 +475,7 @@ function SpeakerMode({
             </div>
           </div>
         </div>
-        {/* The second from last is the row of Previous and Next. */}
-        <div className="min-w-0 sideways:col-start-2 sideways:row-start-3 pointer-coarse:[@media(max-height:600px)]:[&>:nth-last-child(2)]:pt-1">
+        <div className="min-w-0 sideways:col-start-2 sideways:row-start-3">
           {(error || refreshFailed) && (
             <p data-testid="speaker-error" role="alert" className="mx-4 mt-2 text-sm text-red-300">
               {error || REFRESH_FAILED}
