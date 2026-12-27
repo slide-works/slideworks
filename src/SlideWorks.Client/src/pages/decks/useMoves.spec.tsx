@@ -99,6 +99,28 @@ test('Undo sends the deck back and clears the notice', async ({ mount, page }) =
   ).toBeFocused();
 });
 
+test('Undo is still sent when the folders can’t be read first', async ({ mount, page }) => {
+  const { sent } = await open(mount, page);
+  await callProp(page, boardMenu, 'moves.putInside', '$deck', DECK.review);
+  await expect.poll(async () => (await propsOf(page, 'SharedNotice')).length).toBe(1);
+  let failed = 0;
+  await page.route('**/api/decks', (request) => {
+    failed += 1;
+    return request.abort('connectionrefused');
+  });
+
+  await callProp(page, { name: 'SharedNotice' }, 'undo');
+
+  await expect.poll(async () => (await propsOf(page, 'SharedNotice')).length).toBe(0);
+  expect(failed).toBeGreaterThan(0);
+  expect(sent.map((each) => each.body)).toHaveLength(2);
+  expect(sent.at(-1)!.body).toEqual({
+    parentId: null,
+    folderId: FOLDER.leadership,
+    fromParentId: DECK.review,
+  });
+});
+
 const noticeError = async (page: Page) => (await propsOf(page, 'SharedNotice'))[0]?.error;
 
 test('an Undo that fails keeps the notice, and its error goes to the notice alone', async ({

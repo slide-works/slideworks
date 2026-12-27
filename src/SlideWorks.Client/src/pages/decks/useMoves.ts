@@ -44,10 +44,14 @@ const parentOf = (deck: LibraryRow) =>
 
 // A folder deleted since can't be gone back to, and the server refuses the whole Undo for it: the deck goes to no folder
 // instead. Read at each press, so that one deleted a moment ago counts. With a parent the server ignores the folder.
+// When the folders can't be read, the move is sent as it was and the server decides: a deck left shared is worse.
 async function stillThere(back: Back): Promise<Back> {
   if (back.parentId !== null || back.folderId === null) return back;
-  const { folders } = await api.get<DecksLibraryView>('/api/decks');
-  return folders.some((folder) => folder.id === back.folderId) ? back : { ...back, folderId: null };
+  return api.get<DecksLibraryView>('/api/decks').then(
+    ({ folders }) =>
+      folders.some((folder) => folder.id === back.folderId) ? back : { ...back, folderId: null },
+    () => back,
+  );
 }
 
 export function useMoves({ reload, titleOf, openFamily, failed }: Page): Moves {
