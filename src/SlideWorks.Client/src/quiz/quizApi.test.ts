@@ -87,6 +87,7 @@ describe('quiz api, the presenter', () => {
     ['not_live', 409],
     ['wrong_phase', 409],
     ['not_a_quiz', 404],
+    ['forbidden', 403],
     ['seconds: must be 10', 400],
   ];
 

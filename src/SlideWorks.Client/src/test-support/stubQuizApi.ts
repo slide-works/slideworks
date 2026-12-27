@@ -19,16 +19,23 @@ export type QuizCall =
 // One call the page made. `player` is there on a rename, and `body` where the call sends one.
 export type StubQuizCall = { call: QuizCall; player?: string; body?: unknown };
 
-// Every code a quiz route refuses with. not_live and wrong_phase are the presenter's (409), the rest a guest's but for
-// not_a_quiz (404, the stub's wording) and seconds (400).
+// Every code a quiz route refuses with. The presenter's: not_live and wrong_phase (409), forbidden (403, someone who can
+// view the deck but not present it), not_a_quiz (404) and seconds (400); forbidden and not_a_quiz are the stub's wording.
+// The rest are a guest's.
 export type StubQuizRefusal =
-  PollRefusalCode | QuizNameRefusal | 'name_taken' | 'not_a_quiz' | 'seconds: must be 10';
+  | PollRefusalCode
+  | QuizNameRefusal
+  | 'name_taken'
+  | 'not_a_quiz'
+  | 'forbidden'
+  | 'seconds: must be 10';
 
 const STATUS: Partial<Record<StubQuizRefusal, number>> = {
   not_live: 409,
   wrong_phase: 409,
   name_taken: 409,
   not_a_quiz: 404,
+  forbidden: 403,
   no_session: 404,
   too_many_attempts: 429,
 };
