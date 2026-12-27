@@ -187,6 +187,7 @@ public class QuizPairTests : ApiTestFixture
         await using var talk = await Talk.StartAsync(pods.A.Factory, pods.B.Factory, onA, Clock, SPEED);
         talk.FirstQuestionClosed = () => onlyB = false;
         talk.RaceTheLastClose = true;
+        talk.UnnamedReadAtTheFirstQuestion = true;
 
         await talk.PlayAsync(_speedBallots);
 
@@ -204,6 +205,11 @@ public class QuizPairTests : ApiTestFixture
         foreach (var question in new[] { 1, 2, 3 })
         {
             (await talk.LoggedAsync($"closed quiz question {question} ")).ShouldBe(1, $"question {question}");
+        }
+        // The deadline services open the first and the last; the second is opened by hand.
+        foreach (var question in new[] { 1, 3 })
+        {
+            (await talk.LoggedAsync($"opened quiz question {question} ")).ShouldBe(1, $"question {question}");
         }
 
         var first = (await talk.PresenterViewAsync()).GetProperty("quiz").GetProperty("run").GetString()!;
@@ -264,6 +270,7 @@ public class QuizPairTests : ApiTestFixture
         private HubReceiver _screen = null!;
         private PresentationStates _presenter = null!;
         private string _run = "";
+        private readonly List<string> _assigned = [];
 
         private Talk(WebApplicationFactory<ApiMarker> presses, WebApplicationFactory<ApiMarker> phones, HttpClient owner, FakeTimeProvider clock, string scoring)
         {
@@ -289,6 +296,9 @@ public class QuizPairTests : ApiTestFixture
         public Action FirstQuestionClosed { get; set; } = () => { };
 
         public bool RaceTheLastClose { get; set; }
+
+        // One guest on each host who picks no name reads at question 1, so both hosts give a name at once.
+        public bool UnnamedReadAtTheFirstQuestion { get; set; }
 
         public static async Task<Talk> StartAsync(
             WebApplicationFactory<ApiMarker> presses, WebApplicationFactory<ApiMarker> phones, HttpClient owner, FakeTimeProvider clock, string scoring)
@@ -397,6 +407,10 @@ public class QuizPairTests : ApiTestFixture
             var byHand = question == 2;
             var correct = _correct[question - 1] - 1;
             await MoveAsync(QUIZ, step);
+            if (question == 1 && UnnamedReadAtTheFirstQuestion)
+            {
+                await ReadUnnamedAsync();
+            }
             await MomentAsync("ready", "question", "ready", 0, new May(question, Results: question > 1), question);
 
             if (byHand)
@@ -422,7 +436,9 @@ public class QuizPairTests : ApiTestFixture
                 JsonShape.AssertMatches(accepted, _samples.GetProperty("answer").GetProperty("accepted"), "answer.accepted");
                 accepted.GetProperty("elapsedMs").GetInt32().ShouldBe(second * 1000);
                 Read?.Invoke(guest, accepted);
-                ShapeGuest(await GuestViewAsync(guest), "openSent");
+                var sent = await GuestViewAsync(guest);
+                ShapeGuest(sent, "openSent");
+                ShouldHaveAnswer(sent, pick, second);
             }
             var late = ballots.Select((ballot, guest) => (ballot, guest)).Where(b => b.ballot.Pick == LATE).Select(b => b.guest).ToList();
             if (late.Count > 0)
@@ -467,6 +483,46 @@ public class QuizPairTests : ApiTestFixture
             var shown = shownStates[question - 1];
             await MomentAsync(shown, "question", "shown", 0, new May(question, Options: true, Correct: true, Results: true), question,
                 guest => ShownTo(ballots[guest].Pick, correct));
+            for (var i = 0; i < _guests.Count; i++)
+            {
+                ShouldHaveAnswer(await GuestViewAsync(i), ballots[i].Pick, ballots[i].Second);
+            }
+        }
+
+        private async Task ReadUnnamedAsync()
+        {
+            await using var onPresses = await GuestClient.ConnectAsync(_presses);
+            await using var onPhones = await GuestClient.ConnectAsync(_phones);
+            await onPresses.Connection.InvokeAsync<JsonElement>("JoinAudience", Code);
+            await onPhones.Connection.InvokeAsync<JsonElement>("JoinAudience", Code);
+
+            var responses = await Task.WhenAll(onPresses.GetPollAsync(Code), onPhones.GetPollAsync(Code));
+
+            foreach (var response in responses)
+            {
+                using (response)
+                {
+                    var own = (await ReadAsync(response, HttpStatusCode.OK)).GetProperty("quiz");
+                    own.GetProperty("assigned").GetBoolean().ShouldBeTrue();
+                    own.GetProperty("fromQuestion").GetInt32().ShouldBe(1);
+                    _assigned.Add(own.GetProperty("name").GetString()!);
+                }
+            }
+            _assigned.Concat(_names).ShouldBeUnique();
+        }
+
+        // The guest's own answer as their view has it: the pick and the time, or neither for one that came late.
+        private static void ShouldHaveAnswer(JsonElement view, int pick, int second)
+        {
+            var mine = view.GetProperty("mine");
+            var answer = view.GetProperty("quiz").GetProperty("answer");
+            if (pick == LATE)
+            {
+                (mine.ValueKind, answer.ValueKind).ShouldBe((JsonValueKind.Null, JsonValueKind.Null));
+                return;
+            }
+            mine.GetProperty("picks").EnumerateArray().Select(p => p.GetInt32()).ShouldBe([pick]);
+            (answer.GetProperty("pick").GetInt32(), answer.GetProperty("elapsedMs").GetInt32()).ShouldBe((pick, second * 1000));
         }
 
         private static string ShownTo(int pick, int correct)
@@ -556,9 +612,12 @@ public class QuizPairTests : ApiTestFixture
             using var sample = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(JsonShape.ScreensDirectory(), "quiz-results.json")));
             JsonShape.AssertMatches(results, sample.RootElement.GetProperty("run"), "quiz-results run",
                 "people[].answers[].pick", "people[].answers[].elapsedMs");
-            results.GetProperty("people").EnumerateArray()
+            var people = results.GetProperty("people").EnumerateArray()
                 .Select(p => (p.GetProperty("name").GetString()!, p.GetProperty("place").GetInt32(), p.GetProperty("points").GetInt32(), p.GetProperty("timeMs").GetInt32()))
-                .ShouldBe(places.Select(p => (p.Name, p.Position, p.Points, p.TimeMs)));
+                .ToList();
+            people.Take(places.Length).ShouldBe(places.Select(p => (p.Name, p.Position, p.Points, p.TimeMs)));
+            // Whoever never answered shares the next place, with every question's full time.
+            people.Skip(places.Length).ShouldBe(_assigned.Select(name => (name, places.Length + 1, 0, 3 * LIMIT * 1000)), ignoreOrder: true);
         }
 
         public async Task<IReadOnlyList<Round>> RoundsAsync()
