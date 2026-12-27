@@ -1,6 +1,15 @@
 import { expect, test } from '@playwright/experimental-ct-react';
+import type { Page } from 'playwright/test';
 import { PhoneProbe } from '../test-support/PhoneProbe';
 import { PHONE } from '../test-support/phone';
+
+// The answer is expected to stay, so it is read only after the page has drawn the new size: two frames.
+async function resize(page: Page, width: number, height: number) {
+  await page.setViewportSize({ width, height });
+  await page.evaluate(
+    () => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))),
+  );
+}
 
 test.describe('a tablet', () => {
   test.use({ ...PHONE, viewport: { width: 768, height: 1024 } });
@@ -9,7 +18,7 @@ test.describe('a tablet', () => {
     await mount(<PhoneProbe />);
     const phone = page.getByLabel('Phone');
     await expect(phone).toHaveText('false');
-    await page.setViewportSize({ width: 1024, height: 768 });
+    await resize(page, 1024, 768);
     await expect(phone).toHaveText('false');
   });
 });
@@ -21,7 +30,7 @@ test.describe('a small window on a computer', () => {
     await mount(<PhoneProbe />);
     const phone = page.getByLabel('Phone');
     await expect(phone).toHaveText('false');
-    await page.setViewportSize({ width: 900, height: 450 });
+    await resize(page, 900, 450);
     await expect(phone).toHaveText('false');
   });
 });
@@ -33,7 +42,7 @@ test.describe('a phone', () => {
     await mount(<PhoneProbe />);
     const phone = page.getByLabel('Phone');
     await expect(phone).toHaveText('true');
-    await page.setViewportSize({ width: 844, height: 390 });
+    await resize(page, 844, 390);
     await expect(phone).toHaveText('true');
   });
 });
