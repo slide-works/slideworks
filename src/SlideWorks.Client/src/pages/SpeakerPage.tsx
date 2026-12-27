@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ApiError, api } from '../api/client';
 import { getPresenterView } from '../api/presenter';
@@ -217,6 +217,7 @@ function SpeakerMode({
   const previousRef = useRef<HTMLButtonElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
   const reconnectingRef = useRef<HTMLDivElement>(null);
+  const remoteRef = useRef<HTMLDivElement>(null);
   const pageRef = useRef<HTMLElement>(null);
   // The last element in the page that had focus, to tell a focus the page took away from one the speaker moved.
   const lastFocused = useRef<Element | null>(null);
@@ -253,6 +254,15 @@ function SpeakerMode({
   const part = shown?.part ? (view.parts[shown.part - 1]?.name ?? null) : null;
   // The sheet is only open while live: a jump while reconnecting would go nowhere.
   const showSheet = sheetOpen && canDrive;
+
+  // A modal dialog left open in the part the sheet hides (the questions list, opened while the connection was lost)
+  // would keep the whole page inert, the sheet too. A layout effect, so it is closed before the sheet takes the focus.
+  useLayoutEffect(() => {
+    if (!showSheet) return;
+    remoteRef.current
+      ?.querySelectorAll<HTMLDialogElement>('dialog[open]')
+      .forEach((dialog) => dialog.close());
+  }, [showSheet]);
 
   useEffect(() => {
     const target = focusAfter.current;
@@ -377,7 +387,7 @@ function SpeakerMode({
         </div>
       )}
       {/* Hidden, not removed, behind the slides sheet: a strip stays folded or open as the speaker left it. */}
-      <div hidden={showSheet} className="contents">
+      <div ref={remoteRef} hidden={showSheet} className="contents">
         <div className="min-w-0 sideways:col-start-1 sideways:row-start-1">
           <StatusBar
             status={status}

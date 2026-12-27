@@ -8,6 +8,9 @@ import { presentationState, presenterView } from '../test-support/fixtures/prese
 import { me } from '../test-support/fixtures/screens';
 import { stubApi } from '../test-support/stubApi';
 import { stubDeckHub, type StubPresentationOptions } from '../test-support/stubDeckHub';
+import { stubPollControlApi } from '../test-support/stubPollControlApi';
+import { stubQaControlApi } from '../test-support/stubQaControlApi';
+import { QA_STRIP_TEST_IDS } from '../qa/testIds';
 
 const view = presenterView();
 const deckId = view.id;
@@ -230,6 +233,37 @@ test('an open sheet hides while reconnecting and takes focus back when live agai
   await expect(page.getByTestId('slides-sheet')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Close slides' })).toBeFocused();
   expect(hub.updates).toEqual([]);
+});
+
+test('SpeakerPage_WhenTheQuestionsListIsOpenAsTheSlidesSheetReturns_ShouldLeaveTheSheetUsable', async ({
+  mount,
+  page,
+}) => {
+  const hub = await open(page, { state: paused(), holdJoin: true });
+  await stubPollControlApi(page, deckId, { polls: [] });
+  await stubQaControlApi(page, deckId);
+  await mount(<AppRoutes />, route);
+  await expect.poll(() => hub.presentationJoins.length).toBe(1);
+  hub.releasePresentationJoins();
+  await live(page);
+  await page.getByTestId('speaker-slides').click();
+  await expect(page.getByTestId('slides-sheet')).toBeVisible();
+  hub.drop();
+  await expect(page.getByTestId('slides-sheet')).toHaveCount(0);
+  await page.getByTestId(QA_STRIP_TEST_IDS.all).click();
+  await expect(page.getByTestId(QA_STRIP_TEST_IDS.sheet)).toBeVisible();
+
+  await expect.poll(() => hub.presentationJoins.length).toBe(2);
+  hub.releasePresentationJoins();
+
+  await expect(page.getByTestId('slides-sheet')).toBeVisible();
+  await expect(page.getByTestId(QA_STRIP_TEST_IDS.sheet)).toHaveCount(0);
+  const done = page.getByRole('button', { name: 'Close slides' });
+  await expect(done).toBeFocused();
+  await done.click();
+  await expect(page.getByTestId('speaker-slides')).toBeFocused();
+  await page.getByTestId(QA_STRIP_TEST_IDS.all).click();
+  await expect(page.getByTestId(QA_STRIP_TEST_IDS.sheet)).toBeVisible();
 });
 
 test('a 404 on the presenter view says the presentation is not yours', async ({ mount, page }) => {
