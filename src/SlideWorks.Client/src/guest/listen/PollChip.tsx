@@ -26,7 +26,8 @@ export const PollChipSaid: FC<ChipProps> = (props) => (
 );
 
 // Over the top of the slide while a poll, question or card is open and the phone is sideways (D27): it is answered
-// upright. The words are a question's when the open activity has an `ask`, or for a card. The caller mounts it only in landscape.
+// upright. The words are a question's when the open activity has an `ask`, or for a card. The caller mounts it only in
+// landscape.
 export const PollChip: FC<ChipProps> = (props) => {
   const words = useChipWords(props);
   if (words === null) return null;

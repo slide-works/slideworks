@@ -90,3 +90,33 @@ test('OpenCard_WhenItLeavesTheScreen_ShouldSayItIsNotOpen', async ({ mount, page
 
   await expect.poll(() => [cloud.at(-1), answer.at(-1)]).toEqual([false, false]);
 });
+
+test('OpenCard_WhenTheCallerPassesANewCallback_ShouldNotTellItAgain', async ({ mount, page }) => {
+  await stubOpenResponses(page, { slide: 3, view: words });
+  await stubOpenResponses(page, { slide: 4, view: text });
+  const cloud: boolean[] = [];
+  const answer: boolean[] = [];
+  // A new pair of functions on each call, as a caller's inline arrows are on each render.
+  const cards = () => (
+    <div>
+      <WordCard code="482913" slide={3} status="live" onOpen={(open) => void cloud.push(open)} />
+      <OpenAnswerCard
+        code="482913"
+        slide={4}
+        status="live"
+        onOpen={(open) => void answer.push(open)}
+      />
+    </div>
+  );
+  const component = await mount(cards());
+  await expect.poll(() => [cloud.at(-1), answer.at(-1)]).toEqual([true, true]);
+
+  await component.update(cards());
+  await component.update(cards());
+  await component.unmount();
+
+  await expect.poll(() => [cloud, answer]).toEqual([
+    [false, true, false],
+    [false, true, false],
+  ]);
+});

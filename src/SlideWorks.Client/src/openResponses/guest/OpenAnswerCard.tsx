@@ -49,10 +49,15 @@ export function OpenAnswerCard({
   const send = useSendFocus(response.timedOut, box);
 
   const open = view?.phase === 'open';
+  // The newest callback, so a caller that passes a new one on each render is told nothing twice.
+  const tell = useRef(onOpen);
   useEffect(() => {
-    onOpen?.(open);
-  }, [onOpen, open]);
-  useEffect(() => () => onOpen?.(false), [onOpen]);
+    tell.current = onOpen;
+  });
+  useEffect(() => {
+    tell.current?.(open);
+  }, [open]);
+  useEffect(() => () => tell.current?.(false), []);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
