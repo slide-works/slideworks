@@ -47,6 +47,7 @@ async function move(
   library.view = then;
   await toggle(page).click();
   await page.getByRole('combobox', { name: 'Inside a deck' }).selectOption(DECK.review);
+  await page.getByRole('button', { name: 'Move Board update inside the deck' }).click();
   return { library, sent };
 }
 
@@ -114,6 +115,46 @@ test('an Undo that fails shows the server’s words and keeps the notice', async
   );
   await expect(undo(page)).toHaveAttribute('aria-disabled', 'false');
   await expect(undo(page)).toBeFocused();
+});
+
+const withoutLeadership = { ...after, folders: after.folders.slice(1) };
+
+test('Undo to a folder deleted since sends no folder', async ({ mount, page }) => {
+  const { library, sent } = await move(mount, page);
+  await expect(notice(page)).toBeVisible();
+  library.view = withoutLeadership;
+
+  await undo(page).click();
+
+  await expect(notice(page)).toHaveCount(0);
+  expect(sent[1]).toEqual({ parentId: null, folderId: null, fromParentId: DECK.review });
+});
+
+test('after Undo is refused for the folder, the next press works', async ({ mount, page }) => {
+  // The folder goes between Undo's look at the library and its move.
+  const { library, sent } = await move(mount, page, {
+    next: { status: 404, json: { error: 'Folder not found' } },
+  });
+  await page.route('**/api/decks/*/parent', (request) => {
+    if (sent.length === 0) return request.fallback();
+    const body = request.request().postDataJSON() as { folderId: string | null };
+    sent.push(body);
+    if (body.folderId === null) return request.fulfill({ json: moved(null).json });
+    library.view = withoutLeadership;
+    return request.fulfill({ status: 404, json: { error: 'Folder not found' } });
+  });
+  await expect(notice(page)).toBeVisible();
+
+  await undo(page).click();
+  await expect(page.getByTestId('shared-notice-error')).toHaveText('Folder not found');
+  await expect(undo(page)).toHaveAttribute('aria-disabled', 'false');
+  await undo(page).click();
+
+  await expect(notice(page)).toHaveCount(0);
+  expect(sent.slice(1)).toEqual([
+    { parentId: null, folderId: FOLDER.leadership, fromParentId: DECK.review },
+    { parentId: null, folderId: null, fromParentId: DECK.review },
+  ]);
 });
 
 test('Undo pressed twice sends one request', async ({ mount, page }) => {

@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
 import type { DecksLibraryView } from '../../../api/types';
 import { decksLibrary } from '../../../test-support/fixtures/screens';
+import { settle } from '../../../test-support/gate';
 import { DECK, FOLDER, changedLibrary, stubLibrary } from '../../../test-support/stubLibrary';
 import { DecksPage } from '../../DecksPage';
 
@@ -38,6 +39,12 @@ const toggleOf = (page: Page, id: string) => rowOf(page, id).getByTestId('row-me
 const openFamily = (page: Page, title: string) =>
   page.getByRole('button', { name: `Decks inside ${title}` }).click();
 const select = (page: Page) => page.getByRole('combobox', { name: 'Inside a deck' });
+const moveButton = (page: Page) => page.getByTestId('row-inside').getByRole('button');
+// Chooses in the select, then presses Move.
+const moveTo = async (page: Page, value: string) => {
+  await select(page).selectOption(value);
+  await moveButton(page).click();
+};
 
 test('choosing a parent moves the deck and closes the menu', async ({ mount, page }) => {
   const { library, sent } = await open(mount, page);
@@ -45,7 +52,7 @@ test('choosing a parent moves the deck and closes the menu', async ({ mount, pag
   await toggleOf(page, DECK.shipSmaller).click();
   await expect(select(page)).toHaveValue('');
 
-  await select(page).selectOption(DECK.review);
+  await moveTo(page, DECK.review);
 
   await expect(page.getByTestId('row-menu')).toHaveCount(0);
   await expect.poll(() => library.reads).toBe(2);
@@ -61,6 +68,29 @@ test('choosing a parent moves the deck and closes the menu', async ({ mount, pag
       .locator(`[data-section="rest"] tr[data-deck-id="${DECK.shipSmaller}"]`)
       .getByTestId('row-menu-toggle'),
   ).toBeFocused();
+});
+
+test('arrow keys in the select move nothing until Move', async ({ mount, page }) => {
+  const { sent } = await open(mount, page, writable);
+  await toggleOf(page, DECK.shipSmaller).click();
+  await expect(moveButton(page)).toHaveCount(0);
+  await select(page).focus();
+
+  await select(page).press('ArrowDown');
+  await select(page).press('ArrowDown');
+
+  await expect(select(page)).toHaveValue(DECK.onboarding);
+  await expect(moveButton(page)).toHaveAccessibleName('Move Ship smaller inside the deck');
+  await settle(page);
+  expect(sent).toEqual([]);
+  await expect(page.getByTestId('row-menu')).toBeVisible();
+
+  await moveButton(page).click();
+
+  await expect(page.getByTestId('row-menu')).toHaveCount(0);
+  expect(sent.map((each) => each.body)).toEqual([
+    { parentId: DECK.onboarding, folderId: null, fromParentId: null },
+  ]);
 });
 
 test('the select offers the top-level decks that can take it, newest first', async ({
@@ -105,7 +135,7 @@ test('taking a deck out keeps it in the parent’s folder', async ({ mount, page
     [DECK.appendix]: { parentId: null, folderId: FOLDER.leadership },
   });
 
-  await select(page).selectOption('');
+  await moveTo(page, '');
 
   await expect(page.getByTestId('row-menu')).toHaveCount(0);
   await expect(toggleOf(page, DECK.appendix)).toBeFocused();
@@ -144,7 +174,7 @@ test('a hidden parent is the current choice, and leaving it keeps the deck’s f
   await expect(select(page)).toHaveValue(HIDDEN);
   await expect(select(page).locator('option:checked')).toHaveText('A deck you can no longer open');
 
-  await select(page).selectOption('');
+  await moveTo(page, '');
 
   await expect
     .poll(() => sent.map((each) => each.body))
@@ -162,7 +192,7 @@ test('a view-only parent is selected, and isn’t offered once the deck leaves i
   await expect(select(page)).toHaveValue(DECK.onboarding);
   library.view = changedLibrary({ [DECK.appendix]: { parentId: null } });
 
-  await select(page).selectOption('');
+  await moveTo(page, '');
   await expect(toggleOf(page, DECK.appendix)).toBeFocused();
   await toggleOf(page, DECK.appendix).click();
 
@@ -181,7 +211,7 @@ test('a deck put inside someone else’s is followed to Shared with you', async 
   );
   await toggleOf(page, DECK.board).click();
 
-  await select(page).selectOption(DECK.onboarding);
+  await moveTo(page, DECK.onboarding);
 
   const moved = page.locator(`[data-testid="row-menu-toggle"][aria-label="Group Board update"]`);
   await expect(moved).toHaveCount(1);
@@ -202,6 +232,8 @@ test('a hundred decks with long titles fit the popover on a phone', async ({ mou
   await expect(select(page).locator('option')).toHaveCount(100);
 
   const popover = (await page.getByTestId('row-menu').boundingBox())!;
+  await select(page).selectOption(many[1]!.id);
+  expect((await moveButton(page).boundingBox())!.height).toBeGreaterThanOrEqual(44);
   const box = (await select(page).boundingBox())!;
   expect(box.x).toBeGreaterThanOrEqual(popover.x);
   expect(box.x + box.width).toBeLessThanOrEqual(popover.x + popover.width);
@@ -215,7 +247,11 @@ test('screenshot: Inside a deck in the menu on a phone', async ({ mount, page })
   await page.setViewportSize({ width: 360, height: 640 });
   await open(mount, page, writable);
   await toggleOf(page, DECK.shipSmaller).click();
-  await expect(select(page)).toBeVisible();
+  // Both sections with a choice made, so that both Move buttons show.
+  await select(page).selectOption(DECK.review);
+  await page
+    .getByRole('combobox', { name: 'Folder for Ship smaller' })
+    .selectOption(FOLDER.leadership);
 
   await expect(page).toHaveScreenshot('inside-section-phone.png');
 });

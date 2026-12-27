@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
+import { api } from '../../api/client';
 import { moveDeck, setDeckFolder, setDeckPinned } from '../../api/deckGroups';
-import type { LibraryRow, SharingSummary } from '../../api/types';
+import type { DecksLibraryView, LibraryRow, SharingSummary } from '../../api/types';
 import { failureWords } from './useLibrary';
 
 // A move that opened the deck to more people.
@@ -40,6 +41,14 @@ type Page = {
 
 const parentOf = (deck: LibraryRow) =>
   deck.parentId ?? (deck.own ? deck.hiddenParentId : null) ?? null;
+
+// A folder deleted since can't be gone back to, and the server refuses the whole Undo for it: the deck goes to no folder
+// instead. Read at each press, so that one deleted a moment ago counts. With a parent the server ignores the folder.
+async function stillThere(back: Back): Promise<Back> {
+  if (back.parentId !== null || back.folderId === null) return back;
+  const { folders } = await api.get<DecksLibraryView>('/api/decks');
+  return folders.some((folder) => folder.id === back.folderId) ? back : { ...back, folderId: null };
+}
 
 export function useMoves({ reload, titleOf, openFamily, failed }: Page): Moves {
   const [busy, setBusy] = useState(false);
@@ -112,7 +121,7 @@ export function useMoves({ reload, titleOf, openFamily, failed }: Page): Moves {
       moved === null
         ? Promise.resolve(false)
         : run(async (later) => {
-            await moveDeck(moved.notice.deckId, moved.back);
+            await moveDeck(moved.notice.deckId, await stillThere(moved.back));
             if (moved.back.parentId !== null) openFamily(moved.back.parentId);
             later(() => setMoved(null));
           }, true),

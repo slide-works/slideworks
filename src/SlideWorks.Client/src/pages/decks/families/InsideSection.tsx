@@ -1,5 +1,6 @@
 import { useId, type FunctionComponent } from 'react';
 import { libraryRows, type DecksLibraryView, type LibraryRow } from '../../../api/types';
+import { MoveSelect } from '../menu/MoveSelect';
 import type { Moves } from '../useMoves';
 
 export type InsideSectionProps = {
@@ -56,12 +57,16 @@ export const InsideSection: FunctionComponent<InsideSectionProps> = ({
       .filter((row) => row === parent || (row.id !== deck.id && canHold(row)))
       .sort((a, b) => Number(a.updatedAt < b.updatedAt) - Number(a.updatedAt > b.updatedAt));
     return (
-      <select
-        className="field w-full min-w-0 max-md:min-h-11"
+      <MoveSelect
         aria-labelledby={heading}
-        value={parent?.id ?? hiddenParentId ?? ''}
-        disabled={moves.busy}
-        onChange={(event) => move(event.target.value)}
+        current={parent?.id ?? hiddenParentId ?? ''}
+        busy={moves.busy}
+        moveName={(chosen) =>
+          chosen === ''
+            ? `Move ${deck.title} out of the deck`
+            : `Move ${deck.title} inside the deck`
+        }
+        move={move}
       >
         <option value="">Not inside a deck</option>
         {hiddenParentId !== null && (
@@ -72,13 +77,13 @@ export const InsideSection: FunctionComponent<InsideSectionProps> = ({
             {row.own ? row.title : `${row.title} · ${row.ownerName}`}
           </option>
         ))}
-      </select>
+      </MoveSelect>
     );
   };
 
   return (
     <div className="grid min-w-0 grid-cols-1 gap-1" data-testid="row-inside">
-      <p id={heading} className="m-0 px-1 font-semibold">
+      <p id={heading} className="m-0 font-semibold">
         Inside a deck
       </p>
       {choice()}
