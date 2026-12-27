@@ -96,7 +96,7 @@ export function DeviceSignInPage({ me }: { me: MeView }) {
 
   return (
     <main data-testid={IDS.page} className="mx-auto grid max-w-sm gap-4 px-4 py-16">
-      <h1 data-testid={IDS.heading} className="page-title">
+      <h1 data-testid={IDS.heading} className="page-title wrap-anywhere">
         Sign in to SlideWorks on {handoff.deviceName}?
       </h1>
       <p data-testid={IDS.email} className="text-meta text-ink">

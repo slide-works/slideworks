@@ -22,7 +22,7 @@ export function LiveCard({ talk }: { talk: LivePresentation }) {
     <li
       data-testid="remote-live-card"
       data-deck-id={talk.deckId}
-      className="grid gap-2 rounded-xl border border-[#1f2937] bg-[#111827] p-3"
+      className="grid gap-2 rounded-xl border border-[#1f2937] bg-[#111827] p-3 wrap-anywhere"
     >
       <DeckThumb row={picture} sizeClassName="w-full" />
       <h2 data-testid="remote-live-title" className="text-sm font-bold">

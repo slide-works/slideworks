@@ -676,30 +676,46 @@ test.describe('PlaybookEditor leaving', () => {
     expect(made).toBe(2);
   });
 
-  test('PlaybookEditor_WhenLeftWhileDuplicating_ShouldNotOpenTheCopy', async ({ mount, page }) => {
-    await stubApp(page);
-    let arrive = () => {};
-    const held = new Promise<void>((resolve) => (arrive = resolve));
-    let asked = false;
-    await page.route(/\/api\/playbooks\/[^/]+\/duplicate$/, async (request) => {
-      asked = true;
-      await held;
-      await request.fulfill({ status: 201, json: { ...own, id: 'pb_copy' } });
-    });
-    await mount(app, inApp);
-    await open(page, own.id);
-    await page.getByRole('button', { name: 'More' }).click();
-    await page.getByRole('menuitem', { name: 'Duplicate' }).click();
-    await expect.poll(() => asked).toBe(true);
-    await page.getByRole('link', { name: '← Playbooks' }).click();
-    await expect(location(page)).toHaveText('/playbooks');
+  const duplicates = [
+    {
+      name: 'PlaybookEditor_WhenLeftWhileDuplicating_ShouldNotOpenTheCopy',
+      view: own,
+      duplicate: async (page: Page) => {
+        await page.getByRole('button', { name: 'More' }).click();
+        await page.getByRole('menuitem', { name: 'Duplicate' }).click();
+      },
+    },
+    {
+      name: 'PlaybookEditor_WhenLeftWhileDuplicatingSomeoneElses_ShouldNotOpenTheCopy',
+      view: theirs,
+      duplicate: (page: Page) => page.getByTestId(PLAYBOOK_EDITOR_TEST_IDS.duplicateToMine).click(),
+    },
+  ];
+  for (const { name, view, duplicate } of duplicates) {
+    test(name, async ({ mount, page }) => {
+      await stubApp(page, { get: { json: view } });
+      let arrive = () => {};
+      const held = new Promise<void>((resolve) => (arrive = resolve));
+      let asked = false;
+      await page.route(/\/api\/playbooks\/[^/]+\/duplicate$/, async (request) => {
+        asked = true;
+        await held;
+        await request.fulfill({ status: 201, json: { ...own, id: 'pb_copy' } });
+      });
+      await mount(app, inApp);
+      await open(page, view.id);
+      await duplicate(page);
+      await expect.poll(() => asked).toBe(true);
+      await page.getByRole('link', { name: '← Playbooks' }).click();
+      await expect(location(page)).toHaveText('/playbooks');
 
-    const answered = page.waitForResponse(/\/api\/playbooks\/[^/]+\/duplicate$/);
-    arrive();
-    await answered;
-    await settle(page);
-    await expect(location(page)).toHaveText('/playbooks');
-  });
+      const answered = page.waitForResponse(/\/api\/playbooks\/[^/]+\/duplicate$/);
+      arrive();
+      await answered;
+      await settle(page);
+      await expect(location(page)).toHaveText('/playbooks');
+    });
+  }
 
   test('PlaybookEditor_WhenDeleted_ShouldLeaveWithoutAsking', async ({ mount, page }) => {
     await stubApp(page);

@@ -23,21 +23,10 @@ const SIZES = [
   { name: 'At768And800Px', widths: [768, 800], height: 1024 },
 ];
 
-// Faults in the product, by test title: the case stays in, marked as failing, until it is fixed.
-const fits = (size: string, route: string) =>
-  `EverySignedInRoute_${size}_ShouldBeNoWiderThanTheScreen ${route}`;
-const SIGN_IN = 'a long device name widens the heading (pages/DeviceSignInPage.tsx)';
-const FAULTS: Record<string, string> = {
-  [fits('At320And360Px', '/remote')]: 'a long title widens the live card (remote/LiveCard.tsx)',
-  [fits('At320And360Px', '/app/sign-in')]: SIGN_IN,
-  [fits('At768And800Px', '/app/sign-in')]: SIGN_IN,
-};
-
 for (const { name, widths, height } of SIZES) {
   for (const { route, url, ready, variant, stubs, open } of SWEEP) {
-    const title = `${fits(name, route)}${variant ? ` (${variant})` : ''}`;
+    const title = `EverySignedInRoute_${name}_ShouldBeNoWiderThanTheScreen ${route}${variant ? ` (${variant})` : ''}`;
     test(title, async ({ mount, page }) => {
-      test.fail(title in FAULTS, FAULTS[title]);
       await openRoute(mount, page, url, widths[0], true, stubs);
       // The test's own readout of the address is not part of the page.
       await page.addStyleTag({ content: '[data-testid="location"] { display: none }' });

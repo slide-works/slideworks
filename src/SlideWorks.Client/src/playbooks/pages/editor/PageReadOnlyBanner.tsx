@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { duplicatePage, getPage, pageFailure } from '../api';
 import type { PageEditorView, PageUsedIn } from '../types';
+import { useStillHere } from '../../useStillHere';
 import { AddToPlaybookDialog } from './AddToPlaybookDialog';
 import { PAGE_EDITOR_TEST_IDS } from './testIds';
 
@@ -16,6 +17,7 @@ export function PageReadOnlyBanner({
   onUsedInChanged(usedIn: PageUsedIn): void;
 }) {
   const navigate = useNavigate();
+  const here = useStillHere();
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -25,7 +27,7 @@ export function PageReadOnlyBanner({
     setError(null);
     try {
       const copy = await duplicatePage(view.id);
-      void navigate(`/playbooks/pages/${encodeURIComponent(copy.id)}`);
+      if (here.current) void navigate(`/playbooks/pages/${encodeURIComponent(copy.id)}`);
     } catch (failure) {
       setError(pageFailure(failure).message);
     } finally {

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { duplicatePlaybook, playbookFailure } from '../api';
 import { PLAYBOOK_EDITOR_TEST_IDS } from './testIds';
 import type { PlaybookEditorView } from '../types';
+import { useStillHere } from '../useStillHere';
 
 export type ReadOnlyBannerProps = { view: PlaybookEditorView };
 
@@ -10,6 +11,7 @@ export type ReadOnlyBannerProps = { view: PlaybookEditorView };
 // reader may do, and Duplicate to my playbooks (a private copy they own, D8). Someone on its list with Can edit gets none.
 export function ReadOnlyBanner({ view }: ReadOnlyBannerProps) {
   const navigate = useNavigate();
+  const here = useStillHere();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -21,7 +23,7 @@ export function ReadOnlyBanner({ view }: ReadOnlyBannerProps) {
     setError(null);
     try {
       const copy = await duplicatePlaybook(view.id);
-      void navigate(`/playbooks/${copy.id}`);
+      if (here.current) void navigate(`/playbooks/${copy.id}`);
     } catch (failure) {
       setError(playbookFailure(failure).message);
     } finally {
