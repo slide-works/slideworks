@@ -42,7 +42,8 @@ public class DeleteFamilyTests : ApiTestFixture
         {
             (await PlayAsync(viewer, deck)).ShouldBe(HttpStatusCode.OK);
         }
-        using var events = Listen(Factory, first);
+        using var firstEvents = Listen(Factory, first);
+        using var secondEvents = Listen(Factory, second);
 
         using var response = await DeleteAsync(owner, parent, first, second);
 
@@ -53,7 +54,8 @@ public class DeleteFamilyTests : ApiTestFixture
             (await PlayAsync(viewer, deck)).ShouldBe(HttpStatusCode.NotFound);
             (await PlayAsync(anonymous, deck)).ShouldBe(HttpStatusCode.NotFound);
         }
-        (await events.BeforeMarkerAsync()).ShouldHaveSingleItem().ShouldBeOfType<DeckChanged>();
+        (await firstEvents.BeforeMarkerAsync()).ShouldHaveSingleItem().ShouldBeOfType<DeckChanged>().DeckId.ShouldBe(first);
+        (await secondEvents.BeforeMarkerAsync()).ShouldHaveSingleItem().ShouldBeOfType<DeckChanged>().DeckId.ShouldBe(second);
         var rows = await RowsAsync(Factory, parent, first, second);
         rows[parent].DeletedWithId.ShouldBeNull();
         foreach (var deck in new[] { first, second })

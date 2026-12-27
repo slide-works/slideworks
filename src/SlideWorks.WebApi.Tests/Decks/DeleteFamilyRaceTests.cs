@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -12,8 +13,8 @@ using static SlideWorks.WebApi.Tests.Decks.DeleteFamilyTests;
 
 namespace SlideWorks.WebApi.Tests.Decks;
 
-// What changes between a delete's first read and its locks (SW-1922 C6). The delete is held just before its presenting lock,
-// which is after that read; the other write goes in; then it is let go.
+// What changes between a delete's or a restore's first read and its locks (SW-1922 C6). It is held just before its first
+// presenting lock, which is after that read; the other write goes in; then it is let go.
 [TestFixture]
 [CancelAfter(60000)]
 public class DeleteFamilyRaceTests : ApiTestFixture
@@ -21,14 +22,17 @@ public class DeleteFamilyRaceTests : ApiTestFixture
     private Gate _beforeLock = null!;
     private Gate _afterLock = null!;
 
+    private readonly ConcurrentQueue<string> _asked = new();
+
     protected override Action<IServiceCollection>? ConfigureTestServices
-        => services => services.Decorate<ILiveLocks>((_, inner) => new BeforeLocks(new CurrentAfterLocks(inner, () => _afterLock), () => _beforeLock));
+        => services => services.Decorate<ILiveLocks>((_, inner) => new BeforeLocks(new CurrentAfterLocks(inner, () => _afterLock), () => _beforeLock, _asked));
 
     [SetUp]
     public void NewGates()
     {
         _beforeLock = new Gate();
         _afterLock = new Gate();
+        _asked.Clear();
     }
 
     [TearDown]
@@ -79,6 +83,8 @@ public class DeleteFamilyRaceTests : ApiTestFixture
         rows[mine].DeletedWithId.ShouldBe(parent);
         rows[theirs].DeletedAt.ShouldBeNull();
         rows[theirs].ParentId.ShouldBeNull();
+        // Asked for once, then again when the delete started over with the new list.
+        _asked.Count(name => name == LiveKeys.PresentLock(parent)).ShouldBe(2);
     }
 
     [Test]
@@ -119,6 +125,45 @@ public class DeleteFamilyRaceTests : ApiTestFixture
         (await RowsAsync(Factory, parent, inside)).Values.ShouldAllBe(d => d.Revision == 1);
     }
 
+    [Test]
+    public async Task Restore_WhenWhatWentWithTheParentChangesAfterTheFirstRead_ShouldRefuseAndWriteNothing()
+    {
+        using var owner = ClientFor(TestUser.NewApproved());
+        var parent = await SharingApi.CreateDeckAsync(owner, "Series");
+        var first = await InsideAsync(Factory, owner, parent, "Part one");
+        var late = await SharingApi.CreateDeckAsync(owner, "Late arrival");
+        using var deleted = await DeleteAsync(owner, parent, first);
+        deleted.StatusCode.ShouldBe(HttpStatusCode.NoContent, await deleted.Content.ReadAsStringAsync());
+        _beforeLock.Arm(LiveKeys.PresentLock(new[] { parent, first }.Order(StringComparer.Ordinal).First()));
+        var restoring = RestoreAsync(owner, parent);
+        await _beforeLock.EnteredAsync();
+        // Restored elsewhere, given one more deck, and deleted again: it went with two decks now.
+        using var restored = await RestoreAsync(owner, parent);
+        restored.StatusCode.ShouldBe(HttpStatusCode.NoContent, await restored.Content.ReadAsStringAsync());
+        await FamilySeed.PutInsideAsync(Factory, late, parent);
+        using var again = await DeleteAsync(owner, parent, first, late);
+        again.StatusCode.ShouldBe(HttpStatusCode.NoContent, await again.Content.ReadAsStringAsync());
+        var before = await StoredAsync(parent, first, late);
+
+        _beforeLock.Release();
+        await Bounded.AwaitAsync(restoring, "held restore");
+        using var response = await restoring;
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Conflict, await response.Content.ReadAsStringAsync());
+        (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString()
+            .ShouldBe("This deck changed since you last looked. Try again.");
+        (await StoredAsync(parent, first, late)).ShouldBe(before);
+    }
+
+    private static Task<HttpResponseMessage> RestoreAsync(HttpClient client, string deck)
+        => client.PostAsJsonAsync($"/api/decks/{deck}/restore", new { confirmed = true });
+
+    private async Task<List<(string Id, DateTimeOffset? DeletedAt, string? DeletedWithId, string? ParentId, long Revision)>> StoredAsync(params string[] decks)
+    {
+        var rows = await RowsAsync(Factory, decks);
+        return decks.Select(id => (id, rows[id].DeletedAt, rows[id].DeletedWithId, rows[id].ParentId, rows[id].Revision)).ToList();
+    }
+
     private async Task<HttpResponseMessage> HeldDeleteAsync(HttpClient client, string deck, Func<Task> meanwhile, params string[] inside)
     {
         var ids = inside.Append(deck).Order(StringComparer.Ordinal).ToArray();
@@ -132,10 +177,11 @@ public class DeleteFamilyRaceTests : ApiTestFixture
     }
 
     // The gate is replaced for each test, while the host and its locks stay.
-    private sealed class BeforeLocks(ILiveLocks inner, Func<Gate> gate) : ILiveLocks
+    private sealed class BeforeLocks(ILiveLocks inner, Func<Gate> gate, ConcurrentQueue<string> asked) : ILiveLocks
     {
         public async Task<IAsyncDisposable> AcquireAsync(string name, CancellationToken ct = default)
         {
+            asked.Enqueue(name);
             await gate().PassAsync(name);
             return await inner.AcquireAsync(name, ct);
         }
