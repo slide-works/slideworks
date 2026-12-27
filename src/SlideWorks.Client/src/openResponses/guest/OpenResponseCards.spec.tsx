@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import { AppRoutes } from '../../AppRoutes';
+import { GUEST_TEST_IDS } from '../../guest/testIds';
 import type { AudienceCurrent } from '../../guest/audienceEvents';
 import { guestView } from '../../test-support/fixtures/guestStates';
 import { stubApi } from '../../test-support/stubApi';
@@ -599,4 +600,108 @@ test('WordCard_WhenOthersSendAfterARefusedSend_ShouldKeepTheError', async ({ mou
 
   await expect(page.getByTestId(IDS.roomEntry)).toHaveText(['Calm']);
   await expect(page.getByTestId(IDS.error)).toBeVisible();
+});
+
+for (const [kind, view] of [
+  ['WordCard', wordsView([])],
+  ['OpenAnswerCard', textView('')],
+] as const) {
+  const push = (
+    hub: Awaited<ReturnType<typeof following>>['hub'],
+    round: { phase?: 'closed'; revision: number },
+  ) =>
+    view.kind === 'word-cloud'
+      ? hub.pushWordCloud({ ...CLOUD, ...round, words: [] })
+      : hub.pushOpenText({ ...WALL, ...round, answers: [] });
+
+  test(`${kind}_WhenTheRoundReopensUnderTheClosedLine_ShouldFocusTheQuestion`, async ({
+    mount,
+    page,
+  }) => {
+    const { hub } = await following(page, mount, view);
+    await page.getByTestId(IDS.input).first().focus();
+    push(hub, CLOSED);
+    await expect(page.getByText('Question closed')).toBeFocused();
+
+    push(hub, { revision: 6 });
+
+    await expect(page.getByTestId(IDS.input).first()).toBeEnabled();
+    await expect(page.getByTestId(IDS.question)).toBeFocused();
+  });
+
+  test(`${kind}_WhenTheSidewaysHintIsPutOffWithTheFocus_ShouldFocusTheQuestion`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.evaluate(() => window.localStorage.clear());
+    const draft = { ...view, phase: 'draft', revision: 0, round: undefined } as GuestResponseView;
+    const { hub } = await following(page, mount, draft);
+    await page.getByTestId(GUEST_TEST_IDS.portraitHintClose).focus();
+
+    push(hub, { revision: 4 });
+
+    await expect(page.getByTestId(GUEST_TEST_IDS.portraitHint)).toBeHidden();
+    await expect(page.getByTestId(IDS.question)).toBeFocused();
+  });
+}
+
+test('OpenAnswerCard_WhenTheRoundIsADraft_ShouldSayItIsNotOpenYet', async ({ mount, page }) => {
+  await stubOpenResponses(page, {
+    slide: 3,
+    view: {
+      phase: 'draft',
+      number: 1,
+      revision: 0,
+      revealed: true,
+      kind: 'open-text',
+      question: QUESTION,
+      guests: 0,
+      mineText: '',
+    },
+  });
+  await mount(<OpenAnswerCard code="482913" slide={3} status="live" presenter="Sam" />);
+
+  await expect(page.getByTestId(IDS.answerCard)).toContainText(
+    'Sam hasn’t opened this question yet. It opens by itself, so keep this page open.',
+  );
+  await expect(page.getByTestId(IDS.input)).toBeDisabled();
+  await expect(page.getByTestId(IDS.submit)).toBeDisabled();
+});
+
+test('WordCard_WhenTheRoundClosesDuringASend_ShouldShowTheStoredWords', async ({ mount, page }) => {
+  const { hub } = await following(page, mount, wordsView([]));
+  const card = page.getByTestId(IDS.wordCard);
+  const put = await hold(page, 'slides/3/words', 1);
+  await page.getByTestId(IDS.input).first().fill('Calm');
+  await page.getByTestId(IDS.submit).click();
+  await put.reached;
+
+  hub.pushWordCloud({ ...CLOUD, ...CLOSED, words: [] });
+  await expect(card.getByText('Question closed')).toBeFocused();
+  put.release({ status: 200, json: { words: ['Calm'] } });
+
+  await expect(page.getByTestId(IDS.mineEntry)).toHaveText(['Calm']);
+  await expect(card.locator('blockquote')).toHaveCount(0);
+  await expect(card.getByText(NEVER_SENT)).toHaveCount(0);
+  await expect(page.getByTestId(IDS.error)).toHaveCount(0);
+});
+
+test('WordCard_WhenTheRoundReopens_ShouldTakeWordsAgain', async ({ mount, page }) => {
+  const { hub, stub } = await following(page, mount, wordsView([]));
+  const first = page.getByTestId(IDS.input).first();
+  await first.fill('Calm');
+  await page.getByTestId(IDS.submit).click();
+  await expect(page.getByTestId(IDS.mineEntry)).toHaveText(['Calm']);
+  hub.pushWordCloud({ ...CLOUD, ...CLOSED, words: [] });
+  await expect(page.getByTestId(IDS.input)).toHaveCount(0);
+
+  hub.pushWordCloud({ ...CLOUD, revision: 6, words: [] });
+
+  await expect(first).toBeEnabled();
+  for (const box of await page.getByTestId(IDS.input).all()) await expect(box).toHaveValue('');
+  await first.fill('Ready');
+  await page.getByTestId(IDS.submit).click();
+  await expect(page.getByTestId(IDS.mineEntry)).toHaveText(['Ready']);
+  expect(stub.sends.at(-1)).toEqual({ round: 'round_1', revision: 6, words: ['Ready'] });
 });
