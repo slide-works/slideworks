@@ -4,6 +4,8 @@ import { OpenQuestionsContext } from '../qa/guest/OpenQuestionsContext';
 import { PollAnswerLive, type PollBarsSeen } from '../polls/guest/PollAnswerLive';
 import { PollCard } from '../polls/guest/PollCard';
 import { QuestionAnswerLive } from '../questions/guest/QuestionAnswerLive';
+import { QuizCard } from '../quiz/guest/QuizCard';
+import { quizName } from '../quiz/guest/texts';
 import type { PollActivity } from '../polls/types';
 import { useAudiencePolls } from './AudiencePollsContext';
 import { GUEST_TEST_IDS } from './testIds';
@@ -31,7 +33,7 @@ export type ActivitySlotProps = {
 };
 
 // The card below the mirrored slide: it fills the space under the progress. A poll on screen takes it over with its
-// card (SW-6 V6), or a question's when the activity has an `ask`; both get the audience connection's poll channel from
+// card (SW-6 V6), a question's when the activity has an `ask`, or the quiz's when it has a `quiz`; a poll's and a question's get the audience connection's poll channel from
 // GuestLive. Any other slide shows SW-5's waiting card.
 export function ActivitySlot({
   code,
@@ -46,6 +48,23 @@ export function ActivitySlot({
   const t = useT();
   const openQuestions = useContext(OpenQuestionsContext);
   const polls = useAudiencePolls();
+  // A quiz's activity is a poll's on the wire, with its `quiz` part (C10).
+  if (activity?.quiz)
+    return (
+      <section
+        data-testid={GUEST_TEST_IDS.activity}
+        aria-label={quizName(t)}
+        className="flex min-h-0 flex-1 flex-col"
+      >
+        <QuizCard
+          code={code}
+          activity={activity}
+          status={status}
+          presenter={presenter}
+          onPicked={onPollPicked}
+        />
+      </section>
+    );
   if (activity?.type === 'poll') {
     if (polls === null)
       throw new Error('A poll card needs the audience connection: render it inside GuestLive.');

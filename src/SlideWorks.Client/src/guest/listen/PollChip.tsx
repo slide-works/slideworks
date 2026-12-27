@@ -2,11 +2,13 @@ import type { FC } from 'react';
 import type { AudienceState } from '../audienceEvents';
 import { useT } from '../../i18n/useT';
 import { questionOpenChip } from '../../questions/guest/texts';
+import { quizOpenChip } from '../../quiz/guest/texts';
 import { LISTEN_TEST_IDS as IDS } from './testIds';
 
 function useChipWords({ activity }: AudienceState) {
   const t = useT();
   if (activity?.phase !== 'open') return null;
+  if (activity.quiz) return quizOpenChip(t);
   return activity.ask ? questionOpenChip(t) : t('Poll open · turn upright to vote');
 }
 
@@ -19,7 +21,7 @@ export const PollChipSaid: FC<{ state: AudienceState }> = ({ state }) => (
 );
 
 // Over the top of the slide while a poll or question is open and the phone is sideways (D27): it is answered upright.
-// The words are a question's when the open activity has an `ask`. The caller mounts it only in landscape.
+// The words are a question's when the open activity has an `ask`, and a quiz's when it has a `quiz`. The caller mounts it only in landscape.
 export const PollChip: FC<{ state: AudienceState }> = ({ state }) => {
   const words = useChipWords(state);
   if (words === null) return null;

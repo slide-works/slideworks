@@ -2,11 +2,13 @@ import { useContext } from 'react';
 import type { TFunction } from 'i18next';
 import { useT } from '../../i18n/useT';
 import { goToSlide, openedOnSlideTab } from '../../questions/guest/texts';
+import { goToQuiz, quizOpenedOnSlideTab } from '../../quiz/guest/texts';
 import { QA_POLL_OPENED_TEST_IDS } from '../testIds';
 import { useAskSheet } from './AskSheetContext';
 import { QuestionOpenedContext } from './QuestionOpenedContext';
 
-export function pollOpenedText(t: TFunction, question: boolean): string {
+export function pollOpenedText(t: TFunction, question: boolean | 'quiz'): string {
+  if (question === 'quiz') return quizOpenedOnSlideTab(t);
   return question ? openedOnSlideTab(t) : t('A poll just opened. It is on the Slide tab.');
 }
 
@@ -29,7 +31,7 @@ export function PollOpenedBanner() {
         onClick={goToPoll}
         className="min-h-11 shrink-0 cursor-pointer rounded-lg bg-white px-3 text-[13px] font-bold text-(--sw-accent) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
       >
-        {question ? goToSlide(t) : t('Go to poll')}
+        {question === 'quiz' ? goToQuiz(t) : question ? goToSlide(t) : t('Go to poll')}
       </button>
     </div>
   );

@@ -9,6 +9,7 @@ import {
 } from 'react';
 import { useT } from '../../i18n/useT';
 import { openDotLabel, switchedToSlide } from '../../questions/guest/texts';
+import { quizOpenLabel, switchedToQuiz } from '../../quiz/guest/texts';
 import type { PollActivity } from '../../polls/types';
 import styles from '../../guest/GuestTwoPanes.module.css';
 import { useGuestLayout } from '../../guest/layout/useGuestLayout';
@@ -54,7 +55,7 @@ const openPollOf = (activity: PollActivity | null) =>
 // The Questions tab names its count of open questions; the Slide tab carries a dot while a poll is open and Questions
 // is showing. D7: a poll opening while Questions is showing switches to Slide, unless the ask sheet is open, when
 // pollJustOpened is set until the sheet closes. A poll already open when the guest chose Questions doesn't pull them back.
-// A question (an activity with `ask`) does all of this as a poll does, in its own words.
+// A question (an activity with `ask`) and a quiz (one with `quiz`) do all of this as a poll does, in their own words.
 export function GuestTabs({ tab, onTab, activity, room, presenter, children }: GuestTabsProps) {
   const t = useT();
   const { questions } = useQuestions();
@@ -67,7 +68,7 @@ export function GuestTabs({ tab, onTab, activity, room, presenter, children }: G
   const openPoll = openPollOf(activity);
   const [seenPoll, setSeenPoll] = useState(openPoll);
   // What last opened, kept while the note or the banner about it may still show.
-  const asks = activity?.ask !== undefined;
+  const asks: boolean | 'quiz' = activity?.quiz ? 'quiz' : activity?.ask !== undefined;
   const [openedAsk, setOpenedAsk] = useState(asks);
   const [switches, setSwitches] = useState(0);
   // What a screen reader hears when the switch happens: the hidden Questions panel can't say it. Cleared when the guest
@@ -192,9 +193,11 @@ export function GuestTabs({ tab, onTab, activity, room, presenter, children }: G
       <p role="status" className="sr-only">
         {!switchNote
           ? ''
-          : openedAsk
-            ? switchedToSlide(t)
-            : t('A poll just opened. Showing the Slide tab.')}
+          : openedAsk === 'quiz'
+            ? switchedToQuiz(t)
+            : openedAsk
+              ? switchedToSlide(t)
+              : t('A poll just opened. Showing the Slide tab.')}
       </p>
       {on && (
         <div
@@ -245,7 +248,13 @@ export function GuestTabs({ tab, onTab, activity, room, presenter, children }: G
               {pollDot && (
                 <span
                   role="img"
-                  aria-label={asks ? openDotLabel(t) : t('A poll is open')}
+                  aria-label={
+                    asks === 'quiz'
+                      ? quizOpenLabel(t)
+                      : asks
+                        ? openDotLabel(t)
+                        : t('A poll is open')
+                  }
                   data-testid={QA_TABS_TEST_IDS.slideDot}
                   className="size-2 rounded-full bg-[#4ade80]"
                 />
