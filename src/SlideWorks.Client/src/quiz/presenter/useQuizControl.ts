@@ -52,6 +52,8 @@ export type QuizControlValue = {
   busy: boolean;
   // No press or key acts yet: a press was just made, or the quiz has just moved.
   held: boolean;
+  // Holds them off as a move of the quiz does, when buttons have just come under a finger.
+  hold(): void;
   // The call on its way, if any.
   pending: QuizCallId | null;
   error: string | null;
@@ -220,6 +222,7 @@ export function useQuizControl(deckId: string): QuizControlValue {
     },
     busy,
     held,
+    hold: guard,
     pending,
     error,
     press(button) {

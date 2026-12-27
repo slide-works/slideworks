@@ -176,3 +176,32 @@ test('looks off and stays folded while another phone has control', async ({ moun
   await fold.click({ force: true });
   await folded(page);
 });
+
+test('QuizStrip_WhenARefusedActionOpensIt_ShouldHoldPressesOff', async ({ mount, page }) => {
+  const { api } = await stubs(page, view('open', 1));
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\/quiz\/4\/close$/, async (route) => {
+    await released;
+    await route.abort();
+  });
+  await page.clock.install();
+  await mount(remote(1));
+  await unfold(page);
+  await settle(page);
+  await page.getByTestId(STRIP.close).click();
+  await unfold(page);
+  await folded(page);
+  await settle(page);
+
+  release();
+
+  await open(page);
+  const time = page.getByTestId(STRIP.time);
+  await expect(time).toHaveAttribute('aria-disabled', 'true');
+  // Forced: a finger does not wait for the button to take presses.
+  await time.click({ force: true });
+  await settle(page);
+  await expect(time).not.toHaveAttribute('aria-disabled');
+  expect(api.calls.map((call) => call.call)).toEqual([]);
+});

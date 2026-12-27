@@ -88,6 +88,8 @@ test.describe('at 360x640', () => {
     await mount(<AppRoutes />, route);
     await unfold(page);
     await whole(page, STRIP.close);
+    // Opening holds presses off for a moment.
+    await expect(page.getByTestId(STRIP.close)).not.toHaveAttribute('aria-disabled');
     const before = await page.getByTestId(STRIP.close).boundingBox();
 
     await page.getByTestId(STRIP.close).click();
@@ -118,4 +120,52 @@ test.describe('at 360x640', () => {
     const list = page.getByRole('group', { name: 'Names' });
     expect(await list.evaluate((el) => getComputedStyle(el).maxHeight)).toBe('384px');
   });
+});
+
+test.describe('at 390x664 with touch', () => {
+  test.use({ viewport: { width: 390, height: 664 }, hasTouch: true });
+
+  for (const [sample, button] of [
+    ['waiting', STRIP.start],
+    ['open', STRIP.time],
+  ] as const) {
+    test(`QuizStrip_WhenTheLineIsTappedTwice_ShouldSendNothing (${sample})`, async ({
+      mount,
+      page,
+    }) => {
+      const api = await open(page, sample, 1);
+      await page.clock.install();
+      await mount(<AppRoutes />, route);
+      const line = page.getByTestId(STRIP.fold);
+      await expect(line).toHaveAttribute('aria-expanded', 'false');
+      // An iPhone is taken to count each tap as a first one, where Chromium counts a double tap.
+      await page.evaluate(() =>
+        document.addEventListener(
+          'click',
+          (event) => Object.defineProperty(event, 'detail', { get: () => 1 }),
+          true,
+        ),
+      );
+      const box = (await line.boundingBox())!;
+      // Left of the middle, where a button is in both states.
+      const spot = [box.x + box.width / 4, box.y + box.height / 2] as const;
+
+      await page.touchscreen.tap(...spot);
+      await expect(page.getByTestId(button)).toBeVisible();
+      await page.clock.runFor(400);
+      // The page has scrolled: the button is now where the line was.
+      const under = await page.evaluate(
+        ([x, y]) => document.elementFromPoint(x, y)?.closest('button')?.dataset.testid,
+        spot,
+      );
+      expect(under).toBe(button);
+      await page.touchscreen.tap(...spot);
+
+      // Nothing was sent; past the hold, a press is.
+      await page.clock.runFor(600);
+      expect(api.calls.map((call) => call.call)).toEqual([]);
+      await page.getByTestId(button).click();
+      await expect.poll(() => api.calls.length).toBe(1);
+    });
+  }
 });

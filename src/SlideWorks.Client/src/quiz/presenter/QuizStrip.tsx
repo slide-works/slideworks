@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { POLL_READ_FAILED, POLL_WATCH_FAILED } from '../../polls/presenter/pollMessages';
 import { useStripFold } from '../../remote/speaker/StripFold';
 import { StripLine } from '../../remote/speaker/StripLine';
@@ -41,6 +41,15 @@ export function QuizStrip({ deckId }: { deckId: string }) {
     kept: stripOpen,
     onChoose: keepStripOpen,
   });
+
+  // Opening puts buttons where the line or the notes were, and by hand can scroll the page too: a second tap on the
+  // same spot must not press one. It holds however the strip opened, a refused action too.
+  const { hold } = control;
+  const wasUnfolded = useRef(unfolded);
+  useLayoutEffect(() => {
+    if (unfolded && !wasUnfolded.current) hold();
+    wasUnfolded.current = unfolded;
+  }, [unfolded, hold]);
 
   // A button that had focus goes when the quiz moves on: focus stays in the strip, not on the page, where a second
   // Enter would press the talk's Next.

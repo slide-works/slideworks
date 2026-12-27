@@ -142,9 +142,6 @@ for (const [width, height] of [
         // It shares its row with the questions strip, as a poll's does.
         const top = async (id: string) => (await page.getByTestId(id).boundingBox())!.y;
         expect(await top(QA_STRIP_TEST_IDS.fold)).toBe(await top(QUIZ_STRIP.fold));
-        console.log(
-          `LINES ${width}x${height} timed=${timed} poll=${poll.notes.lines} quiz=${notes.lines}`,
-        );
       });
     });
   }
