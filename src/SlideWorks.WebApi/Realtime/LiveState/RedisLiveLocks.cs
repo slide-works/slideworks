@@ -4,6 +4,12 @@ namespace SlideWorks.WebApi.Realtime.LiveState;
 
 // ILiveLocks on Redis: SET NX PX with a token (this pod's id plus a Guid), renewed and released by token in Lua so a pod never
 // touches a lock another pod took after its lease lapsed. Waiting polls; no pub/sub, so a missed message cannot hang a waiter.
+//
+// Callers on one pod wait in a line per name and are served in the order they asked, so a presenter's move is not passed by the
+// guests who join after it. Only the head of the line asks Redis; a release on this pod wakes it at once, and the poll covers a
+// lock held by another pod or lapsed. Between pods there is no order, so a pod that has passed the lock along its own line for
+// LONGEST_RUN leaves it free for longer than one poll, in which another pod's head takes it.
+//
 // Redis TTLs run on real time, so the waits, polls and timers that keep them alive do too (TimeProvider.System), whatever
 // clock the app is given: a fake clock that stood still would let every lease lapse.
 public sealed class RedisLiveLocks : ILiveLocks, IAsyncDisposable
@@ -18,6 +24,15 @@ public sealed class RedisLiveLocks : ILiveLocks, IAsyncDisposable
     private const string RELEASE = "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end return 0";
 
     private static readonly TimeSpan POLL = TimeSpan.FromMilliseconds(25);
+
+    private static readonly TimeSpan LONGEST_RUN = TimeSpan.FromMilliseconds(150);
+
+    private static readonly TimeSpan LEFT_FREE = POLL + TimeSpan.FromMilliseconds(10);
+
+    private readonly Lock _gate = new();
+
+    // The names someone on this pod holds or waits for.
+    private readonly Dictionary<string, Line> _lines = new(StringComparer.Ordinal);
 
     private readonly CancellationTokenSource _stopped = new();
     private int _disposed;
@@ -37,18 +52,21 @@ public sealed class RedisLiveLocks : ILiveLocks, IAsyncDisposable
         var token = $"{_pods.Id}:{Guid.NewGuid():N}";
         using var limit = new CancellationTokenSource(_timing.WaitLimit, TimeProvider.System);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, limit.Token);
+        var line = Enter(name);
         try
         {
-            while (!await _redis.RunAsync(db => db.StringSetAsync(key, token, _timing.Lease, When.NotExists)))
-            {
-                await Task.Delay(POLL, TimeProvider.System, linked.Token);
-            }
+            await TakeAsync(line, key, token, linked.Token);
+            return new Held(this, name, key, token, line);
         }
-        catch (OperationCanceledException) when (limit.IsCancellationRequested && !ct.IsCancellationRequested)
+        catch (Exception e)
         {
-            throw new LiveUnavailableException($"Waited {_timing.WaitLimit.TotalSeconds:0.#} s for lock {name}.", null);
+            Leave(name, line);
+            if (e is OperationCanceledException && limit.IsCancellationRequested && !ct.IsCancellationRequested)
+            {
+                throw new LiveUnavailableException($"Waited {_timing.WaitLimit.TotalSeconds:0.#} s for lock {name}.", null);
+            }
+            throw;
         }
-        return new Held(this, name, key, token);
     }
 
     // The pod is going away: renewals stop and nothing is released, so the leases lapse as a dead pod's do.
@@ -61,18 +79,124 @@ public sealed class RedisLiveLocks : ILiveLocks, IAsyncDisposable
         }
     }
 
+    private async Task TakeAsync(Line line, string key, string token, CancellationToken ct)
+    {
+        // SemaphoreSlim serves its async waiters in the order they asked.
+        await line.Head.WaitAsync(ct);
+        try
+        {
+            while (true)
+            {
+                if (line.FreeForOthers() is { } wait)
+                {
+                    await Task.Delay(wait, TimeProvider.System, ct);
+                }
+                if (await _redis.RunAsync(db => db.StringSetAsync(key, token, _timing.Lease, When.NotExists)))
+                {
+                    line.Taken();
+                    return;
+                }
+                await line.Released.WaitAsync(POLL, ct);
+            }
+        }
+        finally
+        {
+            line.Head.Release();
+        }
+    }
+
+    private Line Enter(string name)
+    {
+        lock (_gate)
+        {
+            if (!_lines.TryGetValue(name, out var line))
+            {
+                line = new Line();
+                _lines[name] = line;
+            }
+            line.Users++;
+            return line;
+        }
+    }
+
+    private void Leave(string name, Line line)
+    {
+        lock (_gate)
+        {
+            if (--line.Users == 0)
+            {
+                _lines.Remove(name);
+            }
+        }
+    }
+
+    // This pod's callers of one name. Dropped when the last one leaves, so an uncontended lock never waits for other pods.
+    private sealed class Line
+    {
+        private readonly Lock _gate = new();
+        private long? _runStarted;
+        private long? _freedForOthers;
+
+        // Held by the caller whose turn it is to ask Redis.
+        public SemaphoreSlim Head { get; } = new(1, 1);
+
+        // One count per release on this pod. A count nobody waited for only makes a later head ask once more.
+        public SemaphoreSlim Released { get; } = new(0);
+
+        // The holder and the waiters. Read and written under the owner's gate.
+        public int Users { get; set; }
+
+        public void Taken()
+        {
+            lock (_gate)
+            {
+                _runStarted ??= TimeProvider.System.GetTimestamp();
+            }
+        }
+
+        public void Freed()
+        {
+            lock (_gate)
+            {
+                if (_runStarted is { } started && TimeProvider.System.GetElapsedTime(started) >= LONGEST_RUN)
+                {
+                    _runStarted = null;
+                    _freedForOthers = TimeProvider.System.GetTimestamp();
+                }
+            }
+            Released.Release();
+        }
+
+        // How much longer this pod leaves the lock to the others, or null when it may ask now.
+        public TimeSpan? FreeForOthers()
+        {
+            lock (_gate)
+            {
+                if (_freedForOthers is not { } freed)
+                {
+                    return null;
+                }
+                _freedForOthers = null;
+                var left = LEFT_FREE - TimeProvider.System.GetElapsedTime(freed);
+                return left > TimeSpan.Zero ? left : null;
+            }
+        }
+    }
+
     private sealed class Held : IAsyncDisposable
     {
         private readonly RedisLiveLocks _owner;
         private readonly string _name;
         private readonly string _key;
         private readonly string _token;
+        private readonly Line _line;
         private readonly CancellationTokenSource _renewing;
         private readonly Task _renewal;
         private int _released;
 
-        public Held(RedisLiveLocks owner, string name, string key, string token)
+        public Held(RedisLiveLocks owner, string name, string key, string token, Line line)
         {
+            _line = line;
             _owner = owner;
             _name = name;
             _key = key;
@@ -98,6 +222,11 @@ public sealed class RedisLiveLocks : ILiveLocks, IAsyncDisposable
             {
                 // The lease lapses on its own; a release that cannot reach Redis must not fail the work the lock guarded.
                 _owner._logger.LogWarning(e, "Releasing lock {Name} failed; its lease will lapse.", _name);
+            }
+            finally
+            {
+                _line.Freed();
+                _owner.Leave(_name, _line);
             }
         }
 
