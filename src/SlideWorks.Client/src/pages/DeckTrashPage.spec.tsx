@@ -5,15 +5,25 @@ import type { DeckTrashView } from '../api/types';
 import { GoTo } from '../test-support/GoTo';
 import { LocationProbe } from '../test-support/LocationProbe';
 import { NavigationTypeProbe } from '../test-support/NavigationTypeProbe';
-import { decksLibrary, me } from '../test-support/fixtures/screens';
+import { flatLibrary, me } from '../test-support/fixtures/screens';
 import { stubApi } from '../test-support/stubApi';
 import { DeckTrashPage } from './DeckTrashPage';
 
 const at = { hooksConfig: { route: '/decks/trash' } };
 const trash: DeckTrashView = {
   decks: [
-    { id: 'RestoreDeck01', title: 'Team planning', deletedLabel: 'Deleted 2 min ago' },
-    { id: 'RestoreDeck02', title: 'Quarterly review', deletedLabel: 'Deleted yesterday' },
+    {
+      id: 'RestoreDeck01',
+      title: 'Team planning',
+      deletedLabel: 'Deleted 2 min ago',
+      decksInside: [],
+    },
+    {
+      id: 'RestoreDeck02',
+      title: 'Quarterly review',
+      deletedLabel: 'Deleted yesterday',
+      decksInside: [],
+    },
   ],
 };
 const restorePath = '/api/decks/RestoreDeck01/restore';
@@ -277,7 +287,7 @@ test('Trash_WhenOpenedFromLibrary_ShouldUseRealRouteAndReturnToLibrary', async (
 }) => {
   await stubApi(page, {
     '/api/me': { json: me },
-    '/api/decks': { json: decksLibrary },
+    '/api/decks': { json: flatLibrary },
     '/api/decks/trash': { json: trash },
   });
   await mount(app(), { hooksConfig: { route: '/decks' } });
@@ -296,7 +306,7 @@ test('Trash_WhenRestoreCompletesAfterLeaving_ShouldNotNavigateBack', async ({ mo
   const gate = new Promise<void>((resolve) => (release = resolve));
   await stubApi(page, {
     '/api/me': { json: me },
-    '/api/decks': { json: decksLibrary },
+    '/api/decks': { json: flatLibrary },
     '/api/decks/trash': { json: trash },
   });
   await page.route(`**${restorePath}`, async (route) => {

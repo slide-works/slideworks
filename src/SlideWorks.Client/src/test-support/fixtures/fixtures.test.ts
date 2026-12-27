@@ -1,3 +1,4 @@
+import { libraryRows } from '../../api/types';
 import { describe, expect, it } from 'vitest';
 import type {
   ActivityRow,
@@ -63,6 +64,7 @@ import {
   deckPage,
   deckPlay,
   decksLibrary,
+  flatLibrary,
   imageUploadRequest,
   imageUploadResult,
   itemSharing,
@@ -122,6 +124,11 @@ const DECK_ROW = keys<DeckRow>({
   teamCount: true,
   updatedLabel: true,
   playUrl: true,
+  parentId: true,
+  folderId: true,
+  pinned: true,
+  updatedAt: true,
+  hiddenParentId: true,
 });
 const SHARED_DECK_ROW = keys<SharedDeckRow>({
   id: true,
@@ -139,8 +146,18 @@ const SHARED_DECK_ROW = keys<SharedDeckRow>({
   ownerAvatar: true,
   access: true,
   through: true,
+  parentId: true,
+  folderId: true,
+  pinned: true,
+  updatedAt: true,
+  canTakeOut: true,
 });
-const LIBRARY = keys<DecksLibraryView>({ decks: true, sharedWithMe: true, connect: true });
+const LIBRARY = keys<DecksLibraryView>({
+  decks: true,
+  sharedWithMe: true,
+  folders: true,
+  connect: true,
+});
 const DECK_PAGE = keys<DeckPageView>({
   id: true,
   slug: true,
@@ -161,6 +178,7 @@ const DECK_PAGE = keys<DeckPageView>({
   talkMinutes: true,
   ownerName: true,
   ownerAvatar: true,
+  decksInside: true,
 });
 const DECK_PAGE_SLIDE = keys<DeckPageSlide>({
   number: true,
@@ -221,6 +239,8 @@ const SHARING = keys<SharingView>({
   people: true,
   teams: true,
   directory: true,
+  decksInside: true,
+  inside: true,
 });
 const ITEM_SHARING = keys<ItemSharingView>({
   level: true,
@@ -625,7 +645,7 @@ function expectAccess(view: { source: string; visibility: string; shared: Sharin
   if (view.shared !== null) expect(sorted(view.shared)).toEqual(SHARING_COUNTS);
 }
 
-function expectDeckRow(row: DeckRow, expected: string[]) {
+function expectDeckRow(row: Omit<DeckRow, 'hiddenParentId'>, expected: string[]) {
   expect(sorted(row)).toEqual(expected);
   expect(row.id).toMatch(DECK_ID);
   expect(LEVELS).toContain(row.sharing);
@@ -634,8 +654,7 @@ function expectDeckRow(row: DeckRow, expected: string[]) {
 
 describe('screen JSON examples', () => {
   it('give every nullable field a non-null value', () => {
-    for (const screen of [me, adminUsers, decksLibrary, teamSearch])
-      expect(nullPaths(screen)).toEqual([]);
+    for (const screen of [me, adminUsers, teamSearch]) expect(nullPaths(screen)).toEqual([]);
     // The one person with no account has no name or avatar (D24); everything else is filled.
     for (const screen of [sharingWithTeams, itemSharing])
       expect(nullPaths(screen)).toEqual(['$.people[1].name', '$.people[1].avatar']);
@@ -651,6 +670,40 @@ describe('screen JSON examples', () => {
       '$.activity[2].tool',
       '$.activity[3].avatar',
       '$.findings[0].language',
+    ]);
+  });
+
+  // No row can fill them all (a deck inside a parent has no folder of its own), so each is filled by some row.
+  it('decks-library.json fills every nullable field in some row', () => {
+    const { decks, sharedWithMe } = decksLibrary;
+    for (const field of ['subtitle', 'lastChange', 'parentId', 'folderId'] as const) {
+      expect(decks.some((row) => row[field] !== null)).toBe(true);
+      expect(sharedWithMe.some((row) => row[field] !== null)).toBe(true);
+    }
+    expect(decks.some((row) => row.hiddenParentId !== null)).toBe(true);
+    expect(sharedWithMe.some((row) => row.through !== null)).toBe(true);
+    expect(sharedWithMe.some((row) => row.ownerAvatar.pictureUrl !== null)).toBe(true);
+  });
+
+  // The page's later parts are built against these: a family with another person's deck in it, pins of both kinds,
+  // and a shared deck in a folder.
+  it('decks-library.json is grouped, and flatLibrary holds three of its decks ungrouped', () => {
+    const rows = libraryRows(decksLibrary);
+    const ids = rows.map((row) => row.id);
+    expect(rows.map((row) => row.own)).toEqual([true, true, true, true, false, false, false]);
+    expect(decksLibrary.folders.map((folder) => folder.name)).toEqual(['Leadership', 'Onboarding']);
+    for (const row of rows) {
+      if (row.parentId !== null) expect(ids).toContain(row.parentId);
+      if (row.parentId !== null) expect(row.folderId).toBeNull();
+    }
+    expect(rows.some((row) => !row.own && row.canTakeOut && row.parentId !== null)).toBe(true);
+    expect(rows.some((row) => row.own && row.pinned)).toBe(true);
+    expect(rows.some((row) => !row.own && row.pinned)).toBe(true);
+    expect(rows.some((row) => !row.own && row.folderId !== null)).toBe(true);
+    expect(libraryRows(flatLibrary).map((row) => row.title)).toEqual([
+      'Ship smaller',
+      'Q4 platform review',
+      'Onboarding: week one',
     ]);
   });
 
@@ -686,6 +739,7 @@ describe('screen JSON examples', () => {
     expect(decksLibrary.sharedWithMe.length).toBeGreaterThan(0);
     decksLibrary.decks.forEach((row) => expectDeckRow(row, DECK_ROW));
     decksLibrary.sharedWithMe.forEach((row) => expectDeckRow(row, SHARED_DECK_ROW));
+    decksLibrary.folders.forEach((folder) => expect(sorted(folder)).toEqual(['id', 'name']));
     expect(sorted(decksLibrary.connect)).toEqual(['mcpUrl', 'show']);
   });
 

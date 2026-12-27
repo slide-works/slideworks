@@ -69,6 +69,18 @@ export const adminTranslationsTry =
   adminTranslationsTryJson satisfies Widen<TranslationTryResult> as TranslationTryResult;
 export const deckCover = deckCoverJson satisfies JsonView<DeckCoverView> as DeckCoverView;
 export const decksLibrary = decksLibraryJson satisfies Widen<DecksLibraryView> as DecksLibraryView;
+// The three decks the decks page's specs and pictures were written for, ungrouped: no folders, parents or pins.
+const ungrouped = { parentId: null, folderId: null, pinned: false };
+export const flatLibrary: DecksLibraryView = {
+  ...decksLibrary,
+  decks: decksLibrary.decks
+    .slice(0, 2)
+    .map((row) => ({ ...row, ...ungrouped, hiddenParentId: null })),
+  sharedWithMe: decksLibrary.sharedWithMe
+    .slice(0, 1)
+    .map((row) => ({ ...row, ...ungrouped, canTakeOut: false })),
+  folders: [],
+};
 export const deckPage = deckPageJson satisfies JsonView<DeckPageView> as DeckPageView;
 export const deckPlay = deckPlayJson satisfies JsonView<DeckPlayView> as DeckPlayView;
 type JsonDeckPrint = {
@@ -77,9 +89,14 @@ type JsonDeckPrint = {
 export const deckPrint = deckPrintJson satisfies JsonDeckPrint as DeckPrintView;
 export const profile = profileJson satisfies Widen<ProfileView> as ProfileView;
 // The sharing sample as the server has it, with a team. `sharing` is the same deck with no team directory set up,
-// which is what the deck dialog's specs open.
+// which is what the deck dialog's specs open. It is in no parent either.
 export const sharingWithTeams = sharingJson satisfies Widen<SharingView> as SharingView;
-export const sharing: SharingView = { ...sharingWithTeams, teams: [], directory: null };
+export const sharing: SharingView = {
+  ...sharingWithTeams,
+  teams: [],
+  directory: null,
+  inside: null,
+};
 export const itemSharing = itemSharingJson satisfies Widen<ItemSharingView> as ItemSharingView;
 export const teamSearch = teamSearchJson satisfies Widen<TeamSearchView> as TeamSearchView;
 export const teamPeople = teamPeopleJson satisfies Widen<TeamPeopleView> as TeamPeopleView;

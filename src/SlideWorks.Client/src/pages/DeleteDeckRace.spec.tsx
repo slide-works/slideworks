@@ -3,7 +3,7 @@ import { AppRoutes } from '../AppRoutes';
 import { GoTo } from '../test-support/GoTo';
 import { LocationProbe } from '../test-support/LocationProbe';
 import { NavigationTypeProbe } from '../test-support/NavigationTypeProbe';
-import { deckPage, decksLibrary, looks, me } from '../test-support/fixtures/screens';
+import { deckPage, flatLibrary, looks, me } from '../test-support/fixtures/screens';
 import { gate } from '../test-support/gate';
 import { stubApi } from '../test-support/stubApi';
 import { stubDeckHub } from '../test-support/stubDeckHub';
@@ -23,7 +23,7 @@ for (const moveAway of [false, true]) {
     await stubApi(page, {
       '/api/me': { json: me },
       '/api/looks': { json: looks },
-      '/api/decks': { json: decksLibrary },
+      '/api/decks': { json: flatLibrary },
     });
     await page.route(`**${deckPath}`, async (route) => {
       if (route.request().method() === 'DELETE') {

@@ -14,7 +14,7 @@ import {
 import { pages } from './test-support/fixtures/pages';
 import { adminTranslations } from './test-support/fixtures/adminTranslations';
 import { playbookEditor, playbooks } from './test-support/fixtures/playbooks';
-import { adminUsers, deckPage, decksLibrary, me, profile } from './test-support/fixtures/screens';
+import { adminUsers, deckPage, flatLibrary, me, profile } from './test-support/fixtures/screens';
 import { templateEditor, templates } from './test-support/fixtures/templates';
 import { stubApi } from './test-support/stubApi';
 import { stubPagesApi } from './test-support/stubPagesApi';
@@ -28,11 +28,11 @@ const TITLE = `${LONG} and the plan for the next four quarters`;
 const EMAIL = 'maximiliane.vanderbergen-oyelaran@platform-engineering.example-organisation.test';
 const admin = { ...me, name: LONG, email: EMAIL, isAdmin: true, pendingRequests: 12 };
 
-const [deck] = decksLibrary.decks;
-const [shared] = decksLibrary.sharedWithMe;
+const [deck] = flatLibrary.decks;
+const [shared] = flatLibrary.sharedWithMe;
 const library = {
-  ...decksLibrary,
-  decks: [{ ...deck, title: TITLE, subtitle: LONG }, ...decksLibrary.decks.slice(1)],
+  ...flatLibrary,
+  decks: [{ ...deck, title: TITLE, subtitle: LONG }, ...flatLibrary.decks.slice(1)],
   sharedWithMe: [{ ...shared, title: TITLE, ownerName: LONG, through: LONG }],
 };
 const renamed = <T extends { name: string; shortName: string }>(row: T): T => ({
@@ -65,7 +65,11 @@ async function open(
     '/api/looks': { json: looks },
     '/api/admin/translations': { json: adminTranslations },
     '/api/decks/trash': {
-      json: { decks: [{ id: 'RestoreDeck01', title: TITLE, deletedLabel: 'Deleted 2 min ago' }] },
+      json: {
+        decks: [
+          { id: 'RestoreDeck01', title: TITLE, deletedLabel: 'Deleted 2 min ago', decksInside: [] },
+        ],
+      },
     },
     '/api/admin/users': { json: people },
     '/api/me/profile': {
@@ -79,7 +83,7 @@ async function open(
   });
   if (!long) {
     await stubApi(page, {
-      '/api/decks': { json: decksLibrary },
+      '/api/decks': { json: flatLibrary },
       '/api/admin/users': { json: adminUsers },
     });
     await stubTemplatesApi(page);

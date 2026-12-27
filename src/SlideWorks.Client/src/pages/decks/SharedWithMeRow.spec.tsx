@@ -1,13 +1,13 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import type { DecksLibraryView, SharedDeckRow } from '../../api/types';
 import { LocationProbe } from '../../test-support/LocationProbe';
-import { decksLibrary } from '../../test-support/fixtures/screens';
+import { flatLibrary } from '../../test-support/fixtures/screens';
 import { stubApi } from '../../test-support/stubApi';
 import { DecksPage } from '../DecksPage';
 
 const route = { hooksConfig: { route: '/decks' } };
 
-const readRow: SharedDeckRow = { ...decksLibrary.sharedWithMe[0], access: 'read' };
+const readRow: SharedDeckRow = { ...flatLibrary.sharedWithMe[0], access: 'read' };
 const writeRow: SharedDeckRow = {
   ...readRow,
   id: 'Wr1teDeck0001',
@@ -22,7 +22,7 @@ async function mountLibrary(
   page: Parameters<Parameters<typeof test>[2]>[0]['page'],
   rows: SharedDeckRow[],
 ) {
-  const view: DecksLibraryView = { ...decksLibrary, sharedWithMe: rows };
+  const view: DecksLibraryView = { ...flatLibrary, sharedWithMe: rows };
   await stubApi(page, { '/api/decks': { json: view } });
   await mount(
     <LocationProbe>
