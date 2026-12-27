@@ -34,7 +34,9 @@ public class DeckRecovery(
             .ThenBy(d => d.Id)
             .Select(d => new { d.Id, d.Title, DeletedAt = d.DeletedAt!.Value })
             .ToListAsync();
-        return new DecksTrashView(decks.Select(d => new DeletedDeckRow(d.Id, d.Title, DeletedLabel(dates.Ago(d.DeletedAt)))).ToList());
+        return new DecksTrashView(decks.Select(d =>
+            // TODO(B3): the titles of the decks that went to Trash with this one.
+            new DeletedDeckRow(d.Id, d.Title, DeletedLabel(dates.Ago(d.DeletedAt)), DecksInside: [])).ToList());
     }
 
     // "Deleted 5 min ago": on its own a time does not say what happened then.

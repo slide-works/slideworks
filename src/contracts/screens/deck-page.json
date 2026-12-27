@@ -303,5 +303,9 @@
   ],
   "talkMinutes": 30,
   "ownerName": "Sam Rivera",
-  "ownerAvatar": { "initials": "SR", "colour": "teal", "pictureUrl": "https://slideworks.example/avatars/sam-rivera.png" }
+  "ownerAvatar": { "initials": "SR", "colour": "teal", "pictureUrl": "https://slideworks.example/avatars/sam-rivera.png" },
+  "decksInside": [
+    { "id": "Ax7mNc4VqB2e", "title": "Ship smaller: appendix", "mine": true },
+    { "id": "Cs7tR1mQ9wLp", "title": "Ship smaller: customer stories", "mine": false }
+  ]
 }

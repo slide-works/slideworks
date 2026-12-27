@@ -47,7 +47,12 @@ public class DeckQueries(
     {
         var presenterId = PresenterId();
         var connected = await db.AgentTokens.AsNoTracking().AnyAsync(t => t.PresenterId == presenterId && t.RevokedAt == null);
-        return new DecksLibraryView(await OwnDecksAsync(presenterId), await SharedWithMeAsync(presenterId), new ConnectAgent(!connected, urls.AdvertisedMcp));
+        return new DecksLibraryView(
+            await OwnDecksAsync(presenterId),
+            await SharedWithMeAsync(presenterId),
+            // TODO(S4): the caller's folders.
+            Folders: [],
+            new ConnectAgent(!connected, urls.AdvertisedMcp));
     }
 
     public async Task<DeckPageView> PageAsync(string deckId)
@@ -91,7 +96,9 @@ public class DeckQueries(
             findings,
             deck.TalkMinutes,
             users[deck.OwnerId].Name,
-            avatars.For(users[deck.OwnerId]));
+            avatars.For(users[deck.OwnerId]),
+            // TODO(A2): the live decks inside, for the owner.
+            DecksInside: []);
     }
 
     // list_decks: the decks the agent's presenter owns, newest change first, then the decks shared with them with write
@@ -103,7 +110,7 @@ public class DeckQueries(
         var own = (await OwnDecksAsync(presenterId)).Select(row => ListedDeck.From(row, urls.Deck(row.Id, row.Slug), "owner"));
         var shared = (await SharedWithMeAsync(presenterId)).Where(row => row.Access == "write")
             .Select(row => ListedDeck.From(
-                new DeckRow(row.Id, row.Slug, row.Title, row.Subtitle, row.SlideCount, row.LastChange, row.Sharing, row.ViewerCount, row.UpdatedLabel, row.PlayUrl, row.TeamCount),
+                new DeckRow(row.Id, row.Slug, row.Title, row.Subtitle, row.SlideCount, row.LastChange, row.Sharing, row.ViewerCount, row.UpdatedLabel, row.PlayUrl, row.TeamCount, row.ParentId, row.FolderId, row.Pinned, row.UpdatedAt, HiddenParentId: null),
                 urls.Deck(row.Id, row.Slug),
                 row.Access));
         return new(own.Concat(shared).ToList());
@@ -181,7 +188,13 @@ public class DeckQueries(
                 d.ViewerCount,
                 dates.Ago(d.UpdatedAt),
                 DeckLinks.Play(d.Id, d.Slug),
-                d.TeamCount))
+                d.TeamCount,
+                // TODO(S4): the caller's placement and the deck's parent. TODO(A2): HiddenParentId.
+                ParentId: null,
+                FolderId: null,
+                Pinned: false,
+                d.UpdatedAt,
+                HiddenParentId: null))
             .ToList();
     }
 
@@ -236,11 +249,19 @@ public class DeckQueries(
                     d.ViewerCount,
                     dates.Ago(d.UpdatedAt),
                     DeckLinks.Play(d.Id, d.Slug),
-                    d.TeamCount),
+                    d.TeamCount,
+                    // TODO(S4): the caller's placement. TODO(A2): ParentId.
+                    ParentId: null,
+                    FolderId: null,
+                    Pinned: false,
+                    d.UpdatedAt,
+                    HiddenParentId: null),
                 owners[d.OwnerId].Name,
                 avatars.For(owners[d.OwnerId]),
                 d.Write ? "write" : "read",
-                through.GetValueOrDefault(d.Id)))
+                through.GetValueOrDefault(d.Id),
+                // TODO(A2): true when the caller owns the parent.
+                canTakeOut: false))
             .ToList();
     }
 }

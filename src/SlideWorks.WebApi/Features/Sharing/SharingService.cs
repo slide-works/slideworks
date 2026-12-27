@@ -447,7 +447,18 @@ public class SharingService(
         var lastChange = last == null ? null : SharingLastChange.From(last, dates.Ago(last.At));
         var viewers = list.People.Select(p => p.Email).ToList();
         var ownerView = new SharingOwnerView(owner.Email, owner.Name, avatars.For(owner));
-        return new SharingView(deck.Sharing, viewers, urls.Deck(deck.Id, deck.Slug), lastChange, ownerView, list.People, list.Teams, await directoryStatus.ViewAsync());
+        return new SharingView(
+            deck.Sharing,
+            viewers,
+            urls.Deck(deck.Id, deck.Slug),
+            lastChange,
+            ownerView,
+            list.People,
+            list.Teams,
+            await directoryStatus.ViewAsync(),
+            // TODO(A4): the live decks inside, and what the parent opens.
+            DecksInside: 0,
+            Inside: null);
     }
 
     private async Task RequireOwnerAsync(string deckId)

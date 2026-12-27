@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
+using SlideWorks.WebApi.Features.Decks.Families;
+using SlideWorks.WebApi.Features.Decks.Folders;
 using SlideWorks.WebApi.Features.Decks.Views;
 using SlideWorks.WebApi.Infrastructure;
 
@@ -6,7 +8,7 @@ namespace SlideWorks.WebApi.Features.Decks;
 
 // The presenter's decks. Signed out, the fallback policy answers 401 before this runs.
 [Route("api/decks")]
-public class DecksController(DeckCommands commands, DeckQueries queries, DeckDeletion deletion, DeckRecovery recovery, DeckReader reader) : ApiControllerBase
+public class DecksController(DeckCommands commands, DeckQueries queries, DeckDeletion deletion, DeckRecovery recovery, DeckReader reader, IDeckFolders folders, IDeckFamilies families) : ApiControllerBase
 {
     [HttpGet]
     [ProducesResponseType<DecksLibraryView>(StatusCodes.Status200OK)]
@@ -34,7 +36,7 @@ public class DecksController(DeckCommands commands, DeckQueries queries, DeckDel
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status409Conflict)]
     public Task<NoContentResult> Delete(string id, [FromBody] DeleteDeckRequest request)
-        => NoContentAfter(deletion.DeleteAsync(id, request.Confirmed, tool: null));
+        => NoContentAfter(deletion.DeleteAsync(id, request.Confirmed, request.Inside, tool: null));
 
     [HttpGet("trash")]
     [ProducesResponseType<DecksTrashView>(StatusCodes.Status200OK)]
@@ -46,8 +48,34 @@ public class DecksController(DeckCommands commands, DeckQueries queries, DeckDel
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status409Conflict)]
     public Task<NoContentResult> Restore(string id, [FromBody] RestoreDeckRequest request)
         => NoContentAfter(recovery.RestoreAsync(id, request.Confirmed, tool: null));
+
+    [HttpPut("{id}/folder")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status409Conflict)]
+    public Task<NoContentResult> Folder(string id, DeckFolderRequest request)
+        => NoContentAfter(folders.MoveDeckAsync(id, request.FolderId));
+
+    [HttpPut("{id}/pin")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status404NotFound)]
+    public Task<NoContentResult> Pin(string id, DeckPinRequest request)
+        => NoContentAfter(folders.SetPinnedAsync(id, request.Pinned));
+
+    [HttpPut("{id}/parent")]
+    [ProducesResponseType<DeckMoveResult>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status409Conflict)]
+    public Task<DeckMoveResult> Parent(string id, DeckMoveRequest request) => families.MoveAsync(id, request);
 
     [HttpPost]
     [ProducesResponseType<CreateDeckResult>(StatusCodes.Status201Created)]

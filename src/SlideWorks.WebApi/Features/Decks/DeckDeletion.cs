@@ -25,7 +25,8 @@ public class DeckDeletion(
 {
     public const string TOOL = "delete_deck";
 
-    public async Task DeleteAsync(string deckId, bool confirmed, string? tool)
+    // TODO(B3): inside is ignored. The real delete checks it against the live decks inside and takes the family together.
+    public async Task DeleteAsync(string deckId, bool confirmed, IReadOnlyList<string>? inside, string? tool)
     {
         if (!confirmed)
         {

@@ -16,7 +16,12 @@
       "viewerCount": 0,
       "updatedLabel": "2 min ago",
       "playUrl": "/d/7Kq2xYp9LmQa/ship-smaller",
-      "teamCount": 0
+      "teamCount": 0,
+      "parentId": null,
+      "folderId": null,
+      "pinned": true,
+      "updatedAt": "2026-12-27T09:58:00+00:00",
+      "hiddenParentId": null
     },
     {
       "id": "Q4pRv8sT2wXz",
@@ -34,7 +39,58 @@
       "viewerCount": 3,
       "updatedLabel": "1 h ago",
       "playUrl": "/d/Q4pRv8sT2wXz/q4-platform-review",
-      "teamCount": 1
+      "teamCount": 1,
+      "parentId": null,
+      "folderId": "fld_7Hn2Qw9LpXc4",
+      "pinned": false,
+      "updatedAt": "2026-12-27T09:00:00+00:00",
+      "hiddenParentId": null
+    },
+    {
+      "id": "Ax7mNc4VqB2e",
+      "slug": "q4-appendix",
+      "title": "Q4 appendix",
+      "subtitle": "Backup numbers",
+      "slideCount": 8,
+      "lastChange": {
+        "actor": "You",
+        "actorKind": "person",
+        "via": "web",
+        "summary": "renamed the deck"
+      },
+      "sharing": "named",
+      "viewerCount": 3,
+      "updatedLabel": "Yesterday",
+      "playUrl": "/d/Ax7mNc4VqB2e/q4-appendix",
+      "teamCount": 1,
+      "parentId": "Q4pRv8sT2wXz",
+      "folderId": null,
+      "pinned": false,
+      "updatedAt": "2026-12-26T16:30:00+00:00",
+      "hiddenParentId": null
+    },
+    {
+      "id": "Bd8uPd2tKm5R",
+      "slug": "board-update",
+      "title": "Board update",
+      "subtitle": "For the steering group",
+      "slideCount": 10,
+      "lastChange": {
+        "actor": "You",
+        "actorKind": "person",
+        "via": "web",
+        "summary": "added slide 10"
+      },
+      "sharing": "private",
+      "viewerCount": 0,
+      "updatedLabel": "3 days ago",
+      "playUrl": "/d/Bd8uPd2tKm5R/board-update",
+      "teamCount": 0,
+      "parentId": null,
+      "folderId": "fld_7Hn2Qw9LpXc4",
+      "pinned": false,
+      "updatedAt": "2026-12-24T11:00:00+00:00",
+      "hiddenParentId": "Hp6nTr2VbK8s"
     }
   ],
   "sharedWithMe": [
@@ -58,8 +114,71 @@
       "ownerName": "Alex Chen",
       "ownerAvatar": { "initials": "AC", "colour": "violet", "pictureUrl": "https://slideworks.example/avatars/alex-chen.png" },
       "access": "read",
-      "through": "Payments platform"
+      "through": "Payments platform",
+      "parentId": null,
+      "folderId": "fld_3Kd8Rm5TzVb1",
+      "pinned": false,
+      "updatedAt": "2026-12-26T10:00:00+00:00",
+      "canTakeOut": false
+    },
+    {
+      "id": "Cs7tR1mQ9wLp",
+      "slug": "q4-customer-stories",
+      "title": "Q4 customer stories",
+      "subtitle": "Three case studies",
+      "slideCount": 9,
+      "lastChange": {
+        "actor": "Mira Okafor",
+        "actorKind": "person",
+        "via": "web",
+        "summary": "added slide 9"
+      },
+      "sharing": "named",
+      "viewerCount": 4,
+      "updatedLabel": "2 days ago",
+      "playUrl": "/d/Cs7tR1mQ9wLp/q4-customer-stories",
+      "teamCount": 1,
+      "ownerName": "Mira Okafor",
+      "ownerAvatar": { "initials": "MO", "colour": "teal", "pictureUrl": "https://slideworks.example/avatars/mira-okafor.png" },
+      "access": "write",
+      "through": null,
+      "parentId": "Q4pRv8sT2wXz",
+      "folderId": null,
+      "pinned": false,
+      "updatedAt": "2026-12-25T14:00:00+00:00",
+      "canTakeOut": true
+    },
+    {
+      "id": "Rc5kLv8Nd2Qs",
+      "slug": "release-checklist",
+      "title": "Release checklist",
+      "subtitle": "Before every release",
+      "slideCount": 6,
+      "lastChange": {
+        "actor": "Alex Chen",
+        "actorKind": "person",
+        "via": "web",
+        "summary": "changed the title"
+      },
+      "sharing": "named",
+      "viewerCount": 2,
+      "updatedLabel": "3 days ago",
+      "playUrl": "/d/Rc5kLv8Nd2Qs/release-checklist",
+      "teamCount": 0,
+      "ownerName": "Alex Chen",
+      "ownerAvatar": { "initials": "AC", "colour": "violet", "pictureUrl": "https://slideworks.example/avatars/alex-chen.png" },
+      "access": "read",
+      "through": null,
+      "parentId": null,
+      "folderId": null,
+      "pinned": true,
+      "updatedAt": "2026-12-24T09:00:00+00:00",
+      "canTakeOut": false
     }
+  ],
+  "folders": [
+    { "id": "fld_7Hn2Qw9LpXc4", "name": "Leadership" },
+    { "id": "fld_3Kd8Rm5TzVb1", "name": "Onboarding" }
   ],
   "connect": {
     "show": true,
