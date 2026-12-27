@@ -81,6 +81,9 @@ public sealed class DeckPage(IPage page)
 
     public ILocator PresentMenuPhone => page.GetByTestId("present-menu-phone");
 
+    // On a phone only, in place of the presenter view and the QR code.
+    public ILocator PresentMenuThisPhone => page.GetByTestId("present-menu-this-phone");
+
     // The phone connect dialog from "Control from your phone": its QR code and the remote link as text.
     public ILocator PhoneConnect => page.GetByTestId("phone-connect");
 

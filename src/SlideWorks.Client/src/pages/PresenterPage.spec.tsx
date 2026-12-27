@@ -1,12 +1,16 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
 import { AppRoutes } from '../AppRoutes';
+import { GoButton } from '../test-support/GoButton';
+import { HistoryButtons } from '../test-support/HistoryButtons';
+import { LocationProbe } from '../test-support/LocationProbe';
 import type { PresentationState } from '../presentation/types';
 import { presentationState, presenterView } from '../test-support/fixtures/presenting';
-import { me } from '../test-support/fixtures/screens';
+import { deckPage, me } from '../test-support/fixtures/screens';
 import { stubApi } from '../test-support/stubApi';
 import { stubDeckHub, type StubPresentationOptions } from '../test-support/stubDeckHub';
 import { settle } from '../test-support/gate';
+import { PHONE, SIDEWAYS, SMALL_PHONE } from '../test-support/phone';
 
 const view = presenterView();
 const deckId = view.id;
@@ -428,4 +432,96 @@ test('PresenterPage default view screenshot', async ({ mount, page }) => {
   await waitUntilLive(page);
   await expect(page.getByTestId('presenter-thumb').first()).toBeVisible();
   await expect(page).toHaveScreenshot();
+});
+
+for (const [name, screen] of [
+  ['upright', PHONE],
+  ['small', SMALL_PHONE],
+  ['sideways', SIDEWAYS],
+] as const) {
+  test.describe(`on a ${name} phone`, () => {
+    test.use(screen);
+
+    test('PresenterPage_WhenOpenedOnAPhone_ShouldGoToTheRemoteWithoutJoiningAsAPresenter', async ({
+      mount,
+      page,
+    }) => {
+      const hub = await stubDeckHub(page, { presentation: { state: paused() } });
+      await stubApi(page, { '/api/me': { json: me }, [presenterPath]: { json: view } });
+      await mount(
+        <LocationProbe>
+          <AppRoutes />
+        </LocationProbe>,
+        route,
+      );
+
+      await expect(page.getByTestId('speaker-page')).toHaveAttribute('data-status', 'live');
+      await expect(page.getByTestId('location')).toHaveText(`/remote/${deckId}`);
+      await expect(page.getByTestId('presenter-window-note')).toBeVisible();
+      expect(hub.presentationJoins.map((join) => join.role)).toEqual(['phone']);
+    });
+  });
+}
+
+test.describe('on a phone', () => {
+  test.use(PHONE);
+
+  test('PresenterPage_WhenAskedForAnywayOnAPhone_ShouldOpen', async ({ mount, page }) => {
+    const hub = await openPresenter(page, mount);
+
+    await page.getByRole('link', { name: 'Open the presenter window instead' }).click();
+
+    await waitUntilLive(page);
+    expect(hub.presentationJoins.map((join) => join.role)).toEqual(['phone', 'presenter']);
+    // Turning the phone moves no one.
+    await page.setViewportSize({ width: SIDEWAYS.viewport.width, height: 360 });
+    await expect(page.getByTestId('presenter-now')).toBeVisible();
+  });
+
+  test('Back_AfterBeingSentToTheRemote_ShouldReturnToTheDeck', async ({ mount, page }) => {
+    const deckPath = `/decks/${deckId}`;
+    await stubDeckHub(page, { presentation: { state: paused() } });
+    await stubApi(page, {
+      '/api/me': { json: me },
+      [`/api/decks/${deckId}`]: { json: { ...deckPage, id: deckId } },
+      [presenterPath]: { json: view },
+    });
+    await mount(
+      <LocationProbe>
+        <GoButton to={`${deckPath}/present`} />
+        <HistoryButtons />
+        <AppRoutes />
+      </LocationProbe>,
+      { hooksConfig: { route: deckPath } },
+    );
+
+    await page.getByTestId('go').click();
+    await expect(page.getByTestId('location')).toHaveText(`/remote/${deckId}`);
+    await page.getByTestId('history-back').click();
+
+    await expect(page.getByTestId('location')).toHaveText(deckPath);
+    // And stays: the address that sent the phone on is not in the history to send it again.
+    await settle(page, 300);
+    await expect(page.getByTestId('location')).toHaveText(deckPath);
+  });
+});
+
+test.describe('on a tablet', () => {
+  test.use({ hasTouch: true, viewport: { width: 820, height: 1180 } });
+
+  test('PresenterPage_WhenOpenedOnATabletOrComputer_ShouldOpenAsToday', async ({ mount, page }) => {
+    const hub = await openPresenter(page, mount);
+    await waitUntilLive(page);
+    expect(hub.presentationJoins.map((join) => join.role)).toEqual(['presenter']);
+  });
+});
+
+test.describe('in a small window on a computer', () => {
+  test.use({ viewport: { width: 420, height: 400 } });
+
+  test('PresenterPage_WhenOpenedOnATabletOrComputer_ShouldOpenAsToday', async ({ mount, page }) => {
+    const hub = await openPresenter(page, mount);
+    await waitUntilLive(page);
+    expect(hub.presentationJoins.map((join) => join.role)).toEqual(['presenter']);
+  });
 });

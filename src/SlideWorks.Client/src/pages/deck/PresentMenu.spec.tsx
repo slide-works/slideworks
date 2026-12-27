@@ -29,6 +29,16 @@ test('owner, Present still opens the player', async ({ mount, page }) => {
   await expect(page.getByTestId('location')).toHaveText(deckPage.playUrl);
 });
 
+test('PresentMenu_OnAComputer_ShouldBeAsToday', async ({ mount, page }) => {
+  await mount(<PresentMenu view={owned} />);
+  await page.getByTestId('present-menu').click();
+
+  await expect(page.getByRole('menuitem')).toHaveCount(4);
+  await expect(page.getByTestId('present-menu-presenter-view')).toBeVisible();
+  await expect(page.getByTestId('present-menu-phone')).toBeVisible();
+  await expect(page.getByTestId('present-menu-this-phone')).toHaveCount(0);
+});
+
 test('not the owner, there is no menu, only Present', async ({ mount, page }) => {
   await mount(<PresentMenu view={{ ...deckPage, isOwner: false, canEdit: false }} />);
   await expect(page.getByTestId('deck-present')).toBeVisible();

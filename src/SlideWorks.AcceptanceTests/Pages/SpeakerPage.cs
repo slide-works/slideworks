@@ -10,6 +10,9 @@ public sealed class SpeakerPage(IPage page)
 
     public ILocator Root => page.GetByTestId("speaker-page");
 
+    // "This is the phone remote.", only when the phone was sent here from the presenter window.
+    public ILocator PresenterWindowNote => page.GetByTestId("presenter-window-note");
+
     // Live, Connecting or Reconnecting; its data-status is the presentation's status (live, connecting, reconnecting).
     public ILocator Status => page.GetByTestId("speaker-status");
 

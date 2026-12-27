@@ -7,9 +7,10 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { ApiError } from '../api/client';
 import { getPresenterView } from '../api/presenter';
+import { usePhone } from '../platform/usePhone';
 import type { PresenterView } from '../api/types';
 import {
   deepDivesAhead,
@@ -77,11 +78,23 @@ const PRESENTER_KEYS: KeyRow[] = [
 const MOVE_FAILED = "Couldn't move the presentation. Check your connection and try again.";
 const TIMER_FAILED = "Couldn't change the timer. Check your connection and try again.";
 
-// /decks/:id/present, the presenter window (P8): signed in, with no Shell chrome. It joins the deck's presentation as
+// /decks/:id/present (C6). A phone is sent on to its remote before anything joins the talk, so it never appears there
+// as a presenter window; ?window=1 opens the window anyway. Judged once, as the page opens: turning moves no one.
+export function PresenterPage() {
+  const { id = '' } = useParams();
+  const [params] = useSearchParams();
+  const phone = usePhone();
+  const [sendOn] = useState(() => phone && params.get('window') !== '1');
+  // A replace, so Back goes to where the person came from.
+  if (sendOn) return <Navigate to={`/remote/${id}`} replace state={{ presenterWindow: true }} />;
+  return <PresenterWindow />;
+}
+
+// The presenter window (P8): signed in, with no Shell chrome. It joins the deck's presentation as
 // the presenter and shows the slide the audience sees now, what comes next, the notes, the timer and the tools. It never
 // keeps a position of its own: every key and button sends the new position with update, and the window renders the
 // state the server sends back (D4).
-export function PresenterPage() {
+function PresenterWindow() {
   const { id = '' } = useParams();
   // Computed once: a new label would rejoin the presentation.
   const [label] = useState(() => deviceLabel(navigator.userAgent, 'Browser'));

@@ -3,6 +3,7 @@ import type { FocusEvent, KeyboardEvent, ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { downloadFile } from '../../api/downloadFile';
 import type { DeckPageView } from '../../api/types';
+import { usePhone } from '../../platform/usePhone';
 import { PhoneConnectDialog } from '../../presentation/PhoneConnectDialog';
 
 const ITEM = 'flex items-start gap-2.5 rounded-panel px-2.5 py-2 text-ink hover:bg-panel-2';
@@ -31,11 +32,13 @@ function ItemIcon({ children }: { children: ReactNode }) {
 }
 
 // The split Present button. ▶ Present opens the player as it always did. For anyone who can edit (owner or write) the arrow opens
-// four ways to present (PNG 03): the player, the presenter view, the phone remote and the PDF download. Opening the
+// four ways to present (PNG 03): the player, the presenter view, the phone remote and the PDF download. A phone gets
+// three (C6): the presenter view and the QR code give way to using that phone as the remote. Opening the
 // menu moves focus to its first item; Escape closes it and returns focus to the arrow; a click outside or tabbing out
 // closes it. While the PDF is being made the menu stays open: those three ways to close it do nothing until it ends.
 export function PresentMenu({ view }: { view: DeckPageView }) {
   const navigate = useNavigate();
+  const phone = usePhone();
   const [open, setOpen] = useState(false);
   const [phoneOpen, setPhoneOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -147,7 +150,7 @@ export function PresentMenu({ view }: { view: DeckPageView }) {
           aria-label="More ways to present"
           aria-haspopup="menu"
           aria-expanded={open}
-          className="btn-primary rounded-l-none px-2"
+          className="btn-primary rounded-l-none px-2 pointer-coarse:min-w-11"
           onClick={() => {
             if (pdfRunningRef.current) return;
             setPdfError(null);
@@ -179,43 +182,65 @@ export function PresentMenu({ view }: { view: DeckPageView }) {
               <span className="text-xs text-ink-muted">The player in this tab.</span>
             </span>
           </Link>
-          <button
-            type="button"
-            role="menuitem"
-            data-testid="present-menu-presenter-view"
-            className={`${ITEM} text-left`}
-            onClick={startPresenterView}
-          >
-            <ItemIcon>
-              <path d="M3 5h12v9H3zM11 14v4h10v-8h-6" />
-            </ItemIcon>
-            <span className="grid">
-              <b className="text-meta">Presenter view</b>
-              <span className="text-xs text-ink-muted">
-                Notes, next slide and timer here. Opens the audience window to drag onto the
-                projector.
+          {phone ? (
+            <Link
+              role="menuitem"
+              to={`/remote/${view.id}`}
+              state={{ presenterWindow: true }}
+              data-testid="present-menu-this-phone"
+              className={`${ITEM} no-underline`}
+            >
+              <ItemIcon>
+                <path d="M7 3h10v18H7zM11 18h2" />
+              </ItemIcon>
+              <span className="grid">
+                <b className="text-meta">Use this phone as the remote</b>
+                <span className="text-xs text-ink-muted">Your notes, and Next and Previous.</span>
               </span>
-            </span>
-          </button>
+            </Link>
+          ) : (
+            <button
+              type="button"
+              role="menuitem"
+              data-testid="present-menu-presenter-view"
+              className={`${ITEM} text-left`}
+              onClick={startPresenterView}
+            >
+              <ItemIcon>
+                <path d="M3 5h12v9H3zM11 14v4h10v-8h-6" />
+              </ItemIcon>
+              <span className="grid">
+                <b className="text-meta">Presenter view</b>
+                <span className="text-xs text-ink-muted">
+                  Notes, next slide and timer here. Opens the audience window to drag onto the
+                  projector.
+                </span>
+              </span>
+            </button>
+          )}
           <div role="separator" className="my-1 border-t border-edge" />
-          <button
-            type="button"
-            role="menuitem"
-            data-testid="present-menu-phone"
-            className={`${ITEM} text-left`}
-            onClick={() => {
-              setOpen(false);
-              setPhoneOpen(true);
-            }}
-          >
-            <ItemIcon>
-              <path d="M7 3h10v18H7zM11 18h2" />
-            </ItemIcon>
-            <span className="grid">
-              <b className="text-meta">Control from your phone</b>
-              <span className="text-xs text-ink-muted">Shows a QR code that opens the remote.</span>
-            </span>
-          </button>
+          {!phone && (
+            <button
+              type="button"
+              role="menuitem"
+              data-testid="present-menu-phone"
+              className={`${ITEM} text-left`}
+              onClick={() => {
+                setOpen(false);
+                setPhoneOpen(true);
+              }}
+            >
+              <ItemIcon>
+                <path d="M7 3h10v18H7zM11 18h2" />
+              </ItemIcon>
+              <span className="grid">
+                <b className="text-meta">Control from your phone</b>
+                <span className="text-xs text-ink-muted">
+                  Shows a QR code that opens the remote.
+                </span>
+              </span>
+            </button>
+          )}
           <button
             ref={pdfRef}
             type="button"
