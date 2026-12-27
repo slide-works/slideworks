@@ -9,6 +9,9 @@ public class SqlCommandCounterTests : ApiTestFixture
 {
     private readonly SqlCommandCounter _counter = new();
 
+    // The app's own background work (RoundDeadlines looks for due rounds as it starts) is counted too, so these tests go by their own query.
+    private int OwnReads => _counter.Texts.Count(sql => sql.Contains("\"Decks\"", StringComparison.Ordinal));
+
     protected override Action<IServiceCollection>? ConfigureTestServices => _counter.AddTo;
 
     [Test]
@@ -21,8 +24,8 @@ public class SqlCommandCounterTests : ApiTestFixture
             await scope.ServiceProvider.GetRequiredService<AppDbContext>().Decks.CountAsync();
         }
 
-        _counter.Count.ShouldBe(1);
-        _counter.Texts.Single().ShouldContain("Decks");
+        OwnReads.ShouldBe(1);
+        _counter.Count.ShouldBeGreaterThanOrEqualTo(1);
     }
 
     [Test]
@@ -32,11 +35,10 @@ public class SqlCommandCounterTests : ApiTestFixture
         {
             await scope.ServiceProvider.GetRequiredService<AppDbContext>().Decks.CountAsync();
         }
-        _counter.Count.ShouldBeGreaterThan(0);
+        OwnReads.ShouldBeGreaterThan(0);
 
         _counter.Reset();
 
-        _counter.Count.ShouldBe(0);
-        _counter.Texts.ShouldBeEmpty();
+        OwnReads.ShouldBe(0);
     }
 }

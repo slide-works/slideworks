@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.Core.Polls.Quiz;
 using SlideWorks.WebApi.Data;
+using SlideWorks.WebApi.Features.Clock;
 using SlideWorks.WebApi.Features.Quiz;
 using SlideWorks.WebApi.Tests.Support;
 using SlideWorks.WebApi.Tests.Support.ApiOnly;
@@ -33,6 +34,10 @@ public class QuizGuestViewTests : PollTestFixture
         _commands.AddTo(services);
         services.AddSingleton<QuizBoards>().AddSingleton<IQuizBoards>(provider => new HookedBoards(provider.GetRequiredService<QuizBoards>(), this));
     }
+
+    // Its looks for due rounds would be counted with a guest's reads. The tests here run every step themselves.
+    [OneTimeSetUp]
+    public Task StopTheDeadlineLoop() => Factory.Services.GetRequiredService<RoundDeadlines>().StopAsync(CancellationToken.None);
 
     [Test]
     public async Task View_BeforeTheAnswerIsShown_ShouldHaveNoPoints()

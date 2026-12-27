@@ -9,7 +9,9 @@ namespace SlideWorks.WebApi.Tests.Support.ApiOnly;
 // Counts the SQL commands the app runs, so a test can assert "one indexed read" rather than argue it from the query shape.
 // A fixture opts in by overriding ApiTestFixture.ConfigureTestServices to call AddTo, and reads Count (or Texts) around the
 // request it measures, after Reset. Every command counts, reads and writes, sync or async. It is shared by the fixture's
-// app, so a test that counts calls Reset first and runs nothing else against the app meanwhile.
+// app, so a test that counts calls Reset first and runs nothing else against the app meanwhile. The app's background work
+// (RoundDeadlines, as it starts and whenever its clock moves) counts as well: assert on the Texts of the reads you mean, or
+// stop that work before asserting on the bare Count.
 public sealed class SqlCommandCounter : DbCommandInterceptor
 {
     private readonly Lock _gate = new();
