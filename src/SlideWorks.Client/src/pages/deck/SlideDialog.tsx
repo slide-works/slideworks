@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import type { KeyboardEvent, MouseEvent, PointerEvent, TouchEvent } from 'react';
 import type { DeckPageSlide, DeckPageView, SlideFinding } from '../../api/types';
 import { ModalDialog } from '../../components/sharing/ModalDialog';
@@ -12,6 +12,10 @@ import { SLIDE_DIALOG_TEST_IDS as IDS } from './testIds';
 import { useFitWidth } from './useFitWidth';
 
 const SLIDE_WIDTH = 1920;
+// From sm up the dialog is pinned to the window, 2rem above and below (1rem on a sideways phone), so its size never
+// depends on the slide. Under sm it is the whole screen.
+const FRAME =
+  'max-w-[860px] sm:flex sm:h-[calc(100dvh-4rem)] sm:max-h-[calc(100dvh-4rem)] sm:flex-col sm:[@media(pointer:coarse)_and_(max-height:500px)]:h-[calc(100dvh-2rem)] sm:[@media(pointer:coarse)_and_(max-height:500px)]:max-h-[calc(100dvh-2rem)] max-sm:m-0 max-sm:h-dvh max-sm:max-h-dvh max-sm:w-full max-sm:max-w-full max-sm:rounded-none';
 // How far a finger travels sideways before it counts as a swipe.
 const SWIPE_PX = 50;
 
@@ -41,6 +45,12 @@ export function SlideDialog({
   // True when a press started outside the dialog with no menu open, so its click closes the dialog.
   const pressedOutside = useRef(false);
   const swipeFrom = useRef<{ x: number; y: number } | null>(null);
+  const details = useRef<HTMLDivElement>(null);
+
+  // Another slide's details start at their top.
+  useLayoutEffect(() => {
+    if (details.current) details.current.scrollTop = 0;
+  }, [slide.number]);
 
   // After ModalDialog's showModal, which would leave focus on Present: the heading is what a screen reader reads out.
   useEffect(() => heading.current?.focus(), []);
@@ -98,24 +108,37 @@ export function SlideDialog({
         labelledBy="slide-dialog-title"
         describedBy="slide-dialog-layout"
         testId={IDS.dialog}
-        widthClassName="max-w-[860px] max-sm:m-0 max-sm:h-dvh max-sm:max-h-dvh max-sm:w-full max-sm:max-w-full max-sm:rounded-none"
+        widthClassName={FRAME}
         onClose={onClose}
       >
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-edge px-4 py-3">
-          <h3
-            id="slide-dialog-title"
-            ref={heading}
-            tabIndex={-1}
-            data-testid={IDS.title}
-            className="text-base font-semibold outline-none"
-          >
-            Slide {slide.number} of {total}
-          </h3>
-          <span id="slide-dialog-layout" className="font-mono text-xs text-ink-muted max-sm:hidden">
-            {slide.layout}
-          </span>
-          {slide.deepDive && <DeepDiveTag />}
-          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          <div className="flex min-w-0 flex-1 items-center gap-3 max-sm:basis-full">
+            <h3
+              id="slide-dialog-title"
+              ref={heading}
+              tabIndex={-1}
+              data-testid={IDS.title}
+              className="text-base font-semibold whitespace-nowrap tabular-nums outline-none"
+            >
+              Slide {/* As wide as the deck's last number, so what follows stays put. */}
+              <span
+                className="inline-block text-right"
+                style={{ minWidth: `${String(total).length}ch` }}
+              >
+                {slide.number}
+              </span>{' '}
+              of {total}
+            </h3>
+            <span
+              id="slide-dialog-layout"
+              title={slide.layout}
+              className="min-w-0 truncate font-mono text-xs text-ink-muted max-sm:hidden"
+            >
+              {slide.layout}
+            </span>
+            {slide.deepDive && <DeepDiveTag />}
+          </div>
+          <div className="ml-auto flex min-w-0 items-center justify-end gap-2 max-sm:basis-full">
             <SlidePresent playUrl={view.playUrl} number={slide.number} live={view.join.live} />
             <button type="button" data-testid={IDS.close} className="btn-ghost" onClick={onClose}>
               ✕ Close
@@ -130,7 +153,7 @@ export function SlideDialog({
             </p>
           )}
         </div>
-        <div className="grid grid-cols-1 gap-3 p-4">
+        <div className="flex flex-col gap-3 p-4 sm:min-h-[29rem] sm:flex-1 sm:[container-type:size]">
           <div
             data-testid={IDS.slide}
             className="touch-pan-y"
@@ -161,11 +184,22 @@ export function SlideDialog({
               Next ›
             </button>
           </div>
-          <SlideDetails slide={slide} findings={findings} unchecked={unchecked}>
-            {view.canEdit && (
-              <SlideQaSwitches key={slide.number} deckId={view.id} slide={slide.number} />
-            )}
-          </SlideDetails>
+          {/* From sm up only this scrolls, in the height left. Under sm the dialog scrolls, and this is at least a
+              screen high, so a short slide never pulls the scroll position back. */}
+          <div
+            ref={details}
+            role="region"
+            aria-label="Slide details"
+            tabIndex={0}
+            data-testid={IDS.details}
+            className="rounded-panel focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent max-sm:min-h-dvh sm:min-h-48 sm:flex-1 sm:basis-0 sm:overflow-y-auto sm:[scrollbar-gutter:stable]"
+          >
+            <SlideDetails slide={slide} findings={findings} unchecked={unchecked}>
+              {view.canEdit && (
+                <SlideQaSwitches key={slide.number} deckId={view.id} slide={slide.number} />
+              )}
+            </SlideDetails>
+          </div>
         </div>
       </ModalDialog>
     </div>
@@ -182,12 +216,16 @@ function isInside(element: Element, at: { clientX: number; clientY: number }): b
   );
 }
 
-// The slide at the dialog's width: like a thumbnail, a picture with every step revealed, inert and not running.
+// The slide at the dialog's width, or smaller where the window is too short to leave the details 12rem (down to 20rem
+// wide; past that the dialog scrolls). Like a thumbnail, a picture with every step revealed, inert and not running.
 function LargeSlide({ view, slide }: { view: DeckPageView; slide: DeckPageSlide }) {
   const { ref, scale } = useFitWidth<HTMLDivElement>(SLIDE_WIDTH);
   const deck = useMemo(() => slideDeckOf(view), [view]);
   return (
-    <div ref={ref} className="relative aspect-video overflow-hidden rounded-lg border border-edge">
+    <div
+      ref={ref}
+      className="relative mx-auto aspect-video w-full overflow-hidden rounded-lg border border-edge sm:max-w-[max(20rem,calc((100cqh-16rem)*16/9))] sm:[@media(pointer:coarse)_and_(max-height:500px)]:max-w-full"
+    >
       <div
         aria-hidden
         inert

@@ -397,9 +397,10 @@ test('starts another slide at its top, and stays put when new data comes', async
   await mount(<PreviewPageHarness />, at);
   await page.getByRole('button', { name: 'Open slide 1, What shipped' }).click();
   const dialog = page.getByRole('dialog');
-  const scrolled = () => dialog.evaluate((element) => element.scrollTop);
+  const notes = dialog.getByRole('region', { name: 'Notes' });
+  const scrolled = () => notes.evaluate((element) => element.scrollTop);
   const scrollDown = async () => {
-    await dialog.evaluate((element) => element.scrollTo({ top: element.scrollHeight }));
+    await notes.evaluate((element) => element.scrollTo({ top: element.scrollHeight }));
     expect(await scrolled()).toBeGreaterThan(0);
   };
 
@@ -413,6 +414,45 @@ test('starts another slide at its top, and stays put when new data comes', async
   await page.clock.runFor(2000);
   await expect(dialog.getByRole('heading', { name: 'Slide 2 · Held' })).toBeVisible();
   expect(await scrolled()).toBe(before);
+});
+
+test('keeps the large view and its buttons still while stepping between slides', async ({
+  mount,
+  page,
+}) => {
+  await stubPreviewApi(page, [
+    preview(
+      [
+        slide(1, 'What shipped', 'drawn'),
+        slide(2, 'A much longer name that would wrap the title row of the large view', 'drawn', {
+          notes: longNotes,
+        }),
+      ],
+      { state: 'done' },
+    ),
+  ]);
+  await mount(<PreviewPageHarness />, at);
+  await page.getByRole('button', { name: 'Open slide 1, What shipped' }).click();
+  const boxes = () =>
+    Promise.all(
+      [IDS.dialog, IDS.previous, IDS.next, IDS.close].map((id) =>
+        page.getByTestId(id).boundingBox(),
+      ),
+    );
+
+  for (const [width, height] of [
+    [1200, 900],
+    [360, 640],
+  ]) {
+    await page.setViewportSize({ width, height });
+    const first = await boxes();
+    await page.getByTestId(IDS.next).click();
+    await expect(page.getByTestId(IDS.notes)).toBeVisible();
+    expect(await boxes()).toEqual(first);
+    await page.getByTestId(IDS.previous).click();
+    await expect(page.getByTestId(IDS.notes)).toHaveCount(0);
+    expect(await boxes()).toEqual(first);
+  }
 });
 
 test('shows a preview whose slides were all refused', async ({ mount, page }) => {
