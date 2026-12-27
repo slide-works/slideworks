@@ -8,6 +8,7 @@ using SlideWorks.WebApi.Features.Look.Views;
 using SlideWorks.WebApi.Features.OpenResponses;
 using SlideWorks.WebApi.Features.Polls;
 using SlideWorks.WebApi.Features.Qa;
+using SlideWorks.WebApi.Features.Quiz;
 using SlideWorks.WebApi.Features.Sharing;
 using SlideWorks.WebApi.Features.Translations;
 using SlideWorks.WebApi.Infrastructure;
@@ -34,6 +35,7 @@ public class LiveCommands(
     IPresentations presentations,
     IJoinUrls joinUrls,
     IPolls polls,
+    IQuizRounds quizRounds,
     IQaRounds qaRounds,
     IReactions reactions,
     OpenResponseControls openResponses,
@@ -80,6 +82,7 @@ public class LiveCommands(
         }
         // Before the session ends: an open poll round is closed with its final result, and a draft round is discarded (V4).
         await polls.EndSessionAsync(deckId, session.Id);
+        await quizRounds.EndSessionAsync(deckId, session.Id);
         // Then the session's Q&A round is closed, and the reactions still in memory are written (SW-9 Q6, Q7).
         await qaRounds.CloseAsync(deckId, session.Id);
         await reactions.EndSessionAsync(session.Id);
@@ -91,6 +94,9 @@ public class LiveCommands(
         await relay.EndedAsync(deckId);
         await activity.RecordAsync(deckId, ActivityEntry.By(actor, tool: null, "ended live session"));
         await events.PublishAsync(new LiveChanged(deckId));
+        // Again, now that the session has ended: a move or a due opening that was under the deck's lock when the first call
+        // ran saw a live session, and this takes the lock after it. Whatever takes it later sees the session ended.
+        await quizRounds.EndSessionAsync(deckId, session.Id);
     }
 
     // 404 for a deck the caller can't see, 403 for one they can see but don't own (SW-4 D3).
