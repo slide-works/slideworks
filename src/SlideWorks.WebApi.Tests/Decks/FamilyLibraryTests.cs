@@ -347,12 +347,14 @@ public class FamilyLibraryTests : ApiTestFixture
     public async Task Library_WhenThereAreManyDecks_ShouldMakeNoMoreQueries()
     {
         var (ana, alex) = (TestUser.NewApproved(), TestUser.NewApproved());
-        await FamiliesAsync(ana, alex, decks: 6);
+        // Shared through a team, which sends no email: an email goes from a background worker, whose queries would be counted.
+        var team = await TeamSeed.GroupAsync(Factory, "Payments", ana.Email);
+        await FamiliesAsync(ana, alex, team, decks: 6);
         _counter.Reset();
         var few = await LibraryAsync(ana);
         var fewQueries = _counter.Count;
 
-        await FamiliesAsync(ana, alex, decks: 54);
+        await FamiliesAsync(ana, alex, team, decks: 54);
         _counter.Reset();
         var many = await LibraryAsync(ana);
 
@@ -364,14 +366,15 @@ public class FamilyLibraryTests : ApiTestFixture
     private static int Rows(JsonElement library) => library.GetProperty("decks").GetArrayLength() + library.GetProperty("sharedWithMe").GetArrayLength();
 
     // Adds that many decks to ana's library, in threes: her parent with her deck inside, and one of Alex's shared with her.
-    private async Task FamiliesAsync(TestUser ana, TestUser alex, int decks)
+    private async Task FamiliesAsync(TestUser ana, TestUser alex, string team, int decks)
     {
         for (var made = 0; made < decks; made += 3)
         {
             var parent = await DeckAsync(ana, "Series");
             await FamilySeed.PutInsideAsync(Factory, await DeckAsync(ana, "Part"), parent);
             var theirs = await DeckAsync(alex, "Theirs");
-            await ShareAsync(alex, theirs, "named", (ana, "read"));
+            await ShareAsync(alex, theirs, "named");
+            await TeamSeed.DeckGrantAsync(Factory, theirs, team);
         }
     }
 
