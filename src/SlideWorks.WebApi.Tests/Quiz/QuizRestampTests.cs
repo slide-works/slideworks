@@ -45,5 +45,5 @@ public class QuizRestampTests : PollTestFixture
     }
 
     private static PollActivity Ready(long now) => new(null, 1, PollPhase.Draft, "", [], PollPick.One, null, PollResults.AfterClose, false, null,
-        Quiz: new QuizActivity("run", QuizStage.Question, QuizScoringMode.Speed, 20, 3, 1, "pick", QuizPhase.Ready, 3000, 0, now));
+        Quiz: new QuizActivity(Guid.NewGuid().ToString(), QuizStage.Question, QuizScoringMode.Speed, 20, 3, 1, "pick", QuizPhase.Ready, 3000, 0, now));
 }

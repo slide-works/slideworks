@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Time.Testing;
+using SlideWorks.WebApi.Features.Quiz;
 using SlideWorks.WebApi.Features.Sharing.Email;
 using SlideWorks.WebApi.Features.TranslationEngine;
 using SlideWorks.WebApi.Tests.Support.Storage;
@@ -69,6 +70,20 @@ public class HostedWorkersPerInstanceTests
         poller.Dispose();
 
         poller.ShouldNotBeNull();
+    }
+
+    [Test]
+    public async Task QuizArrivals_WhenDisposedBeforeStopAndStoppedTwice_ShouldNotThrow()
+    {
+        await using var pods = await TwoInstances.StartAsync(_clock);
+        var arrivals = pods.A.Services.GetRequiredService<QuizArrivals>();
+
+        arrivals.Dispose();
+        await arrivals.StopAsync(CancellationToken.None);
+        await arrivals.StopAsync(CancellationToken.None);
+        arrivals.Dispose();
+
+        arrivals.ShouldNotBeNull();
     }
 
     private static T HostedOf<T>(IServiceProvider services) => services.GetServices<IHostedService>().OfType<T>().Single();

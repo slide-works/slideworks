@@ -55,6 +55,7 @@ public sealed class QuizArrivals(
     private readonly Dictionary<string, Retry> _retries = new(StringComparer.Ordinal);
     private readonly HashSet<Task> _running = [];
     private readonly CancellationTokenSource _stopping = new();
+    private int _disposed;
 
     // Never throws.
     public async Task ArriveAsync(string deckId)
@@ -72,7 +73,17 @@ public sealed class QuizArrivals(
     // Gives up the retries that are waiting, and waits for the tries in hand, no longer than the host allows.
     public async Task StopAsync(CancellationToken cancellationToken)
     {
-        await _stopping.CancelAsync();
+        if (Volatile.Read(ref _disposed) == 0)
+        {
+            try
+            {
+                await _stopping.CancelAsync();
+            }
+            catch (ObjectDisposedException)
+            {
+                // Disposed between the check and the cancel: Dispose already cancelled it.
+            }
+        }
         Task[] running;
         lock (_gate)
         {
@@ -81,7 +92,15 @@ public sealed class QuizArrivals(
         await Task.WhenAny(Task.WhenAll(running), Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken));
     }
 
-    public void Dispose() => _stopping.Dispose();
+    // Cancels before releasing the source, so a Dispose that runs before StopAsync still ends the retries. Safe to call twice.
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) == 0)
+        {
+            _stopping.Cancel();
+            _stopping.Dispose();
+        }
+    }
 
     private Task Track(Task task)
     {
@@ -115,8 +134,21 @@ public sealed class QuizArrivals(
             var retry = new Retry(left);
             _retries.Add(deckId, retry);
             // Armed here, so the pause counts from the failure.
-            var pause = Task.Delay(Retries[0], clock, _stopping.Token);
+            var pause = Pause(Retries[0]);
             _ = Track(RetryAsync(deckId, retry, pause));
+        }
+    }
+
+    // Ends at once when this has stopped, also after Dispose, when the source no longer gives its token.
+    private Task Pause(TimeSpan time)
+    {
+        try
+        {
+            return Task.Delay(time, clock, _stopping.Token);
+        }
+        catch (ObjectDisposedException)
+        {
+            return Task.CompletedTask;
         }
     }
 
@@ -136,7 +168,7 @@ public sealed class QuizArrivals(
                 (left, failures) = ([.. retry.Left()], retry.Failures);
                 retry.Tries++;
                 // The next pause starts before this try, so the tries are no further apart than a slow one is long.
-                pause = Task.Delay(Retries[Math.Min(retry.Tries, Retries.Count - 1)], clock, _stopping.Token);
+                pause = Pause(Retries[Math.Min(retry.Tries, Retries.Count - 1)]);
             }
             var done = await TryAsync(deckId, left, publishAnyway: true);
             lock (_gate)
