@@ -68,7 +68,7 @@ public static class QuizSamples
             20000,
             names.Select((_, p) => (Player: p, Given: answers[p][q])).Where(one => one.Given is not null)
                 .ToDictionary(one => PlayerId(one.Player), one => Counted(question, one.Given!)))).ToList();
-        var standings = QuizStandings.Of(rounds, names.Select((_, p) => Entrant(p, names.Count)).ToList(), scoring);
+        var standings = QuizStandings.Of(rounds, names.Select((_, p) => Entrant(p)).ToList(), scoring);
         var questions = _questions.Select((question, q) => new QuizResultsQuestion(
             question.Text,
             question.Kind == "pick" ? question.Options : ["True", "False"],
@@ -151,7 +151,8 @@ public static class QuizSamples
         yield return done with { Key = "winnersDoneAccuracy", Accuracy = true };
         yield return done with { Key = "winnersTwoPlayers", Name = THAI, Size = 2, Answers = null };
         yield return done with { Key = "winnersSharedFirst", Name = CAPTAIN, Twist = Twist.SharedFirst, Answers = null };
-        yield return done with { Key = "winnersThreeShareFirst", Name = CAPTAIN, Twist = Twist.FiveShareFirst, Answers = null };
+        yield return done with { Key = "winnersThreeShareFirst", Name = CAPTAIN, Twist = Twist.ThreeShareFirst, Answers = null };
+        yield return done with { Key = "winnersFiveShareFirst", Name = CAPTAIN, Twist = Twist.FiveShareFirst, Answers = null };
         yield return done with { Key = "winnersSharedThird", Name = ARABIC, Twist = Twist.SharedThird, Answers = null };
         yield return done with { Key = "winnersNobodyScored", Twist = Twist.NobodyScored, Answers = [Wrong(3000), null, Wrong(3000)] };
     }
@@ -175,9 +176,9 @@ public static class QuizSamples
 
     private static Guid PlayerId(int index) => Guid.Parse($"f4c1d7a2-6b3e-4a59-8d0f-2e9a7c5b13{index:00}");
 
-    // The roster is newest first, so the last one in it came first.
-    private static QuizEntrant Entrant(int index, int count) =>
-        new(PlayerId(index), DateTimeOffset.FromUnixTimeMilliseconds(NOW).AddSeconds(index - count));
+    // The roster is newest first: the further down it, the earlier they came.
+    private static QuizEntrant Entrant(int index) =>
+        new(PlayerId(index), DateTimeOffset.FromUnixTimeMilliseconds(NOW).AddSeconds(-index));
 
     // The people of one state, newest first, and which of them is looking.
     private static IReadOnlyList<Player> Players(Moment moment)
@@ -211,6 +212,7 @@ public static class QuizSamples
         var sharing = twist switch
         {
             Twist.SharedFirst => name == THAI,
+            Twist.ThreeShareFirst => name is THAI or ARABIC,
             Twist.FiveShareFirst => name is THAI or ARABIC or "Noor" or "Aiko",
             _ => false,
         };
@@ -264,7 +266,7 @@ public static class QuizSamples
         Enumerable.Range(1, CountedQuestions(moment))
             .Select(question => new QuizCountingRound(_questions[question - 1].Correct, Limit(moment) * 1000, Round(moment, players, question)))
             .ToList(),
-        players.Select(player => Entrant(player.Index, players.Count)).ToList(),
+        players.Select(player => Entrant(player.Index)).ToList(),
         Scoring(moment));
 
     private static object Sample(Moment moment)
@@ -452,6 +454,7 @@ public static class QuizSamples
     {
         None,
         SharedFirst,
+        ThreeShareFirst,
         FiveShareFirst,
         SharedThird,
         NobodyScored,

@@ -7721,8 +7721,8 @@
             "podium": {
               "rows": [
                 {
-                  "player": "f4c1d7a2-6b3e-4a59-8d0f-2e9a7c5b1318",
-                  "name": "Captain Rollback",
+                  "player": "f4c1d7a2-6b3e-4a59-8d0f-2e9a7c5b1319",
+                  "name": "กิตติพงษ์ ศรีสุวรรณวงศ์ดีนะ",
                   "points": 2550,
                   "right": 3,
                   "timeMs": 9000,
@@ -7730,8 +7730,8 @@
                   "moved": 0
                 },
                 {
-                  "player": "f4c1d7a2-6b3e-4a59-8d0f-2e9a7c5b1319",
-                  "name": "กิตติพงษ์ ศรีสุวรรณวงศ์ดีนะ",
+                  "player": "f4c1d7a2-6b3e-4a59-8d0f-2e9a7c5b1318",
+                  "name": "Captain Rollback",
                   "points": 2550,
                   "right": 3,
                   "timeMs": 9000,
@@ -7939,8 +7939,8 @@
             "podium": {
               "rows": [
                 {
-                  "player": "f4c1d7a2-6b3e-4a59-8d0f-2e9a7c5b1300",
-                  "name": "Noor",
+                  "player": "f4c1d7a2-6b3e-4a59-8d0f-2e9a7c5b1320",
+                  "name": "عبدالرحمن بن يوسف اد",
                   "points": 2550,
                   "right": 3,
                   "timeMs": 9000,
@@ -7948,8 +7948,226 @@
                   "moved": 0
                 },
                 {
-                  "player": "f4c1d7a2-6b3e-4a59-8d0f-2e9a7c5b1301",
-                  "name": "Aiko",
+                  "player": "f4c1d7a2-6b3e-4a59-8d0f-2e9a7c5b1319",
+                  "name": "กิตติพงษ์ ศรีสุวรรณวงศ์ดีนะ",
+                  "points": 2550,
+                  "right": 3,
+                  "timeMs": 9000,
+                  "place": 1,
+                  "moved": 0
+                },
+                {
+                  "player": "f4c1d7a2-6b3e-4a59-8d0f-2e9a7c5b1318",
+                  "name": "Captain Rollback",
+                  "points": 2550,
+                  "right": 3,
+                  "timeMs": 9000,
+                  "place": 1,
+                  "moved": 0
+                }
+              ],
+              "tiedMore": 0,
+              "sharedFirst": 3
+            },
+            "revealed": 3,
+            "lead": 0
+          }
+        }
+      }
+    },
+    "winnersFiveShareFirst": {
+      "audienceState": {
+        "type": "audienceState",
+        "seq": 43,
+        "phase": "live",
+        "current": {
+          "index": 3,
+          "count": 12,
+          "layout": "quiz",
+          "slots": {
+            "title": "On-call basics: what did you learn?",
+            "questions": [
+              {
+                "question": "",
+                "options": [],
+                "kind": "pick",
+                "leaderboard": false
+              },
+              {
+                "question": "",
+                "options": [],
+                "kind": "true-false",
+                "leaderboard": true
+              },
+              {
+                "question": "",
+                "options": [],
+                "kind": "pick",
+                "leaderboard": false
+              }
+            ]
+          },
+          "steps": 8,
+          "step": 8,
+          "black": false,
+          "surface": "dark"
+        },
+        "revision": 7,
+        "activity": {
+          "type": "poll",
+          "round": null,
+          "number": 4,
+          "phase": "draft",
+          "question": "",
+          "options": [],
+          "pick": "one",
+          "max": null,
+          "results": "afterClose",
+          "roomSeesCounts": false,
+          "correct": null,
+          "quiz": {
+            "run": "3a8f5c1e-9b2d-4e7a-a6c4-0d1f8b2e5a93",
+            "stage": "winners",
+            "scoring": "speed",
+            "limit": 20,
+            "of": 3,
+            "question": null,
+            "kind": null,
+            "phase": null,
+            "opensInMs": null,
+            "revealed": 3,
+            "now": 1798300000000
+          }
+        },
+        "room": null,
+        "language": null
+      },
+      "guestView": {
+        "activity": {
+          "type": "poll",
+          "round": null,
+          "number": 4,
+          "phase": "draft",
+          "question": "",
+          "options": [],
+          "pick": "one",
+          "max": null,
+          "results": "afterClose",
+          "roomSeesCounts": false,
+          "correct": null,
+          "quiz": {
+            "run": "3a8f5c1e-9b2d-4e7a-a6c4-0d1f8b2e5a93",
+            "stage": "winners",
+            "scoring": "speed",
+            "limit": 20,
+            "of": 3,
+            "question": null,
+            "kind": null,
+            "phase": null,
+            "opensInMs": null,
+            "revealed": 3,
+            "now": 1798300000000
+          }
+        },
+        "mine": null,
+        "tally": null,
+        "joinedLate": false,
+        "quiz": {
+          "name": "Captain Rollback",
+          "assigned": false,
+          "renamed": false,
+          "fromQuestion": 1,
+          "points": 2550,
+          "place": 1,
+          "of": 38,
+          "moved": 0,
+          "right": 3,
+          "timeMs": 9000,
+          "gained": 800,
+          "answer": null
+        }
+      },
+      "pollControl": {
+        "type": "pollControl",
+        "control": {
+          "seq": 131,
+          "slide": 4,
+          "round": null,
+          "number": 4,
+          "phase": "draft",
+          "settings": {
+            "pick": "one",
+            "max": null,
+            "results": "afterClose",
+            "correct": null,
+            "opens": "onArrival",
+            "privacy": "private",
+            "limit": 20
+          },
+          "question": "",
+          "options": [],
+          "answered": 0,
+          "joined": 41,
+          "counts": [],
+          "roomSeesCounts": false,
+          "revealed": false,
+          "answerShown": false,
+          "rounds": [],
+          "quiz": {
+            "run": "3a8f5c1e-9b2d-4e7a-a6c4-0d1f8b2e5a93",
+            "stage": "winners",
+            "step": 8,
+            "scoring": "speed",
+            "limit": 20,
+            "of": 3,
+            "question": null,
+            "kind": null,
+            "phase": null,
+            "opensInMs": null,
+            "now": 1798300000000,
+            "ready": 38,
+            "joined": 41,
+            "playing": 38,
+            "wall": [
+              "Noor",
+              "Aiko",
+              "Marcus",
+              "Ploy",
+              "Quiet Otter",
+              "Dev",
+              "Big Tuna",
+              "Lena",
+              "Kofi",
+              "Ines",
+              "Ravi",
+              "Pager Dodger",
+              "Mei",
+              "Oskar",
+              "Fern",
+              "Tomasz",
+              "Bee",
+              "Yuki",
+              "Captain Rollback",
+              "กิตติพงษ์ ศรีสุวรรณวงศ์ดีนะ",
+              "عبدالرحمن بن يوسف اد"
+            ],
+            "correct": null,
+            "gotRight": null,
+            "board": null,
+            "podium": {
+              "rows": [
+                {
+                  "player": "f4c1d7a2-6b3e-4a59-8d0f-2e9a7c5b1320",
+                  "name": "عبدالرحمن بن يوسف اد",
+                  "points": 2550,
+                  "right": 3,
+                  "timeMs": 9000,
+                  "place": 1,
+                  "moved": 0
+                },
+                {
+                  "player": "f4c1d7a2-6b3e-4a59-8d0f-2e9a7c5b1319",
+                  "name": "กิตติพงษ์ ศรีสุวรรณวงศ์ดีนะ",
                   "points": 2550,
                   "right": 3,
                   "timeMs": 9000,
@@ -8175,8 +8393,8 @@
                   "moved": 0
                 },
                 {
-                  "player": "f4c1d7a2-6b3e-4a59-8d0f-2e9a7c5b1300",
-                  "name": "Noor",
+                  "player": "f4c1d7a2-6b3e-4a59-8d0f-2e9a7c5b1320",
+                  "name": "عبدالرحمن بن يوسف اد",
                   "points": 2110,
                   "right": 3,
                   "timeMs": 17800,

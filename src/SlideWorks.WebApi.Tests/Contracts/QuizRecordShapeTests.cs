@@ -146,6 +146,59 @@ public class QuizRecordShapeTests
     }
 
     [Test]
+    public void Rows_WhenTheyShareAPlace_ShouldStandInTheOrderTheyCame()
+    {
+        var shared = Example(QuizSamples.STATES_FILE).GetProperty("states").EnumerateObject()
+            .Select(state => Read<PollControlView>(state.Value.GetProperty("pollControl").GetProperty("control")).Quiz!)
+            .SelectMany(control =>
+            {
+                // The wall is newest first and holds the newest 21, so a later place in it came earlier.
+                var rows = control.Board?.Rows ?? control.Podium?.Rows ?? [];
+                return rows.Zip(rows.Skip(1))
+                    .Where(pair => pair.First.Place == pair.Second.Place && control.Wall.Contains(pair.First.Name) && control.Wall.Contains(pair.Second.Name))
+                    .Select(pair => (Above: control.Wall.ToList().IndexOf(pair.First.Name), Below: control.Wall.ToList().IndexOf(pair.Second.Name)));
+            }).ToList();
+
+        shared.Count.ShouldBeGreaterThan(4);
+        shared.ShouldAllBe(pair => pair.Above > pair.Below);
+    }
+
+    // From the JSON alone: a pick counts from 0 and the correct option from 1.
+    [Test]
+    public void Picks_InEverySample_ShouldCountFromZero()
+    {
+        var states = Example(QuizSamples.STATES_FILE).GetProperty("states").EnumerateObject()
+            .Select(state => (Guest: Read<GuestPollView>(state.Value.GetProperty("guestView")),
+                View: Read<PollControlView>(state.Value.GetProperty("pollControl").GetProperty("control"))))
+            .ToList();
+
+        var shown = states.Where(state => state.View.Quiz!.Phase == QuizPhase.Shown && state.Guest.Quiz!.Answer is not null).ToList();
+        var opened = states.Where(state => state.View.Quiz!.GotRight is not null).ToList();
+        var picks = states.Where(state => state.Guest.Quiz!.Answer is not null)
+            .Select(state => (state.Guest.Quiz!.Answer!.Pick, state.View.Options.Count)).ToList();
+
+        shown.Select(state => state.Guest.Quiz!.Gained > 0).Distinct().Count().ShouldBe(2);
+        shown.ShouldAllBe(state => (state.Guest.Quiz!.Answer!.Pick == state.View.Quiz!.Correct - 1) == state.Guest.Quiz.Gained > 0);
+        opened.Count.ShouldBeGreaterThan(8);
+        opened.ShouldAllBe(state => state.View.Quiz!.GotRight == state.View.Counts[state.View.Quiz.Correct!.Value - 1]);
+        picks.Count.ShouldBeGreaterThan(5);
+        picks.ShouldAllBe(pick => pick.Pick >= 0 && pick.Pick < pick.Count);
+    }
+
+    [Test]
+    public void Picks_InTheResultsSample_ShouldBeRightExactlyWhenTheyAreTheCorrectOption()
+    {
+        var results = Read<QuizResults>(Example(QuizSamples.RESULTS_FILE).GetProperty("run"));
+
+        var answers = results.People.SelectMany(person => person.Answers.Select((answer, q) => (Answer: answer, Question: results.Questions[q]))).ToList();
+
+        answers.ShouldContain(one => one.Answer.Right);
+        answers.ShouldContain(one => !one.Answer.Right && one.Answer.Pick != null);
+        answers.ShouldAllBe(one => one.Answer.Right == (one.Answer.Pick == one.Question.Correct - 1));
+        answers.ShouldAllBe(one => one.Answer.Pick == null || (one.Answer.Pick >= 0 && one.Answer.Pick < one.Question.Options.Count));
+    }
+
+    [Test]
     public void Results_InTheSample_ShouldAddUp()
     {
         var results = Read<QuizResults>(Example(QuizSamples.RESULTS_FILE).GetProperty("run"));
