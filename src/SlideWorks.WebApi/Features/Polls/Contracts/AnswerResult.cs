@@ -9,8 +9,8 @@ public abstract record AnswerResult
     {
     }
 
-    // The answer committed: its picks and its new revision.
-    public sealed record Accepted(IReadOnlyList<int> Picks, int Revision, string? Text = null, IReadOnlyList<int>? Values = null) : AnswerResult;
+    // The answer committed: its picks and its new revision, and on a quiz its time.
+    public sealed record Accepted(IReadOnlyList<int> Picks, int Revision, string? Text = null, IReadOnlyList<int>? Values = null, int? ElapsedMs = null) : AnswerResult;
 
     // Nothing was written: the round isn't the open one, the revision doesn't match, or the poll isn't open.
     // Late: the answer arrived after the round's time ran out.
