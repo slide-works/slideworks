@@ -455,7 +455,8 @@ export function useOpenResponse(code: string, slide: number, status: AudienceSta
   return {
     view: current,
     room: room?.key === key ? room.value : null,
-    error: (readFailure?.key === key ? readFailure.value : null) ?? unsent,
+    // A failed read takes the card away, so its failure shows only while there is no card.
+    error: (!current && readFailure?.key === key ? readFailure.value : null) ?? unsent,
     sending,
     late: lateHere !== null && !!current && !lateHere.holds(current),
     wordsBefore:
