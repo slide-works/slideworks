@@ -146,9 +146,10 @@ export function JoinCodePage({ code, error }: { code?: string; error?: JoinCodeE
 
   return (
     // pt-16 is the same status-bar pad as GuestShell: this page is drawn under the phone status bar too.
+    // Sideways the ground fills the screen and the padding holds the column.
     <main
       data-testid={JOIN_CODE_TEST_IDS.page}
-      className="mx-auto flex min-h-dvh w-full max-w-md flex-col gap-3.5 px-5 pt-16 pb-5 text-(--sw-night-ink) [background:var(--sw-night-surface)]"
+      className="mx-auto flex min-h-dvh w-full max-w-md flex-col gap-3.5 px-5 pt-16 pb-5 text-(--sw-night-ink) [background:var(--sw-night-surface)] sideways:max-w-none sideways:px-[max(1.25rem,calc(50%-12.75rem))]"
     >
       <header className="flex items-center gap-2">
         <span

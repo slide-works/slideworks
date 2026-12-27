@@ -6,6 +6,7 @@ import { guestView } from '../test-support/fixtures/guestStates';
 import { LocationProbe } from '../test-support/LocationProbe';
 import { stubApi } from '../test-support/stubApi';
 import { stubDeckHub } from '../test-support/stubDeckHub';
+import { expectNoSidewaysScroll, SIDEWAYS } from '../test-support/phone';
 import { GUEST_TEST_IDS, JOIN_CODE_TEST_IDS, joinCodeBoxTestId } from './testIds';
 
 const miss = { status: 404, json: { error: 'no_session' } };
@@ -295,4 +296,26 @@ test('JoinCodePage_WhenNoSession_ShouldKeepTheCodeBoldInsideOneSentence', async 
   await expect(error).toHaveText(
     'No live presentation uses 482 913. Check the code on the screen. Did you swap two digits?',
   );
+});
+
+test.describe('on a sideways phone', () => {
+  test.use(SIDEWAYS);
+
+  test('JoinCodePage_WhenHeldSideways_ShouldFillTheScreenWithItsGround', async ({
+    mount,
+    page,
+  }) => {
+    await mount(<AppRoutes />, { hooksConfig: { route: '/join' } });
+
+    const main = (await page.getByTestId(JOIN_CODE_TEST_IDS.page).boundingBox())!;
+    expect(main.width).toBe(SIDEWAYS.viewport.width);
+    // The boxes keep the width they have in the column.
+    const box = async (digit: number) =>
+      (await page.getByTestId(joinCodeBoxTestId(digit)).boundingBox())!;
+    const first = await box(1);
+    const last = await box(6);
+    expect(last.x + last.width - first.x).toBeLessThanOrEqual(408);
+    expect((first.x + last.x + last.width) / 2).toBeCloseTo(SIDEWAYS.viewport.width / 2, 0);
+    await expectNoSidewaysScroll(page);
+  });
 });
