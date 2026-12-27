@@ -17,9 +17,12 @@ export function LanguageChip({
       data-testid={GUEST_TEST_IDS.languageChip}
       aria-label={label}
       onClick={onOpen}
-      className="inline-flex min-h-7 items-center rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sw-accent-glow)"
+      // A finger gets 44 px round the small chip. The margin keeps the header as tall as before.
+      className="tap inline-flex rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sw-accent-glow) pointer-coarse:-my-2"
     >
-      {short}
+      <span className="inline-flex min-h-7 items-center rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-white">
+        {short}
+      </span>
     </button>
   );
 }

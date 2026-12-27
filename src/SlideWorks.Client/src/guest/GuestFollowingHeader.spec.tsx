@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/experimental-ct-react';
 import { guestView } from '../test-support/fixtures/guestStates';
 import { expectNoSidewaysScroll, fontsLoaded, PHONE } from '../test-support/phone';
 import { GuestFollowingHeader } from './GuestFollowingHeader';
+import { LanguageChip } from './language/LanguageChip';
 import { GUEST_TEST_IDS as IDS } from './testIds';
 
 test.use(PHONE);
@@ -26,3 +27,33 @@ for (const [name, deckTitle] of [
     await expectNoSidewaysScroll(page);
   });
 }
+
+test('GuestHeader_WhenTheLanguageChipIsTouched_ShouldTakeAFingerAndKeepTheHeaderAsTall', async ({
+  mount,
+  page,
+}) => {
+  const chip = <LanguageChip short="ไทย" label="Read the slides in Thai" onOpen={() => {}} />;
+  // A title of one line, which leaves the header at its lowest.
+  const header = await mount(
+    <GuestFollowingHeader view={{ ...view, deckTitle: 'Plan' }} reconnecting={false} />,
+  );
+  await fontsLoaded(page);
+  const without = (await header.boundingBox())!.height;
+
+  await header.update(
+    <GuestFollowingHeader
+      view={{ ...view, deckTitle: 'Plan' }}
+      reconnecting={false}
+      languageChip={chip}
+    />,
+  );
+
+  const button = (await page.getByTestId(IDS.languageChip).boundingBox())!;
+  expect(button.width).toBeGreaterThanOrEqual(44);
+  expect(button.height).toBeGreaterThanOrEqual(44);
+  expect((await header.boundingBox())!.height).toBe(without);
+  const live = (await page.getByTestId(IDS.chip).boundingBox())!;
+  expect(button.x + button.width).toBeLessThanOrEqual(live.x);
+  const title = (await page.getByTestId(IDS.deckTitle).boundingBox())!;
+  expect(title.x + title.width).toBeLessThanOrEqual(button.x);
+});
