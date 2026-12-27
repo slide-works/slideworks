@@ -35,6 +35,18 @@ async function open(page: Page, view: DeckPageView = deckPage) {
 const at = { hooksConfig: { route: `/decks/${deckPage.id}#2` } };
 const box = async (page: Page, testId: string) => (await page.getByTestId(testId).boundingBox())!;
 
+// Notes long enough that the dialog scrolls well past the title row on any font, without waiting for the checks, which
+// the browser measures after the slide is drawn.
+const longNotes: DeckPageView = {
+  ...deckPage,
+  slides: deckPage.slides.map((slide) => ({
+    ...slide,
+    notes: Array.from({ length: 20 }, (_, line) => `Point ${line + 1} to say to the room.`).join(
+      '\n',
+    ),
+  })),
+};
+
 for (const [name, phone] of [
   ['upright', PHONE],
   ['sideways', SIDEWAYS],
@@ -46,7 +58,7 @@ for (const [name, phone] of [
       mount,
       page,
     }) => {
-      await open(page);
+      await open(page, longNotes);
       await mount(<AppRoutes />, at);
       await expect(page.getByTestId(IDS.title)).toBeFocused();
       const before = await box(page, IDS.close);
