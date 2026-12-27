@@ -568,11 +568,15 @@ public static class ScreenShapes
     // answer has a null pick and time.
     public static readonly JsonShapeOptions QuizResults = new() { NullablePaths = ["run.people[].answers[].pick", "run.people[].answers[].elapsedMs"] };
 
+    // quiz-actions.json (C7, C8): the bodies of the quiz's routes. Nothing in them is null.
+    public static readonly JsonShapeOptions QuizActions = new();
+
     // The nullable and opaque paths for each screen file when JsonShapeTests checks a sample against itself. A file with
     // no entry is checked with slides[].slots opaque, which is every play-shaped screen. The six deck samples show a
     // built-in deck as the server sends it, so their looks hold a built-in's nulls.
     public static JsonShapeOptions SelfCheckOf(string file) => file switch
     {
+        "quiz-actions.json" => QuizActions,
         "deck-play.json" or "presenter.json" => BuiltInLookFile("", "parts[].caption", "parts[].mark"),
         "deck-page.json" => BuiltInLookFile("", "parts[].caption", "parts[].mark", "findings[].language", "activity[].tool", "activity[].avatar"),
         "decks-trash.json" => DecksTrash,

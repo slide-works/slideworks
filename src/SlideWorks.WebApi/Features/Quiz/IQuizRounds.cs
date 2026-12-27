@@ -1,0 +1,76 @@
+using SlideWorks.WebApi.Features.Polls.Contracts;
+using SlideWorks.WebApi.Features.Quiz.Contracts;
+
+namespace SlideWorks.WebApi.Features.Quiz;
+
+// The one place a quiz run or quiz round is made, opened, closed or changed (C7). Slide is the 1-based slide number.
+// Implemented by QuizRounds; per request. Callers: QuizController (the presenter's actions), the quiz's arrival observer
+// (ArriveAsync), its deadline source (OpenDueAsync, CloseDueAsync, AnnounceAsync) and LiveCommands.EndAsync
+// (EndSessionAsync).
+//
+// Locks: every write is one transaction that takes Polls.DeckLock(deckId) first and then Polls.RoundLock of a round it
+// closes, reads again under them and checks before it writes. Refresh (IAudienceRelay) and publish (IPollPublisher) come
+// after the commit, never under the lock, and IRoundDeadlines.Changed after a commit that made or moved a deadline. No
+// caller holds the deck lock, the feed's or the publisher's when it calls. A LiveUnavailableException (503) from the
+// refresh or publish can escape after the commit; the change then stands.
+//
+// The presenter's actions check, in order: the slide is a quiz (else NotFoundException, 404), the deck is live (else
+// ConflictException not_live), then run and question against the current run's step and the action's phase (else
+// ConflictException wrong_phase). Both codes are PollRefusals'. A refusal writes nothing, records nothing, publishes
+// nothing and wakes no deadline. Each returns IQuizViews.ControlAsync's view after the commit. Who may call is checked by
+// the route, not here.
+//
+// Closing, leaving and ending never need IQuizSlides.FindAsync to give a quiz, because a slide's settings can become
+// unreadable while its round runs: they work from the session's unclosed quiz round and its own LimitMs and Correct, and
+// Final takes its question and options from the slide's slots (QuizContent.Of).
+//
+// Besides rows this owns: QuizRun.Revision goes up on every close, drop, replay and new run, written as
+// "Revision = Revision + 1" in the database (ExecuteUpdateAsync), because names raise it under no deck lock; and opening a
+// question sets QuizPlayer.Renamed to false for the session's players (C8).
+public interface IQuizRounds
+{
+    // Opens a scheduled round now; on a waiting question schedules it for now + 3 s.
+    Task<PollControlView> StartAsync(string deckId, int slide, QuizActionRequest at);
+
+    // Closes the open round, which then counts. On a slide that is no longer readable as a quiz it still closes the round that
+    // is open on that slide, and returns null because there is no view to give (the route answers 404). Null never means
+    // that nothing was closed: a slide that isn't a quiz and has no open round is NotFoundException.
+    Task<PollControlView?> CloseAsync(string deckId, int slide, QuizActionRequest at);
+
+    // 10 more seconds (C2). BadRequestException "seconds: must be 10" for any other number, checked first. wrong_phase when
+    // the round isn't open or its time is up.
+    Task<PollControlView> AddTimeAsync(string deckId, int slide, QuizTimeRequest at);
+
+    // Shows the answer of a closed round. On one already shown it changes nothing and returns the view.
+    Task<PollControlView> ShowAnswerAsync(string deckId, int slide, QuizActionRequest at);
+
+    // From closed or shown: a new round for this question, scheduled. The old round's answers stop counting.
+    Task<PollControlView> ReplayAsync(string deckId, int slide, QuizActionRequest at);
+
+    // From any winners step: a new run at step 0. Names stay. wrong_phase when at.Run isn't the current run.
+    Task<PollControlView> AgainAsync(string deckId, int slide, QuizAgainRequest at);
+
+    // The presenter is on this slide and step (any slide, a quiz or not). In a live session: makes a quiz slide's run when
+    // there is none, saves its Step, ends what was left behind (scheduled: dropped, ClosedAt with no Final; open: closed and
+    // counts) and then starts what was reached (C7). Does nothing when the deck isn't live, when nothing was left or reached,
+    // or when isCurrent (asked under the deck lock, before any write) answers false. It refuses nothing and throws only when
+    // the database or the live store fails. Leaving works whatever slide the round was on, deleted or unreadable.
+    Task ArriveAsync(string deckId, int slide, int step, Func<Task<bool>>? isCurrent = null);
+
+    // Opens the scheduled round whose OpensAt has come: OpenedAt is now, ClosesAt from it. It ends at the commit and returns
+    // true when it opened the round, which the caller then announces. False, and nothing done, when the round is opened,
+    // closed or not due, so any number of instances may call it.
+    Task<bool> OpenDueAsync(Guid roundId);
+
+    // Closes the open round whose time ran out (ClosesAt + 500 ms, C1), as CloseAsync does, with no person as the activity's
+    // actor. Returns true and false as OpenDueAsync does.
+    Task<bool> CloseDueAsync(Guid roundId);
+
+    // Refreshes the audience and publishes the presenter's view as the round's quiz stands now. It changes nothing, so it may
+    // be called again. An unknown round does nothing.
+    Task AnnounceAsync(Guid roundId);
+
+    // Ending the live session, called before the session is ended: closes the session's open quiz round with its Final, or
+    // drops its scheduled one. Does nothing when the session has no unclosed quiz round.
+    Task EndSessionAsync(string deckId, Guid sessionId);
+}

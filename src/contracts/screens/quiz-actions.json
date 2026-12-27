@@ -1,0 +1,16 @@
+{
+  "action": { "run": "3a8f5c1e-9b2d-4e7a-a6c4-0d1f8b2e5a93", "question": 2 },
+  "time": { "run": "3a8f5c1e-9b2d-4e7a-a6c4-0d1f8b2e5a93", "question": 2, "seconds": 10 },
+  "again": { "run": "3a8f5c1e-9b2d-4e7a-a6c4-0d1f8b2e5a93" },
+  "players": {
+    "players": [
+      { "player": "5d0e1a74-2c9b-4f3e-8b6a-7f1c2d9e4a10", "name": "Aiko" },
+      { "player": "b7c41f02-6a8d-4d15-9e73-2a5f0c8b1d66", "name": "Ploy" }
+    ],
+    "more": 0
+  },
+  "nameRequest": { "name": "Ploy" },
+  "name": { "name": "Ploy" },
+  "suggestion": { "name": "Calm Badger" },
+  "nameTaken": { "error": "name_taken", "suggestion": "Ploy 2" }
+}
