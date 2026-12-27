@@ -25,9 +25,15 @@ const SLIDES = [1, 2, 3, 4].map(
       : { number, layout: 'title', slots: {} }) as PresenterSlide,
 );
 
-function quiz(sample: QuizSample, ready: number, seq = 100, step = 0): PollControlView {
+function quiz(
+  sample: QuizSample,
+  ready: number,
+  seq = 100,
+  step = 0,
+  wall = ['Noor'],
+): PollControlView {
   const sent = quizControlView(sample, { slide: QUIZ, seq });
-  return { ...sent, quiz: { ...sent.quiz!, step, of: 2, ready } };
+  return { ...sent, quiz: { ...sent.quiz!, step, of: 2, ready, wall } };
 }
 
 const names = (...list: string[]) => ({
@@ -113,6 +119,7 @@ test('keeps focus in the list when the name that had it goes', async ({ mount, p
   await page.getByRole('button', { name: 'Remove the name Aiko' }).focus();
   held.list = names('Noor', 'Ploy');
   pushPollControl(hub, quiz('startNamed', 2, 200));
+  await expect(page.getByTestId(IDS.ready)).toHaveText('2 ready');
   await page.clock.runFor(2000);
   await expect(shown(page)).toHaveText(['Noor', 'Ploy']);
   await expect(page.getByRole('group', { name: 'Names' })).toBeFocused();
@@ -132,6 +139,7 @@ test('reads the names again as their number changes, at most every two seconds',
   // Long after the last read: at once.
   held.list = names('Mei', 'Noor', 'Aiko', 'Ploy');
   pushPollControl(hub, quiz('startNamed', 4, 200));
+  await expect(page.getByTestId(IDS.ready)).toHaveText('4 ready');
   await page.clock.runFor(10);
   await expect(shown(page)).toHaveText(['Mei', 'Noor', 'Aiko', 'Ploy']);
   expect(held.reads).toBe(first + 1);
@@ -145,6 +153,158 @@ test('reads the names again as their number changes, at most every two seconds',
   expect(held.reads).toBe(first + 1);
   await page.clock.runFor(1100);
   await expect.poll(() => held.reads).toBe(first + 2);
+});
+
+test('lists a new name a guest chose, though no more are ready', async ({ mount, page }) => {
+  const { hub, held } = await stubs(page, quiz('startNamed', 3));
+  await page.clock.install({ time: 0 });
+  await mount(presenter());
+  await expect(shown(page)).toHaveText(['Noor', 'Aiko', 'Ploy']);
+  await page.clock.pauseAt(10_000);
+  const first = held.reads;
+  held.list = {
+    players: [
+      { player: 'id-Noor', name: 'Noor' },
+      { player: 'id-Aiko', name: 'Marcus' },
+      { player: 'id-Ploy', name: 'Ploy' },
+    ],
+    more: 0,
+  };
+
+  const view = quiz('startNamed', 3, 200, 0, ['Marcus', 'Noor']);
+  // One more joins too, which shows that the view has reached the page.
+  pushPollControl(hub, { ...view, quiz: { ...view.quiz!, joined: 42 } });
+  await expect(page.getByTestId(IDS.joined)).toHaveText('of 42 joined');
+  await page.clock.runFor(10);
+
+  await expect(shown(page)).toHaveText(['Noor', 'Marcus', 'Ploy']);
+  expect(held.reads).toBe(first + 1);
+});
+
+test('reads the names every 15 seconds while they are shown', async ({ mount, page }) => {
+  const { held } = await stubs(page, quiz('startNamed', 3));
+  await page.clock.install({ time: 0 });
+  await mount(presenter());
+  await expect(shown(page)).toHaveCount(3);
+  await page.clock.pauseAt(10_000);
+  const first = held.reads;
+  held.list = names('Noor', 'Aiko', 'Mei');
+  await page.clock.runFor(15_100);
+  await expect(shown(page)).toHaveText(['Mei', 'Noor', 'Aiko']);
+  expect(held.reads).toBe(first + 1);
+});
+
+test('takes one name for two quick presses of Enter, or a held one', async ({ mount, page }) => {
+  const { api } = await stubs(page, quiz('startNamed', 3));
+  await page.clock.install({ time: 0 });
+  await mount(presenter());
+  const remove = page.getByRole('button', { name: 'Remove the name Aiko' });
+  await expect(remove).toBeVisible();
+  await page.clock.pauseAt(10_000);
+  await remove.focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => api.calls.length).toBe(1);
+  await expect(remove).not.toHaveAttribute('aria-disabled', 'true');
+  await page.keyboard.press('Enter');
+  // Past the guard: a key held down sends one press only.
+  await page.clock.runFor(600);
+  await page.keyboard.down('Enter');
+  await expect.poll(() => api.calls.length).toBe(2);
+  await expect(remove).not.toHaveAttribute('aria-disabled', 'true');
+  await page.clock.runFor(600);
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  // Another name's ✕ is heard at once.
+  await page.getByRole('button', { name: 'Remove the name Noor' }).click();
+  await expect
+    .poll(() => api.calls.map((call) => call.player))
+    .toEqual(['id-Aiko', 'id-Aiko', 'id-Noor']);
+});
+
+for (const by of ['pointer', 'focus'] as const) {
+  test(`keeps newcomers out while the ${by} is in the list`, async ({ mount, page }) => {
+    const { hub, held } = await stubs(page, quiz('startNamed', 3));
+    await page.clock.install({ time: 0 });
+    await mount(presenter());
+    await expect(shown(page)).toHaveCount(3);
+    await page.clock.pauseAt(10_000);
+    const first = held.reads;
+    const remove = page.getByRole('button', { name: 'Remove the name Aiko' });
+    if (by === 'pointer') await remove.hover();
+    else await remove.focus();
+
+    held.list = names('Mei', 'Noor', 'Aiko', 'Ploy');
+    pushPollControl(hub, quiz('startNamed', 4, 200));
+    await expect(page.getByTestId(IDS.ready)).toHaveText('4 ready');
+    await page.clock.runFor(10);
+    await expect.poll(() => held.reads).toBe(first + 1);
+    await expect(shown(page)).toHaveText(['Noor', 'Aiko', 'Ploy']);
+
+    if (by === 'pointer') await page.mouse.move(0, 0);
+    else await remove.blur();
+    await expect(shown(page)).toHaveText(['Mei', 'Noor', 'Aiko', 'Ploy']);
+  });
+}
+
+test('leaves focus alone once it has left the list', async ({ mount, page }) => {
+  const { hub, held } = await stubs(page, quiz('startNamed', 3));
+  await page.clock.install({ time: 0 });
+  await mount(presenter());
+  const remove = page.getByRole('button', { name: 'Remove the name Aiko' });
+  await remove.focus();
+  await remove.blur();
+  held.list = names('Noor', 'Ploy');
+  pushPollControl(hub, quiz('startNamed', 2, 200));
+  await expect(page.getByTestId(IDS.ready)).toHaveText('2 ready');
+  await page.clock.runFor(2000);
+  await expect(shown(page)).toHaveText(['Noor', 'Ploy']);
+  await expect(page.locator('body')).toBeFocused();
+});
+
+test('goes on reading after failed reads, and reads at once on a reconnect', async ({
+  mount,
+  page,
+}) => {
+  const { hub, held } = await stubs(page, quiz('startNamed', 3));
+  let failing = true;
+  let failed = 0;
+  await page.route(/\/quiz\/4\/players$/, (route) => {
+    if (!failing) return route.fallback();
+    failed++;
+    return route.abort('connectionrefused');
+  });
+  await page.clock.install({ time: 0 });
+  await mount(presenter());
+  await expect.poll(() => failed).toBe(1);
+  await page.clock.pauseAt(1_000);
+  // Past the first read and its three retries. The clock goes on in steps, as each failure has to reach the page before
+  // the next read is planned.
+  await expect
+    .poll(
+      async () => {
+        await page.clock.runFor(5_000);
+        return failed;
+      },
+      { timeout: 30_000 },
+    )
+    .toBeGreaterThanOrEqual(6);
+  await expect(page.getByText("Couldn't load the names.")).toBeVisible();
+
+  failing = false;
+  hub.drop();
+  // The client's wait before it connects again is run on, stopping well short of the next read, 10 s or more away.
+  let ran = 0;
+  await expect
+    .poll(
+      async () => {
+        if (ran < 8_000) await page.clock.runFor(500);
+        ran += 500;
+        return held.reads;
+      },
+      { timeout: 20_000 },
+    )
+    .toBeGreaterThan(0);
+  await expect(shown(page)).toHaveCount(3);
 });
 
 test('says when the names could not be read, and reads them again', async ({ mount, page }) => {

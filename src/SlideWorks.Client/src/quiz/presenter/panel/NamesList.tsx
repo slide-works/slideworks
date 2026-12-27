@@ -1,15 +1,18 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { QUIZ_NAMES_FAILED } from '../quizMessages';
+import { GUARD_MS } from '../useQuizControl';
 import { useQuizNames } from '../useQuizNames';
 
 export type NamesTestIds = { player: string; remove: string; playersMore: string };
 
 // The names, each with its ✕, which gives that person a suggested one in its place (SW-11 C13). On the start screen
-// and behind NamesToggle. A list that loses the name focus was on takes the focus itself.
+// and behind NamesToggle. While the pointer or focus is in the list newcomers wait, so no name moves under a press.
+// A list that loses the name focus was on takes the focus itself.
 export function NamesList({
   deckId,
   slide,
   count,
+  wall,
   busy,
   onRename,
   testIds,
@@ -18,11 +21,13 @@ export function NamesList({
   slide: number;
   // The players with a name.
   count: number;
+  // The view's newest names.
+  wall: readonly string[];
   busy: boolean;
   onRename(player: string): Promise<boolean>;
   testIds: Readonly<NamesTestIds>;
 }) {
-  const { list, failed, reread } = useQuizNames(deckId, slide, count);
+  const { list, failed, reread } = useQuizNames(deckId, slide, count, wall.join('\n'));
   const root = useRef<HTMLDivElement>(null);
   const focused = useRef<string | null>(null);
   useLayoutEffect(() => {
@@ -32,7 +37,23 @@ export function NamesList({
     if (document.activeElement === document.body) root.current?.focus();
   }, [list]);
 
+  const [pointerIn, setPointerIn] = useState(false);
+  const [focusIn, setFocusIn] = useState(false);
+  // The players listed when the pointer or focus came in; others wait until both have left.
+  const [holding, setHolding] = useState<ReadonlySet<string> | null>(null);
+  const inside = pointerIn || focusIn;
+  if (inside && holding === null && list !== null && list.players.length > 0)
+    setHolding(new Set(list.players.map((player) => player.player)));
+  if (!inside && holding !== null) setHolding(null);
+  const players = list?.players.filter(({ player }) => holding?.has(player) ?? true);
+
+  // The players whose ✕ was pressed just now.
+  const taken = useRef(new Set<string>());
   const remove = async (player: string) => {
+    // A second press on the same ✕ would take the new name away too.
+    if (taken.current.has(player)) return;
+    taken.current.add(player);
+    setTimeout(() => taken.current.delete(player), GUARD_MS);
     if (await onRename(player)) reread();
   };
 
@@ -51,13 +72,19 @@ export function NamesList({
         role="group"
         aria-label="Names"
         tabIndex={-1}
+        onPointerEnter={() => setPointerIn(true)}
+        onPointerLeave={() => setPointerIn(false)}
+        onFocus={() => setFocusIn(true)}
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) setFocusIn(false);
+        }}
         className="max-h-56 min-w-0 overflow-y-auto p-1 outline-none focus-visible:outline-2 focus-visible:outline-indigo-300"
       >
         {list !== null && list.players.length === 0 && (
           <p className="text-xs text-[#94a3b8] italic">Nobody has a name yet.</p>
         )}
         <ul className="flex flex-wrap gap-1.5">
-          {list?.players.map(({ player, name }) => (
+          {players?.map(({ player, name }) => (
             <li
               key={player}
               data-testid={testIds.player}
@@ -75,8 +102,13 @@ export function NamesList({
                 onFocus={() => {
                   focused.current = player;
                 }}
+                // Not when the button goes: the name it was is what the list then takes the focus for.
                 onBlur={(event) => {
-                  if (event.relatedTarget !== null) focused.current = null;
+                  if (event.target.isConnected) focused.current = null;
+                }}
+                // A held Enter is one press.
+                onKeyDown={(event) => {
+                  if (event.repeat) event.preventDefault();
                 }}
                 // A double click's second would take the new name away too.
                 onClick={(event) => {

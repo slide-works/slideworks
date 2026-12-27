@@ -30,6 +30,7 @@ export function StartPanel({
         deckId={deckId}
         slide={slide}
         count={quiz.ready}
+        wall={quiz.wall}
         busy={busy}
         onRename={onRename}
         testIds={IDS}

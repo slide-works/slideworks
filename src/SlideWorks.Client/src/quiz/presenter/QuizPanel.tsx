@@ -113,6 +113,7 @@ export function QuizPanel({
                 deckId={deckId}
                 slide={view.slide}
                 count={quiz.ready}
+                wall={quiz.wall}
                 busy={busy}
                 onRename={control.rename}
                 testIds={QUIZ_PANEL_STAGE_TEST_IDS}
