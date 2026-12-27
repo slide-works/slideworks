@@ -49,6 +49,8 @@ export type QuizControlValue = {
   keys: QuizActions['keys'];
   run(action: QuizActionId): void;
   busy: boolean;
+  // No press or key acts yet: a press was just made, or the quiz has just moved.
+  held: boolean;
   // The call on its way, if any.
   pending: QuizCallId | null;
   error: string | null;
@@ -96,13 +98,17 @@ export function useQuizControl(deckId: string): QuizControlValue {
   const quiz = view?.quiz ?? null;
   const actions = quiz === null ? null : quizActions(quiz, show.steps);
 
+  // Read synchronously by a press, and as state so the buttons can say it.
   const guarded = useRef(false);
+  const [held, setHeld] = useState(false);
   const guardTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const guard = useCallback((ms = GUARD_MS) => {
     guarded.current = true;
+    setHeld(true);
     clearTimeout(guardTimer.current);
     guardTimer.current = setTimeout(() => {
       guarded.current = false;
+      setHeld(false);
     }, ms);
   }, []);
   useEffect(() => () => clearTimeout(guardTimer.current), []);
@@ -211,6 +217,7 @@ export function useQuizControl(deckId: string): QuizControlValue {
       if (take()) void run(action);
     },
     busy,
+    held,
     pending,
     error,
     press(button) {

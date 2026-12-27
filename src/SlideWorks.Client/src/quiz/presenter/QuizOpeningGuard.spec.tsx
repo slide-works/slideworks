@@ -36,12 +36,15 @@ for (const [on, ids] of [
     pushPollControl(hub, view('open', 1, 200));
     await expect(page.getByTestId(ids.close)).toBeVisible();
     await page.clock.runFor(900);
-    await page.getByTestId(ids.close).click();
+    // The button says it takes no press, so only a forced click reaches it.
+    await expect(page.getByTestId(ids.close)).toHaveAttribute('aria-disabled', 'true');
+    await page.getByTestId(ids.close).click({ force: true });
     // The remote has no keys.
     if (on === 'panel') await page.keyboard.press('p');
     expect(calls()).toEqual([]);
 
     await page.clock.runFor(200);
+    await expect(page.getByTestId(ids.close)).not.toHaveAttribute('aria-disabled');
     await page.getByTestId(ids.close).click();
     await expect.poll(calls).toEqual(['close']);
   });
@@ -65,5 +68,29 @@ for (const [on, ids] of [
     await settle(page);
     await page.getByTestId(ids.close).click();
     await expect.poll(calls).toEqual(['start', 'close']);
+  });
+
+  test(`says it takes no press for 500 ms after a move, without dimming (${on})`, async ({
+    mount,
+    page,
+  }) => {
+    const { hub } = await stubs(page, view('open', 1));
+    await page.clock.install({ time: 0 });
+    await mount(presenter(on));
+    const close = page.getByTestId(ids.close);
+    await expect(close).toBeVisible();
+    await expect(close).not.toHaveAttribute('aria-disabled');
+    await page.clock.pauseAt(10_000);
+
+    pushPollControl(hub, view('closedAnswered', 1, 200));
+    const answer = page.getByTestId(ids.answer);
+    await expect(answer).toHaveAttribute('aria-disabled', 'true');
+    await expect(answer).toHaveCSS('opacity', '1');
+    await answer.focus();
+    await page.clock.runFor(400);
+    await expect(answer).toHaveAttribute('aria-disabled', 'true');
+    await page.clock.runFor(200);
+    await expect(answer).not.toHaveAttribute('aria-disabled');
+    await expect(answer).toBeFocused();
   });
 }

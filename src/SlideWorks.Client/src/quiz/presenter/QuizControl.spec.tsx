@@ -300,8 +300,9 @@ test('lets go of a call the quiz has moved on from, without a word', async ({ mo
   api.setControl(closed);
   pushPollControl(hub, closed);
   await expect(page.getByTestId(PANEL.answer)).toBeVisible();
-  await expect(page.getByTestId(PANEL.answer)).not.toHaveAttribute('aria-disabled', 'true');
+  // Past the guard the move set, so only the call that was let go of could still hold the button.
   await settle(page);
+  await expect(page.getByTestId(PANEL.answer)).not.toHaveAttribute('aria-disabled', 'true');
   await page.getByTestId(PANEL.answer).click();
   await expect.poll(() => api.calls.map((call) => call.call)).toEqual(['answer']);
 
@@ -366,7 +367,7 @@ for (const on of ['panel', 'strip'] as const) {
     await page.getByTestId(ids.close).click();
     pushPollControl(hub, closed);
     await expect(page.getByTestId(ids.answer)).toBeVisible();
-    await page.getByTestId(ids.answer).click();
+    await page.getByTestId(ids.answer).click({ force: true });
     expect(api.calls.map((call) => call.call)).toEqual(['close']);
 
     // A double click's second click does nothing however late it comes.

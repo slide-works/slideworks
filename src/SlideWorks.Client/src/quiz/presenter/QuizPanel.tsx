@@ -8,6 +8,7 @@ import { StartPanel } from './panel/StartPanel';
 import { QUIZ_PANEL_STAGE_TEST_IDS } from './panel/testIds';
 import { WinnersPanel } from './panel/WinnersPanel';
 import { QuizConfirm } from './QuizConfirm';
+import { QuizHeldContext } from './QuizHeldContext';
 import { QuizKeyHint } from './QuizKeyHint';
 import { quizSettingsWords, quizStateWord, QUIZ_IDLE } from './quizWords';
 import type { QuizPanelStageProps } from './stageProps';
@@ -94,18 +95,20 @@ export function QuizPanel({
                 {quizSettingsWords(quiz)}
               </span>
             </div>
-            <Stage
-              deckId={deckId}
-              slide={view.slide}
-              view={view}
-              quiz={quiz}
-              buttons={buttons}
-              busy={busy}
-              pending={pending}
-              onPress={control.press}
-              onRename={control.rename}
-              keyHint={<QuizKeyHint keys={control.keys} waiting={quiz.phase === 'waiting'} />}
-            />
+            <QuizHeldContext value={control.held}>
+              <Stage
+                deckId={deckId}
+                slide={view.slide}
+                view={view}
+                quiz={quiz}
+                buttons={buttons}
+                busy={busy}
+                pending={pending}
+                onPress={control.press}
+                onRename={control.rename}
+                keyHint={<QuizKeyHint keys={control.keys} waiting={quiz.phase === 'waiting'} />}
+              />
+            </QuizHeldContext>
             {/* The start screen lists the names itself. */}
             {quiz.stage !== 'start' && (
               <NamesToggle

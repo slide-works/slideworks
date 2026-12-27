@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { TimeLeft } from '../../time/presenter/TimeLeft';
 import { remoteQuizOf } from '../slides/roomQuiz';
 import { QuizConfirm } from './QuizConfirm';
+import { QuizHeldContext } from './QuizHeldContext';
 import { quizStateWord, QUIZ_IDLE } from './quizWords';
 import { BoardStrip } from './remote/BoardStrip';
 import { QuestionStrip } from './remote/QuestionStrip';
@@ -75,19 +76,21 @@ export function QuizStrip({ deckId }: { deckId: string }) {
             </span>
             {view.clock && <TimeLeft clock={view.clock} />}
           </div>
-          <Stage
-            deckId={deckId}
-            slide={view.slide}
-            quiz={safe}
-            question={view.question}
-            options={view.options}
-            answered={view.answered}
-            buttons={buttons}
-            busy={busy}
-            pending={pending}
-            onPress={control.press}
-            onRename={control.rename}
-          />
+          <QuizHeldContext value={control.held}>
+            <Stage
+              deckId={deckId}
+              slide={view.slide}
+              quiz={safe}
+              question={view.question}
+              options={view.options}
+              answered={view.answered}
+              buttons={buttons}
+              busy={busy}
+              pending={pending}
+              onPress={control.press}
+              onRename={control.rename}
+            />
+          </QuizHeldContext>
         </>
       )}
       {/* Laid over the slide preview, as on a poll (PollStrip): a row here would be under the fold, or move the buttons. */}

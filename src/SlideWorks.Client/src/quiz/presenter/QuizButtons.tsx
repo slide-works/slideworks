@@ -1,8 +1,10 @@
+import { useContext } from 'react';
 import type { QuizActionId, QuizButton } from './quizActions';
+import { QuizHeldContext } from './QuizHeldContext';
 import { QUIZ_PENDING, type QuizCallId } from './quizMessages';
 
 const BASE =
-  'min-h-11 rounded-[9px] border px-3 py-1.5 text-center text-xs leading-tight font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-300 aria-disabled:opacity-60 forced-colors:border-2';
+  'min-h-11 rounded-[9px] border px-3 py-1.5 text-center text-xs leading-tight font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-300 aria-busy:opacity-60 forced-colors:border-2';
 
 const TONES: Readonly<Record<QuizButton['tone'], string>> = {
   primary: 'border-transparent bg-[#3b5bdb] text-white',
@@ -26,6 +28,7 @@ export function QuizButtons({
   pending?: QuizCallId | null;
   onPress(button: QuizButton): void;
 }) {
+  const held = useContext(QuizHeldContext);
   return (
     <div className="flex flex-wrap gap-1.5">
       {buttons.map((button) => (
@@ -36,7 +39,7 @@ export function QuizButtons({
           data-testid={testIds[button.action]}
           aria-busy={busy || undefined}
           // Not `disabled`, which would drop the focus of the button that was pressed.
-          aria-disabled={busy || undefined}
+          aria-disabled={busy || held || undefined}
           className={`${BASE} flex-1 ${TONES[button.tone]}`}
           // A double click's second lands on whatever has taken the button's place.
           onClick={(event) => {
