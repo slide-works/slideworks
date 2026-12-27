@@ -115,8 +115,10 @@ test('OpenCard_WhenTheCallerPassesANewCallback_ShouldNotTellItAgain', async ({ m
   await component.update(cards());
   await component.unmount();
 
-  await expect.poll(() => [cloud, answer]).toEqual([
-    [false, true, false],
-    [false, true, false],
-  ]);
+  await expect
+    .poll(() => [cloud, answer])
+    .toEqual([
+      [false, true, false],
+      [false, true, false],
+    ]);
 });
