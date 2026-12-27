@@ -125,17 +125,17 @@ test('an accepted upload saves the draft with the layout', async ({ mount, page 
 
 test('replacing the files returns the layout to Needs review', async ({ mount, page }) => {
   const before = [{ name: 'bar-chart', file: layoutReview.asset }];
+  // The preview reads the review too, in no set order, so the answer goes by the files and not by the count.
+  let replaced = false;
   const { tab, picker, requests } = await open(page, mount, {
     get: draftWith(before),
     save: { json: withLayout('bar-chart', 'new-tok0') },
-    layoutReview: [
-      { json: { ...layoutReview, approved: true } },
-      { json: { ...layoutReview, approved: false } },
-    ],
+    layoutReview: () => ({ json: { ...layoutReview, approved: !replaced } }),
   });
   const row = tab.getByTestId('custom-layout-row');
   await expect(row.getByTestId('custom-layout-status')).toHaveText('Approved');
 
+  replaced = true;
   await picker.setInputFiles(files());
 
   await expect(row.getByTestId('custom-layout-status')).toHaveText('Needs review');
