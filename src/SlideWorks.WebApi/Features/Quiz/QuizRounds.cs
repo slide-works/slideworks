@@ -52,8 +52,9 @@ public class QuizRounds(
 
     public async Task<PollControlView> StartAsync(string deckId, int slide, QuizActionRequest at)
     {
-        await using (var transaction = await LockedAsync(deckId))
+        await using (var transaction = await db.Database.BeginTransactionAsync())
         {
+            await LockDeckAsync(deckId);
             var on = await QuestionOnScreenAsync(deckId, slide, at);
             if (on.Phase == QuizPhase.Waiting)
             {
@@ -78,8 +79,9 @@ public class QuizRounds(
     public async Task<PollControlView?> CloseAsync(string deckId, int slide, QuizActionRequest at)
     {
         bool readable;
-        await using (var transaction = await LockedAsync(deckId))
+        await using (var transaction = await db.Database.BeginTransactionAsync())
         {
+            await LockDeckAsync(deckId);
             var row = await SlideAtAsync(deckId, slide);
             readable = await FindAsync(deckId, slide, row) != null;
             var session = await LiveSessionAsync(deckId);
@@ -114,8 +116,9 @@ public class QuizRounds(
         {
             throw new BadRequestException($"seconds: must be {ADDED_SECONDS}");
         }
-        await using (var transaction = await LockedAsync(deckId))
+        await using (var transaction = await db.Database.BeginTransactionAsync())
         {
+            await LockDeckAsync(deckId);
             var on = await QuestionOnScreenAsync(deckId, slide, new QuizActionRequest(at.Run, at.Question));
             if (on.Phase != QuizPhase.Open)
             {
@@ -141,8 +144,9 @@ public class QuizRounds(
     public async Task<PollControlView> ShowAnswerAsync(string deckId, int slide, QuizActionRequest at)
     {
         bool shown;
-        await using (var transaction = await LockedAsync(deckId))
+        await using (var transaction = await db.Database.BeginTransactionAsync())
         {
+            await LockDeckAsync(deckId);
             var on = await QuestionOnScreenAsync(deckId, slide, at);
             if (on.Phase is not (QuizPhase.Closed or QuizPhase.Shown))
             {
@@ -162,8 +166,9 @@ public class QuizRounds(
 
     public async Task<PollControlView> ReplayAsync(string deckId, int slide, QuizActionRequest at)
     {
-        await using (var transaction = await LockedAsync(deckId))
+        await using (var transaction = await db.Database.BeginTransactionAsync())
         {
+            await LockDeckAsync(deckId);
             var on = await QuestionOnScreenAsync(deckId, slide, at);
             if (on.Phase is not (QuizPhase.Closed or QuizPhase.Shown))
             {
@@ -180,8 +185,9 @@ public class QuizRounds(
 
     public async Task<PollControlView> AgainAsync(string deckId, int slide, QuizAgainRequest at)
     {
-        await using (var transaction = await LockedAsync(deckId))
+        await using (var transaction = await db.Database.BeginTransactionAsync())
         {
+            await LockDeckAsync(deckId);
             var (quiz, run) = await RunOnScreenAsync(deckId, slide, at.Run);
             if (StepOf(StepsOf(quiz.Slide.SlotsJson), run.Step) is not { Stage: QuizStepStage.Winners })
             {
@@ -199,8 +205,9 @@ public class QuizRounds(
     public async Task ArriveAsync(string deckId, int slide, int step, Func<Task<bool>>? isCurrent = null)
     {
         var publish = new List<int>();
-        await using (var transaction = await LockedAsync(deckId))
+        await using (var transaction = await db.Database.BeginTransactionAsync())
         {
+            await LockDeckAsync(deckId);
             if (isCurrent != null && !await isCurrent())
             {
                 return;
@@ -270,8 +277,9 @@ public class QuizRounds(
         {
             return false;
         }
-        await using (var transaction = await LockedAsync(deckId))
+        await using (var transaction = await db.Database.BeginTransactionAsync())
         {
+            await LockDeckAsync(deckId);
             // Read again under the lock: the presenter or another instance may have opened or dropped it.
             var now = clock.GetUtcNow();
             var round = await db.PollRounds.SingleOrDefaultAsync(r => r.Id == roundId && r.Kind == PollKind.Quiz && r.OpenedAt == null && r.ClosedAt == null);
@@ -302,8 +310,9 @@ public class QuizRounds(
         {
             return false;
         }
-        await using (var transaction = await LockedAsync(deckId))
+        await using (var transaction = await db.Database.BeginTransactionAsync())
         {
+            await LockDeckAsync(deckId);
             // Read again under the lock: the presenter or another instance may have closed it, or added time.
             var round = await db.PollRounds.SingleOrDefaultAsync(r => r.Id == roundId && r.Kind == PollKind.Quiz && r.OpenedAt != null && r.ClosedAt == null);
             if (round?.ClosesAt is not { } closesAt || closesAt + RoundDeadlines.Grace > clock.GetUtcNow() || await LiveSessionAsync(deckId) != round.SessionId)
@@ -311,7 +320,7 @@ public class QuizRounds(
                 return false;
             }
             var ended = await EndRoundAsync(round);
-            await RecordBySystemAsync(deckId, ended.Summary.Replace(" with ", " when time ran out with ", StringComparison.Ordinal));
+            await RecordBySystemAsync(deckId, $"{ended.Closed} when time ran out with {ended.Answers}");
             await transaction.CommitAsync();
         }
         deadlines.Changed();
@@ -335,8 +344,9 @@ public class QuizRounds(
     public async Task EndSessionAsync(string deckId, Guid sessionId)
     {
         Ended ended;
-        await using (var transaction = await LockedAsync(deckId))
+        await using (var transaction = await db.Database.BeginTransactionAsync())
         {
+            await LockDeckAsync(deckId);
             if (await rows.UnclosedAsync(sessionId) is not { } round)
             {
                 return;
@@ -381,21 +391,8 @@ public class QuizRounds(
         }
     }
 
-    // A transaction holding the deck's lock, which every poll write takes first.
-    private async Task<Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction> LockedAsync(string deckId)
-    {
-        var transaction = await db.Database.BeginTransactionAsync();
-        try
-        {
-            await db.LockAsync(Polls.Polls.DeckLock(deckId));
-        }
-        catch
-        {
-            await transaction.DisposeAsync();
-            throw;
-        }
-        return transaction;
-    }
+    // Taken first in every write transaction, as every poll write does.
+    private Task LockDeckAsync(string deckId) => db.LockAsync(Polls.Polls.DeckLock(deckId));
 
     // Read from the rows, so that it holds under the lock: an ended session never comes back.
     private Task<Guid?> LiveSessionAsync(string deckId)
@@ -562,7 +559,7 @@ public class QuizRounds(
         var slide = row.DeletedAt == null ? (int?)row.Position + 1 : null;
         var where = slide == null ? DELETED_SLIDE : $"slide {slide}";
         var answers = answered == 1 ? "1 answer" : $"{answered} answers";
-        return new Ended(slide, $"closed quiz question {round.Question} on {where} with {answers}");
+        return new Ended(slide, $"closed quiz question {round.Question} on {where}", answers);
     }
 
     private static PollFinal FinalOf(PollRound round, QuizContent? content, IReadOnlyList<int> picks)
@@ -599,8 +596,12 @@ public class QuizRounds(
 
     private sealed record SlideRow(Guid Id, string Layout, string SlotsJson);
 
-    // A round that has been closed or dropped: its slide's number, unless that is deleted, and what the change log says.
-    private sealed record Ended(int? Slide, string Summary);
+    // A round that has been closed or dropped: its slide's number, unless that is deleted, and the two halves of what the
+    // change log says of a close.
+    private sealed record Ended(int? Slide, string Closed, string Answers)
+    {
+        public string Summary => $"{Closed} with {Answers}";
+    }
 
     private sealed record OnScreen(QuizSlide Quiz, QuizRun Run, int Question, PollRound? Round, QuizPhase Phase);
 }
