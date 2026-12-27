@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useAnchoredPopover } from './useAnchoredPopover';
 
 export type MoreMenuItem = {
   label: string;
@@ -33,20 +34,7 @@ export function MoreMenu({
   const toggleRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
-  // The menu hangs from the button's right edge, and is moved back in when the button sits too close to a side.
-  useLayoutEffect(() => {
-    const menu = menuRef.current;
-    if (!open || !menu) return;
-    const keepOnScreen = () => {
-      menu.style.translate = '';
-      const { left, right } = menu.getBoundingClientRect();
-      const fromRight = Math.min(0, document.documentElement.clientWidth - 8 - right);
-      menu.style.translate = `${Math.max(8 - left, fromRight)}px`;
-    };
-    keepOnScreen();
-    window.addEventListener('resize', keepOnScreen);
-    return () => window.removeEventListener('resize', keepOnScreen);
-  }, [open]);
+  useAnchoredPopover(open, toggleRef, menuRef);
 
   useEffect(() => {
     if (!open) return;
@@ -90,7 +78,6 @@ export function MoreMenu({
   return (
     <div
       ref={rootRef}
-      className="relative"
       onKeyDown={onKeyDown}
       onBlur={(event) => {
         const next = event.relatedTarget;
@@ -112,9 +99,10 @@ export function MoreMenu({
       {open && (
         <div
           ref={menuRef}
+          popover="manual"
           role="menu"
           aria-label={label}
-          className="absolute right-0 z-20 mt-1 grid w-44 max-w-[calc(100vw-1rem)] gap-0.5 rounded-panel border border-edge bg-panel p-1.5 shadow-lg"
+          className="fixed inset-auto m-0 grid w-44 max-w-[calc(100vw-1rem)] gap-0.5 rounded-panel border border-edge bg-panel p-1.5 shadow-lg"
         >
           {items.map((item) => {
             const Item = item.href === undefined ? 'button' : 'a';

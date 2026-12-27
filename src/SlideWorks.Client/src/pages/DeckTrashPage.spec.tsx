@@ -5,15 +5,25 @@ import type { DeckTrashView } from '../api/types';
 import { GoTo } from '../test-support/GoTo';
 import { LocationProbe } from '../test-support/LocationProbe';
 import { NavigationTypeProbe } from '../test-support/NavigationTypeProbe';
-import { decksLibrary, me } from '../test-support/fixtures/screens';
+import { flatLibrary, me } from '../test-support/fixtures/screens';
 import { stubApi } from '../test-support/stubApi';
 import { DeckTrashPage } from './DeckTrashPage';
 
 const at = { hooksConfig: { route: '/decks/trash' } };
 const trash: DeckTrashView = {
   decks: [
-    { id: 'RestoreDeck01', title: 'Team planning', deletedLabel: 'Deleted 2 min ago' },
-    { id: 'RestoreDeck02', title: 'Quarterly review', deletedLabel: 'Deleted yesterday' },
+    {
+      id: 'RestoreDeck01',
+      title: 'Team planning',
+      deletedLabel: 'Deleted 2 min ago',
+      decksInside: [],
+    },
+    {
+      id: 'RestoreDeck02',
+      title: 'Quarterly review',
+      deletedLabel: 'Deleted yesterday',
+      decksInside: [],
+    },
   ],
 };
 const restorePath = '/api/decks/RestoreDeck01/restore';
@@ -43,7 +53,7 @@ test('Trash_WhenUsingScreenContract_ShouldRenderServerLabelsUnchanged', async ({
   await expect(page.getByTestId('deleted-deck-row')).toContainText('Planning draft');
   await expect(page.getByTestId('deck-deleted-label')).toHaveText('Deleted 5 min ago');
   await expect(page.getByTestId('deck-restore')).toHaveAccessibleName(
-    'Restore deck "Planning draft"',
+    'Restore all 2: "Planning draft" and the decks inside it',
   );
 });
 
@@ -277,7 +287,7 @@ test('Trash_WhenOpenedFromLibrary_ShouldUseRealRouteAndReturnToLibrary', async (
 }) => {
   await stubApi(page, {
     '/api/me': { json: me },
-    '/api/decks': { json: decksLibrary },
+    '/api/decks': { json: flatLibrary },
     '/api/decks/trash': { json: trash },
   });
   await mount(app(), { hooksConfig: { route: '/decks' } });
@@ -296,7 +306,7 @@ test('Trash_WhenRestoreCompletesAfterLeaving_ShouldNotNavigateBack', async ({ mo
   const gate = new Promise<void>((resolve) => (release = resolve));
   await stubApi(page, {
     '/api/me': { json: me },
-    '/api/decks': { json: decksLibrary },
+    '/api/decks': { json: flatLibrary },
     '/api/decks/trash': { json: trash },
   });
   await page.route(`**${restorePath}`, async (route) => {
@@ -321,4 +331,55 @@ test('Trash_WhenRestoreCompletesAfterLeaving_ShouldNotNavigateBack', async ({ mo
   await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
   await expect(page.getByTestId('location')).toHaveText('/decks');
   await expect(page.getByTestId('decks-page')).toBeVisible();
+});
+
+test('Trash_WhenDecksCameTogether_ShouldShowOneRowAndRestoreThemAsOne', async ({ mount, page }) => {
+  const posts: string[] = [];
+  const family: DeckTrashView = {
+    decks: [
+      { ...trash.decks[0], decksInside: ['Session 2', 'Session 1'] },
+      { ...trash.decks[1], decksInside: ['Notes'] },
+    ],
+  };
+  await stubApi(page, { '/api/decks/trash': { json: family } });
+  await page.route('**/api/decks/*/restore', async (route) => {
+    posts.push(new URL(route.request().url()).pathname);
+    await route.fulfill({ status: 204 });
+  });
+  await mount(subject(), at);
+  const rows = page.getByTestId('deleted-deck-row');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText('with 2 decks inside');
+  await expect(rows.nth(1)).toContainText('with 1 deck inside');
+  await expect(rows.nth(1).getByTestId('deck-restore')).toHaveText('Restore all 2');
+  const restore = rows.nth(0).getByTestId('deck-restore');
+  await expect(restore).toHaveText('Restore all 3');
+  await expect(restore).toHaveAccessibleName(
+    'Restore all 3: "Team planning" and the decks inside it',
+  );
+  await restore.click();
+
+  const dialog = page.getByRole('dialog', { name: 'Restore "Team planning"?' });
+  await expect(dialog).toContainText(
+    'These 3 decks will return to your library. Restoring also restores their previous sharing and links.',
+  );
+  await expect(dialog.getByRole('listitem')).toHaveText(['Session 2', 'Session 1']);
+  await expect(page.getByTestId('deck-restore-cancel')).toBeFocused();
+  await expect(page.getByTestId('deck-restore-confirm')).toHaveText('Restore all 3');
+  await page.getByTestId('deck-restore-confirm').click();
+
+  await expect(page.getByTestId('location')).toHaveText('/decks/RestoreDeck01');
+  expect(posts).toEqual([restorePath]);
+});
+
+test('Trash_WhenAnOlderServerLeavesOutDecksInside_ShouldShowEachDeckAlone', async ({
+  mount,
+  page,
+}) => {
+  const decks = trash.decks.map((deck) => ({ ...deck, decksInside: undefined }));
+  await stubApi(page, { '/api/decks/trash': { json: { decks } } });
+  await mount(subject(), at);
+
+  await expect(page.getByTestId('deleted-deck-row')).toHaveCount(2);
+  await expect(page.getByTestId('deck-restore').first()).toHaveText('Restore');
 });

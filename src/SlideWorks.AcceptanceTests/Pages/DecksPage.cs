@@ -53,6 +53,81 @@ public sealed class DecksPage(IPage page)
 
     public static ILocator Present(ILocator row) => row.GetByTestId("deck-present");
 
+    // A deck's rows wherever they are drawn and whoever's it is: the presenter's table, "Shared with you" and Pinned.
+    public ILocator AnyRows => page.GetByTestId("deck-row").Or(page.GetByTestId("shared-row"));
+
+    public ILocator AnyRow(string title) =>
+        AnyRows.Filter(new LocatorFilterOptions
+        {
+            Has = page.GetByTestId("deck-title").Filter(new LocatorFilterOptions { HasTextRegex = new Regex($"^{Regex.Escape(title)}$") }),
+        });
+
+    // The ▸ of a parent's row, its "2 inside" pill, and the line on a deck whose parent its owner can't see.
+    public static ILocator FamilyToggle(ILocator row) => row.GetByTestId("family-toggle");
+
+    public static ILocator FamilyCount(ILocator row) => row.GetByTestId("family-count");
+
+    public static ILocator HiddenParent(ILocator row) => row.GetByTestId("deck-hidden-parent");
+
+    // A part of a row that neither is a link nor a button, to take hold of the row by.
+    private static ILocator Grip(ILocator row) => row.GetByTestId("deck-updated");
+
+    public static ILocator MenuToggle(ILocator row) => row.GetByTestId("row-menu-toggle");
+
+    public ILocator Menu => page.GetByTestId("row-menu");
+
+    // ⋯ → "Inside a deck": choose the parent by its id, then press Move.
+    public async Task PutInsideAsync(ILocator row, string parentId)
+    {
+        await MenuToggle(row).ClickAsync();
+        var section = Menu.GetByTestId("row-inside");
+        await section.GetByTestId("move-select").SelectOptionAsync(parentId);
+        await section.GetByTestId("move-confirm").ClickAsync();
+    }
+
+    // ⋯ → "Delete deck" or "Delete {n} decks", which opens the delete dialog. The part holds only that button.
+    public async Task AskToDeleteAsync(ILocator row)
+    {
+        await MenuToggle(row).ClickAsync();
+        await Menu.GetByTestId("row-delete").ClickAsync();
+    }
+
+    public ILocator DeleteDialog => page.GetByTestId("deck-delete-dialog");
+
+    // The titles the dialog lists as going to Trash with the deck.
+    public ILocator DeleteDialogTitles => DeleteDialog.GetByTestId("deck-title-list");
+
+    public ILocator DeleteConfirm => DeleteDialog.GetByTestId("deck-delete-confirm");
+
+    public ILocator SharedNotice => page.GetByTestId("shared-notice");
+
+    public ILocator Undo => SharedNotice.GetByTestId("shared-notice-undo");
+
+    public ILocator FolderRail => page.GetByTestId("folder-rail");
+
+    // A folder's button in the rail, by its name; the button also says how many decks it holds.
+    public ILocator FolderOption(string name) =>
+        FolderRail.GetByTestId("folder-option").Filter(new LocatorFilterOptions { HasText = name });
+
+    public async Task CreateFolderAsync(string name)
+    {
+        await FolderRail.GetByTestId("folder-new").ClickAsync();
+        var field = FolderRail.GetByTestId("folder-name");
+        await field.FillAsync(name);
+        await field.PressAsync("Enter");
+    }
+
+    // Drags a row onto a target with the mouse. The target is hovered twice: the browser sends dragover, which is what
+    // makes it a drop target, only for a move made after the drag has begun.
+    public async Task DragAsync(ILocator row, ILocator target)
+    {
+        await Grip(row).HoverAsync();
+        await page.Mouse.DownAsync();
+        await target.HoverAsync();
+        await target.HoverAsync();
+        await page.Mouse.UpAsync();
+    }
+
     public async Task GotoAsync() => await page.GotoAsync(PATH);
 
     public ILocator NewDeck => page.GetByTestId("new-deck");

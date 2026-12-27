@@ -51,6 +51,9 @@ public class RenderSessions
         return new RenderSessionResult(token!, _clock.GetUtcNow().Add(RenderTokens.LifetimeOf(purpose)));
     }
 
+    // Whether this request carries any token at all, so a caller can skip reading what it would check one against.
+    public bool CarriesToken => !string.IsNullOrEmpty(_headerToken) || !string.IsNullOrEmpty(_cookieToken);
+
     // True when this request carries a live render token, in the header or the cookie, for this deck.
     public bool AllowsImagesOf(string deckId) => Carries(deckId, DECK_PURPOSES);
 

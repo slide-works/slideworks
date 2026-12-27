@@ -145,6 +145,10 @@ namespace SlideWorks.WebApi.Migrations
                     b.Property<long?>("DeletedAt")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("DeletedWithId")
+                        .HasMaxLength(12)
+                        .HasColumnType("TEXT");
+
                     b.Property<bool>("Draft")
                         .HasColumnType("INTEGER");
 
@@ -164,6 +168,10 @@ namespace SlideWorks.WebApi.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<string>("PaletteTokensJson")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ParentId")
+                        .HasMaxLength(12)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("PartsJson")
@@ -203,12 +211,69 @@ namespace SlideWorks.WebApi.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("DeletedWithId");
+
                     b.HasIndex("JoinCode")
                         .IsUnique();
 
                     b.HasIndex("OwnerId");
 
+                    b.HasIndex("ParentId");
+
                     b.ToTable("Decks");
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.Decks.Folders.DeckFolder", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("CreatedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long?>("DeletedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OwnerId");
+
+                    b.ToTable("DeckFolders", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_DeckFolders_Name_Length", "length(\"Name\") <= 60");
+                        });
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.Decks.Folders.DeckPlacement", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DeckId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("FolderId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("PinnedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("UserId", "DeckId");
+
+                    b.HasIndex("DeckId");
+
+                    b.HasIndex("FolderId");
+
+                    b.ToTable("DeckPlacements", (string)null);
                 });
 
             modelBuilder.Entity("SlideWorks.WebApi.Features.DeviceSessions.Data.DeviceSession", b =>
@@ -2524,6 +2589,35 @@ namespace SlideWorks.WebApi.Migrations
                     b.HasOne("SlideWorks.WebApi.Features.Accounts.User", null)
                         .WithMany()
                         .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.Decks.Folders.DeckFolder", b =>
+                {
+                    b.HasOne("SlideWorks.WebApi.Features.Accounts.User", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.Decks.Folders.DeckPlacement", b =>
+                {
+                    b.HasOne("SlideWorks.WebApi.Features.Decks.Deck", null)
+                        .WithMany()
+                        .HasForeignKey("DeckId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SlideWorks.WebApi.Features.Decks.Folders.DeckFolder", null)
+                        .WithMany()
+                        .HasForeignKey("FolderId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("SlideWorks.WebApi.Features.Accounts.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

@@ -21,7 +21,8 @@ public static class ScreenShapes
 
     public static readonly JsonShapeOptions DecksLibrary = new()
     {
-        NullablePaths = ["decks[].subtitle", "decks[].lastChange", "sharedWithMe[].subtitle", "sharedWithMe[].lastChange", "sharedWithMe[].through", "sharedWithMe[].ownerAvatar.pictureUrl"],
+        NullablePaths = ["decks[].subtitle", "decks[].lastChange", "sharedWithMe[].subtitle", "sharedWithMe[].lastChange", "sharedWithMe[].through", "sharedWithMe[].ownerAvatar.pictureUrl",
+            "decks[].parentId", "decks[].folderId", "decks[].hiddenParentId", "sharedWithMe[].parentId", "sharedWithMe[].folderId"],
     };
 
     // The library's thumbnail (deck-cover.json): the first slide and the deep dives, in the play view's shapes.
@@ -36,6 +37,9 @@ public static class ScreenShapes
     };
 
     public static readonly JsonShapeOptions DecksTrash = new();
+
+    // PUT /api/decks/{id}/parent (deck-move.json): a move out has no parent, and Undo and the notice are not always due.
+    public static readonly JsonShapeOptions DeckMove = new() { NullablePaths = ["parentId", "previousParentId", "previousFolderId", "newAccess"] };
 
     public static readonly JsonShapeOptions DeckPage = new()
     {
@@ -85,7 +89,7 @@ public static class ScreenShapes
         ],
     };
 
-    public static readonly JsonShapeOptions Sharing = new() { NullablePaths = ["lastChange", "owner.avatar.pictureUrl", "people[].name", "people[].avatar", "people[].avatar.pictureUrl", "directory", "directory.lastRead"] };
+    public static readonly JsonShapeOptions Sharing = new() { NullablePaths = ["lastChange", "owner.avatar.pictureUrl", "people[].name", "people[].avatar", "people[].avatar.pictureUrl", "directory", "directory.lastRead", "inside", "inside.title"] };
 
     public static readonly JsonShapeOptions TeamSearch = new() { NullablePaths = ["directory", "directory.lastRead"] };
 
@@ -579,7 +583,9 @@ public static class ScreenShapes
         "quiz-actions.json" => QuizActions,
         "deck-play.json" or "presenter.json" => BuiltInLookFile("", "parts[].caption", "parts[].mark"),
         "deck-page.json" => BuiltInLookFile("", "parts[].caption", "parts[].mark", "findings[].language", "activity[].tool", "activity[].avatar"),
+        "decks-library.json" => DecksLibrary,
         "decks-trash.json" => DecksTrash,
+        "deck-move.json" => DeckMove,
         "card.json" => BuiltInLookFile(),
         "page-preview.json" => PagePreview,
         "deck-print.json" => DeckPrint,

@@ -14,7 +14,13 @@ export function DeckTrashList() {
   useEffect(() => {
     let active = true;
     api.get<DeckTrashView>('/api/decks/trash').then(
-      (view) => active && setTrash({ kind: 'loaded', view }),
+      // During a rolling upgrade a server without parents can answer: each deck comes back alone.
+      (view) =>
+        active &&
+        setTrash({
+          kind: 'loaded',
+          view: { decks: view.decks.map((deck) => Object.assign({ decksInside: [] }, deck)) },
+        }),
       (failure: unknown) =>
         active &&
         setTrash({

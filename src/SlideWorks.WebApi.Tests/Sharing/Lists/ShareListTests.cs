@@ -238,11 +238,15 @@ public class ShareListTests : ApiTestFixture
         var group = await TeamSeed.GroupAsync(Factory, "Payments", email);
         var teamOnly = await SharingApi.CreateDeckAsync(Client);
         var named = await SharingApi.CreateDeckAsync(Client);
+        var kept = await SharingApi.CreateDeckAsync(Client);
         await TeamSeed.DeckGrantAsync(Factory, teamOnly, group);
         await TeamSeed.DeckGrantAsync(Factory, named, group);
+        await TeamSeed.DeckGrantAsync(Factory, kept, group);
+        await SharingApi.PutOkAsync(Client, teamOnly, "named", NewEmail());
         await SharingApi.PutOkAsync(Client, named, "named", email);
 
-        var through = await ThroughAsync(ShareKind.Deck, [teamOnly, named], email);
+        // A private deck's list gives nobody anything, so no team gets them in to the third.
+        var through = await ThroughAsync(ShareKind.Deck, [teamOnly, named, kept], email);
 
         through.ShouldBe(new Dictionary<string, string> { [teamOnly] = "Payments" });
     }

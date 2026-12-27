@@ -170,7 +170,7 @@ public class TeamAccessTests : ApiTestFixture
     }
 
     [Test]
-    public async Task ListDecks_WhenATeamCanEdit_ShouldListTheDeckForAMembersAgent()
+    public async Task ListDecks_WhenATeamCanReadOrEdit_ShouldSayWhichForAMembersAgent()
     {
         var member = TestUser.NewApproved();
         var editable = await DeckAsync("named");
@@ -183,7 +183,9 @@ public class TeamAccessTests : ApiTestFixture
         var (isError, result) = await agent.CallToolAsync("list_decks");
 
         isError.ShouldBeFalse();
-        result.GetProperty("decks").EnumerateArray().Select(d => d.GetProperty("id").GetString()).ShouldBe([editable]);
+        result.GetProperty("decks").EnumerateArray()
+            .Select(d => (d.GetProperty("id").GetString(), d.GetProperty("access").GetString()))
+            .ShouldBe([(editable, "write"), (readable, "read")], ignoreOrder: true);
     }
 
     [Test]

@@ -57,10 +57,11 @@ and one other thing at a time, so large previews take turns. Page previews, pict
 ## Share cards and rendering
 
 - **The share card is rendered by the server.** `GET /api/cards/{id}.png` is anonymous and returns a 1200×630 PNG for
-  link previews. Only a deck shared by link gets its own card, with its title. A private deck, a named-viewer deck or an
-  unknown id gets the generic card and never starts a deck render. If the renderer is unavailable or times out, the
-  route answers 503 with `Retry-After`. If a deck's card fails to render (for example a broken logo), the route serves
-  the generic card. `GET /d/{id}/{slug}` serves the player with Open Graph tags that point at the card. With server
+  link previews. Only a deck that anyone with the link can open gets its own card, with its title. That is a deck shared
+  by link, or one inside a [parent deck](deck-groups.md) shared by link, even if the deck itself is private or
+  named-viewer. Any other deck, or an unknown id, gets the generic card and never starts a deck render. If the
+  renderer is unavailable or times out, the route answers 503 with `Retry-After`. If a deck's card fails to render (for
+  example a broken logo), the route serves the generic card. `GET /d/{id}/{slug}` serves the player with Open Graph tags that point at the card. With server
   previews on, the card is drawn from the queue.
 - **The image carries Chromium for server-drawn pictures** (share cards, deck previews and checks,
   and with server previews on, page previews and `image_guide` pictures). The Dockerfile installs it with the Playwright

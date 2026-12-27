@@ -42,6 +42,8 @@ public class ShareListDirectoryOffTests : ApiTestFixture
         var team = await TeamSeed.GroupAsync(Factory, "Payments", email);
         var deck = await SharingApi.CreateDeckAsync(Client);
         await TeamSeed.DeckGrantAsync(Factory, deck, team);
+        // A private deck names no team whatever the directory does.
+        await SharingApi.PutOkAsync(Client, deck, "named", "someone@recipient.example");
         await using var scope = Factory.Services.CreateAsyncScope();
 
         var through = await scope.ServiceProvider.GetRequiredService<IShareList>().ThroughAsync(ShareKind.Deck, [deck], email);

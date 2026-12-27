@@ -1,6 +1,7 @@
 using System.Text.Json;
 using SlideWorks.Core.Slides;
 using SlideWorks.WebApi.Tests.Mcp;
+using SlideWorks.WebApi.Tests.Sharing;
 using SlideWorks.WebApi.Tests.Support;
 
 namespace SlideWorks.WebApi.Tests.Decks;
@@ -206,12 +207,12 @@ public class DeckReadToolsTests : ApiTestFixture
 
         var structured = result.GetProperty("structuredContent");
         structured.ValueKind.ShouldBe(JsonValueKind.Object);
-        structured.EnumerateObject().Select(p => p.Name).ShouldBe(["decks"]);
+        structured.EnumerateObject().Select(p => p.Name).ShouldBe(["decks", "folders"]);
         McpWire.TextOf(result).ShouldContain("\"sharing\":\"private\"", Case.Sensitive);
         var decks = structured.GetProperty("decks").EnumerateArray().ToList();
         decks.Select(d => d.GetProperty("id").GetString()).ShouldBe([second, first]);
         decks.Select(d => d.GetProperty("id").GetString()).ShouldNotContain(alexDeck);
-        decks[0].EnumerateObject().Select(p => p.Name).ShouldBe(["id", "slug", "title", "subtitle", "slideCount", "sharing", "url", "updatedLabel", "access"]);
+        decks[0].EnumerateObject().Select(p => p.Name).ShouldBe(["id", "slug", "title", "subtitle", "slideCount", "sharing", "url", "updatedLabel", "access", "parent", "folder", "pinned", "hidden_parent"]);
         decks[0].GetProperty("access").GetString().ShouldBe("owner");
         decks[0].GetProperty("title").GetString().ShouldBe("Second deck");
         decks[0].GetProperty("slideCount").GetInt32().ShouldBe(1);
@@ -219,6 +220,29 @@ public class DeckReadToolsTests : ApiTestFixture
         decks[0].GetProperty("url").GetString().ShouldBe($"{TestAppFactory.PUBLIC_URL}/d/{second}/second-deck");
         decks[0].GetProperty("updatedLabel").GetString().ShouldBe("just now");
         decks[1].GetProperty("updatedLabel").GetString().ShouldBe("10 min ago");
+    }
+
+    [Test]
+    public async Task ListDecks_WhenADeckIsSharedViewOnly_ShouldListItAsRead()
+    {
+        var reader = TestUser.NewApproved();
+        await using var sam = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
+        var deck = await DeckSeed.CreateDeckAsync(sam, "To read");
+        await SharingApi.PutOkAsync(Client, deck, "named", reader.Email);
+        await using var agent = await McpTestClient.ConnectAsAsync(Factory, reader);
+
+        var (isError, json) = await agent.CallToolAsync("list_decks");
+        var (readIsRefused, refusal) = await agent.CallToolAsync("get_deck", new { deck });
+        var message = await McpWire.SendAsync(Factory, agent.Tokens.AccessToken, """{"jsonrpc":"2.0","id":7,"method":"tools/list","params":{}}""");
+
+        isError.ShouldBeFalse(json.ToString());
+        var row = json.GetProperty("decks").EnumerateArray().ShouldHaveSingleItem();
+        (row.GetProperty("id").GetString(), row.GetProperty("access").GetString()).ShouldBe((deck, "read"));
+        readIsRefused.ShouldBeTrue();
+        refusal.GetString().ShouldBe("Deck not found");
+        message.GetProperty("result").GetProperty("tools").EnumerateArray()
+            .Single(t => t.GetProperty("name").GetString() == "list_decks")
+            .GetProperty("description").GetString()!.ShouldContain("view-only ones too");
     }
 
     private static async Task<string> ToolErrorAsync(McpTestClient agent, object args)

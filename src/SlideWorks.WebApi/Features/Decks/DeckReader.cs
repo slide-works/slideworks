@@ -10,8 +10,8 @@ using SlideWorks.WebApi.Features.Live;
 using SlideWorks.WebApi.Features.Look;
 using SlideWorks.WebApi.Features.Qa.Data;
 using SlideWorks.WebApi.Features.Sharing;
+using SlideWorks.WebApi.Features.Sharing.Sources;
 using SlideWorks.WebApi.Features.Slides;
-using SlideWorks.WebApi.Features.TeamDirectory;
 using SlideWorks.WebApi.Features.Templates;
 using SlideWorks.WebApi.Features.Translations;
 using SlideWorks.WebApi.Infrastructure;
@@ -34,7 +34,8 @@ public class DeckReader(
     IDeckTranslations translations,
     TranslationsSummary translationsSummary,
     TranslationMerge merge,
-    IGroupMembership membership)
+    IDeckSources sources,
+    DeckQueries queries)
 {
     public const string NOT_FOUND = "Deck not found";
 
@@ -79,12 +80,13 @@ public class DeckReader(
     }
 
     // For the render API (behind a render token) and the card cache only (L9): the play view with the deck's revision
-    // and sharing, and no access check. An unknown deck is 404 "Deck not found". Only the render page passes a language (K9);
+    // and the level of its reach, so a deck inside a parent shared by link is a link deck, and no access check. An unknown deck is 404 "Deck not found". Only the render page passes a language (K9);
     // the card, print and PDF stay on the primary.
     public async Task<DeckForRender> ReadForRenderAsync(string deckId, string? language = null)
     {
         var deck = await db.Decks.AsNoTracking().SingleOrDefaultAsync(d => d.Id == deckId) ?? throw new NotFoundException(NOT_FOUND);
-        return new DeckForRender(await PlayAsync(deck, isOwner: false, sharedWithMe: false, language), deck.Subtitle, deck.Revision, deck.Sharing);
+        var reach = (await sources.ReachAsync([deckId])).GetValueOrDefault(deckId) ?? throw new NotFoundException(NOT_FOUND);
+        return new DeckForRender(await PlayAsync(deck, isOwner: false, sharedWithMe: false, language), deck.Subtitle, deck.Revision, reach.Level);
     }
 
     // The owner or a person with write (C5), or an agent acting for either: the slides carry notes and revisions. While
@@ -97,6 +99,7 @@ public class DeckReader(
             throw new NotFoundException(NOT_FOUND);
         }
         var deck = await LoadDeckAsync(deckId);
+        var standing = await queries.StandingAsync(deck);
         var translationSettings = await translations.ForDeckAsync(deckId);
         var translated = RequestedLanguage.For(translationSettings, language);
         var slides = await LiveSlidesAsync(deckId);
@@ -108,8 +111,8 @@ public class DeckReader(
         IReadOnlyList<LineView>? LinesOf(Slide slide) =>
             translated is null ? null : TranslationMerge.For(slide, template, translationSettings, translated).Lines;
         return summary
-            ? GetDeckSummary.From(deck, slides, template, url, settings, reactions, translationsView, LinesOf)
-            : GetDeckResult.From(deck, slides, template, url, settings, reactions, translationsView, LinesOf);
+            ? GetDeckSummary.From(deck, standing, slides, template, url, settings, reactions, translationsView, LinesOf)
+            : GetDeckResult.From(deck, standing, slides, template, url, settings, reactions, translationsView, LinesOf);
     }
 
     // Each session's reaction totals per slide of this deck, newest session first. The totals are rows of the Q&A feature,
@@ -145,19 +148,10 @@ public class DeckReader(
         return DeckPlayView.From(deck, slides, looks.Of(deck, snapshot.Template), await joinViews.ForAsync(deck), isOwner, sharedWithMe);
     }
 
-    // The rule behind Shared with you on the Decks page (DeckQueries): a person named on a deck that isn't private, or on a
-    // team it is shared with, whether it is shared by name or by link. The caller has already ruled out people who may present it, its owner among them.
+    // The rule behind Shared with you on the Decks page: IDeckSources.IsNamedToAsync, for a person signed in as themselves.
+    // The caller has already ruled out people who may present the deck, its owner among them.
     private async Task<bool> IsSharedWithMeAsync(Deck deck)
-    {
-        if (actor.Kind != ActorKind.Person || actor.Email is null || deck.Sharing == DeckSharing.Private)
-        {
-            return false;
-        }
-        var email = ViewerEmails.Normalize(actor.Email);
-        var teams = membership.GroupIdsOf(email);
-        return await db.DeckViewers.AnyAsync(v => v.DeckId == deck.Id && v.Email == email)
-            || await db.DeckGroupGrants.AnyAsync(g => g.DeckId == deck.Id && g.RemovedAt == null && teams.Contains(g.GroupId));
-    }
+        => actor.Kind == ActorKind.Person && actor.Email is not null && await sources.IsNamedToAsync(deck.Id, actor.Email);
 
     private Task<Deck> LoadDeckAsync(string deckId) => db.RequireDeckAsync(deckId, tracking: false);
 

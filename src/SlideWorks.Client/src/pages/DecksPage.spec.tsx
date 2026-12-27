@@ -7,7 +7,7 @@ import {
   looksPaletteOf,
   looksTemplateOf,
 } from '../test-support/fixtures/lookViewOf';
-import { deckCover, decksLibrary } from '../test-support/fixtures/screens';
+import { deckCover, flatLibrary } from '../test-support/fixtures/screens';
 import { stubApi } from '../test-support/stubApi';
 import { DecksPage } from './DecksPage';
 
@@ -20,7 +20,7 @@ const looks: LooksView = {
 };
 
 test('lists decks with last change by agent via mcp', async ({ mount, page }) => {
-  await stubApi(page, { '/api/decks': { json: decksLibrary } });
+  await stubApi(page, { '/api/decks': { json: flatLibrary } });
   await mount(<DecksPage />, route);
 
   const rows = page.getByTestId('decks-table').getByTestId('deck-row');
@@ -56,9 +56,9 @@ test('a person change on your own deck reads You, whatever name the server sends
   mount,
   page,
 }) => {
-  const [first] = decksLibrary.decks;
+  const [first] = flatLibrary.decks;
   const view: DecksLibraryView = {
-    ...decksLibrary,
+    ...flatLibrary,
     decks: [
       {
         ...first,
@@ -77,7 +77,7 @@ test('a person change on your own deck reads You, whatever name the server sends
 
 test('connect banner copies mcp url', async ({ mount, page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-  await stubApi(page, { '/api/decks': { json: decksLibrary } });
+  await stubApi(page, { '/api/decks': { json: flatLibrary } });
   await mount(<DecksPage />, route);
 
   const banner = page.getByTestId('connect-banner');
@@ -98,7 +98,7 @@ test('connect banner falls back to select and copy when the browser has no clipb
   await page.evaluate(() =>
     Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true }),
   );
-  await stubApi(page, { '/api/decks': { json: decksLibrary } });
+  await stubApi(page, { '/api/decks': { json: flatLibrary } });
   await mount(<DecksPage />, route);
 
   const banner = page.getByTestId('connect-banner');
@@ -119,7 +119,7 @@ test('connect banner falls back to select and copy when the clipboard refuses', 
       configurable: true,
     }),
   );
-  await stubApi(page, { '/api/decks': { json: decksLibrary } });
+  await stubApi(page, { '/api/decks': { json: flatLibrary } });
   await mount(<DecksPage />, route);
 
   const banner = page.getByTestId('connect-banner');
@@ -129,8 +129,8 @@ test('connect banner falls back to select and copy when the clipboard refuses', 
 
 test('connect banner hides once an agent has connected', async ({ mount, page }) => {
   const view: DecksLibraryView = {
-    ...decksLibrary,
-    connect: { ...decksLibrary.connect, show: false },
+    ...flatLibrary,
+    connect: { ...flatLibrary.connect, show: false },
   };
   await stubApi(page, { '/api/decks': { json: view } });
   await mount(<DecksPage />, route);
@@ -140,7 +140,7 @@ test('connect banner hides once an agent has connected', async ({ mount, page })
 });
 
 test('shared with you rows open the player', async ({ mount, page }) => {
-  await stubApi(page, { '/api/decks': { json: decksLibrary } });
+  await stubApi(page, { '/api/decks': { json: flatLibrary } });
   await mount(
     <LocationProbe>
       <DecksPage />
@@ -169,7 +169,7 @@ test('new deck posts and navigates', async ({ mount, page }) => {
         json: { id: 'N3wDeck0Id12', slug: 'team-retro', playUrl: '/d/N3wDeck0Id12/team-retro' },
       });
     }
-    return request.fulfill({ json: decksLibrary });
+    return request.fulfill({ json: flatLibrary });
   });
   await mount(
     <LocationProbe>
@@ -191,7 +191,7 @@ test('new deck shows the server error', async ({ mount, page }) => {
   await page.route('**/api/decks', (request) =>
     request.request().method() === 'POST'
       ? request.fulfill({ status: 400, json: { error: 'Title is required.' } })
-      : request.fulfill({ json: decksLibrary }),
+      : request.fulfill({ json: flatLibrary }),
   );
   await mount(<DecksPage />, route);
 
@@ -203,7 +203,7 @@ test('new deck shows the server error', async ({ mount, page }) => {
 });
 
 test('new deck cancel puts focus back on new deck', async ({ mount, page }) => {
-  await stubApi(page, { '/api/decks': { json: decksLibrary }, '/api/looks': { json: looks } });
+  await stubApi(page, { '/api/decks': { json: flatLibrary }, '/api/looks': { json: looks } });
   await mount(<DecksPage />, route);
 
   await page.getByTestId('new-deck').click();
@@ -219,7 +219,7 @@ test('a failed new deck puts focus back on the title', async ({ mount, page }) =
   await page.route('**/api/decks', (request) =>
     request.request().method() === 'POST'
       ? request.fulfill({ status: 400, json: { error: 'Title is required.' } })
-      : request.fulfill({ json: decksLibrary }),
+      : request.fulfill({ json: flatLibrary }),
   );
   await mount(<DecksPage />, route);
 
@@ -235,7 +235,7 @@ test('a failed new deck puts focus back on the title', async ({ mount, page }) =
 });
 
 test('the page has one h1, named tables and a labelled present column', async ({ mount, page }) => {
-  await stubApi(page, { '/api/decks': { json: decksLibrary } });
+  await stubApi(page, { '/api/decks': { json: flatLibrary } });
   await mount(<DecksPage />, route);
 
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Decks');
@@ -250,7 +250,7 @@ test('the page has one h1, named tables and a labelled present column', async ({
 });
 
 test('empty state', async ({ mount, page }) => {
-  const view: DecksLibraryView = { ...decksLibrary, decks: [], sharedWithMe: [] };
+  const view: DecksLibraryView = { ...flatLibrary, decks: [], sharedWithMe: [] };
   await stubApi(page, { '/api/decks': { json: view } });
   await mount(<DecksPage />, route);
 
@@ -266,7 +266,7 @@ test('empty state', async ({ mount, page }) => {
 });
 
 test('search filters rows', async ({ mount, page }) => {
-  await stubApi(page, { '/api/decks': { json: decksLibrary } });
+  await stubApi(page, { '/api/decks': { json: flatLibrary } });
   await mount(<DecksPage />, route);
   await expect(page.getByTestId('deck-row')).toHaveCount(2);
 
@@ -291,7 +291,7 @@ test('a picture that failed to load is asked for again when the row comes back',
   page,
 }) => {
   await stubApi(page, {
-    '/api/decks': { json: decksLibrary },
+    '/api/decks': { json: flatLibrary },
     '/api/decks/*/cover': { status: 500, json: { error: 'Something went wrong.' } },
   });
   await mount(<DecksPage />, route);
@@ -326,7 +326,7 @@ test('api unreachable shows message', async ({ mount, page }) => {
 test('decks library screenshot', async ({ mount, page }) => {
   await page.setViewportSize({ width: 1200, height: 640 });
   await stubApi(page, {
-    '/api/decks': { json: decksLibrary },
+    '/api/decks': { json: flatLibrary },
     '/api/decks/*/cover': { json: deckCover },
   });
   const component = await mount(<DecksPage />, route);
@@ -338,7 +338,7 @@ test('decks library screenshot', async ({ mount, page }) => {
 test('opens the New deck dialog on the template the address names', async ({ mount, page }) => {
   const mine = { ...looks.templates[1], ref: 'tpl_Mine00000001', name: 'tpl_Mine00000001' };
   await stubApi(page, {
-    '/api/decks': { json: decksLibrary },
+    '/api/decks': { json: flatLibrary },
     '/api/looks': { json: { ...looks, templates: [...looks.templates, mine] } },
   });
   await mount(
@@ -357,7 +357,7 @@ test('an address naming a template the person cannot pick opens on the default',
   mount,
   page,
 }) => {
-  await stubApi(page, { '/api/decks': { json: decksLibrary }, '/api/looks': { json: looks } });
+  await stubApi(page, { '/api/decks': { json: flatLibrary }, '/api/looks': { json: looks } });
   await mount(<DecksPage />, { hooksConfig: { route: '/decks?template=tpl_Nobody000009' } });
 
   await expect(page.getByRole('radio', { name: /^Talk/ })).toBeChecked();
@@ -367,7 +367,7 @@ test('an address naming a template the person cannot pick opens on the default',
 });
 
 test('DecksPage_WhenADeckIsSharedOnlyWithTeams_ShouldSayTheTeams', async ({ mount, page }) => {
-  const [deck] = decksLibrary.decks;
+  const [deck] = flatLibrary.decks;
   const shared = (id: string, teamCount: number) => ({
     ...deck,
     id,
@@ -377,7 +377,7 @@ test('DecksPage_WhenADeckIsSharedOnlyWithTeams_ShouldSayTheTeams', async ({ moun
   });
   await stubApi(page, {
     '/api/decks': {
-      json: { ...decksLibrary, decks: [shared('a', 1), shared('b', 2), shared('c', 0)] },
+      json: { ...flatLibrary, decks: [shared('a', 1), shared('b', 2), shared('c', 0)] },
     },
   });
   await mount(<DecksPage />, route);
@@ -388,7 +388,7 @@ test('DecksPage_WhenADeckIsSharedOnlyWithTeams_ShouldSayTheTeams', async ({ moun
 test('screenshot: decks library with no decks yet', async ({ mount, page }) => {
   await page.setViewportSize({ width: 1200, height: 640 });
   await stubApi(page, {
-    '/api/decks': { json: { ...decksLibrary, decks: [], sharedWithMe: [] } },
+    '/api/decks': { json: { ...flatLibrary, decks: [], sharedWithMe: [] } },
   });
   const component = await mount(<DecksPage />, route);
   await expect(page.getByTestId('decks-empty')).toBeVisible();
@@ -399,7 +399,7 @@ test('screenshot: decks library with no decks yet', async ({ mount, page }) => {
 
 test('the two tables pad their cells alike on a narrow laptop', async ({ mount, page }) => {
   await page.setViewportSize({ width: 1200, height: 640 });
-  await stubApi(page, { '/api/decks': { json: decksLibrary } });
+  await stubApi(page, { '/api/decks': { json: flatLibrary } });
   await mount(<DecksPage />, route);
 
   const mine = page.getByTestId('decks-table').getByRole('columnheader', { name: 'Deck' });

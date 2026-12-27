@@ -60,25 +60,47 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
   // Latest wins: every read takes the next number, and only the newest read's
   // answer is shown, so a re-read (DeckChanged, a sharing save) that overlaps
   // another or outlives a move to another deck never lands an older snapshot.
+  // A read overtaken by another settles when that one does.
   const latest = useRef(0);
+  const newest = useRef({ seq: 0, settled: Promise.resolve() });
+  // The deck whose delete dialog asked for its list again. Until a read of it works or the dialog closes, one that fails
+  // leaves it shown, and the dialog with it. A deck that is gone still says so.
+  const keepShown = useRef<string | null>(null);
 
   const read = useCallback(() => {
     const seq = ++latest.current;
     const show = (next: Load) => {
       if (seq === latest.current) setResult({ id, load: next });
     };
-    return api.get<DeckPageView>(`/api/decks/${encodeURIComponent(id)}`).then(
-      (view) => show({ kind: 'loaded', view }),
+    const answered = api.get<DeckPageView>(`/api/decks/${encodeURIComponent(id)}`).then(
+      (view) => {
+        if (seq === latest.current) keepShown.current = null;
+        // During a rolling upgrade a server without parents can answer: it has no decks inside.
+        show({ kind: 'loaded', view: { ...view, decksInside: view.decksInside ?? [] } });
+      },
       (error: unknown) => {
         if (error instanceof ApiError && error.status === 404) show({ kind: 'notFound' });
-        else
+        else if (keepShown.current !== id)
           show({
             kind: 'failed',
             message: error instanceof ApiError ? error.message : "Can't reach SlideWorks.",
           });
       },
     );
+    const settled: Promise<void> = answered.then(() =>
+      newest.current.seq > seq ? newest.current.settled : undefined,
+    );
+    newest.current = { seq, settled };
+    return settled;
   }, [id]);
+
+  const readForDelete = useCallback(() => {
+    keepShown.current = id;
+    return read();
+  }, [id, read]);
+  const onDeleteClosed = useCallback(() => {
+    keepShown.current = null;
+  }, []);
 
   const reReadOnJoin = useReReadOnJoin(read, latest);
 
@@ -208,6 +230,8 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
         view={view}
         onShare={() => setSharing(true)}
         onDeleted={onDeleted}
+        reread={readForDelete}
+        onDeleteClosed={onDeleteClosed}
         onTalkLengthSaved={() => void read()}
       />
       {/* Only a deck with a quiz slide asks: the page is for people who can present, and knows its layouts. */}

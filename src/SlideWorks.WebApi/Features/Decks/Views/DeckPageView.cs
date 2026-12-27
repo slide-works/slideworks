@@ -9,7 +9,8 @@ namespace SlideWorks.WebApi.Features.Decks.Views;
 // Activity is newest first, at most 50 entries. Revision is the deck's change counter; Look is the deck's look with its
 // chrome overrides and contrast summary (L6). CanEdit says whether the caller may edit the deck and Access is "owner", "write"
 // or "read" (C4); IsOwner keeps its meaning. TalkMinutes is the deck's talk length, null without one.
-// OwnerName and OwnerAvatar say whose deck it is.
+// OwnerName and OwnerAvatar say whose deck it is. DecksInside is the live decks inside, newest change first, and is empty
+// for anyone but the owner (C8).
 public sealed record DeckPageView(
     string Id,
     string Slug,
@@ -29,4 +30,5 @@ public sealed record DeckPageView(
     IReadOnlyList<SlideFinding> Findings,
     int? TalkMinutes,
     string OwnerName,
-    AvatarView OwnerAvatar);
+    AvatarView OwnerAvatar,
+    IReadOnlyList<DeckInsideRow> DecksInside);

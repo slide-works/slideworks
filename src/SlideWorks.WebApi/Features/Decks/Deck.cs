@@ -30,6 +30,12 @@ public class Deck
 
     public DateTimeOffset? DeletedAt { get; set; }
 
+    // The deck this one is inside, or null. One level deep, and the two may have different owners. No foreign key.
+    public string? ParentId { get; set; }
+
+    // The parent this deck went to Trash with, so restoring that parent brings it back, or null. No foreign key.
+    public string? DeletedWithId { get; set; }
+
     // The deck's look (L5): a template and a palette by name, from the template and palette catalogues.
     public required string Template { get; set; }
 

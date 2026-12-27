@@ -11,6 +11,7 @@ using SlideWorks.WebApi.Realtime;
 using SlideWorks.WebApi.Tests.Decks;
 using SlideWorks.WebApi.Tests.Sharing;
 using SlideWorks.WebApi.Tests.Support;
+using SlideWorks.WebApi.Tests.Support.Storage;
 
 namespace SlideWorks.WebApi.Tests.Templates;
 
@@ -20,6 +21,11 @@ namespace SlideWorks.WebApi.Tests.Templates;
 public class UpdateMyDecksTests : ApiTestFixture
 {
     private const string MANIFEST = """{"name":"Northwind"}""";
+
+    private readonly LockNames _names = new();
+
+    protected override Action<IServiceCollection>? ConfigureTestServices
+        => services => services.ConfigureAppDbContext(options => options.AddInterceptors(_names));
 
     [Test]
     public async Task Update_WhenIOwnThreeDecks_ShouldMoveThemAndLogEach()
@@ -188,6 +194,27 @@ public class UpdateMyDecksTests : ApiTestFixture
         received.Reader.TryRead(out _).ShouldBeFalse();
     }
 
+    [Test]
+    public async Task Update_ShouldLockTheDecksInOrdinalOrder()
+    {
+        if (!TestDb.IsPostgres)
+        {
+            Assert.Ignore("Only Postgres takes named locks.");
+        }
+        var template = await PublishedTwiceAsync();
+        // A database collation puts "alpha" before "Zulu"; ordinal order puts the capital first.
+        string[] ids = ["alphaDeck001", "ZuluDeck0001"];
+        foreach (var (id, joinCode) in ids.Zip(["900001", "900002"]))
+        {
+            await CopyOntoAsync(await DeckOnAsync(Client, template, 1), id, joinCode);
+        }
+        _names.Clear();
+
+        await RunAsync(Client, template);
+
+        _names.Taken.Where(name => ids.Any(id => name == $"deck:{id}")).ShouldBe(["deck:ZuluDeck0001", "deck:alphaDeck001"]);
+    }
+
     private static string Route(string template) => $"/api/templates/{template}/update-my-decks";
 
     private async Task<string> PublishedTwiceAsync(DeckSharing access = DeckSharing.Private)
@@ -230,6 +257,18 @@ public class UpdateMyDecksTests : ApiTestFixture
             .SetProperty(d => d.Palette, d => palette ?? d.Palette));
         moved.ShouldBe(1);
         return deck;
+    }
+
+    // A second row of this deck under a chosen id: the routes only make random ones.
+    private async Task CopyOntoAsync(string deck, string id, string joinCode)
+    {
+        var row = await RowAsync(deck);
+        row.Id = id;
+        row.JoinCode = joinCode;
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        db.Decks.Add(row);
+        await db.SaveChangesAsync();
     }
 
     private async Task<Deck> RowAsync(string deck)

@@ -199,10 +199,10 @@ public class WriteAccessTests : ApiTestFixture
         await SharePeopleAsync(deck, "named", ("write", TestUser.Alex), ("read", TestUser.Mira));
         var again = (await AccessInLibraryAsync(alex, deck), await AccessInLibraryAsync(mira, deck), await AccessInAgentListAsync(alexAgent, deck), await AccessInAgentListAsync(miraAgent, deck));
 
-        named.ShouldBe(("write", "read", "write", null));
+        named.ShouldBe(("write", "read", "write", "read"));
         paused.ShouldBe((null, null, null, null));
-        link.ShouldBe(("write", "read", "write", null));
-        again.ShouldBe(("write", "read", "write", null));
+        link.ShouldBe(("write", "read", "write", "read"));
+        again.ShouldBe(("write", "read", "write", "read"));
     }
 
     private async Task SharePeopleAsync(string deck, string level, params (string Access, TestUser Person)[] people)

@@ -14,6 +14,8 @@ using SlideWorks.WebApi.Features.Accounts.Profile;
 using SlideWorks.WebApi.Features.Accounts.Profile.Views;
 using SlideWorks.WebApi.Features.Activity;
 using SlideWorks.WebApi.Features.Decks;
+using SlideWorks.WebApi.Features.Decks.Families;
+using SlideWorks.WebApi.Features.Decks.Folders.Views;
 using SlideWorks.WebApi.Features.Decks.Views;
 using SlideWorks.WebApi.Features.DeviceSessions.Views;
 using SlideWorks.WebApi.Features.Join.Views;
@@ -40,25 +42,56 @@ public class ScreenRecordShapeTests : ApiTestFixture
     public void DecksLibrary_ShouldMatchContract()
     {
         var example = Example("decks-library.json");
+        var folders = example.GetProperty("folders").Deserialize<IReadOnlyList<DeckFolderView>>(AppJsonOptions())!;
+        DateTimeOffset At(string list, int index) => example.GetProperty(list)[index].GetProperty("updatedAt").GetDateTimeOffset();
+        var leadership = folders[0].Id;
+        var onboarding = folders[1].Id;
+        const string PARENT = "Q4pRv8sT2wXz";
         var view = new DecksLibraryView(
             [
                 new DeckRow("7Kq2xYp9LmQa", "ship-smaller", "Ship smaller", "Team offsite · draft", 16,
                     LastChange.From(Entry("Claude", ActorKind.Agent, ActorVia.Mcp, "add_slide", "added slide 16"), isOwner: true),
-                    DeckSharing.Link, 0, "2 min ago", "/d/7Kq2xYp9LmQa/ship-smaller", 0),
-                new DeckRow("Q4pRv8sT2wXz", "q4-platform-review", "Q4 platform review", "Leadership update", 22,
+                    DeckSharing.Link, 0, "2 min ago", "/d/7Kq2xYp9LmQa/ship-smaller", 0, null, null, true, At("decks", 0), null),
+                new DeckRow(PARENT, "q4-platform-review", "Q4 platform review", "Leadership update", 22,
                     LastChange.From(Entry("You", ActorKind.Person, ActorVia.Web, null, "changed sharing"), isOwner: true),
-                    DeckSharing.Named, 3, "1 h ago", "/d/Q4pRv8sT2wXz/q4-platform-review", 1),
+                    DeckSharing.Named, 3, "1 h ago", "/d/Q4pRv8sT2wXz/q4-platform-review", 1, null, leadership, false, At("decks", 1), null),
+                new DeckRow("Ax7mNc4VqB2e", "q4-appendix", "Q4 appendix", "Backup numbers", 8,
+                    LastChange.From(Entry("You", ActorKind.Person, ActorVia.Web, null, "renamed the deck"), isOwner: true),
+                    DeckSharing.Named, 3, "Yesterday", "/d/Ax7mNc4VqB2e/q4-appendix", 1, PARENT, null, false, At("decks", 2), null),
+                new DeckRow("Bd8uPd2tKm5R", "board-update", "Board update", "For the steering group", 10,
+                    LastChange.From(Entry("You", ActorKind.Person, ActorVia.Web, null, "added slide 10"), isOwner: true),
+                    DeckSharing.Named, 1, "3 days ago", "/d/Bd8uPd2tKm5R/board-update", 0, null, leadership, false, At("decks", 3), "Hp6nTr2VbK8s"),
             ],
             [
                 SharedDeckRow.From(
                     new DeckRow("Ob3nWk1Jn9Ef", "onboarding-week-one", "Onboarding: week one", "For new joiners", 12,
                         LastChange.From(Entry("Cursor", ActorKind.Agent, ActorVia.Mcp, "set_notes", "updated notes"), isOwner: true),
-                        DeckSharing.Named, 5, "Yesterday", "/d/Ob3nWk1Jn9Ef/onboarding-week-one", 1),
+                        DeckSharing.Named, 5, "Yesterday", "/d/Ob3nWk1Jn9Ef/onboarding-week-one", 1, null, onboarding, false, At("sharedWithMe", 0), null),
                     "Alex Chen",
                     new AvatarView("AC", "violet", "https://slideworks.example/avatars/alex-chen.png"),
                     "read",
-                    "Payments platform"),
+                    "Payments platform",
+                    canTakeOut: false),
+                SharedDeckRow.From(
+                    new DeckRow("Cs7tR1mQ9wLp", "q4-customer-stories", "Q4 customer stories", "Three case studies", 9,
+                        LastChange.From(Entry("Mira Okafor", ActorKind.Person, ActorVia.Web, null, "added slide 9"), isOwner: true),
+                        DeckSharing.Named, 4, "2 days ago", "/d/Cs7tR1mQ9wLp/q4-customer-stories", 1, PARENT, null, false, At("sharedWithMe", 1), null),
+                    "Mira Okafor",
+                    new AvatarView("MO", "teal", "https://slideworks.example/avatars/mira-okafor.png"),
+                    "write",
+                    through: null,
+                    canTakeOut: true),
+                SharedDeckRow.From(
+                    new DeckRow("Rc5kLv8Nd2Qs", "release-checklist", "Release checklist", "Before every release", 6,
+                        LastChange.From(Entry("Alex Chen", ActorKind.Person, ActorVia.Web, null, "changed the title"), isOwner: true),
+                        DeckSharing.Named, 2, "3 days ago", "/d/Rc5kLv8Nd2Qs/release-checklist", 0, null, null, true, At("sharedWithMe", 2), null),
+                    "Alex Chen",
+                    new AvatarView("AC", "violet", "https://slideworks.example/avatars/alex-chen.png"),
+                    "read",
+                    through: null,
+                    canTakeOut: false),
             ],
+            folders,
             new ConnectAgent(Show: true, McpUrl: "https://slideworks.example/mcp"));
 
         var json = Serialise(view);
@@ -70,8 +103,8 @@ public class ScreenRecordShapeTests : ApiTestFixture
     [Test]
     public void DecksLibrary_WhenOptionalFieldsAreNull_ShouldMatchContract()
     {
-        var row = new DeckRow("7Kq2xYp9LmQa", "ship-smaller", "Ship smaller", null, 0, null, DeckSharing.Private, 0, "just now", "/d/7Kq2xYp9LmQa/ship-smaller", 0);
-        var view = new DecksLibraryView([row], [SharedDeckRow.From(row, "Alex Chen", new AvatarView("AC", "violet", null), "read", through: null)], new ConnectAgent(false, "https://slideworks.example/mcp"));
+        var row = new DeckRow("7Kq2xYp9LmQa", "ship-smaller", "Ship smaller", null, 0, null, DeckSharing.Private, 0, "just now", "/d/7Kq2xYp9LmQa/ship-smaller", 0, null, null, false, Clock.GetUtcNow(), null);
+        var view = new DecksLibraryView([row], [SharedDeckRow.From(row, "Alex Chen", new AvatarView("AC", "violet", null), "read", through: null, canTakeOut: false)], [], new ConnectAgent(false, "https://slideworks.example/mcp"));
 
         var json = Serialise(view);
 
@@ -124,7 +157,8 @@ public class ScreenRecordShapeTests : ApiTestFixture
             example.GetProperty("findings").Deserialize<IReadOnlyList<SlideFinding>>(AppJsonOptions())!,
             TalkMinutes: 30,
             "Sam Rivera",
-            sam);
+            sam,
+            example.GetProperty("decksInside").Deserialize<IReadOnlyList<DeckInsideRow>>(AppJsonOptions())!);
 
         var json = Serialise(view);
 
@@ -139,7 +173,7 @@ public class ScreenRecordShapeTests : ApiTestFixture
         var slide = DeckPageSlide.From(deck, new Slide { DeckId = deck.Id, Layout = "bullets", SlotsJson = """{ "items": ["One"] }""" }, Workshop);
         var view = new DeckPageView(deck.Id, deck.Slug, deck.Title, null, 0, false, false, "read", "/d/7Kq2xYp9LmQa/ship-smaller",
             new JoinView("482913", "482 913", "https://slideworks.live/482913", "slideworks.live", false), SharingSummary.From(DeckSharing.Private, 0, 0), [], LookViews.ForPage(deck, Workshop, Palettes), [slide],
-            [ActivityRow.From(Entry("Sam Rivera", ActorKind.Person, ActorVia.Web, null, "created the deck"), "just now", isOwner: true, viewerId: null)], [], TalkMinutes: null, "Sam Rivera", new AvatarView("SR", "teal", null));
+            [ActivityRow.From(Entry("Sam Rivera", ActorKind.Person, ActorVia.Web, null, "created the deck"), "just now", isOwner: true, viewerId: null)], [], TalkMinutes: null, "Sam Rivera", new AvatarView("SR", "teal", null), []);
 
         var json = Serialise(view);
 
@@ -203,13 +237,41 @@ public class ScreenRecordShapeTests : ApiTestFixture
                 new SharingPersonView("mira@team.example", null, null, "read"),
             ],
             [new SharingTeamView("grp_Pm4tQx8Vn2Ra", "Payments platform", "read", 14, 12, false)],
-            new DirectoryView("Team directory", "20 minutes ago", false));
+            new DirectoryView("Team directory", "20 minutes ago", false),
+            DecksInside: 0,
+            Inside: new SharingInsideView("Planning series", SharingSummary.From(DeckSharing.Named, 3, 1)));
 
         var json = Serialise(view);
 
         JsonShape.AssertMatches(json, "sharing.json", ScreenShapes.Sharing);
         SameJson(json, example).ShouldBeTrue(Differs(json, example));
-        JsonShape.AssertMatches(Serialise(view with { LastChange = null, Viewers = [], People = [], Teams = [], Directory = null }), "sharing.json", ScreenShapes.Sharing);
+        JsonShape.AssertMatches(Serialise(view with { LastChange = null, Viewers = [], People = [], Teams = [], Directory = null, Inside = null }), "sharing.json", ScreenShapes.Sharing);
+        JsonShape.AssertMatches(Serialise(view with { Inside = view.Inside! with { Title = null } }), "sharing.json", ScreenShapes.Sharing);
+    }
+
+    [Test]
+    public void DecksTrash_ShouldMatchContract()
+    {
+        var example = Example("decks-trash.json");
+        var view = new DecksTrashView([new DeletedDeckRow("7Kq2xYp9LmQa", "Planning draft", "Deleted 5 min ago", ["Planning appendix"])]);
+
+        var json = Serialise(view);
+
+        JsonShape.AssertMatches(json, "decks-trash.json", ScreenShapes.DecksTrash);
+        SameJson(json, example).ShouldBeTrue(Differs(json, example));
+    }
+
+    [Test]
+    public void DeckMove_ShouldMatchContract()
+    {
+        var example = Example("deck-move.json");
+        var view = new DeckMoveResult("Q4pRv8sT2wXz", "7Kq2xYp9LmQa", "fld_7Hn2Qw9LpXc4", SharingSummary.From(DeckSharing.Named, 3, 1));
+
+        var json = Serialise(view);
+
+        JsonShape.AssertMatches(json, "deck-move.json", ScreenShapes.DeckMove);
+        SameJson(json, example).ShouldBeTrue(Differs(json, example));
+        JsonShape.AssertMatches(Serialise(new DeckMoveResult(null, null, null, null)), "deck-move.json", ScreenShapes.DeckMove);
     }
 
     // The PUT body is { level, viewers }, read with the app's JSON options.

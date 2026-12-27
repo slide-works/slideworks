@@ -14,7 +14,14 @@ import {
 import { pages } from './test-support/fixtures/pages';
 import { adminTranslations } from './test-support/fixtures/adminTranslations';
 import { playbookEditor, playbooks } from './test-support/fixtures/playbooks';
-import { adminUsers, deckPage, decksLibrary, me, profile } from './test-support/fixtures/screens';
+import {
+  adminUsers,
+  decksLibrary,
+  deckPage,
+  flatLibrary,
+  me,
+  profile,
+} from './test-support/fixtures/screens';
 import { templateEditor, templates } from './test-support/fixtures/templates';
 import { stubApi } from './test-support/stubApi';
 import { stubPagesApi } from './test-support/stubPagesApi';
@@ -28,11 +35,11 @@ const TITLE = `${LONG} and the plan for the next four quarters`;
 const EMAIL = 'maximiliane.vanderbergen-oyelaran@platform-engineering.example-organisation.test';
 const admin = { ...me, name: LONG, email: EMAIL, isAdmin: true, pendingRequests: 12 };
 
-const [deck] = decksLibrary.decks;
-const [shared] = decksLibrary.sharedWithMe;
+const [deck] = flatLibrary.decks;
+const [shared] = flatLibrary.sharedWithMe;
 const library = {
-  ...decksLibrary,
-  decks: [{ ...deck, title: TITLE, subtitle: LONG }, ...decksLibrary.decks.slice(1)],
+  ...flatLibrary,
+  decks: [{ ...deck, title: TITLE, subtitle: LONG }, ...flatLibrary.decks.slice(1)],
   sharedWithMe: [{ ...shared, title: TITLE, ownerName: LONG, through: LONG }],
 };
 const renamed = <T extends { name: string; shortName: string }>(row: T): T => ({
@@ -65,7 +72,11 @@ async function open(
     '/api/looks': { json: looks },
     '/api/admin/translations': { json: adminTranslations },
     '/api/decks/trash': {
-      json: { decks: [{ id: 'RestoreDeck01', title: TITLE, deletedLabel: 'Deleted 2 min ago' }] },
+      json: {
+        decks: [
+          { id: 'RestoreDeck01', title: TITLE, deletedLabel: 'Deleted 2 min ago', decksInside: [] },
+        ],
+      },
     },
     '/api/admin/users': { json: people },
     '/api/me/profile': {
@@ -79,7 +90,7 @@ async function open(
   });
   if (!long) {
     await stubApi(page, {
-      '/api/decks': { json: decksLibrary },
+      '/api/decks': { json: flatLibrary },
       '/api/admin/users': { json: adminUsers },
     });
     await stubTemplatesApi(page);
@@ -420,3 +431,47 @@ test('a long deck title takes two lines at most', async ({ mount, page }) => {
 
   expect(Math.round(lines)).toBeLessThanOrEqual(2);
 });
+
+// Folders, pins, a family and shared rows among own ones, with names that have nowhere to break.
+const grouped = {
+  ...decksLibrary,
+  folders: decksLibrary.folders.map((folder) => ({ ...folder, name: LONG })),
+  decks: decksLibrary.decks.map((row) => ({ ...row, title: TITLE, subtitle: LONG })),
+  sharedWithMe: decksLibrary.sharedWithMe.map((row) => ({
+    ...row,
+    title: TITLE,
+    ownerName: LONG,
+    through: LONG,
+  })),
+};
+
+for (const width of [360, 320]) {
+  for (const text of [100, 200]) {
+    test(`/decks grouped, with a family open, fits ${width} px at ${text}% text`, async ({
+      mount,
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 740 });
+      await stubApi(page, { '/api/me': { json: admin }, '/api/decks': { json: grouped } });
+      await mount(<AppRoutes />, { hooksConfig: { route: '/decks' } });
+      await page.addStyleTag({ content: `html { font-size: ${text}% }` });
+      await fontsLoaded(page);
+
+      await page.getByTestId('family-toggle').click();
+      await expect(page.locator('tr[data-deck-id]')).toHaveCount(7);
+      expect(await pageWidth(page)).toBeLessThanOrEqual(width);
+      // No title is squeezed away by the toggle and the picture beside it.
+      const titles = await page
+        .getByTestId('deck-title')
+        .evaluateAll((all) => all.map((title) => title.getBoundingClientRect().width));
+      expect(titles).toHaveLength(7);
+      expect(Math.min(...titles)).toBeGreaterThan(100);
+      await page.getByTestId('decks-search').fill('quarterly');
+      await expect(page.getByTestId('deck-folder').first()).toBeVisible();
+      expect(await pageWidth(page)).toBeLessThanOrEqual(width);
+
+      await page.getByTestId('row-menu-toggle').first().click();
+      await inside(page.getByTestId('row-menu'), width);
+    });
+  }
+}

@@ -9,6 +9,7 @@ using SlideWorks.Core.TranslationEngine;
 using SlideWorks.WebApi.Features.Accounts;
 using SlideWorks.WebApi.Features.Activity;
 using SlideWorks.WebApi.Features.Decks;
+using SlideWorks.WebApi.Features.Decks.Folders;
 using SlideWorks.WebApi.Features.DeviceSessions.Data;
 using SlideWorks.WebApi.Features.Images;
 using SlideWorks.WebApi.Features.Live;
@@ -163,6 +164,10 @@ public abstract class AppDbContext(DbContextOptions options) : DbContext(options
 
     public DbSet<DirectorySyncRun> DirectorySyncRuns => Set<DirectorySyncRun>();
 
+    public DbSet<DeckFolder> DeckFolders => Set<DeckFolder>();
+
+    public DbSet<DeckPlacement> DeckPlacements => Set<DeckPlacement>();
+
     // The SQL spelling of a boolean in a filter or check: SQLite stores 0 and 1, Postgres has TRUE and FALSE.
     protected abstract string BoolSql(bool value);
 
@@ -192,6 +197,11 @@ public abstract class AppDbContext(DbContextOptions options) : DbContext(options
             deck.HasIndex(d => d.OwnerId);
             deck.Property(d => d.JoinCode).HasMaxLength(6);
             deck.HasIndex(d => d.JoinCode).IsUnique();
+            // No foreign key on either: adding one makes SQLite rebuild Decks, which most tables point at.
+            deck.Property(d => d.ParentId).HasMaxLength(DeckIds.LENGTH);
+            deck.HasIndex(d => d.ParentId);
+            deck.Property(d => d.DeletedWithId).HasMaxLength(DeckIds.LENGTH);
+            deck.HasIndex(d => d.DeletedWithId);
         });
 
         modelBuilder.Entity<Slide>(slide =>
@@ -256,6 +266,7 @@ public abstract class AppDbContext(DbContextOptions options) : DbContext(options
         ConfigurePageFiles(modelBuilder);
         ConfigureOpenResponses(modelBuilder);
         ConfigureTeamDirectory(modelBuilder);
+        ConfigureDeckFolders(modelBuilder);
 
         modelBuilder.Entity<OAuthClientRow>(client => client.HasKey(c => c.ClientId));
 
@@ -864,6 +875,31 @@ public abstract class AppDbContext(DbContextOptions options) : DbContext(options
             });
             run.Property(r => r.Result).HasConversion<string>().HasMaxLength(16);
             run.Property(r => r.Message).HasMaxLength(DirectorySyncRun.MESSAGE_MAX);
+        });
+    }
+
+    // Folders and placements belong to one person. Nothing cascades: a folder is soft-deleted, a placement is updated, and
+    // app code removes neither.
+    private static void ConfigureDeckFolders(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<DeckFolder>(folder =>
+        {
+            // SQLite ignores a column's length, so the limit is a check.
+            folder.ToTable("DeckFolders", table =>
+                table.HasCheckConstraint("CK_DeckFolders_Name_Length", $"length(\"Name\") <= {DeckFolder.NAME_MAX}"));
+            folder.Property(f => f.Id).HasMaxLength(DeckFolder.ID_PREFIX.Length + DeckIds.LENGTH);
+            folder.Property(f => f.Name).HasMaxLength(DeckFolder.NAME_MAX);
+            folder.HasOne<User>().WithMany().HasForeignKey(f => f.OwnerId).OnDelete(DeleteBehavior.Restrict);
+            folder.HasIndex(f => f.OwnerId);
+        });
+
+        modelBuilder.Entity<DeckPlacement>(placement =>
+        {
+            placement.ToTable("DeckPlacements");
+            placement.HasKey(p => new { p.UserId, p.DeckId });
+            placement.HasOne<User>().WithMany().HasForeignKey(p => p.UserId).OnDelete(DeleteBehavior.Restrict);
+            placement.HasOne<Deck>().WithMany().HasForeignKey(p => p.DeckId).OnDelete(DeleteBehavior.Restrict);
+            placement.HasOne<DeckFolder>().WithMany().HasForeignKey(p => p.FolderId).OnDelete(DeleteBehavior.Restrict);
         });
     }
 
