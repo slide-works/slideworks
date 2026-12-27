@@ -1,0 +1,113 @@
+/* The winners (dark): second, first and third, standing on one line. */
+
+.body {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.body:global(.sw-body) {
+  margin-top: var(--sw-space-4);
+}
+
+.nobody {
+  margin: 0;
+  font: 800 50px/1.2 var(--sw-font-head);
+  text-align: center;
+}
+
+.podium {
+  display: grid;
+  grid-template-columns: repeat(3, 440px);
+  justify-content: center;
+  align-items: end;
+  gap: 34px;
+}
+
+.podium:global(.sw-body) {
+  margin-top: var(--sw-space-4);
+}
+
+.step {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  text-align: center;
+}
+
+/* A hidden place keeps the height of a name with its points, so a reveal moves no other block. */
+.named,
+.unnamed {
+  min-height: 127px;
+}
+
+.named {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: end;
+  gap: var(--sw-space-2);
+}
+
+/* One line, cut at the name's own end, and tall enough for marks above and below. */
+.who {
+  overflow: hidden;
+  font: 800 50px/1.5 var(--sw-font-head);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.unnamed {
+  align-self: end;
+  color: var(--sw-muted);
+  line-height: 127px;
+}
+
+.points {
+  color: var(--sw-muted);
+  font: 500 32px/1.2 var(--sw-font-body);
+}
+
+.block {
+  display: grid;
+  place-items: center;
+  height: 160px;
+  border: 2px solid var(--sw-grid);
+  border-radius: 18px 18px 0 0;
+  background: var(--sw-chip);
+  font: 800 100px/1 var(--sw-font-head);
+}
+
+.step[data-place='1'] .block {
+  height: 330px;
+}
+
+.step[data-place='2'] .block {
+  height: 230px;
+}
+
+.step[data-first] .block {
+  border-color: var(--sw-accent);
+  background: var(--sw-accent);
+  color: var(--sw-on-accent);
+}
+
+.foot {
+  composes: foot from '../../slides/layouts/PollLayout.module.css';
+}
+
+.people {
+  composes: answered from '../../slides/layouts/PollLayout.module.css';
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .named {
+    animation: rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(40px);
+  }
+}

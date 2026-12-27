@@ -5,6 +5,7 @@ public sealed class QuizSlidePlaces(IPage page)
 {
     private ILocator Root => page.GetByTestId("layout-quiz");
 
+    // The top three. The places, names and points below list the biggest climb's after theirs.
     public ILocator BoardRows => Root.GetByTestId("quiz-board-row");
 
     public ILocator BoardPlaces => Root.GetByTestId("quiz-board-place");

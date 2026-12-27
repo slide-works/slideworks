@@ -1,0 +1,113 @@
+/* The leaderboard (light): three large rows, then the biggest climb. */
+
+.body {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.body:global(.sw-body) {
+  margin-top: var(--sw-space-4);
+}
+
+.rows {
+  display: grid;
+  gap: 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 90px 620px minmax(0, 1fr) 190px 120px;
+  gap: 26px;
+  align-items: center;
+  font: 600 40px/1.2 var(--sw-font-body);
+}
+
+.place {
+  color: var(--sw-accent-text);
+  font: 800 50px/1 var(--sw-font-head);
+}
+
+/* One line, cut at the name's own end, and still at the column's left edge when it reads right to left. The line is
+   tall enough for marks above and below, which the cut would otherwise clip. */
+.name {
+  overflow: hidden;
+  line-height: 1.5;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.track {
+  height: 84px;
+  overflow: hidden;
+  border: 2px solid var(--sw-grid);
+  border-radius: 14px;
+  background: var(--sw-chip);
+}
+
+.track i {
+  display: block;
+  height: 100%;
+  background: var(--sw-accent-light);
+}
+
+.points {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.points b {
+  display: block;
+  font: 800 46px/1 var(--sw-font-head);
+}
+
+.points small {
+  display: block;
+  color: var(--sw-muted);
+  font: 500 24px/1.2 var(--sw-font-body);
+}
+
+.moved {
+  color: var(--sw-muted);
+  font: 600 28px/1 var(--sw-font-body);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.moved[data-up] {
+  color: var(--sw-good-ink);
+}
+
+.climb {
+  margin: var(--sw-space-3) 0 var(--sw-space-2);
+  color: var(--sw-muted);
+  font: 700 28px/1 var(--sw-font-body);
+}
+
+.nobody {
+  margin: 0;
+  font: 800 50px/1.2 var(--sw-font-head);
+  text-align: center;
+}
+
+.foot {
+  composes: foot from '../../slides/layouts/PollLayout.module.css';
+}
+
+.people {
+  composes: answered from '../../slides/layouts/PollLayout.module.css';
+}
+
+.own {
+  composes: notes from '../../slides/layouts/PollLayout.module.css';
+}
+
+@media (forced-colors: active) {
+  .track i {
+    background: CanvasText;
+  }
+}
