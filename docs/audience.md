@@ -199,7 +199,7 @@ You can take a name away with the ✕ beside it. The presenter window lists the 
 
 Under the name box, a phone says that everyone in the room can see the name, and that the presenter can see what the guest answers, which is kept with the talk. Under a question it says "Your first tap counts." and that the presenter can see it. The privacy sheet on the phone says the same things, and that outside a quiz the presenter sees totals, not who answered what.
 
-A phone shows its own points and place once an answer is shown or a leaderboard is up, and at the winners after all three places are out. It never shows other people's names.
+A phone shows its own points and place once an answer is shown or a leaderboard is up, and at the winners after all three places are out. While nobody has a point, it shows no place. It never shows other people's names.
 
 ### What is kept, and who can read it
 
@@ -235,6 +235,7 @@ One `add_slide` call makes the whole quiz. As in the examples above, the deck id
 
 - `correct` has one number for each question, counted from 1. On a true-or-false question, 1 is True and 2 is False. It is required. `scoring` and `limit` default as in the table above, and `limit` is 5 to 600 seconds. `opens` is `onArrival` (the default) or `manual`.
 - The correct answers never go in `slots`.
+- `title` has to fit three lines on the start screen.
 - `leaderboard` can't be set on the last question, which the winners follow.
 - `add_slides` takes the same `quiz` object on each quiz entry.
 
