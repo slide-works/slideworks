@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react';
+import { useState, type KeyboardEvent, type ReactElement } from 'react';
 import { modelColour, modelLetters } from './modelColours';
 import { ADMIN_TRANSLATIONS_TEST_IDS as IDS } from './testIds';
 import type {
@@ -17,6 +17,25 @@ const FALLBACK_CLASS = 'outline-2 -outline-offset-2 outline-warn';
 const SHORT_CODES: Record<string, string> = { 'zh-Hans': 'SC', 'zh-Hant': 'TC' };
 
 const pairKey = (a: string, b: string) => `${a}\u0000${b}`;
+
+// A cell's place in the upper triangle: the column is always past the row.
+type Place = { row: number; column: number };
+
+// Where an arrow key, Home or End leads from a cell; the cell itself at an edge, null for another key.
+function step(key: string, { row, column }: Place, size: number): Place | null {
+  const to: Record<string, Place> = {
+    ArrowLeft: { row, column: column - 1 },
+    ArrowRight: { row, column: column + 1 },
+    ArrowUp: { row: row - 1, column },
+    ArrowDown: { row: row + 1, column },
+    Home: { row, column: row + 1 },
+    End: { row, column: size - 1 },
+  };
+  const next = to[key];
+  if (next === undefined) return null;
+  const inside = next.row >= 0 && next.column > next.row && next.column < size;
+  return inside ? next : { row, column };
+}
 
 function cellClass(view: AdminTranslationsView, cell: AdminRouteCell): string {
   if (cell.kind === 'none') return NONE_CLASS;
@@ -77,32 +96,62 @@ export function EveryPairMap({ view }: AdminTranslationsPartProps): ReactElement
     }
     return `${pair}: ${model}`;
   };
+  // The map is one Tab stop: `at` holds it. `picked` is the pair whose text is shown under the map.
+  const [at, setAt] = useState<Place>({ row: 0, column: 1 });
+  const [picked, setPicked] = useState<Place | null>(null);
+  let shown = '';
+  if (picked !== null) {
+    const first = view.languages[picked.row];
+    const second = view.languages[picked.column];
+    const cell = first && second && cells.get(pairKey(first.code, second.code));
+    if (cell) shown = tooltip(cell, first, second);
+  }
+  const onKey = (event: KeyboardEvent<HTMLButtonElement>, from: Place) => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    const to = step(event.key, from, view.languages.length);
+    if (to === null) return;
+    event.preventDefault();
+    event.currentTarget
+      .closest('[data-map]')!
+      .querySelector<HTMLElement>(`[data-place="${to.row}-${to.column}"]`)!
+      .focus();
+  };
 
   return (
     <section data-testid={IDS.pairMap} className="panel grid grid-cols-1 gap-3 px-4 py-3">
       <h2 className="text-meta font-semibold text-ink">Every pair at a glance</h2>
-      <div className="relative overflow-x-auto">
-        <div
-          className="grid w-fit gap-0.5 p-0.5 text-[11px] text-ink-muted"
-          style={{ gridTemplateColumns: `auto repeat(${view.languages.length}, 1.75rem)` }}
-        >
-          <span aria-hidden="true" />
-          {view.languages.map((language) => (
-            <span key={language.code} aria-hidden="true" className="text-center uppercase">
-              {SHORT_CODES[language.code] ?? language.code}
-            </span>
-          ))}
-          {view.languages.map((row, index) => (
-            <MapRow
-              key={row.code}
-              row={row}
-              index={index}
-              view={view}
-              cells={cells}
-              tooltip={tooltip}
-            />
-          ))}
+      <div>
+        <div className="relative overflow-x-auto">
+          <div
+            data-map
+            className="grid w-fit gap-0.5 p-0.5 text-[11px] text-ink-muted"
+            style={{ gridTemplateColumns: `auto repeat(${view.languages.length}, 1.75rem)` }}
+          >
+            <span aria-hidden="true" />
+            {view.languages.map((language) => (
+              <span key={language.code} aria-hidden="true" className="text-center uppercase">
+                {SHORT_CODES[language.code] ?? language.code}
+              </span>
+            ))}
+            {view.languages.map((row, index) => (
+              <MapRow
+                key={row.code}
+                row={row}
+                index={index}
+                view={view}
+                cells={cells}
+                tooltip={tooltip}
+                stop={at}
+                onFocus={setAt}
+                onPick={setPicked}
+                onKey={onKey}
+              />
+            ))}
+          </div>
         </div>
+        <p aria-live="polite" className="text-meta text-ink not-empty:mt-2">
+          {shown}
+        </p>
       </div>
       <ul data-testid={IDS.pairMapLegend} className="flex flex-wrap gap-4 text-meta text-ink-muted">
         {legend(view).map((item) => (
@@ -127,9 +176,14 @@ type MapRowProps = {
   view: AdminTranslationsView;
   cells: Map<string, AdminRouteCell>;
   tooltip: (cell: AdminRouteCell, first: AdminLanguage, second: AdminLanguage) => string;
+  stop: Place;
+  onFocus(place: Place): void;
+  onPick(place: Place): void;
+  onKey(event: KeyboardEvent<HTMLButtonElement>, from: Place): void;
 };
 
-function MapRow({ row, index, view, cells, tooltip }: MapRowProps): ReactElement {
+function MapRow(props: MapRowProps): ReactElement {
+  const { row, index, view, cells, tooltip, stop, onFocus, onPick, onKey } = props;
   const letters = modelLetters(view.models);
   return (
     <>
@@ -146,10 +200,21 @@ function MapRow({ row, index, view, cells, tooltip }: MapRowProps): ReactElement
         }
         const text = tooltip(cell, row, column);
         return (
-          <span
+          <button
             key={column.code}
-            role="img"
-            tabIndex={0}
+            type="button"
+            tabIndex={stop.row === index && stop.column === at ? 0 : -1}
+            data-place={`${index}-${at}`}
+            onFocus={(event) => {
+              onFocus({ row: index, column: at });
+              event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+            }}
+            // Safari does not focus a button that is clicked.
+            onClick={() => {
+              onFocus({ row: index, column: at });
+              onPick({ row: index, column: at });
+            }}
+            onKeyDown={(event) => onKey(event, { row: index, column: at })}
             data-testid={IDS.pairMapCell}
             data-kind={cell.kind}
             className={`${CELL_CLASS} justify-self-center ${cellClass(view, cell)}`}
@@ -157,7 +222,7 @@ function MapRow({ row, index, view, cells, tooltip }: MapRowProps): ReactElement
             aria-label={text}
           >
             {cell.kind === 'override' && letters.get(cell.modelId!)}
-          </span>
+          </button>
         );
       })}
     </>
