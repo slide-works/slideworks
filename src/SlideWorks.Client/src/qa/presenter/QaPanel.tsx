@@ -110,7 +110,8 @@ export function QaPanel({ deckId }: Props) {
       data-testid={IDS.panel}
       aria-label="Questions"
       tabIndex={-1}
-      className="grid min-w-0 content-start gap-2 outline-none"
+      // On a tablet at least as high as the box the panels scroll in, so its heading can be scrolled to the top of it.
+      className={`grid min-w-0 content-start gap-2 outline-none ${tablet ? 'min-h-full' : ''}`}
     >
       <h2 className="text-[11px] font-semibold tracking-[0.12em] text-[#94a3b8] uppercase">
         Questions
