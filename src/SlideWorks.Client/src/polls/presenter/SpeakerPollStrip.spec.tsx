@@ -7,6 +7,10 @@ import { presentationState, presenterView } from '../../test-support/fixtures/pr
 import { me } from '../../test-support/fixtures/screens';
 import { stubApi } from '../../test-support/stubApi';
 import { stubDeckHub } from '../../test-support/stubDeckHub';
+import { notesInView, previewCovered } from '../../test-support/remoteInView';
+import { fontsLoaded } from '../../test-support/phone';
+import { stubQaControlApi } from '../../test-support/stubQaControlApi';
+import { QA_STRIP_TEST_IDS } from '../../qa/testIds';
 import { pushPollControl, stubPollControlApi } from '../../test-support/stubPollControlApi';
 import type { PollControlView } from '../types';
 import { POLL_STRIP_TEST_IDS as STRIP } from '../testIds';
@@ -172,5 +176,107 @@ for (const size of SIZES) {
     expect(api.calls).toEqual([{ call: 'read', slide: NO_POLL }]);
     await expect(page.getByTestId(STRIP.strip)).toHaveCount(0);
     expect(await layout(page)).toEqual(before);
+  });
+}
+
+// Failures and refusals on the remote, beside the questions strip.
+
+async function openBesideQuestions(
+  page: Page,
+  mount: (component: React.JSX.Element, options: typeof route) => Promise<unknown>,
+  routes: Parameters<typeof stubPollControlApi>[2] = {},
+) {
+  const hub = await stubDeckHub(page, {
+    presentation: { state: paused(POLL) },
+    audience: { state: guestView('live').state },
+  });
+  await stubApi(page, { '/api/me': { json: me }, [presenterPath]: { json: view } });
+  const clock = { closesAt: 90_000, limitMs: 90_000, now: 0, receivedAt: 0 };
+  const poll = { ...pollControlView('open', { slide: POLL, answered: 21 }), clock };
+  await stubPollControlApi(page, deckId, { ...routes, polls: [poll] });
+  await stubQaControlApi(page, deckId);
+  await mount(<AppRoutes />, route);
+  await expect(page.getByTestId(STRIP.fold)).toHaveText(/^Poll open · 21 answers · \d+ s left$/);
+  await expect(page.getByTestId(QA_STRIP_TEST_IDS.fold)).toContainText('1 to review');
+  await fontsLoaded(page);
+  return hub;
+}
+
+// The line says so, and nothing else changes: the notes keep their height and the preview is clear.
+async function expectOnlyTheLineChanged(page: Page, before: { height: number }) {
+  const fold = page.getByTestId(STRIP.fold);
+  await expect(fold).toHaveText(/^Poll open · \d+ s left · not updating$/);
+  await expect(page.getByTestId('speaker-status')).toHaveAttribute('data-status', 'live');
+  await expect(fold).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByTestId(STRIP.error)).toHaveCount(0);
+  expect((await fold.boundingBox())!.height).toBe(44);
+  expect((await notesInView(page)).height).toBe(before.height);
+  expect(await previewCovered(page)).toBe(0);
+}
+
+for (const [width, height] of [
+  [320, 568],
+  [740, 360],
+]) {
+  test(`SpeakerPollStrip_WhenTheWatchFailsAt${width}x${height}_ShouldLeaveTheNotesAndPreview`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    const hub = await openBesideQuestions(page, mount);
+    const before = await notesInView(page);
+
+    hub.fail('WatchAudience', 'no', { sticky: true });
+    hub.drop();
+
+    await expect(page.getByTestId(QA_STRIP_TEST_IDS.fold)).toContainText('not updating');
+    await expectOnlyTheLineChanged(page, before);
+  });
+
+  test(`SpeakerPollStrip_WhenTheReadFailsAt${width}x${height}_ShouldLeaveTheNotesAndPreview`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await openBesideQuestions(page, mount);
+    const before = await notesInView(page);
+
+    await page.route(`**/api/decks/*/polls/${POLL}`, (r) => r.fulfill({ status: 500 }));
+    // A clock is running, so showing the page again reads once more.
+    await page.evaluate(() => void document.dispatchEvent(new Event('visibilitychange')));
+
+    await expectOnlyTheLineChanged(page, before);
+  });
+}
+
+for (const [width, height] of [
+  [740, 360],
+  [844, 390],
+]) {
+  test(`SpeakerPollStrip_WhenATapIsRefusedAt${width}x${height}_ShouldShowWhyOnScreen`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await openBesideQuestions(page, mount, {
+      routes: { close: { status: 409, json: { error: 'wrong_phase' } } },
+    });
+    await page.getByTestId(STRIP.fold).click();
+
+    // The strip ignores taps for a moment after the poll first shows (SW-278), so tap until one is taken.
+    const error = page.getByTestId(STRIP.error);
+    await expect(async () => {
+      await page.getByTestId(STRIP.close).click();
+      await expect(error).toBeVisible({ timeout: 400 });
+    }).toPass();
+    await expect(error).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('button', { name: 'Dismiss this message' })).toBeInViewport({
+      ratio: 1,
+    });
+    const strip = (await page.getByTestId(STRIP.strip).boundingBox())!;
+    const box = (await error.boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(strip.y);
+    expect(box.y + box.height).toBeLessThanOrEqual(strip.y + strip.height);
+    expect(await previewCovered(page)).toBe(0);
   });
 }

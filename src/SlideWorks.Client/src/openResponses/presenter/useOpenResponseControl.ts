@@ -27,6 +27,9 @@ export type OpenResponseControlValue = {
   hide(number: number): Promise<void>;
   restore(number: number): Promise<void>;
   error: string | null;
+  // What the error came from: a read or the live watch (what is shown may be out of date), or an action the presenter
+  // took. null with no error.
+  errorFrom: SlideError['from'] | 'watch' | null;
 };
 
 type SlideError = { slide: number; message: string; from: 'read' | 'action' };
@@ -275,6 +278,7 @@ export function useOpenResponseControl(deckId: string, slide: number): OpenRespo
   }, [clockRuns, slide, read]);
   const message =
     error?.slide === slide ? error.message : watchFailed && control !== null ? WATCH_FAILED : null;
+  const messageFrom = error?.slide === slide ? error.from : message === null ? null : 'watch';
 
   return useMemo<OpenResponseControlValue>(
     () => ({
@@ -286,8 +290,9 @@ export function useOpenResponseControl(deckId: string, slide: number): OpenRespo
       hide: (number) => post(`/entries/${number}/hide`)(),
       restore: (number) => post(`/entries/${number}/restore`)(),
       error: message,
+      errorFrom: messageFrom,
     }),
-    [control, message, post],
+    [control, message, messageFrom, post],
   );
 }
 

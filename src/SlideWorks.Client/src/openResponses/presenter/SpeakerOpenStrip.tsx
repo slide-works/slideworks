@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef } from 'react';
 import type { OpenResponsePhase } from '../types';
 import { StripLine } from '../../polls/presenter/PollStrip';
 import { OFF_LOOK, useStripFold } from '../../remote/speaker/StripFold';
@@ -18,21 +18,22 @@ const BUTTON =
   OFF_LOOK;
 
 // The open-response strip on the presenter's phone, beside the poll strip. It folds to one line with the state and the
-// guest count; open, it has the same controls as the panel, with no keys.
+// guest count; open, it has the same controls as the panel, with no keys, and the sentence for a failure.
 // Nothing, and no space, on a slide that is not a word cloud or open text.
 export function SpeakerOpenStrip({ deckId }: { deckId: string }) {
   const value = useOpenResponsePanel(deckId);
-  const { control, error } = value;
+  const { control, error, errorFrom } = value;
   const { root, busy, run } = useKeptFocus(control?.phase);
-  // Only a refused action opens the strip, not a failed read or watch. The provider has one message for all of them, so
-  // the strip remembers that the speaker did something until that has settled with no message left.
-  const [acted, setActed] = useState(false);
-  if (acted && !busy && error === null) setActed(false);
-  const { open, toggle, rootClass } = useStripFold({ forceOpen: acted && error !== null });
-  const act = (action: () => Promise<void>, used: HTMLElement) => {
-    setActed(true);
-    void run(action, used);
-  };
+  // Only a refused action opens the strip, not a failed read or watch.
+  const refused = errorFrom === 'action';
+  const { open, toggle, rootClass } = useStripFold({ forceOpen: refused });
+  const act = (action: () => Promise<void>, used: HTMLElement) => void run(action, used);
+  // Why a tap was refused comes into view: the foot of a long strip can be below the screen.
+  const messageRef = useRef<HTMLParagraphElement>(null);
+  const phase = control?.phase;
+  useEffect(() => {
+    if (open && refused) messageRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [open, refused, error, phase]);
 
   if (control === null && error === null) return null;
 
@@ -56,8 +57,10 @@ export function SpeakerOpenStrip({ deckId }: { deckId: string }) {
       {control !== null && (
         <StripLine
           testId={IDS.fold}
-          summary={`Answers ${control.phase} · ${control.guests} ${control.guests === 1 ? 'guest' : 'guests'}`}
+          state={`Answers ${control.phase}`}
+          count={`${control.guests} ${control.guests === 1 ? 'guest' : 'guests'}`}
           clock={control.clock}
+          stale={errorFrom === 'read' || errorFrom === 'watch'}
           open={open}
           onToggle={toggleFold}
         />
@@ -147,8 +150,14 @@ export function SpeakerOpenStrip({ deckId }: { deckId: string }) {
           </div>
         </div>
       )}
-      {error !== null && (
-        <p data-testid={IDS.error} role="alert" className="px-3 pb-2 text-sm text-red-300">
+      {/* With no round read yet there is no line to say it, so the sentence is all there is. */}
+      {error !== null && (open || control === null) && (
+        <p
+          ref={messageRef}
+          data-testid={IDS.error}
+          role="alert"
+          className="px-3 pb-2 text-sm text-red-300"
+        >
           {error}
         </p>
       )}

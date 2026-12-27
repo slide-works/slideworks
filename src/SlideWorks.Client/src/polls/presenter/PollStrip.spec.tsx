@@ -25,7 +25,7 @@ const strip = (
   </PollControlFixture>
 );
 
-// Room above the strip for an error laid over it.
+// Room above the strip, so nothing there is at the very top of the screen.
 const room = (node: React.JSX.Element) => <div style={{ marginTop: 200 }}>{node}</div>;
 
 // The strip starts folded to one line. Its controls are tested open; an error has already opened it.
@@ -321,28 +321,22 @@ test('a failed call shows its message as given, announced', async ({ mount, page
   await expect(page.getByTestId(IDS.error)).toHaveAttribute('role', 'alert');
 });
 
-test('an error is laid over the preview above the strip: the strip keeps its height, and the message can be dismissed', async ({
+test('PollStrip_WhenAnErrorShows_ShouldPutItInsideTheStripWithItsDismiss', async ({
   mount,
   page,
 }) => {
   await page.setViewportSize({ width: 360, height: 568 });
-  const component = await mount(
-    <div style={{ marginTop: 300 }}>{strip(pollControlView('open'))}</div>,
-  );
-  await unfold(page);
-  const before = (await page.getByTestId(IDS.strip).boundingBox())!;
-  await component.update(
-    <div style={{ marginTop: 300 }}>
-      {strip(pollControlView('open'), {
+  await mount(
+    room(
+      strip(pollControlView('open'), {
         error: "The deck isn't live, so the poll can't open. Go live first, then open it.",
-      })}
-    </div>,
+      }),
+    ),
   );
-  const after = (await page.getByTestId(IDS.strip).boundingBox())!;
+  const box = (await page.getByTestId(IDS.strip).boundingBox())!;
   const message = (await page.getByTestId(IDS.error).boundingBox())!;
-  expect(after.height).toBe(before.height);
-  expect(after.y).toBe(before.y);
-  expect(message.y + message.height).toBeLessThanOrEqual(after.y);
+  expect(message.y).toBeGreaterThanOrEqual(box.y);
+  expect(message.y + message.height).toBeLessThanOrEqual(box.y + box.height);
   const dismiss = page.getByRole('button', { name: 'Dismiss this message' });
   expect((await dismiss.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await dismiss.click();
@@ -495,18 +489,57 @@ for (const [name, error] of [
   ['Read', POLL_READ_FAILED],
   ['Watch', POLL_WATCH_FAILED],
 ] as const) {
-  test(`PollStrip_WhenThe${name}Fails_ShouldStayFoldedAndShowTheMessage`, async ({
+  test(`PollStrip_WhenThe${name}Fails_ShouldStayFoldedAndSayItIsNotUpdating`, async ({
     mount,
     page,
   }) => {
-    const component = await mount(room(strip(pollControlView('open'))));
+    const component = await mount(room(strip(pollControlView('open', { answered: 12 }))));
+    const fold = page.getByTestId(IDS.fold);
+
+    await component.update(room(strip(pollControlView('open', { answered: 12 }), { error })));
+
+    const line = 'Poll open · 12 answers · not updating';
+    await expect(fold).toHaveText(line);
+    await expect(fold).toHaveAccessibleName(line);
+    await expect(fold).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByTestId(IDS.error)).toHaveCount(0);
     await expectControls(page, []);
 
-    await component.update(room(strip(pollControlView('open'), { error })));
-
+    await fold.click();
     await expect(page.getByTestId(IDS.error)).toHaveText(error);
-    await expect(page.getByTestId(IDS.fold)).toHaveAttribute('aria-expanded', 'false');
-    await expectControls(page, []);
+    await expect(page.getByRole('button', { name: 'Dismiss this message' })).toBeVisible();
+  });
+}
+
+// The count is out of date by then, so it makes room for the time left and "not updating".
+for (const phase of ['open', 'closed'] as const) {
+  test(`PollStrip_WhenNotUpdatingWithATimeLimit_ShouldStayOneLineWithoutTheCount when ${phase}`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.clock.install({ time: 0 });
+    const clock = { closesAt: 90_000, limitMs: 90_000, now: 0, receivedAt: 0 };
+    const control = {
+      ...pollControlView(phase, { answered: 123 }),
+      ask: { type: 'guess' } as PollControlView['ask'],
+      clock,
+    };
+    await mount(
+      <StripRow disabled={false}>
+        {strip(control, { error: POLL_WATCH_FAILED })}
+        <div data-testid="other-strip" className="strip-fold min-w-0 grow basis-[8.5rem]" />
+      </StripRow>,
+    );
+    const fold = page.getByTestId(IDS.fold);
+    const line = new RegExp(`^Question ${phase} · \\d+ s left · not updating$`);
+
+    await expect(fold).toHaveText(line);
+    await expect(fold).toHaveAccessibleName(line);
+    await page.evaluate(() => document.fonts.ready);
+    await oneLine(page);
+    const box = (await page.getByTestId(IDS.strip).boundingBox())!;
+    expect((await page.getByTestId('other-strip').boundingBox())!.y).toBe(box.y);
   });
 }
 
@@ -583,10 +616,12 @@ test('PollStrip_WhenACallIsRefused_ShouldOpenAndSayWhy', async ({ mount, page })
   await expect(page.getByTestId(IDS.fold)).toHaveAttribute('aria-expanded', 'true');
   await expect(page.getByTestId(IDS.close)).toBeVisible();
 
-  // The speaker may fold it again while the message still shows.
+  // The speaker may fold it again; the message is inside the strip, so it goes with the controls.
   await page.getByTestId(IDS.fold).click();
   await expectControls(page, []);
-  await expect(page.getByTestId(IDS.error)).toBeVisible();
+  await expect(page.getByTestId(IDS.error)).toHaveCount(0);
+  await page.getByTestId(IDS.fold).click();
+  await expect(page.getByTestId(IDS.error)).toHaveText(error);
 });
 
 test('PollStrip_WhenTheSlideChanges_ShouldKeepTheSpeakersChoice', async ({ mount, page }) => {

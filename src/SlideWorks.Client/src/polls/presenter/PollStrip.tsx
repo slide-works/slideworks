@@ -27,25 +27,32 @@ const STOP = `${BUTTON} border-red-300/40 bg-red-600/25 text-red-200`;
 const TAP_GUARD_MS = 500;
 
 // A strip's one line on the remote: how the round stands and, with a time limit, the time left. It serves the
-// open-response strip too.
+// open-response strip too. `count` is what was last heard from guests. `stale` (a read or the live watch failed) ends
+// the line with "not updating"; with a clock as well, the count, out of date by then, makes room.
 export function StripLine({
   testId,
-  summary,
+  state,
+  count,
   clock,
+  stale,
   open,
   onToggle,
 }: {
   testId: string;
-  summary: string;
+  state: string;
+  count: string;
   clock: RoundClock | null | undefined;
+  stale: boolean;
   open: boolean;
   onToggle(): void;
 }) {
   const countdown = useCountdown(clock);
+  const summary = stale && clock ? state : `${state} · ${count}`;
+  const ending = stale ? ' · not updating' : '';
   return (
     <StripFoldButton
       testId={testId}
-      label={countdown ? `${summary} · ${countdown.seconds} s left` : summary}
+      label={`${summary}${countdown ? ` · ${countdown.seconds} s left` : ''}${ending}`}
       open={open}
       onToggle={onToggle}
     >
@@ -56,6 +63,7 @@ export function StripLine({
           <TimeLeft clock={clock} />
         </>
       )}
+      {ending}
     </StripFoldButton>
   );
 }
@@ -64,10 +72,10 @@ export function StripLine({
 // the state and the answer count; open, it adds the rate and the controls the phase allows. Nothing at all, and no
 // space, on a slide with no poll.
 //
-// On a short screen (height up to 600 px) the strip is compact. An error is a message laid over the slide preview above
-// the strip, at every height, instead of a row in it: a row would make the page taller than a short screen and push
-// Slides, Skip and Blackout off. The preview is not a control; the message's dismiss button, or the next tap on a
-// control, clears it.
+// On a short screen (height up to 600 px) the strip is compact. An error is a message at the foot of the open strip,
+// under the controls so that none of them moves; the middle of the remote scrolls, so Next and the row below it stay.
+// The message's dismiss button, or the next tap on a control, clears it. A folded strip shows no message: a failed read
+// or watch ends its line with "not updating", and a refused action opens it.
 //
 // Columns: Close in the first, Reveal and Show answer in the second, Add 10 seconds (a round with a time limit), Open and
 // New round in the third, so Close never shares a column with Open or New round. The tap guard covers the rest.
@@ -84,15 +92,10 @@ export function PollStrip({ deckId }: { deckId: string }) {
   // or a new slide), so the next error always shows, the same sentence included.
   const [dismissed, setDismissed] = useState(false);
   if (error === null && dismissed) setDismissed(false);
-  const {
-    open: unfolded,
-    toggle,
-    rootClass,
-  } = useStripFold({
-    // Only a refused or failed action opens it: a failed read or watch shows its message over the preview as it is.
-    forceOpen:
-      error !== null && error !== POLL_READ_FAILED && error !== POLL_WATCH_FAILED && !dismissed,
-  });
+  const stale = error === POLL_READ_FAILED || error === POLL_WATCH_FAILED;
+  const refused = error !== null && !stale && !dismissed;
+  const messageRef = useRef<HTMLDivElement>(null);
+  const { open: unfolded, toggle, rootClass } = useStripFold({ forceOpen: refused });
   const phase = control?.phase;
   const announced = useCalmAnnouncement(
     control === null ? '' : `${control.answered} ${control.answered === 1 ? 'answer' : 'answers'}`,
@@ -130,6 +133,12 @@ export function PollStrip({ deckId }: { deckId: string }) {
     if (unfolded && focusInside.current && document.activeElement === document.body)
       stripRef.current?.focus();
   }, [phase, unfolded]);
+
+  // Why a tap was refused comes into view: on a short screen the foot of the strip can be below it. A new phase can move
+  // the foot.
+  useEffect(() => {
+    if (unfolded && refused) messageRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [unfolded, refused, error, phase]);
 
   if (control === null) return null;
   const { answered, joined, question, ask } = control;
@@ -193,12 +202,14 @@ export function PollStrip({ deckId }: { deckId: string }) {
         )
           focusInside.current = false;
       }}
-      className={`${rootClass} relative grid grid-cols-1 content-start rounded-xl border border-gray-800 bg-[#111827] outline-none`}
+      className={`${rootClass} grid grid-cols-1 content-start rounded-xl border border-gray-800 bg-[#111827] outline-none`}
     >
       <StripLine
         testId={POLL_STRIP_TEST_IDS.fold}
-        summary={`${ask ? 'Question' : 'Poll'} ${control.phase} · ${answered} ${answered === 1 ? 'answer' : 'answers'}`}
+        state={`${ask ? 'Question' : 'Poll'} ${control.phase}`}
+        count={`${answered} ${answered === 1 ? 'answer' : 'answers'}`}
         clock={control.clock}
+        stale={stale}
         open={unfolded}
         onToggle={toggleFold}
       />
@@ -308,8 +319,11 @@ export function PollStrip({ deckId }: { deckId: string }) {
       <span role="status" aria-live="polite" className="sr-only">
         {announced}
       </span>
-      {error !== null && !dismissed && (
-        <div className="flex items-start gap-1 rounded-xl border border-red-300/40 bg-red-950 p-2 absolute inset-x-0 bottom-full z-10 mb-1">
+      {unfolded && error !== null && !dismissed && (
+        <div
+          ref={messageRef}
+          className="mx-2.5 mb-2.5 flex items-start gap-1 rounded-xl border border-red-300/40 bg-red-950 p-2 [@media(max-height:600px)]:mx-1.5 [@media(max-height:600px)]:mb-1.5"
+        >
           <p
             data-testid={POLL_STRIP_TEST_IDS.error}
             role="alert"
