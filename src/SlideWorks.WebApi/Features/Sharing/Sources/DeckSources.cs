@@ -11,8 +11,13 @@ namespace SlideWorks.WebApi.Features.Sharing.Sources;
 [RegisterPerRequest(For = typeof(IDeckSources))]
 public class DeckSources(AppDbContext db, IGroupMembership membership) : IDeckSources
 {
+    // Two lookups joined, not one "this id or the parent of it": Postgres answers that OR by scanning every deck.
     public IQueryable<Deck> Of(string deckId)
-        => db.Decks.AsNoTracking().Where(source => source.Id == deckId || db.Decks.Any(d => d.Id == deckId && d.ParentId == source.Id));
+        => db.Decks.AsNoTracking().Where(deck => deck.Id == deckId)
+            .Concat(from deck in db.Decks.AsNoTracking()
+                    where deck.Id == deckId
+                    join parent in db.Decks.AsNoTracking() on deck.ParentId equals parent.Id
+                    select parent);
 
     public async Task<IReadOnlyDictionary<string, DeckReach>> ReachAsync(IReadOnlyCollection<string> deckIds)
     {
