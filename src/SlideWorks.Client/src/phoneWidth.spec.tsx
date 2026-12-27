@@ -460,6 +460,12 @@ for (const width of [360, 320]) {
       await page.getByTestId('family-toggle').click();
       await expect(page.locator('tr[data-deck-id]')).toHaveCount(7);
       expect(await pageWidth(page)).toBeLessThanOrEqual(width);
+      // No title is squeezed away by the toggle and the picture beside it.
+      const titles = await page
+        .getByTestId('deck-title')
+        .evaluateAll((all) => all.map((title) => title.getBoundingClientRect().width));
+      expect(titles).toHaveLength(7);
+      expect(Math.min(...titles)).toBeGreaterThan(100);
       await page.getByTestId('decks-search').fill('quarterly');
       await expect(page.getByTestId('deck-folder').first()).toBeVisible();
       expect(await pageWidth(page)).toBeLessThanOrEqual(width);

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
-import type { DecksLibraryView } from '../../../api/types';
+import { libraryRows, type DecksLibraryView } from '../../../api/types';
 import type { Moves } from '../useMoves';
 
 // The drag's own data type: a dropped file, link or piece of text doesn't carry it.
@@ -13,9 +13,8 @@ type Page = { library: DecksLibraryView | null; moves: Moves };
 // What dropping the deck on the element would do, or null when the element doesn't take it. Read at the moment it is
 // asked, so that a re-read in the middle of a drag counts.
 function moveOnto(target: HTMLElement, deckId: string, { library, moves }: Page) {
-  const own = library?.decks.find((row) => row.id === deckId);
-  if (!library || !own || moves.busy) return null;
-  const deck = { ...own, own: true as const };
+  const deck = library && libraryRows(library).find((row) => row.own && row.id === deckId);
+  if (!library || !deck || !deck.own || moves.busy) return null;
 
   const { folderDrop, deckId: parentId } = target.dataset;
   if (folderDrop !== undefined) {

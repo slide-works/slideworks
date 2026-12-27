@@ -113,6 +113,29 @@ test('a new folder is made in place and opens', async ({ mount, page }) => {
   expect(server.sent).toEqual([{ method: 'POST', path: '/api/folders', body: { name: 'Talks' } }]);
 });
 
+test('a new folder whose list can’t be read again is not opened later', async ({ mount, page }) => {
+  await stubFolders(page);
+  await mount(app, at());
+  await page.getByTestId('folder-new').click();
+  await page.getByTestId('folder-name').fill('Talks');
+  let down = true;
+  await page.route('**/api/decks', (route) =>
+    down ? route.abort('connectionrefused') : route.fallback(),
+  );
+  await page.route('**/api/decks/*/pin', (route) => route.fulfill({ status: 204 }));
+
+  await page.getByTestId('folder-name').press('Enter');
+  await expect(page.getByTestId('decks-error')).toBeVisible();
+  await expect(page.getByTestId('folder-new')).toBeFocused();
+  down = false;
+  const star = page.locator(`tr[data-deck-id="${DECK.board}"]`).getByTestId('pin-toggle');
+  await star.click();
+
+  await expect(option(page, 'Talks')).toHaveCount(1);
+  await expect(location(page)).toHaveText('/decks');
+  await expect(star).toBeFocused();
+});
+
 test('Enter pressed twice sends one request', async ({ mount, page }) => {
   const server = await stubFolders(page);
   const answer = gate();

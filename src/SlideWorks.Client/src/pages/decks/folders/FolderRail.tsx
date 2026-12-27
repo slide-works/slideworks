@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FunctionComponent } from 'react';
 import { createFolder, renameFolder } from '../../../api/deckGroups';
-import type { DeckFolderView, DecksLibraryView, LibraryRow } from '../../../api/types';
+import { libraryLists, type DeckFolderView, type DecksLibraryView } from '../../../api/types';
 import { countsOf, type Place } from '../arrange';
 import { useBeside } from './beside';
 import { FolderActions } from './FolderActions';
@@ -11,7 +11,8 @@ export type FolderRailProps = {
   place: Place;
   searching: boolean;
   onPlace(place: Place): void;
-  reload(): Promise<void>;
+  // False when the list couldn't be read.
+  reload(): Promise<boolean | void>;
 };
 
 const OPTION =
@@ -52,10 +53,8 @@ export const FolderRail: FunctionComponent<FolderRailProps> = ({
     found.focus();
   });
 
-  const counts = countsOf<LibraryRow>(
-    library.decks.map((row) => ({ ...row, own: true })),
-    library.sharedWithMe.map((row) => ({ ...row, own: false })),
-  );
+  const { own, shared } = libraryLists(library);
+  const counts = countsOf(own, shared);
   const countIn = (folderId: string) => counts.byFolder[folderId] ?? 0;
   const open = library.folders.find((folder) => folder.id === place);
 
@@ -65,9 +64,27 @@ export const FolderRail: FunctionComponent<FolderRailProps> = ({
     onPlace(next);
   };
 
+  // How many places the person has chosen.
+  const picks = useRef(0);
+  const pick = (next: Place) => {
+    picks.current += 1;
+    wanted.current = null;
+    choose(next);
+  };
+
+  // The new folder opens when the list that holds it is read, unless the person has gone elsewhere by then. A wish
+  // kept after a failed read would move them there at some later read.
   const create = async (name: string) => {
+    const before = picks.current;
     const folder = await createFolder(name);
-    await reload();
+    const read = await reload();
+    const active = document.activeElement;
+    const elsewhere = active !== document.body && !root.current?.contains(active);
+    if (picks.current !== before || elsewhere) return setNaming(false);
+    if (read === false) {
+      wanted.current = 'new-folder';
+      return setNaming(false);
+    }
     wanted.current = folder.id;
     choose(folder.id);
   };
@@ -117,7 +134,7 @@ export const FolderRail: FunctionComponent<FolderRailProps> = ({
       data-testid="folder-option"
       data-place={id}
       data-folder-drop={drop}
-      onClick={() => choose(id)}
+      onClick={() => pick(id)}
     >
       <span className="min-w-0 wrap-anywhere">{name}</span>
       <span className="text-xs tabular-nums">{count}</span>
@@ -184,7 +201,7 @@ export const FolderRail: FunctionComponent<FolderRailProps> = ({
                 className="field min-h-11 w-full min-w-0 flex-1"
                 aria-label="Folder"
                 value={searching ? '' : place}
-                onChange={(event) => choose(event.target.value)}
+                onChange={(event) => pick(event.target.value)}
               >
                 {/* A search looks in every folder, so none is open, and each can be chosen. */}
                 {searching && (

@@ -125,12 +125,28 @@ export type DecksLibraryView = {
 // A row on the decks page, own or shared: what every slot's `deck` prop is.
 export type LibraryRow = (DeckRow & { own: true }) | (SharedDeckRow & { own: false });
 
-// Every row of the library, own then shared, each list in the server's order.
+// One flagged row for each row read, so it stays the same object for as long as that row does (DeckThumb keys a cover
+// by it).
+const flagged = new WeakMap<DeckRow | SharedDeckRow, LibraryRow>();
+
+function once(row: DeckRow | SharedDeckRow, make: () => LibraryRow) {
+  let made = flagged.get(row);
+  if (!made) flagged.set(row, (made = make()));
+  return made;
+}
+
+// The rows of the library, each saying whose it is, in the server's order. The one place the flag is set.
+export function libraryLists(view: DecksLibraryView | null) {
+  return {
+    own: (view?.decks ?? []).map((row) => once(row, () => ({ ...row, own: true }))),
+    shared: (view?.sharedWithMe ?? []).map((row) => once(row, () => ({ ...row, own: false }))),
+  };
+}
+
+// Every row of the library, own then shared.
 export function libraryRows(view: DecksLibraryView): LibraryRow[] {
-  return [
-    ...view.decks.map((row) => ({ ...row, own: true as const })),
-    ...view.sharedWithMe.map((row) => ({ ...row, own: false as const })),
-  ];
+  const { own, shared } = libraryLists(view);
+  return [...own, ...shared];
 }
 
 // PUT /api/decks/{id}/parent. All three fields are sent: fromParentId is the parent the caller last saw.

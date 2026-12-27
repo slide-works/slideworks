@@ -30,6 +30,10 @@ const rowKey = (section: SectionName, deckId: string) => `${section}:${deckId}`;
 export function DecksPage() {
   const navigate = useNavigate();
   const { view, failure, reading, rows, reload } = useLibrary();
+  // For those that only wait for the read; the folder rail also asks whether it worked.
+  const reread = useCallback(async () => {
+    await reload();
+  }, [reload]);
   const [search, setSearch] = useState('');
   // /decks?template=<ref> opens the New deck dialog on that template. The parameter is read once and removed.
   const [searchParams, setSearchParams] = useSearchParams();
@@ -54,11 +58,23 @@ export function DecksPage() {
     setSearchParams(rest, { replace: true });
   }, [searchParams, setSearchParams]);
 
-  // Whether the last failed change was Undo: its words go to the notice, beside the button that failed.
-  const [undoFailed, setUndoFailed] = useState(false);
+  // The row last pressed, as rowKey names it: a deck can be drawn twice, and a failure goes under the one used.
+  const acted = useRef<string | null>(null);
+  const press = (event: { target: EventTarget }) => {
+    const row = (event.target as Element).closest('tr[data-deck-id]');
+    const section = row?.closest<HTMLElement>('[data-section]')?.dataset.section;
+    if (row && section)
+      acted.current = rowKey(section as SectionName, row.getAttribute('data-deck-id')!);
+  };
+  // The last failed change. Undo's words go to the notice, beside the button that failed.
+  const [failed, setFailed] = useState<{
+    deckId: string;
+    undo: boolean;
+    at: string | null;
+  } | null>(null);
   const everyRow = [...rows.own, ...rows.shared];
   const moves = useMoves({
-    reload,
+    reload: reread,
     titleOf: (deckId) => everyRow.find((row) => row.id === deckId)?.title ?? '',
     openFamily: (deckId) => {
       setOpenFamilies((was) => new Set(was).add(deckId));
@@ -68,7 +84,7 @@ export function DecksPage() {
         return next;
       });
     },
-    failed: setUndoFailed,
+    failed: (deckId, undo) => setFailed({ deckId, undo, at: acted.current }),
   });
   useDeckDrag(rootRef, view, moves);
 
@@ -146,6 +162,26 @@ export function DecksPage() {
   if (menu !== null && !onScreen.includes(menu)) setMenu(null);
   const noticeAt = onScreen.find((key) => key.endsWith(`:${moves.notice?.deckId}`)) ?? null;
 
+  // Why a change failed, under the row it was about, once the list has been read again so that the row is where it
+  // will stay. With the row gone it is fixed to the top of the screen.
+  const error = !moves.busy && !(failed?.undo && moves.notice) && failed ? moves.error : null;
+  const failedRows =
+    error === null ? [] : onScreen.filter((key) => key.endsWith(`:${failed!.deckId}`));
+  const errorAt = failedRows.find((key) => key === failed!.at) ?? failedRows.at(0) ?? null;
+  const reveal = useCallback((element: HTMLElement | null) => {
+    element?.scrollIntoView({ block: 'nearest' });
+  }, []);
+  const moveError = (
+    <p
+      ref={reveal}
+      role="alert"
+      data-testid="decks-move-error"
+      className="m-0 min-w-0 flex-1 rounded-panel border border-l-3 border-edge-strong border-l-bad bg-panel px-3 py-2 text-meta wrap-anywhere text-bad"
+    >
+      {error}
+    </p>
+  );
+
   const notice = moves.notice && (
     <div
       data-testid="notice-place"
@@ -154,7 +190,7 @@ export function DecksPage() {
       <SharedNotice
         notice={moves.notice}
         busy={moves.busy}
-        error={undoFailed ? moves.error : null}
+        error={failed?.undo ? moves.error : null}
         undo={() => {
           const { deckId } = moves.notice!;
           void moves.undo().then((undone) => undone && focusRow(deckId, 'menu'));
@@ -193,7 +229,7 @@ export function DecksPage() {
             setMenu(null);
             focusRow(row.id, 'menu');
           }}
-          reload={reload}
+          reload={reread}
           onDelete={() => {
             setMenu(null);
             setDeleting(row);
@@ -201,14 +237,27 @@ export function DecksPage() {
         />
       </>
     ),
-    below: (row, section) =>
-      noticeAt === rowKey(section, row.id) && (
-        <tr className="max-md:border-0! max-md:p-0!">
-          <td colSpan={section === 'shared' ? 7 : 6} className="md:px-3 md:py-2">
-            {notice}
-          </td>
-        </tr>
-      ),
+    below: (row, section) => {
+      const span = section === 'shared' ? 7 : 6;
+      return (
+        <>
+          {errorAt === rowKey(section, row.id) && (
+            <tr className="max-md:border-0!">
+              <td colSpan={span} className="card-line md:px-3 md:py-2">
+                {moveError}
+              </td>
+            </tr>
+          )}
+          {noticeAt === rowKey(section, row.id) && (
+            <tr className="max-md:border-0! max-md:p-0!">
+              <td colSpan={span} className="md:px-3 md:py-2">
+                {notice}
+              </td>
+            </tr>
+          )}
+        </>
+      );
+    },
     folderName: (row) => (searching ? folderName(row.folderId) : null),
   };
 
@@ -234,7 +283,13 @@ export function DecksPage() {
   ].filter((each) => each.entries.length > 0);
 
   return (
-    <section ref={rootRef} data-testid="decks-page" className="grid grid-cols-1 gap-5">
+    <section
+      ref={rootRef}
+      data-testid="decks-page"
+      className="grid grid-cols-1 gap-5"
+      onPointerDownCapture={press}
+      onClickCapture={press}
+    >
       {view?.connect.show && <ConnectBanner mcpUrl={view.connect.mcpUrl} />}
 
       <DecksHeader
@@ -272,14 +327,18 @@ export function DecksPage() {
           {failure}
         </p>
       )}
-      {moves.error !== null && !(undoFailed && moves.notice) && (
-        <p
-          role="alert"
-          data-testid="decks-move-error"
-          className="panel px-4 py-3 text-meta text-bad"
-        >
-          {moves.error}
-        </p>
+      {error !== null && errorAt === null && (
+        <div className="fixed inset-x-2 top-2 z-30 mx-auto flex max-w-130 items-start gap-1 rounded-panel bg-panel shadow-lg">
+          {moveError}
+          <button
+            type="button"
+            className="btn-ghost min-h-11 min-w-11 border-transparent px-1.5"
+            aria-label="Dismiss the error"
+            onClick={() => setFailed(null)}
+          >
+            ✕
+          </button>
+        </div>
       )}
 
       {view === null && failure === null && <DecksLoading />}
@@ -324,7 +383,7 @@ export function DecksPage() {
         <DeleteHost
           deck={everyRow.find((row) => row.id === deleting.id) ?? deleting}
           library={view}
-          reload={reload}
+          reload={reread}
           onCancel={() => {
             setDeleting(null);
             focusRow(deleting.id, 'menu');

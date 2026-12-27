@@ -438,6 +438,95 @@ for (const [width, words] of [
   });
 }
 
+// 44 decks, so that the last row is far below the top of the page.
+const many = (() => {
+  const [, , child] = decksLibrary.decks;
+  const decks = Array.from({ length: 40 }, (_, i) => ({
+    ...child!,
+    id: `Plain${i}`,
+    title: `Session ${i}`,
+    parentId: null,
+  }));
+  return { ...decksLibrary, decks: [...decksLibrary.decks, ...decks] };
+})();
+
+for (const width of [1200, 360]) {
+  test(`a failed pin deep in a long list says why under its row, at ${width} px`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 760 });
+    await stubLibrary(page, many);
+    await page.route('**/api/decks/*/pin', (route) =>
+      route.fulfill({ status: 409, json: { error: 'Pinning failed.' } }),
+    );
+    await mount(<DecksPage />, at('/decks'));
+    const row = rowOf(page, 'Plain39');
+
+    await row.getByTestId('pin-toggle').click();
+
+    const alert = page.getByRole('alert');
+    await expect(alert).toHaveText('Pinning failed.');
+    await expect(alert).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('tr[data-deck-id="Plain39"] + tr').getByRole('alert')).toHaveCount(1);
+  });
+}
+
+test('a failure whose row is gone is still shown on screen, until dismissed', async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize({ width: 1200, height: 760 });
+  const library = await stubLibrary(page, many);
+  await page.route('**/api/decks/*/pin', (route) => {
+    library.view = { ...many, decks: many.decks.filter((deck) => deck.id !== 'Plain39') };
+    return route.fulfill({ status: 404, json: { error: 'Deck not found' } });
+  });
+  await mount(<DecksPage />, at('/decks'));
+
+  await rowOf(page, 'Plain39').getByTestId('pin-toggle').click();
+
+  await expect(rowOf(page, 'Plain39')).toHaveCount(0);
+  const alert = page.getByRole('alert');
+  await expect(alert).toHaveText('Deck not found');
+  await expect(alert).toBeInViewport({ ratio: 1 });
+
+  await page.getByRole('button', { name: 'Dismiss the error' }).click();
+  await expect(alert).toHaveCount(0);
+});
+
+test('an answer from a server without grouping is drawn as a plain list', async ({
+  mount,
+  page,
+}) => {
+  const newer = [
+    'folders',
+    'parentId',
+    'folderId',
+    'pinned',
+    'updatedAt',
+    'hiddenParentId',
+    'canTakeOut',
+  ];
+  const older = <T extends object>(row: T) =>
+    Object.fromEntries(Object.entries(row).filter(([field]) => !newer.includes(field))) as T;
+  const rest = older(decksLibrary);
+  await stubLibrary(page, {
+    ...rest,
+    decks: decksLibrary.decks.map(older),
+    sharedWithMe: decksLibrary.sharedWithMe.map(older),
+  } as typeof decksLibrary);
+  await mount(<DecksPage />, at('/decks'));
+
+  await expect(page.locator('tr[data-deck-id]')).toHaveCount(
+    decksLibrary.decks.length + decksLibrary.sharedWithMe.length,
+  );
+  await expect(page.getByTestId('family-toggle')).toHaveCount(0);
+  await expect(page.getByTestId('decks-section')).toHaveCount(0);
+  await expect(page.getByTestId('deck-hidden-parent')).toHaveCount(0);
+  await expect(page.getByTestId('pin-toggle').first()).toHaveAttribute('aria-pressed', 'false');
+});
+
 for (const [name, width, height] of [
   ['laptop', 1200, 760],
   ['phone', 360, 1800],

@@ -26,13 +26,14 @@ export function DeckTitleCell({
 }: DeckTitleCellProps) {
   return (
     <td className="card-title px-3 py-2">
-      {/* A deck inside starts past the toggle its parent has; a phone's row is padded further in too. */}
+      {/* A deck inside starts past the toggle its parent has; a phone's row is padded further in too. On a phone with
+          large text the title goes under the picture rather than being squeezed to nothing beside it. */}
       <div
-        className={`flex items-center gap-3 ${indented ? 'ml-9 border-l-2 border-edge-strong pl-3 max-md:ml-6' : ''}`}
+        className={`flex items-center gap-3 max-md:flex-wrap ${indented ? 'ml-9 border-l-2 border-edge-strong pl-3 max-md:ml-6' : ''}`}
       >
         {toggle}
         {thumb}
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 max-md:basis-32">
           <Link
             to={to}
             draggable={false}

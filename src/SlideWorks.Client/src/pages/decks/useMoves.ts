@@ -1,8 +1,7 @@
 import { useRef, useState } from 'react';
-import { api } from '../../api/client';
 import { moveDeck, setDeckFolder, setDeckPinned } from '../../api/deckGroups';
-import type { DecksLibraryView, LibraryRow, SharingSummary } from '../../api/types';
-import { failureWords } from './useLibrary';
+import type { LibraryRow, SharingSummary } from '../../api/types';
+import { failureWords, readLibrary } from './useLibrary';
 
 // A move that opened the deck to more people.
 export type MoveNotice = {
@@ -35,8 +34,8 @@ type Page = {
   reload(): Promise<void>;
   titleOf(deckId: string): string;
   openFamily(parentId: string): void;
-  // Told of each failure whether it was Undo's.
-  failed(undo: boolean): void;
+  // Told of each failure: the deck it was about, and whether it was Undo's.
+  failed(deckId: string, undo: boolean): void;
 };
 
 const parentOf = (deck: LibraryRow) =>
@@ -47,7 +46,7 @@ const parentOf = (deck: LibraryRow) =>
 // When the folders can't be read, the move is sent as it was and the server decides: a deck left shared is worse.
 async function stillThere(back: Back): Promise<Back> {
   if (back.parentId !== null || back.folderId === null) return back;
-  return api.get<DecksLibraryView>('/api/decks').then(
+  return readLibrary().then(
     ({ folders }) =>
       folders.some((folder) => folder.id === back.folderId) ? back : { ...back, folderId: null },
     () => back,
@@ -63,7 +62,7 @@ export function useMoves({ reload, titleOf, openFamily, failed }: Page): Moves {
 
   // A change hands `later` what to do once the list has been read again, as the controls come back: a notice that
   // showed any sooner would offer an Undo that does nothing yet.
-  async function run(change: Change, undo = false): Promise<boolean> {
+  async function run(deckId: string, change: Change, undo = false): Promise<boolean> {
     if (out.current) return false;
     out.current = true;
     setBusy(true);
@@ -74,7 +73,7 @@ export function useMoves({ reload, titleOf, openFamily, failed }: Page): Moves {
       await change((then) => (afterwards = then));
     } catch (failure) {
       made = false;
-      failed(undo);
+      failed(deckId, undo);
       setError(failureWords(failure));
     }
     await reload();
@@ -85,15 +84,15 @@ export function useMoves({ reload, titleOf, openFamily, failed }: Page): Moves {
   }
 
   // A move: the next one puts the last one's notice away.
-  const move = (change: Change) =>
-    run((later) => {
+  const move = (deckId: string, change: Change) =>
+    run(deckId, (later) => {
       setMoved(null);
       return change(later);
     });
 
   return {
     putInside: (deck, parentId) =>
-      move(async (later) => {
+      move(deck.id, async (later) => {
         const result = await moveDeck(deck.id, {
           parentId,
           folderId: deck.folderId,
@@ -116,19 +115,23 @@ export function useMoves({ reload, titleOf, openFamily, failed }: Page): Moves {
         later(() => setMoved({ notice, back }));
       }),
     takeOut: (deck, folderId) =>
-      move(async () => {
+      move(deck.id, async () => {
         await moveDeck(deck.id, { parentId: null, folderId, fromParentId: parentOf(deck) });
       }),
-    moveToFolder: (deck, folderId) => move(() => setDeckFolder(deck.id, folderId)),
-    setPinned: (deck, pinned) => run(() => setDeckPinned(deck.id, pinned)),
+    moveToFolder: (deck, folderId) => move(deck.id, () => setDeckFolder(deck.id, folderId)),
+    setPinned: (deck, pinned) => run(deck.id, () => setDeckPinned(deck.id, pinned)),
     undo: () =>
       moved === null
         ? Promise.resolve(false)
-        : run(async (later) => {
-            await moveDeck(moved.notice.deckId, await stillThere(moved.back));
-            if (moved.back.parentId !== null) openFamily(moved.back.parentId);
-            later(() => setMoved(null));
-          }, true),
+        : run(
+            moved.notice.deckId,
+            async (later) => {
+              await moveDeck(moved.notice.deckId, await stillThere(moved.back));
+              if (moved.back.parentId !== null) openFamily(moved.back.parentId);
+              later(() => setMoved(null));
+            },
+            true,
+          ),
     dismiss: () => {
       setMoved(null);
       setError(null);
