@@ -396,6 +396,23 @@ function endElsewhere({ hub, liveView }: Awaited<ReturnType<typeof open>>) {
   hub.drop();
 }
 
+test('MorePanel_WhenNothingHadTheFocusAsItOpened_ShouldGiveFocusToMore', async ({
+  mount,
+  page,
+}) => {
+  await open(mount, page);
+  // As on an iPad, where a tap doesn't focus a button: nothing has the focus by the time the tap's click is handled.
+  await page.evaluate(() =>
+    window.addEventListener('click', () => (document.activeElement as HTMLElement).blur(), true),
+  );
+  await more(page).tap();
+  await expect(panelOf(page)).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  await expect(panelOf(page)).toHaveCount(0);
+  await expect(more(page)).toBeFocused();
+});
+
 test('MorePanel_WhenEndedElsewhereWithTheQuestionOpen_ShouldCloseAndSayItOutsideThePanel', async ({
   mount,
   page,
