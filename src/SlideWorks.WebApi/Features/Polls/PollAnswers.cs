@@ -28,11 +28,11 @@ namespace SlideWorks.WebApi.Features.Polls;
 // picks exactly one of the question's options. The reply is the guest's own pick and time, never whether it is right.
 // Nothing here needs the quiz's settings: an open round takes answers even when they no longer read.
 //
-// An answer never waits for a name: naming a room takes seconds, and what counts is when the answer arrived. A guest without
-// a name is given one once the answer is stored, and the answer stands when that fails. A repeat tries again, as the guest's
-// next read does: the standings leave out an answer whose guest has no player row.
+// An answer never waits for a name: naming a room takes seconds, and its requests are what bring the other answers in. A
+// guest without a name is asked one for (IQuizNaming.Ask) once the answer is stored, and the reply goes at once. A repeat
+// asks again, as the guest's next read does: the standings leave out an answer whose guest has no player row.
 [RegisterPerRequest(For = typeof(IPollAnswers))]
-public class PollAnswers(AppDbContext db, GuestPollViews views, PollRows rows, AnswerLimiter limiter, IRoundAnswerWriter writer, IRoundValuesWriter valuesWriter, QuizRoundRows quizRounds, IQuizPlayers players, IReceivedAnswers received, TimeProvider clock, ILogger<PollAnswers> log) : IPollAnswers
+public class PollAnswers(AppDbContext db, GuestPollViews views, PollRows rows, AnswerLimiter limiter, IRoundAnswerWriter writer, IRoundValuesWriter valuesWriter, QuizRoundRows quizRounds, IQuizNaming naming, IReceivedAnswers received, TimeProvider clock) : IPollAnswers
 {
     private const string OPTIONS_SLOT = "options";
     private const string PICK_EXACTLY_ONE = "picks: pick exactly one";
@@ -184,7 +184,7 @@ public class PollAnswers(AppDbContext db, GuestPollViews views, PollRows rows, A
                 var sent = await SentRoundAsync(sessionId, request.Round);
                 return (null, sent is not null && (AnswerWriter.RanOut(sent.ClosesAt, sent.ClosedAt, arrived) || AnswerWriter.MissedTheClose(sent.OpenedAt, sent.ClosedAt, arrived)));
             }
-            await NameAsync(earlier.Named, sessionId, guestId, earlier.Question, asked);
+            Name(earlier.Named, sessionId, guestId, earlier.Question);
             return (Stored(earlier.Answer.Picks, earlier.Answer.Revision, earlier.Answer.ElapsedMs), false);
         }
         // A left join, not a nested select: SQLite has no APPLY.
@@ -203,7 +203,7 @@ public class PollAnswers(AppDbContext db, GuestPollViews views, PollRows rows, A
             .SingleAsync();
         if (found.Mine is { } stored)
         {
-            await NameAsync(found.Named, sessionId, guestId, open.Question, open.Id);
+            Name(found.Named, sessionId, guestId, open.Question);
             return (Stored(stored.Picks, stored.Revision, stored.ElapsedMs), false);
         }
         if (request.Picks is not { } picks)
@@ -225,27 +225,19 @@ public class PollAnswers(AppDbContext db, GuestPollViews views, PollRows rows, A
         {
             return (null, outcome is RoundWrite.Late);
         }
-        await NameAsync(found.Named, sessionId, guestId, open.Question, open.Id);
+        Name(found.Named, sessionId, guestId, open.Question);
         return (Stored(written.Picks, written.Revision, written.ElapsedMs), false);
     }
 
     private static AnswerResult.Accepted Stored(IReadOnlyList<int> picks, int revision, int? elapsedMs)
         => new(picks, revision, ElapsedMs: elapsedMs);
 
-    // Gives a guest whose answer is stored a name, when they have none. A failure is logged and no more: the answer stands.
-    private async Task NameAsync(bool named, Guid sessionId, string guestId, int? question, Guid roundId)
+    // Asks for a name for a guest whose answer is stored, when they have none. It doesn't wait.
+    private void Name(bool named, Guid sessionId, string guestId, int? question)
     {
-        if (named)
+        if (!named)
         {
-            return;
-        }
-        try
-        {
-            await players.EnsureAsync(sessionId, guestId, question);
-        }
-        catch (Exception e) when (e is not OperationCanceledException)
-        {
-            log.LogError(e, "No player was made for an answer in round {RoundId}", roundId);
+            naming.Ask(sessionId, guestId, question);
         }
     }
 

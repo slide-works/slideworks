@@ -25,8 +25,8 @@ namespace SlideWorks.WebApi.Tests.Quiz;
 
 // A quiz answer on PUT /api/join/{code}/poll/answer (C8): the first one counts, with the time it arrived. The quiz is
 // QuizRowSeed's (20 seconds, question 1 has three options), its rounds are written by the seed and the clock is the test's.
-// Names are the real ones, behind a gate a test can
-// hold or break for one guest. The tally is a fake's (so nothing publishes) and the deadlines are taken out.
+// Names are the real queue's, whose turn to write a
+// test can hold or break. The tally is a fake's (so nothing publishes) and the deadlines are taken out.
 [TestFixture]
 [CancelAfter(60000)]
 public class QuizAnswerTests : PollTestFixture
@@ -37,8 +37,8 @@ public class QuizAnswerTests : PollTestFixture
 
     private readonly SqlLog _sql = new();
 
-    // What happens before a guest is named, for the guests a test sets it for.
-    private readonly ConcurrentDictionary<string, Func<Task>> _naming = new();
+    // What a turn to write names waits for.
+    private Task _namesWait = Task.CompletedTask;
 
     // The waits a close has begun for received answers: the limit it gave, and the wait itself.
     private readonly ConcurrentQueue<(TimeSpan Limit, Task Waiting)> _waits = new();
@@ -51,8 +51,8 @@ public class QuizAnswerTests : PollTestFixture
     protected override void ConfigurePollServices(IServiceCollection services)
     {
         FakePollTallies.AddTo(services);
-        services.Remove(services.Single(d => d.ServiceType == typeof(IQuizPlayers)));
-        services.AddScoped<IQuizPlayers>(provider => new HookedPlayers(ActivatorUtilities.CreateInstance<QuizPlayers>(provider), _naming));
+        services.Remove(services.Single(d => d.ServiceType == typeof(IQuizNameGate)));
+        services.AddSingleton<IQuizNameGate>(new HeldGate(() => _namesWait));
         foreach (var source in services.Where(d => d.ServiceType == typeof(IRoundDeadlineSource)).ToList())
         {
             services.Remove(source);
@@ -71,6 +71,7 @@ public class QuizAnswerTests : PollTestFixture
     {
         Clock.Advance(TimeSpan.FromMinutes(2));
         _waits.Clear();
+        _namesWait = Task.CompletedTask;
         _waited = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
@@ -332,6 +333,7 @@ public class QuizAnswerTests : PollTestFixture
 
         (await AnswerAsync(unnamed, poll, round.Id, [1])).Status.ShouldBe(HttpStatusCode.OK);
         (await AnswerAsync(named, poll, round.Id, [1])).Status.ShouldBe(HttpStatusCode.OK);
+        await NamedAsync();
 
         var players = await PlayersAsync(poll);
         players.Count.ShouldBe(2);
@@ -341,37 +343,33 @@ public class QuizAnswerTests : PollTestFixture
         players.Single(p => p.GuestId == named.GuestId).Name.ShouldBe("Noor");
     }
 
-    // A room's names can take longer to make than a question lasts.
+    // A room's names can take longer to make than a question lasts: no answer waits for them, its own guest's or another's.
     [Test]
-    public async Task Answer_WhenTheNameTakesLongerThanTheRound_ShouldStillStand()
+    public async Task Answer_WhenARoomIsBeingNamed_ShouldNotBeHeldUp()
     {
         var (poll, _, round) = await OpenQuestionAsync();
-        await using var guest = await JoinAsync(poll);
-        var naming = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var first = await JoinAsync(poll);
+        await using var second = await JoinAsync(poll);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        _naming[guest.GuestId] = () =>
-        {
-            naming.TrySetResult();
-            return release.Task;
-        };
+        _namesWait = release.Task;
         Clock.Advance(TimeSpan.FromSeconds(19));
 
-        var answer = AnswerAsync(guest, poll, round.Id, [0]);
-        await BoundedAsync(naming.Task);
-        var stored = await AnswersAsync(round.Id);
+        var one = await AnswerAsync(first, poll, round.Id, [0]);
+        var two = await AnswerAsync(second, poll, round.Id, [1]);
+        var unnamed = await PlayersAsync(poll);
         Clock.Advance(TimeSpan.FromSeconds(30));
         await using (var scope = Factory.Services.CreateAsyncScope())
         {
             (await scope.ServiceProvider.GetRequiredService<IQuizRounds>().CloseDueAsync(round.Id)).ShouldBeTrue();
         }
         release.SetResult();
-        var response = await BoundedAsync(answer);
+        await NamedAsync();
 
-        stored.Single().ElapsedMs.ShouldBe(19000);
-        response.Status.ShouldBe(HttpStatusCode.OK);
-        response.Body.GetProperty("elapsedMs").GetInt32().ShouldBe(19000);
-        (await FinalOfAsync(round.Id)).Answered.ShouldBe(1);
-        (await PlayersAsync(poll)).Single().GuestId.ShouldBe(guest.GuestId);
+        one.Status.ShouldBe(HttpStatusCode.OK);
+        two.Status.ShouldBe(HttpStatusCode.OK);
+        unnamed.ShouldBeEmpty();
+        (await FinalOfAsync(round.Id)).Answered.ShouldBe(2);
+        (await PlayersAsync(poll)).Select(p => p.GuestId).ShouldBe([first.GuestId, second.GuestId], ignoreOrder: true);
     }
 
     [Test]
@@ -380,16 +378,17 @@ public class QuizAnswerTests : PollTestFixture
         var (poll, _, round) = await OpenQuestionAsync();
         await using var guest = await JoinAsync(poll);
         await using var other = await JoinAsync(poll);
-        _naming[guest.GuestId] = () => Task.FromException(new InvalidOperationException("The names are unavailable."));
-        _naming[other.GuestId] = _naming[guest.GuestId];
+        _namesWait = Task.FromException(new InvalidOperationException("The names are unavailable."));
 
         var first = await AnswerAsync(guest, poll, round.Id, [1]);
         var otherFirst = await AnswerAsync(other, poll, round.Id, [1]);
+        await NamedAsync();
         var unnamed = await PlayersAsync(poll);
-        _naming.Clear();
+        _namesWait = Task.CompletedTask;
         var whileOpen = await AnswerAsync(guest, poll, round.Id, [1]);
         await Quiz.CloseAsync(round.Id);
         var afterClose = await AnswerAsync(other, poll, round.Id, [1]);
+        await NamedAsync();
         var players = await PlayersAsync(poll);
 
         first.Status.ShouldBe(HttpStatusCode.OK);
@@ -494,6 +493,9 @@ public class QuizAnswerTests : PollTestFixture
         return (poll, run, await Quiz.OpenAsync(run, question));
     }
 
+    // Completes when the queue has nothing left to name.
+    private Task NamedAsync() => BoundedAsync(Factory.Services.GetRequiredService<QuizNaming>().DrainAsync());
+
     private async Task<List<QuizPlayer>> PlayersAsync(SeededPoll poll)
     {
         await using var scope = Factory.Services.CreateAsyncScope();
@@ -568,27 +570,6 @@ public class QuizAnswerTests : PollTestFixture
 
     private sealed record Reply(HttpStatusCode Status, JsonElement Body);
 
-    // The real names, with the test's hook for a guest run before they are named.
-    private sealed class HookedPlayers(IQuizPlayers real, ConcurrentDictionary<string, Func<Task>> naming) : IQuizPlayers
-    {
-        public async Task<QuizPlayer> EnsureAsync(Guid sessionId, string guestId, int? question)
-        {
-            if (naming.TryGetValue(guestId, out var before))
-            {
-                await before();
-            }
-            return await real.EnsureAsync(sessionId, guestId, question);
-        }
-
-        public Task<QuizNameResult> SetNameAsync(string deckId, Guid sessionId, string guestId, string? name) => real.SetNameAsync(deckId, sessionId, guestId, name);
-
-        public Task<string> SuggestAsync(Guid sessionId, string guestId) => real.SuggestAsync(sessionId, guestId);
-
-        public Task<QuizPlayerList> ListAsync(string deckId, int slide) => real.ListAsync(deckId, slide);
-
-        public Task<PollControlView> RenameAsync(string deckId, int slide, string player) => real.RenameAsync(deckId, slide, player);
-    }
-
     // A body that takes its time: the clock goes on before the first of it is read.
     private sealed class SlowBody(byte[] content, Action wait) : MemoryStream(content)
     {
@@ -611,6 +592,24 @@ public class QuizAnswerTests : PollTestFixture
             var waiting = real.WhenStoredAsync(roundId, limit);
             waits(limit, waiting);
             return waiting;
+        }
+    }
+
+    // The queue's turn to write, which waits for what the test says.
+    private sealed class HeldGate(Func<Task> wait) : IQuizNameGate
+    {
+        public async Task<IDisposable> EnterAsync()
+        {
+            await wait();
+            return new Turn();
+        }
+
+        private sealed class Turn : IDisposable
+        {
+            public void Dispose()
+            {
+                // Nothing was taken.
+            }
         }
     }
 
