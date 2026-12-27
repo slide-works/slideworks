@@ -36,6 +36,7 @@ public class LiveCommands(
     IJoinUrls joinUrls,
     IPolls polls,
     IQuizRounds quizRounds,
+    QuizArrivalObserver quizArrival,
     IQaRounds qaRounds,
     IReactions reactions,
     OpenResponseControls openResponses,
@@ -65,6 +66,8 @@ public class LiveCommands(
             await qaRounds.OpenAsync(deckId, sessionId);
             await relay.StartedAsync(deckId);
             await roster.OpenedAsync(deckId, sessionId.ToString());
+            // A presentation already on a quiz changed before there was a session, and nothing will say so again.
+            await quizArrival.ArriveAsync(deckId);
             readingIn.Changed(deckId);
             await activity.RecordAsync(deckId, ActivityEntry.By(actor, tool: null, "went live"));
             await events.PublishAsync(new LiveChanged(deckId));

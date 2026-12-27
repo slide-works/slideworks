@@ -3,9 +3,11 @@ using System.Security.Cryptography;
 using Agoda.IoC.Core;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
+using SlideWorks.Core.Polls.Quiz;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Decks;
 using SlideWorks.WebApi.Features.Presenting.Views;
+using SlideWorks.WebApi.Features.Quiz;
 using SlideWorks.WebApi.Infrastructure;
 using SlideWorks.WebApi.Infrastructure.Database;
 using SlideWorks.WebApi.Realtime.LiveState;
@@ -53,6 +55,9 @@ public sealed class Presentations(
 
     // How long a closed connection stays marked, which bounds how long its in-flight join may take to be refused.
     public static readonly TimeSpan KEEP_CLOSED = TimeSpan.FromMinutes(10);
+
+    // How long after a move entered a quiz slide the same move is taken as that press sent again (Live.Move).
+    public static readonly TimeSpan SAME_ENTRY = TimeSpan.FromSeconds(1);
 
     // JoinAsync's refusal for a connection that closed while the join was in flight. Nobody receives it.
     public const string CONNECTION_CLOSED = "Connection closed";
@@ -143,6 +148,7 @@ public sealed class Presentations(
     public async Task<PresentationState> UpdateAsync(string connectionId, string deckId, PresentationUpdate update)
     {
         var facts = await DeckFactsAsync(deckId);
+        var entry = await QuizEntryAsync(deckId, facts, update);
         PresentationState state;
         var accepted = new List<PresentationState>();
         try
@@ -151,7 +157,7 @@ public sealed class Presentations(
             {
                 var now = Now();
                 var live = await JoinedAsync(connectionId, deckId, facts, now, accepted);
-                live.Move(update, facts!.Steps, now);
+                live.Move(update, facts!.Steps, now, entry);
                 state = await AcceptAsync(live, now, accepted);
             }
         }
@@ -160,6 +166,33 @@ public sealed class Presentations(
             await NotifyAsync(accepted);
         }
         return state;
+    }
+
+    // Null unless the update moves from another slide onto a quiz slide. Read before the deck's lock, so a slow read holds
+    // nobody up. A quiz never refuses or fails a move: a failed read is logged and the move keeps its own step. A deck
+    // without a quiz slide reads nothing here.
+    private async Task<QuizEntry?> QuizEntryAsync(string deckId, DeckFacts? facts, PresentationUpdate update)
+    {
+        if (facts == null)
+        {
+            return null;
+        }
+        var slide = Math.Clamp(update.Slide, 1, Math.Max(1, facts.Layouts.Count));
+        if (facts.Layouts.ElementAtOrDefault(slide - 1) != QuizContent.LAYOUT
+            || await PeekAsync(deckId) is not { } live || live.Stored.Slide == slide)
+        {
+            return null;
+        }
+        try
+        {
+            using var scope = scopes.CreateScope();
+            return new QuizEntry(slide, await scope.ServiceProvider.GetRequiredService<IQuizResume>().StepAsync(deckId, slide));
+        }
+        catch (Exception e)
+        {
+            logger.LogError(e, "Reading where the quiz on slide {Slide} of deck {DeckId} was left failed", slide, deckId);
+            return new QuizEntry(slide, null);
+        }
     }
 
     public async Task<PresentationState> SetTimerAsync(string connectionId, string deckId, TimerCommand command)
@@ -778,12 +811,12 @@ public sealed class Presentations(
         {
             return null;
         }
-        var steps = await db.Slides.AsNoTracking()
+        var slides = await db.Slides.AsNoTracking()
             .Where(s => s.DeckId == deckId && s.DeletedAt == null)
             .OrderBy(s => s.Position)
-            .Select(s => s.Steps)
+            .Select(s => new { s.Steps, s.Layout })
             .ToListAsync();
-        return new DeckFacts(deck.TalkMinutes, steps);
+        return new DeckFacts(deck.TalkMinutes, [.. slides.Select(s => s.Steps)], [.. slides.Select(s => s.Layout)]);
     }
 
     private static string NewEpoch() => $"p-{Convert.ToHexString(RandomNumberGenerator.GetBytes(6)).ToLowerInvariant()}";
@@ -800,5 +833,5 @@ public sealed class Presentations(
         public void Dispose() => owner.ReleaseJoin(connectionId);
     }
 
-    private sealed record DeckFacts(int? TalkMinutes, IReadOnlyList<int> Steps);
+    private sealed record DeckFacts(int? TalkMinutes, IReadOnlyList<int> Steps, IReadOnlyList<string> Layouts);
 }

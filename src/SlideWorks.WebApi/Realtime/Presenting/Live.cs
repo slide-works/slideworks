@@ -134,9 +134,35 @@ internal sealed class Live(TimeProvider clock, string podId, string deckId, Stor
         Stored.RunningSince = MarkAt(now);
     }
 
-    public void Move(PresentationUpdate update, IReadOnlyList<int> steps, Instant now)
+    // Entering a quiz slide lands on the step the quiz was left at, not the sent one (C7). Every client works out its next
+    // position from the last state it was sent, so a move sent twice before the answer came back (a double press, a held
+    // key, a second device) must not then take the quiz from there to the step the first one asked for: that would start the
+    // quiz over, or show its winners.
+    public void Move(PresentationUpdate update, IReadOnlyList<int> steps, Instant now, QuizEntry? entry = null)
     {
         var (slide, step) = Clamp(update.Slide, update.Step, steps);
+        if (Stored.Entered is { } entered && (entered.Slide, entered.Step) == (slide, step)
+            && ElapsedSince(entered.At, now) < Presentations.SAME_ENTRY)
+        {
+            step = Stored.Step;
+        }
+        else if (entry?.Slide == slide)
+        {
+            // Another device may have got there since the entry was read: the room is then where it is.
+            if (Stored.Slide == slide)
+            {
+                step = Stored.Step;
+            }
+            else
+            {
+                Stored.Entered = new EnteredMove(slide, step, MarkAt(now));
+                step = Clamp(slide, entry.Step ?? step, steps).Step;
+            }
+        }
+        else if ((slide, step) != (Stored.Slide, Stored.Step))
+        {
+            Stored.Entered = null;
+        }
         if ((slide, step) != (Stored.Slide, Stored.Step) && Stored.Timer == TimerState.NotStarted)
         {
             Start(now);
