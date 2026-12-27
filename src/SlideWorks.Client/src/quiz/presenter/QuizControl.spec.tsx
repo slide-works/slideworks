@@ -188,12 +188,148 @@ test('takes a 404 after close as closed, and words any other refusal', async ({ 
   await expect(page.getByTestId(PANEL.time)).not.toHaveAttribute('aria-busy', 'true');
   await expect(page.getByTestId(PANEL.error)).toHaveCount(0);
 
+  api.refuse('time', 'not_live');
+  await settle(page);
+  await page.getByTestId(PANEL.time).click();
+  await expect(page.getByTestId(PANEL.error)).toHaveText('Go live to run the quiz.');
+
+  api.drop('close');
+  await settle(page);
+  await page.getByTestId(PANEL.close).click();
+  await expect(page.getByTestId(PANEL.error)).toHaveText(
+    "Couldn't close the question. Check your connection and try again.",
+  );
+  await expect(page.getByTestId(PANEL.close)).toHaveText('Close question');
+  await expect(page.getByTestId(PANEL.close)).not.toHaveAttribute('aria-busy', 'true');
+
   api.refuse('close', 'not_a_quiz');
   await settle(page);
   await page.getByTestId(PANEL.close).click();
-  await expect.poll(() => api.calls.map((call) => call.call)).toEqual(['time', 'close']);
+  await expect
+    .poll(() => api.calls.map((call) => call.call))
+    .toEqual(['time', 'time', 'close', 'close']);
   await expect(page.getByTestId(PANEL.close)).not.toHaveAttribute('aria-busy', 'true');
   await expect(page.getByTestId(PANEL.error)).toHaveCount(0);
+});
+
+// Holds a route's requests until released, then answers each with `answer` (by default the stub behind it).
+async function hold(page: Page, url: RegExp, answer?: { status?: number; json: unknown }) {
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  const held = { requests: 0, answered: 0, release: () => release() };
+  await page.route(url, async (route) => {
+    held.requests++;
+    await released;
+    await (answer === undefined ? route.fallback() : route.fulfill(answer));
+    held.answered++;
+  });
+  return held;
+}
+
+test('gives up a call with no answer after 10 s, and a late answer changes nothing', async ({
+  mount,
+  page,
+}) => {
+  const { api } = await stubs(page, quiz('open', 1));
+  const close = await hold(page, /\/quiz\/4\/close$/, {
+    json: quiz('closedAnswered', 1, 900),
+  });
+  let reads = 0;
+  await page.route(/\/polls\/4$/, (route) => {
+    reads++;
+    return route.fallback();
+  });
+  await page.clock.install({ time: 0 });
+  await mount(presenter(QUIZ));
+  await expect(page.getByTestId(PANEL.close)).toBeVisible();
+  await freeze(page);
+  const before = reads;
+  await page.getByTestId(PANEL.close).click();
+  await expect(page.getByTestId(PANEL.close)).toHaveText('Closing…');
+
+  await page.clock.runFor(9_000);
+  await expect(page.getByTestId(PANEL.close)).toHaveAttribute('aria-busy', 'true');
+  await expect(page.getByTestId(PANEL.error)).toHaveCount(0);
+  await page.clock.runFor(1_100);
+  await expect(page.getByTestId(PANEL.error)).toHaveText(
+    "Couldn't close the question. Check your connection and try again.",
+  );
+  await expect(page.getByTestId(PANEL.close)).toHaveText('Close question');
+  await expect(page.getByTestId(PANEL.close)).not.toHaveAttribute('aria-busy', 'true');
+  await expect.poll(() => reads).toBeGreaterThan(before);
+
+  close.release();
+  await expect.poll(() => close.answered).toBe(1);
+  await page.getByTestId(PANEL.time).click();
+  await expect.poll(() => api.calls.map((call) => call.call)).toEqual(['time']);
+  await expect(page.getByTestId(PANEL.state)).toHaveText('Open');
+});
+
+test('holds nothing off for a read with no answer', async ({ mount, page }) => {
+  const { api } = await stubs(page, quiz('open', 1));
+  await page.clock.install({ time: 0 });
+  await mount(presenter(QUIZ));
+  await expect(page.getByTestId(PANEL.close)).toBeVisible();
+  await freeze(page);
+  const read = await hold(page, /\/polls\/4$/);
+  api.drop('close');
+  await page.getByTestId(PANEL.close).click();
+  await expect.poll(() => read.requests).toBe(1);
+  await expect(page.getByTestId(PANEL.time)).toHaveAttribute('aria-disabled', 'true');
+
+  await page.clock.runFor(10_100);
+  await expect(page.getByTestId(PANEL.time)).not.toHaveAttribute('aria-disabled', 'true');
+  await page.getByTestId(PANEL.time).click();
+  await expect.poll(() => api.calls.map((call) => call.call)).toEqual(['close', 'time']);
+});
+
+test('lets go of a call the quiz has moved on from, without a word', async ({ mount, page }) => {
+  const { hub, api } = await stubs(page, quiz('open', 1));
+  const close = await hold(page, /\/quiz\/4\/close$/, {
+    status: 500,
+    json: { error: 'boom' },
+  });
+  const closed = quiz('closedAnswered', 1, 200);
+  await page.clock.install({ time: 0 });
+  await mount(presenter(QUIZ));
+  await expect(page.getByTestId(PANEL.close)).toBeVisible();
+  await freeze(page);
+  await page.getByTestId(PANEL.close).click();
+  await expect.poll(() => close.requests).toBe(1);
+
+  api.setControl(closed);
+  pushPollControl(hub, closed);
+  await expect(page.getByTestId(PANEL.answer)).toBeVisible();
+  await expect(page.getByTestId(PANEL.answer)).not.toHaveAttribute('aria-disabled', 'true');
+  await settle(page);
+  await page.getByTestId(PANEL.answer).click();
+  await expect.poll(() => api.calls.map((call) => call.call)).toEqual(['answer']);
+
+  close.release();
+  await expect.poll(() => close.answered).toBe(1);
+  await page.clock.runFor(10_100);
+  await expect(page.getByTestId(PANEL.state)).toHaveText('Closed');
+  await expect(page.getByTestId(PANEL.error)).toHaveCount(0);
+});
+
+test('goes to the start when the new run arrives before the answer to playing again', async ({
+  mount,
+  page,
+}) => {
+  const done = quiz('winnersDone', 7);
+  const { hub } = await stubs(page, done);
+  const fresh = quiz('startNamed', 0, 200);
+  const again = await hold(page, /\/quiz\/4\/again$/, { json: fresh });
+  const moves: number[] = [];
+  await mount(presenter(QUIZ, 'panel', (step) => moves.push(step), 7));
+  await page.getByTestId(PANEL.again).click();
+  await page.getByTestId(CONFIRM.yes).click();
+  await expect.poll(() => again.requests).toBe(1);
+
+  pushPollControl(hub, fresh);
+  await expect(page.getByTestId(PANEL.next)).toHaveText('First question');
+  again.release();
+  await expect.poll(() => moves).toEqual([0]);
 });
 
 test('offers nothing on a quiz that has no run, not the poll buttons', async ({ mount, page }) => {

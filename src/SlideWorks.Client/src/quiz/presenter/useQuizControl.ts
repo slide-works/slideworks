@@ -14,6 +14,7 @@ import type { QuizActionRequest, QuizControl } from '../types';
 import { quizActions, type QuizActionId, type QuizActions, type QuizButton } from './quizActions';
 import { quizActionFailed, type QuizCallId } from './quizMessages';
 import { useQuizShow } from './QuizShowContext';
+import { CALL_LIMIT_MS, within } from './within';
 
 const ON_QUESTION: Readonly<
   Record<
@@ -30,7 +31,7 @@ const ON_QUESTION: Readonly<
 
 // How long presses and keys are ignored after a press and after the quiz moves, so that one aimed at what was there
 // doesn't do what has taken its place: the second click of a double click, or a click as a question opens by itself.
-const GUARD_MS = 500;
+export const GUARD_MS = 500;
 
 // A button waiting for its yes, with where the quiz stood when it was asked.
 type Asked = { button: QuizButton; run: string; step: number; phase: QuizControl['phase'] };
@@ -57,9 +58,14 @@ export type QuizControlValue = {
   rename(player: string): Promise<boolean>;
 };
 
+// The call that holds off the next one: what it does, and the run, step and phase it was made for. `left` is set when
+// the quiz leaves them, which lets go of the call.
+type Sent = { action: QuizCallId; from: string | null; left: boolean };
+
 // The presenter's quiz controls, for the panel and the phone remote alike. One request at a time. A move is to a
 // numbered step, and only from the step the view is of, so it never goes back over a move the view hasn't caught up
-// with.
+// with. A call holds off the next one only while the quiz stands where it was made and for 10 s, as does the read that
+// follows a failure.
 export function useQuizControl(deckId: string): QuizControlValue {
   const { control: view, error } = usePollControl(deckId);
   const send = useContext(PollControlSendContext);
@@ -69,10 +75,9 @@ export function useQuizControl(deckId: string): QuizControlValue {
   useEffect(() => {
     latestShow.current = show;
   });
-  const [pending, setPending] = useState<QuizCallId | null>(null);
-  const busy = pending !== null;
+  const [sent, setSent] = useState<Sent | null>(null);
   // The same, read synchronously, so two presses before a render send one call.
-  const sending = useRef(false);
+  const sending = useRef<Sent | null>(null);
   const [asked, setAsked] = useState<Asked | null>(null);
 
   const quiz = view?.quiz ?? null;
@@ -92,26 +97,50 @@ export function useQuizControl(deckId: string): QuizControlValue {
   // buttons appear.
   const moved = view !== null && quiz !== null ? `${quiz.run}:${quiz.step}:${quiz.phase}` : null;
   const lastMoved = useRef(moved);
+  if (sent !== null && sent.from !== moved) setSent(null);
+  const pending = sent !== null && sent.from === moved ? sent.action : null;
+  const busy = pending !== null;
   useLayoutEffect(() => {
+    if (sending.current !== null && sending.current.from !== moved) {
+      sending.current.left = true;
+      sending.current = null;
+    }
     if (moved === null) return;
     if (lastMoved.current !== null && lastMoved.current !== moved) guard();
     lastMoved.current = moved;
   }, [moved, guard]);
 
-  // One call at a time; false when another is on its way or this one failed.
+  // One call at a time; false when another is on its way or this one failed. A call the quiz has moved on from fails
+  // without a word. Its answer, if one comes, is still taken: views are ordered, so it can't take the quiz back, and
+  // playing again moves to the start even when the new run's view arrived first.
   const request = async (at: number, action: QuizCallId, call: () => Promise<PollControlView>) => {
-    if (sending.current) return false;
-    sending.current = true;
-    setPending(action);
-    const answered = await send(at, call, (failure) => quizActionFailed(action, failure));
-    sending.current = false;
-    setPending(null);
+    if (sending.current !== null) return false;
+    const mine: Sent = { action, from: moved, left: false };
+    sending.current = mine;
+    setSent(mine);
+    const free = () => {
+      if (sending.current !== mine) return;
+      sending.current = null;
+      setSent(null);
+    };
+    let readLimit: ReturnType<typeof setTimeout> | undefined;
+    const answered = await send(
+      at,
+      () => within(call),
+      (failure) => {
+        // The view is read again after a failure; a read that hangs holds nothing off past the same limit.
+        readLimit = setTimeout(free, CALL_LIMIT_MS);
+        return mine.left ? null : quizActionFailed(action, failure);
+      },
+    );
+    clearTimeout(readLimit);
+    free();
     return answered;
   };
 
   // A press or a key that may act now, which holds off the next one.
   const take = () => {
-    if (guarded.current || sending.current) return false;
+    if (guarded.current || sending.current !== null) return false;
     guard();
     return true;
   };
