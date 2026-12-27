@@ -453,3 +453,104 @@ test.describe('page files', () => {
     await expect(page.getByTestId(IDS.dialog)).toHaveScreenshot('page-file-view.png');
   });
 });
+
+test.describe('page files during a save', () => {
+  const drop = async (page: Page, name: string) => {
+    const transfer = await page.evaluateHandle((file) => {
+      const data = new DataTransfer();
+      data.items.add(new File(['x'], file));
+      return data;
+    }, name);
+    await page.getByTestId(IDS.section).dispatchEvent('dragover', { dataTransfer: transfer });
+    await page.getByTestId(IDS.section).dispatchEvent('drop', { dataTransfer: transfer });
+  };
+  const controls = (page: Page, name: string) => [
+    page.getByTestId(IDS.add),
+    button(page, `Replace ${name}`),
+    button(page, `Remove ${name}`),
+  ];
+
+  for (const isNew of [false, true]) {
+    test(`PageFiles_While${isNew ? 'ANewPageIsCreated' : 'ASaveRuns'}_ShouldNotLetTheFilesChange`, async ({
+      mount,
+      page,
+    }) => {
+      const picked = {
+        id: 'pf_Upload1',
+        name: 'picked.csv',
+        bytes: 4,
+        isText: true,
+        sha256: '0'.repeat(64),
+        changed: 'just now, Sam Rivera via the web',
+      };
+      const after = {
+        ...own,
+        revision: own.revision + 1,
+        files: [...(isNew ? [] : own.files), picked],
+      };
+      await stubPagesApi(page, { get: { json: isNew ? after : own } });
+      const uploaded = await stubPageFilesApi(page);
+      const write = gate();
+      await page.route(/\/api\/pages(\/[^/]+)?$/, async (route) => {
+        if (!['POST', 'PUT'].includes(route.request().method())) return route.fallback();
+        await write.held;
+        await route.fulfill({ status: isNew ? 201 : 200, json: after });
+      });
+      await mount(<PageEditorHarness />, at(isNew ? { ...own, id: 'new' } : own));
+      if (isNew) {
+        await page.getByLabel('Name', { exact: true }).fill(own.name);
+        await page.getByLabel('What it is for').fill(own.purpose);
+        await page.getByLabel('Text', { exact: true }).fill(own.text);
+      }
+      await page.getByTestId(IDS.input).setInputFiles(textFile('picked.csv'));
+      await expect(row(page, 'picked.csv')).toContainText('New.');
+      await save(page).click();
+      await expect(save(page)).toHaveText('Saving…');
+
+      for (const control of controls(page, 'picked.csv')) await expect(control).toBeDisabled();
+      await expect(page.getByTestId(IDS.input)).toBeDisabled();
+      await expect(page.getByTestId(IDS.replaceInput)).toBeDisabled();
+      await drop(page, 'dropped.txt');
+      await expect(row(page, 'dropped.txt')).toHaveCount(0);
+      expect(uploaded).toEqual(['picked.csv']);
+
+      write.open();
+      await expect(save(page)).toHaveText('Save');
+      for (const control of controls(page, 'picked.csv')) await expect(control).toBeEnabled();
+      await drop(page, 'dropped.txt');
+      await expect(row(page, 'dropped.txt')).toContainText('New.');
+    });
+  }
+
+  for (const saved of [true, false]) {
+    test(`PageFiles_WhenASaveTurnsOffTheControlInUse_ShouldGiveTheFocusBack after ${saved ? 'a save' : 'a refusal'}`, async ({
+      mount,
+      page,
+    }) => {
+      await stubPagesApi(page, { get: { json: own } });
+      const write = gate();
+      await page.route(/\/api\/pages\/[^/]+$/, async (route) => {
+        if (route.request().method() !== 'PUT') return route.fallback();
+        await write.held;
+        await route.fulfill(
+          saved
+            ? { status: 200, json: { ...own, purpose: 'Other', revision: own.revision + 1 } }
+            : { status: 400, json: { error: 'invalid', message: 'Not saved.' } },
+        );
+      });
+      await mount(<PageEditorHarness />, at(own));
+      await page.getByLabel('What it is for').fill('Other');
+      const inUse = button(page, `Remove ${sheet.name}`);
+      await inUse.focus();
+      // As a tap on Save does where a tapped button does not take the focus.
+      await page.getByTestId(EDITOR.form).evaluate((form: HTMLFormElement) => form.requestSubmit());
+      await expect(inUse).toBeDisabled();
+      // The browser has dropped the focus by the time the answer comes.
+      await expect(page.locator('body')).toBeFocused();
+
+      write.open();
+
+      await expect(inUse).toBeFocused();
+    });
+  }
+});

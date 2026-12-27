@@ -373,13 +373,17 @@ export function PageForm(props: PageFormProps) {
           {under('text')}
         </label>
 
-        <PageFilesSection
-          view={view}
-          draft={files}
-          text={draft.text}
-          onAddToText={addToText}
-          error={failure?.field === 'files' ? failure.message : null}
-        />
+        {/* A save starts the file list again from what it was sent, so the files stay as they are until it lands. */}
+        <fieldset disabled={saving} className="contents">
+          <PageFilesSection
+            view={view}
+            draft={files}
+            text={draft.text}
+            onAddToText={addToText}
+            error={failure?.field === 'files' ? failure.message : null}
+            locked={saving}
+          />
+        </fieldset>
       </form>
       <UnsavedBar show={unsaved} text="Unsaved changes">
         {saveButton('btn-primary')}
