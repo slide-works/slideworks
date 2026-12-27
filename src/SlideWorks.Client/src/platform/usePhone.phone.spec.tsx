@@ -46,3 +46,22 @@ test.describe('a phone', () => {
     await expect(phone).toHaveText('true');
   });
 });
+
+test.describe('an open Duo held sideways', () => {
+  // With the browser's bars it may be under 500 px high.
+  test.use({ ...PHONE, viewport: { width: 890, height: 496 } });
+
+  test('UsePhone_WhenOpenDuoIsSideways_ShouldNotBeAPhone', async ({ mount, page }) => {
+    await mount(<PhoneProbe />);
+    const phone = page.getByLabel('Phone');
+    await expect(phone).toHaveText('false');
+    await resize(page, 890, 481);
+    await expect(phone).toHaveText('false');
+  });
+
+  test('UsePhone_WhenATouchScreenIs480PxHigh_ShouldBeTrue', async ({ mount, page }) => {
+    await mount(<PhoneProbe />);
+    await page.setViewportSize({ width: 890, height: 480 });
+    await expect(page.getByLabel('Phone')).toHaveText('true');
+  });
+});
