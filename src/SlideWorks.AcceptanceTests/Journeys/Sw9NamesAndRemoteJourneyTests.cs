@@ -108,6 +108,7 @@ public class Sw9NamesAndRemoteJourneyTests : AcceptanceTest
         await speaker.GotoAsync(talk.DeckId);
         await speaker.IsLiveAsync();
         var strip = new QaStrip(remotePage);
+        await strip.UnfoldAsync();
         await Expect(strip.Text).ToHaveTextAsync(ANON, new() { Timeout = PUSH_TIMEOUT });
         await Expect(strip.Counts).ToContainTextAsync("2 open");
         await Expect(talk.Screen.Card).ToHaveCountAsync(0);

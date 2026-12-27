@@ -339,6 +339,8 @@ export const QA_SETTINGS_CARD_TEST_IDS = {
 // The questions strip on the presenter's phone remote (qa/presenter/QaStrip, QaStripSheet).
 export const QA_STRIP_TEST_IDS = {
   strip: 'qa-strip',
+  // The one line the strip folds to
+  fold: 'qa-strip-fold',
   // "On screen", when the strip's question is on screen
   onScreen: 'qa-strip-on-screen',
   // "14"

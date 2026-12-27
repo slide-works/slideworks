@@ -30,7 +30,7 @@ function actionsOf(question: QaQuestion): StripAction[] {
 }
 
 const BUTTON =
-  'min-h-11 min-w-11 rounded-lg px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-300 forced-colors:border-2';
+  'min-h-11 min-w-11 rounded-lg px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-300 disabled:border disabled:border-dashed disabled:border-white/30 disabled:bg-transparent disabled:text-slate-400 forced-colors:border-2';
 
 // The sheet behind "All 6" on the phone remote: the open and to-review questions, each with its buttons as the panel's
 // rows. A modal dialog, so the page behind is inert and Escape closes it; closing returns focus to the button that

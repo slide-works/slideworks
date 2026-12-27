@@ -8,6 +8,17 @@ public sealed class QaStrip(IPage page)
 {
     public ILocator Root => page.GetByTestId("qa-strip");
 
+    // The line the strip folds to. Everything else in the strip is there only once it is unfolded.
+    public ILocator Fold => Root.GetByTestId("qa-strip-fold");
+
+    public async Task UnfoldAsync()
+    {
+        if (await Fold.GetAttributeAsync("aria-expanded") == "false")
+        {
+            await Fold.ClickAsync();
+        }
+    }
+
     // "On screen", when the strip's question is on screen.
     public ILocator OnScreen => Root.GetByTestId("qa-strip-on-screen");
 

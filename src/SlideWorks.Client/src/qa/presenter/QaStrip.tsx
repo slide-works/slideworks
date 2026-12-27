@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useCalmAnnouncement } from '../../polls/guest/useCalmAnnouncement';
+import { StripFoldButton, useStripFold } from '../../remote/speaker/StripFold';
 import { QA_STRIP_TEST_IDS as IDS } from '../testIds';
 import type { QaQuestion } from '../types';
 import { QaStripSheet, type StripAction } from './QaStripSheet';
@@ -14,7 +15,7 @@ type Props = {
 const FEED_FAILURE = /^(Live question updates aren't reaching|Couldn't load the questions)/;
 
 const BUTTON =
-  'grid min-h-11 min-w-11 place-items-center rounded-[9px] border px-1 text-center text-xs leading-tight font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-300 aria-busy:opacity-60 forced-colors:border-2';
+  'grid min-h-11 min-w-11 place-items-center rounded-[9px] border px-1 text-center text-xs leading-tight font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-300 aria-busy:opacity-60 disabled:border-dashed disabled:border-white/30 disabled:bg-transparent disabled:text-slate-400 forced-colors:border-2';
 const PLAIN = `${BUTTON} border-white/10 bg-white/10 text-slate-100`;
 const PRIMARY = `${BUTTON} border-transparent bg-[#3b5bdb] text-white`;
 
@@ -41,10 +42,10 @@ function sheetOrder(questions: QaQuestion[]): QaQuestion[] {
     );
 }
 
-// The questions strip on the presenter's phone remote (SW-9 Q9), under SW-6's poll strip: the question on screen, or
-// else the top open one, with its votes and counts; Show or Take off and Answered; and "All 6", which opens a sheet with
-// the open and to-review questions and their buttons. Nothing, and no space, when the deck is not live or has questions
-// off.
+// The questions strip on the presenter's phone remote (SW-9 Q9), under SW-6's poll strip. It folds to one line with the
+// open and to-review counts; open, it adds the question on screen, or else the top open one, with its votes and counts;
+// Show or Take off and Answered; and "All 6", which opens a sheet with the open and to-review questions and their
+// buttons. Nothing, and no space, when the deck is not live or has questions off.
 export function QaStrip({ deckId }: Props) {
   const { control, error, show, unshow, answer, approve, hide } = useQaControl(deckId);
   const root = useRef<HTMLElement>(null);
@@ -68,6 +69,10 @@ export function QaStrip({ deckId }: Props) {
     control === null ? '' : `${control.counts.open} open, ${control.counts.waiting} to review`,
   );
 
+  // What the phone shows for a failure: this strip's own last call, else a failed read or watch.
+  const failure = outcome ?? (error !== null && FEED_FAILURE.test(error) ? error : null);
+  const { open, toggle, rootClass } = useStripFold({ forceOpen: !hidden && failure !== null });
+
   // The strip draws nothing now: the sheet and the last message must not come back with the deck.
   useEffect(() => {
     if (!hidden) return;
@@ -77,8 +82,8 @@ export function QaStrip({ deckId }: Props) {
 
   // Once the answer is drawn: after Show or Take off the focused button is the same element and now reads another
   // action, so a late second tap would press that: focus goes to the other button, which only undoes the first. A
-  // button that is gone (the last open question was answered, or the sheet closed with All gone) leaves focus on the
-  // page body: it goes to the strip's main button, else the strip.
+  // button that is gone (the last open question was answered, or the sheet closed with All gone or folded away) leaves
+  // focus on the page body: it goes to the strip's main button, else the fold button of a folded strip, else the strip.
   useEffect(() => {
     if (!refocus.current || sheetOpen || root.current === null) return;
     refocus.current = false;
@@ -92,8 +97,12 @@ export function QaStrip({ deckId }: Props) {
       other === null ? null : root.current.querySelector<HTMLElement>(`[data-testid="${other}"]`);
     if (target !== null) target.focus();
     else if (active === document.body)
-      (root.current.querySelector<HTMLElement>('button') ?? root.current).focus();
-  }, [settled, control, sheetOpen]);
+      (
+        root.current.querySelector<HTMLElement>('button:not([aria-expanded]):enabled') ??
+        (open ? null : root.current.querySelector<HTMLElement>('[aria-expanded]:enabled')) ??
+        root.current
+      ).focus();
+  }, [settled, control, sheetOpen, open]);
 
   if (hidden) return null;
 
@@ -120,10 +129,18 @@ export function QaStrip({ deckId }: Props) {
     after.current = action;
     setSettled((n) => n + 1);
   };
-  // What the phone shows for a failure: this strip's own last call, else a failed read or watch.
-  const failure = outcome ?? (error !== null && FEED_FAILURE.test(error) ? error : null);
+  const toggleFold = () => {
+    // Folding takes the controls away: focus inside the strip goes to the line, not to the page.
+    if (open && root.current?.contains(document.activeElement))
+      root.current.querySelector<HTMLElement>('[aria-expanded]')?.focus();
+    toggle();
+  };
 
   const { counts } = control;
+  const summary =
+    counts.open === 0 && counts.waiting === 0
+      ? 'No open questions'
+      : `Questions · ${counts.open} open${counts.waiting > 0 ? ` · ${counts.waiting} to review` : ''}`;
   const question = featured(control.questions, control.onScreen);
   const total = counts.open + counts.waiting;
   const up = question !== null && question.onScreen;
@@ -147,78 +164,87 @@ export function QaStrip({ deckId }: Props) {
       tabIndex={-1}
       data-testid={IDS.strip}
       aria-label="Questions"
-      className="mx-4 mt-3 grid gap-2 rounded-xl border border-gray-800 bg-[#111827] p-2.5 outline-none"
+      // A folded line with something to review needs more than half of a 320 px remote to stay short of three lines, so
+      // there it takes a row of its own.
+      className={`${rootClass}${!open && counts.waiting > 0 ? ' basis-[11rem]!' : ''} relative grid grid-cols-1 content-start rounded-xl border border-gray-800 bg-[#111827] outline-none`}
     >
-      {question === null ? (
-        <p data-testid={IDS.empty} className="py-1 text-sm text-slate-300">
-          No open questions
-          {counts.waiting > 0 && (
-            <span data-testid={IDS.counts} className="text-slate-400">
-              {' · '}
-              {counts.waiting} to review
-            </span>
-          )}
-        </p>
-      ) : (
-        <>
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            {up && (
-              <span
-                data-testid={IDS.onScreen}
-                className="rounded-full border border-[#4ade80] px-2 py-0.5 text-xs font-semibold text-[#86efac] forced-colors:border-2"
-              >
-                On screen
-              </span>
-            )}
-            <b data-testid={IDS.votes} className="font-mono text-lg leading-none">
-              {question.votes}
-            </b>
-            <span data-testid={IDS.counts} className="text-xs text-slate-400">
-              votes · {counts.open} open
-              {counts.waiting > 0 && ` · ${counts.waiting} to review`}
-            </span>
-          </div>
-          <p
-            data-testid={IDS.text}
-            className="line-clamp-2 text-sm leading-snug [overflow-wrap:anywhere] text-slate-100"
-          >
-            {question.text}
-          </p>
-        </>
-      )}
-      <div className="grid grid-cols-3 gap-1.5">
-        {question !== null &&
-          (up ? (
-            <>
-              {button(IDS.answer, 'Answered', 'answer', PRIMARY)}
-              {button(IDS.takeOff, 'Take off', 'unshow', PLAIN)}
-            </>
+      <StripFoldButton testId={IDS.fold} label={summary} open={open} onToggle={toggleFold}>
+        {summary}
+      </StripFoldButton>
+      {open && (
+        <div className="grid grid-cols-1 gap-2 px-2.5 pb-2.5">
+          {question === null ? (
+            <p data-testid={IDS.empty} className="py-1 text-sm text-slate-300">
+              No open questions
+              {counts.waiting > 0 && (
+                <span data-testid={IDS.counts} className="text-slate-400">
+                  {' · '}
+                  {counts.waiting} to review
+                </span>
+              )}
+            </p>
           ) : (
             <>
-              {button(IDS.show, 'Show', 'show', PRIMARY)}
-              {button(IDS.answer, 'Answered', 'answer', PLAIN)}
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                {up && (
+                  <span
+                    data-testid={IDS.onScreen}
+                    className="rounded-full border border-[#4ade80] px-2 py-0.5 text-xs font-semibold text-[#86efac] forced-colors:border-2"
+                  >
+                    On screen
+                  </span>
+                )}
+                <b data-testid={IDS.votes} className="font-mono text-lg leading-none">
+                  {question.votes}
+                </b>
+                <span data-testid={IDS.counts} className="text-xs text-slate-400">
+                  votes · {counts.open} open
+                  {counts.waiting > 0 && ` · ${counts.waiting} to review`}
+                </span>
+              </div>
+              <p
+                data-testid={IDS.text}
+                className="line-clamp-2 text-sm leading-snug [overflow-wrap:anywhere] text-slate-100"
+              >
+                {question.text}
+              </p>
             </>
-          ))}
-        {total > 0 && (
-          <button
-            type="button"
-            data-testid={IDS.all}
-            aria-haspopup="dialog"
-            onClick={() => setSheetOpen(true)}
-            className={`${PLAIN} col-start-3`}
-          >
-            All {total}
-          </button>
-        )}
-      </div>
+          )}
+          <div className="grid grid-cols-3 gap-1.5">
+            {question !== null &&
+              (up ? (
+                <>
+                  {button(IDS.answer, 'Answered', 'answer', PRIMARY)}
+                  {button(IDS.takeOff, 'Take off', 'unshow', PLAIN)}
+                </>
+              ) : (
+                <>
+                  {button(IDS.show, 'Show', 'show', PRIMARY)}
+                  {button(IDS.answer, 'Answered', 'answer', PLAIN)}
+                </>
+              ))}
+            {total > 0 && (
+              <button
+                type="button"
+                data-testid={IDS.all}
+                aria-haspopup="dialog"
+                onClick={() => setSheetOpen(true)}
+                className={`${PLAIN} col-start-3`}
+              >
+                All {total}
+              </button>
+            )}
+          </div>
+          {failure !== null && !sheetOpen && (
+            <p data-testid={IDS.error} role="alert" className="text-sm text-red-300">
+              {failure}
+            </p>
+          )}
+        </div>
+      )}
       <span role="status" aria-live="polite" className="sr-only">
         {announced}
       </span>
-      {failure !== null && !sheetOpen && (
-        <p data-testid={IDS.error} role="alert" className="text-sm text-red-300">
-          {failure}
-        </p>
-      )}
       {sheetOpen && (
         <QaStripSheet
           questions={sheetOrder(control.questions)}

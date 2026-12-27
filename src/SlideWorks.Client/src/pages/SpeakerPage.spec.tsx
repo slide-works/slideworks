@@ -250,6 +250,8 @@ test('SpeakerPage_WhenTheQuestionsListIsOpenAsTheSlidesSheetReturns_ShouldLeaveT
   await expect(page.getByTestId('slides-sheet')).toBeVisible();
   hub.drop();
   await expect(page.getByTestId('slides-sheet')).toHaveCount(0);
+  // The lost connection is a failure of the questions feed, which opens the folded strip by itself.
+  await expect(page.getByTestId(QA_STRIP_TEST_IDS.fold)).toHaveAttribute('aria-expanded', 'true');
   await page.getByTestId(QA_STRIP_TEST_IDS.all).click();
   await expect(page.getByTestId(QA_STRIP_TEST_IDS.sheet)).toBeVisible();
 

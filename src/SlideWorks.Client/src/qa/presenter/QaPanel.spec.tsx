@@ -705,6 +705,7 @@ test('QaStrip_WhenTheTopQuestionWasAskedInThai_ShouldShowNoTile', async ({ mount
       <QaStrip deckId={DECK} />
     </QaControlFixture>,
   );
+  await page.getByTestId(STRIP_IDS.fold).click();
   await expect(page.getByTestId(STRIP_IDS.strip)).toContainText('How do you split a big change?');
   await expect(page.getByTestId(qaPanelRowLanguageTestId(1))).toHaveCount(0);
   await expect(page.getByRole('img', { name: /^Asked in/ })).toHaveCount(0);
