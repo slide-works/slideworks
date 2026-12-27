@@ -33,7 +33,11 @@ export type QuizActivity = {
 };
 
 // A guest's answer to the question on screen.
-export type QuizAnswer = { pick: number; elapsedMs: number };
+export type QuizAnswer = {
+  // 0-based: the first option is 0.
+  pick: number;
+  elapsedMs: number;
+};
 
 // GuestPollView.quiz: this guest's own part. `name` is null until they have one, and `fromQuestion` with it. `of` is the
 // number of players. The standing (`points`, `place`, `moved`, `right`, `timeMs`, `gained`) is null until the guest may
@@ -79,6 +83,7 @@ export type QuizControl = Omit<QuizActivity, 'revealed'> & {
   playing: number;
   // The newest 21 names, newest first.
   wall: string[];
+  // 1-based: the first option is 1.
   correct: number | null;
   gotRight: number | null;
   board: QuizBoard | null;
@@ -88,18 +93,29 @@ export type QuizControl = Omit<QuizActivity, 'revealed'> & {
   lead: number | null;
 };
 
-// GET /api/decks/{id}/quiz-results: each played quiz of each session, newest first. `playedOn` is ready to show.
+// GET /api/decks/{id}/quiz-results: each played quiz of each session, newest first. `playedOn` is the date and time of day, ready to show.
 export type QuizResultsList = { sessions: { run: string; title: string; playedOn: string }[] };
 
 // A player's answer to one question; `pick` and `elapsedMs` are null when they sent none.
-export type QuizResultsAnswer = { pick: number | null; right: boolean; elapsedMs: number | null };
+export type QuizResultsAnswer = {
+  // 0-based: the first option is 0.
+  pick: number | null;
+  right: boolean;
+  elapsedMs: number | null;
+};
 
 // GET /api/decks/{id}/quiz-results/{run}: who picked what.
 export type QuizResults = {
   title: string;
   playedOn: string;
   scoring: QuizScoring;
-  questions: { question: string; options: string[]; correct: number; counts: number[] }[];
+  questions: {
+    question: string;
+    options: string[];
+    // 1-based: the first option is 1.
+    correct: number;
+    counts: number[];
+  }[];
   people: {
     name: string;
     place: number;

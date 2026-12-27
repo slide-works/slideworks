@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using SlideWorks.Core.Polls;
+using SlideWorks.Core.Polls.Quiz;
 using SlideWorks.WebApi.Features.Polls.Contracts;
 using SlideWorks.WebApi.Features.Quiz.Contracts;
 using SlideWorks.WebApi.Realtime;
@@ -101,6 +102,76 @@ public class QuizRecordShapeTests
 
         texts.ShouldAllBe(text => text.Contains("\"question\":\"Q\""));
         texts.ShouldAllBe(text => !text.Contains("\"quiz\"") && !text.Contains("elapsedMs"));
+    }
+
+    [TestCaseSource(nameof(States))]
+    public void Standings_InEachSample_ShouldAgree(string state)
+    {
+        var sample = Example(QuizSamples.STATES_FILE).GetProperty("states").GetProperty(state);
+        var guest = Read<GuestPollView>(sample.GetProperty("guestView")).Quiz!;
+        var control = Read<PollControlView>(sample.GetProperty("pollControl").GetProperty("control")).Quiz!;
+        var podium = control.Podium?.Rows ?? [];
+        var top = control.Board?.Rows ?? podium;
+        var rows = control.Board?.Climber is { } climber ? [.. top, climber] : top;
+
+        var own = rows.Where(row => row.Name == guest.Name).ToList();
+        var accuracy = control.Scoring == QuizScoringMode.Accuracy;
+
+        guest.Of.ShouldBe(control.Playing);
+        (control.Lead is null).ShouldBe(control.Playing < 2);
+        if (top.Count > 1)
+        {
+            control.Lead.ShouldBe(top[0].Points - top[1].Points);
+        }
+        rows.Select(row => row.Place).ShouldBeInOrder();
+        foreach (var (above, below) in top.Zip(top.Skip(1)))
+        {
+            above.Points.ShouldBeGreaterThanOrEqualTo(below.Points);
+            (above.Place == below.Place).ShouldBe(above.Points == below.Points && (!accuracy || above.TimeMs == below.TimeMs));
+        }
+        if (accuracy)
+        {
+            rows.ShouldAllBe(row => row.Points == row.Right * 1000);
+        }
+        if (guest.Points is { } points)
+        {
+            own.ShouldAllBe(row => row.Points == points && row.Place == guest.Place && row.Right == guest.Right && row.TimeMs == guest.TimeMs && row.Moved == guest.Moved);
+            if (own.Count == 0 && top.Count > 0)
+            {
+                points.ShouldBeLessThanOrEqualTo(top[^1].Points);
+                guest.Place.ShouldNotBeNull().ShouldBeGreaterThanOrEqualTo(top[^1].Place);
+                (points == top[^1].Points && !accuracy).ShouldBe(guest.Place == top[^1].Place);
+            }
+        }
+    }
+
+    [Test]
+    public void Results_InTheSample_ShouldAddUp()
+    {
+        var results = Read<QuizResults>(Example(QuizSamples.RESULTS_FILE).GetProperty("run"));
+
+        var times = results.People.Select(person => person.Answers.Sum(answer => answer.ElapsedMs ?? 20000));
+        var points = results.People.Select(person => person.Answers.Sum(answer => answer.Right ? 1000 - (answer.ElapsedMs!.Value / 20) : 0));
+        var counts = results.Questions.Select((_, q) => results.People.Count(person => person.Answers[q].Pick is not null));
+
+        results.People.Select(person => person.TimeMs).ShouldBe(times);
+        results.People.Select(person => person.Points).ShouldBe(points);
+        results.Questions.Select(question => question.Counts.Sum()).ShouldBe(counts);
+    }
+
+    [Test]
+    public void Answered_WhileOpen_ShouldLeaveSomeOutAndNeverCountAGuestWhoHasNot()
+    {
+        var open = Example(QuizSamples.STATES_FILE).GetProperty("states").EnumerateObject()
+            .Select(state => (state.Name, Guest: Read<GuestPollView>(state.Value.GetProperty("guestView")),
+                Control: Read<PollControlView>(state.Value.GetProperty("pollControl").GetProperty("control"))))
+            .Where(state => state.Control.Phase == PollPhase.Open).ToList();
+
+        var sent = open.Where(state => state.Guest.Mine is not null).Select(state => state.Name).ToList();
+
+        open.Count.ShouldBeGreaterThan(3);
+        open.ShouldAllBe(state => state.Control.Answered > 0 && state.Control.Answered < state.Control.Quiz!.Playing);
+        sent.ShouldBe(["openSent"]);
     }
 
     [Test]

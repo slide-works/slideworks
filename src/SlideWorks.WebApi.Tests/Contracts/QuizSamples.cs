@@ -1,5 +1,6 @@
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using SlideWorks.Core;
 using SlideWorks.Core.Polls;
 using SlideWorks.Core.Polls.Quiz;
 using SlideWorks.WebApi.Features.Polls.Contracts;
@@ -11,7 +12,8 @@ namespace SlideWorks.WebApi.Tests.Contracts;
 // The generator of src/contracts/screens/quiz.json and quiz-results.json. Each state of the quiz is one moment seen from
 // three sides: audienceState (what every phone is sent), guestView (what one phone reads) and pollControl (the presenter's
 // and the big screen's). QuizRecordShapeTests holds the files to what is built here; to write them again, run that class
-// with SLIDEWORKS_WRITE_SAMPLES=1.
+// with SLIDEWORKS_WRITE_SAMPLES=1. Nothing about a standing is written by hand: the players and their answers are made up,
+// and places, rows, podium, climber and lead come from QuizStandings.
 public static class QuizSamples
 {
     public const string STATES_FILE = "quiz.json";
@@ -22,6 +24,7 @@ public static class QuizSamples
     private const string THAI = "กิตติพงษ์ ศรีสุวรรณวงศ์ดีนะ";
     private const string ARABIC = "عبدالرحمن بن يوسف اد";
     private const string CAPTAIN = "Captain Rollback";
+    private const string STEVE = "Table 4 Steve";
     private const long NOW = 1798300000000;
     private const string RUN = "3a8f5c1e-9b2d-4e7a-a6c4-0d1f8b2e5a93";
     private const int JOINED = 41;
@@ -33,10 +36,12 @@ public static class QuizSamples
         new("Who do you page when the database is full?", "pick", ["The whole team", "Whoever is on call"], 2, false),
     ];
 
-    private static readonly IReadOnlyList<string> _wall =
+    // Everybody in the run of 38, newest first: the wall is the first 21.
+    private static readonly IReadOnlyList<string> _roster =
     [
         "Noor", "Aiko", "Marcus", PLOY, "Quiet Otter", "Dev", "Big Tuna", "Lena", "Kofi", "Ines", "Ravi", "Pager Dodger", "Mei", "Oskar", "Fern",
-        "Tomasz", "Bee", "Yuki", CAPTAIN, THAI, ARABIC,
+        "Tomasz", "Bee", "Yuki", CAPTAIN, THAI, ARABIC, STEVE, "Hugo", "Priya", "Jon", "Ana", "Khun Lek", "Zoe", "Mateo", "Rin", "Olu",
+        "Bright Fox", "Eva", "Tan", "Lucía", "Per", "Dana", "Mo",
     ];
 
     private static readonly JsonSerializerOptions _file = new(JsonSerializerOptions.Web) { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
@@ -47,28 +52,47 @@ public static class QuizSamples
         ["answer"] = Answer(),
     });
 
-    public static string Results() => Write(new Dictionary<string, object>
+    public static string Results()
     {
-        ["list"] = new QuizResultsList(
+        var played = DateTimeOffset.FromUnixTimeMilliseconds(NOW);
+        var scoring = QuizScoringMode.Speed;
+        IReadOnlyList<string> names = [CAPTAIN, THAI, ARABIC];
+        IReadOnlyList<IReadOnlyList<Given?>> answers =
         [
-            new QuizResultsEntry(RUN, TITLE, "27 Dec 2026"),
-            new QuizResultsEntry("c2e7a914-5d3b-4f08-9a61-7b4c0e2d8f35", TITLE, "20 Dec 2026"),
-        ]),
-        ["run"] = new QuizResults(
-            TITLE,
-            "27 Dec 2026",
-            QuizScoringMode.Speed,
+            [Right(3000), Right(2000), Right(4000)],
+            [Right(3000), null, Right(3000)],
+            [Wrong(3000), Right(3000), null],
+        ];
+        var rounds = _questions.Select((question, q) => new QuizCountingRound(
+            question.Correct,
+            20000,
+            names.Select((_, p) => (Player: p, Given: answers[p][q])).Where(one => one.Given is not null)
+                .ToDictionary(one => PlayerId(one.Player), one => Counted(question, one.Given!)))).ToList();
+        var standings = QuizStandings.Of(rounds, names.Select((_, p) => Entrant(p, names.Count)).ToList(), scoring);
+        var questions = _questions.Select((question, q) => new QuizResultsQuestion(
+            question.Text,
+            question.Kind == "pick" ? question.Options : ["True", "False"],
+            question.Correct,
+            Counts(question, answers.Select(given => given[q]).OfType<Given>().Select(given => PickOf(question, given))))).ToList();
+        var people = standings.Select(standing =>
+        {
+            var p = Enumerable.Range(0, names.Count).Single(index => PlayerId(index) == standing.Player);
+            var picked = _questions.Select((question, q) => answers[p][q] is { } given
+                ? new QuizResultsAnswer(PickOf(question, given), given.Correct, given.ElapsedMs)
+                : new QuizResultsAnswer(null, false, null)).ToList();
+            return new QuizResultsPerson(names[p], standing.Place, standing.Points, standing.TimeMs, picked);
+        }).ToList();
+
+        return Write(new Dictionary<string, object>
+        {
+            ["list"] = new QuizResultsList(
             [
-                new QuizResultsQuestion(_questions[0].Text, _questions[0].Options, 2, [4, 29, 3, 2]),
-                new QuizResultsQuestion(_questions[1].Text, ["True", "False"], 1, [30, 7]),
-                new QuizResultsQuestion(_questions[2].Text, _questions[2].Options, 2, [6, 31]),
-            ],
-            [
-                new QuizResultsPerson(CAPTAIN, 1, 2550, 9000, [new(1, true, 3000), new(0, true, 2000), new(1, true, 4000)]),
-                new QuizResultsPerson(THAI, 2, 1700, 26000, [new(1, true, 3000), new(null, false, null), new(1, true, 3000)]),
-                new QuizResultsPerson(ARABIC, 3, 850, 43000, [new(0, false, 3000), new(0, true, 3000), new(null, false, null)]),
+                new QuizResultsEntry(RUN, TITLE, DisplayDate.Format(played)),
+                new QuizResultsEntry("c2e7a914-5d3b-4f08-9a61-7b4c0e2d8f35", TITLE, DisplayDate.Format(played.AddHours(-4))),
             ]),
-    });
+            ["run"] = new QuizResults(TITLE, DisplayDate.Format(played), scoring, questions, people),
+        });
+    }
 
     private static string Write(object value) => JsonSerializer.Serialize(value, _file).ReplaceLineEndings("\n") + "\n";
 
@@ -78,48 +102,170 @@ public static class QuizSamples
     {
         var noName = new Moment("startNoName", QuizStage.Start) { Name = null };
         var named = new Moment("startNamed", QuizStage.Start);
-        var ready = new Moment("ready", QuizStage.Question) { Phase = QuizPhase.Ready };
-        var open = new Moment("open", QuizStage.Question) { Phase = QuizPhase.Open };
-        var closed = new Moment("closedAnswered", QuizStage.Question) { Phase = QuizPhase.Closed, Pick = 1 };
-        var shown = new Moment("shownRight", QuizStage.Question) { Phase = QuizPhase.Shown, Pick = 1, Standing = new(850, 4, null, 1, 3000, 850) };
-        var board = new Moment("boardUp", QuizStage.Board) { Question = 2, Standing = new(1700, 4, 2, 2, 9000, 850) };
-        var winners = new Moment("winnersRevealingNone", QuizStage.Winners) { Question = 3, Standing = new(1700, 4, -1, 2, 29000, 0) };
-        var done = winners with { Name = PLOY, Revealed = 3 };
+        var waiting = new Moment("waiting", QuizStage.Question) { Phase = QuizPhase.Waiting };
+        var open = new Moment("open", QuizStage.Question) { Phase = QuizPhase.Open, Answers = [null] };
+        var closed = new Moment("closedAnswered", QuizStage.Question) { Phase = QuizPhase.Closed };
+        var shown = new Moment("shownRight", QuizStage.Question) { Phase = QuizPhase.Shown };
+        var board = new Moment("boardUp", QuizStage.Board) { Question = 2, Answers = [Right(9000), Right(1000)] };
+        var winners = new Moment("winnersRevealingNone", QuizStage.Winners) { Question = 3, Answers = [Right(9000), Right(1000), Wrong(3000)] };
+        var done = winners with { Revealed = 3 };
+        var late = new Moment("openAssignedLate", QuizStage.Question)
+        {
+            Phase = QuizPhase.Open, Question = 2, Name = "Swift Heron", Assigned = true, FromQuestion = 2, Answers = [null, null],
+        };
 
         yield return noName;
         yield return named;
-        yield return noName with { Key = "startNobodyNamed", Players = 0 };
+        yield return noName with { Key = "startNobodyNamed", Size = 0 };
         yield return named with { Key = "startAccuracy", Accuracy = true };
         yield return named with { Key = "startRenamed", Name = "Calm Badger", Renamed = true };
-        yield return new Moment("waiting", QuizStage.Question) { Phase = QuizPhase.Waiting };
-        yield return ready;
+        yield return waiting;
+        yield return late with { Key = "waitingAssigned", Phase = QuizPhase.Waiting };
+        yield return waiting with { Key = "ready", Phase = QuizPhase.Ready };
         yield return open;
         yield return open with { Key = "openAccuracy", Accuracy = true };
-        yield return open with { Key = "openSent", Pick = 1 };
-        yield return open with { Key = "openAssignedLate", Question = 2, Name = "Swift Heron", Assigned = true, FromQuestion = 2, Standing = new(0, 38, null, 0, 20000, 0) };
-        yield return open with { Key = "openRenamed", Question = 2, Name = "Calm Badger", Renamed = true, Standing = new(850, 4, null, 1, 3000, 850) };
+        yield return open with { Key = "openSent", Answers = [Right(3000)] };
+        yield return late;
+        yield return open with { Key = "openRenamed", Question = 2, Name = "Calm Badger", Renamed = true, Answers = [Right(3000), null] };
         yield return closed;
-        yield return closed with { Key = "closedNotAnswered", Pick = null };
+        yield return closed with { Key = "closedNotAnswered", Answers = [null] };
+        yield return closed with { Key = "closedTrueFalse", Question = 2 };
         yield return shown;
-        yield return shown with { Key = "shownWrong", Pick = 0, Standing = new(0, 33, null, 0, 3000, 0) };
-        yield return shown with { Key = "shownNoAnswer", Pick = null, Standing = new(0, 33, null, 0, 20000, 0) };
+        yield return shown with { Key = "shownWrong", Answers = [Wrong(3000)] };
+        yield return shown with { Key = "shownNoAnswer", Answers = [null] };
+        yield return shown with { Key = "shownTrueFalse", Question = 2 };
+        yield return shown with { Key = "shownLast", Question = 3 };
         yield return board;
-        yield return board with { Key = "boardDown", Standing = new(850, 9, -3, 1, 23000, 0) };
-        yield return board with { Key = "boardSame", Standing = new(1700, 4, 0, 2, 9000, 850) };
-        yield return board with { Key = "boardAccuracy", Accuracy = true, Standing = new(2000, 5, 1, 2, 21000, 1000) };
-        yield return board with { Key = "boardTwoPlayers", Name = THAI, Players = 2, Standing = new(1700, 1, 0, 2, 9000, 850) };
+        yield return board with { Key = "boardDown", Answers = [Right(3000), Wrong(3000)] };
+        yield return board with { Key = "boardSame", Answers = [Right(5000), Right(1000)] };
+        yield return board with { Key = "boardAccuracy", Accuracy = true };
+        yield return board with { Key = "boardTwoPlayers", Name = THAI, Size = 2, Answers = null };
+        yield return board with { Key = "boardAssigned", Name = "Swift Heron", Assigned = true, FromQuestion = 2, Answers = [null, Right(1000)] };
+        yield return board with { Key = "boardAfterFirst", Question = 1, BoardAfterFirst = true, Answers = [Right(3000)] };
+        yield return board with { Key = "boardNoClimber", Twist = Twist.NoClimber, Answers = [Right(5000), null] };
         yield return winners;
         yield return winners with { Key = "winnersRevealingThird", Revealed = 1 };
         yield return winners with { Key = "winnersRevealingSecond", Revealed = 2 };
         yield return done with { Key = "winnersDone" };
-        yield return done with { Key = "winnersFirst", Name = CAPTAIN, Standing = new(2550, 1, 0, 3, 9000, 850) };
-        yield return done with { Key = "winnersDoneAccuracy", Accuracy = true, Standing = new(2000, 4, 0, 2, 31000, 0) };
-        yield return done with { Key = "winnersTwoPlayers", Name = THAI, Players = 2, Standing = new(2550, 1, 0, 3, 9000, 850) };
-        yield return done with { Key = "winnersSharedFirst", Name = CAPTAIN, Ending = Ending.SharedFirst, Standing = new(2550, 1, 0, 3, 9000, 850) };
-        yield return done with { Key = "winnersThreeShareFirst", Name = CAPTAIN, Ending = Ending.ThreeShareFirst, Standing = new(2550, 1, 0, 3, 9000, 850) };
-        yield return done with { Key = "winnersSharedThird", Name = ARABIC, Ending = Ending.SharedThird, Standing = new(1700, 3, 0, 2, 12000, 0) };
-        yield return done with { Key = "winnersNobodyScored", Ending = Ending.NobodyScored, Standing = new(0, 1, 0, 0, 60000, 0) };
+        yield return done with { Key = "winnersFirst", Name = CAPTAIN, Answers = null };
+        yield return done with { Key = "winnersDoneAccuracy", Accuracy = true };
+        yield return done with { Key = "winnersTwoPlayers", Name = THAI, Size = 2, Answers = null };
+        yield return done with { Key = "winnersSharedFirst", Name = CAPTAIN, Twist = Twist.SharedFirst, Answers = null };
+        yield return done with { Key = "winnersThreeShareFirst", Name = CAPTAIN, Twist = Twist.FiveShareFirst, Answers = null };
+        yield return done with { Key = "winnersSharedThird", Name = ARABIC, Twist = Twist.SharedThird, Answers = null };
+        yield return done with { Key = "winnersNobodyScored", Twist = Twist.NobodyScored, Answers = [Wrong(3000), null, Wrong(3000)] };
     }
+
+    private static Given Right(int elapsedMs) => new(true, elapsedMs);
+
+    private static Given Wrong(int elapsedMs) => new(false, elapsedMs);
+
+    // The 0-based pick of an answer. A question's Correct is 1-based.
+    private static int PickOf(Question question, Given given) =>
+        given.Correct ? question.Correct - 1 : question.Correct % question.Options.Count;
+
+    // QuizStandings compares a pick with the correct option as it is, so both go in counting from 1.
+    private static QuizAnswer Counted(Question question, Given given) => new(PickOf(question, given) + 1, given.ElapsedMs);
+
+    private static IReadOnlyList<int> Counts(Question question, IEnumerable<int> picks)
+    {
+        var picked = picks.ToList();
+        return Enumerable.Range(0, question.Options.Count).Select(option => picked.Count(pick => pick == option)).ToList();
+    }
+
+    private static Guid PlayerId(int index) => Guid.Parse($"f4c1d7a2-6b3e-4a59-8d0f-2e9a7c5b13{index:00}");
+
+    // The roster is newest first, so the last one in it came first.
+    private static QuizEntrant Entrant(int index, int count) =>
+        new(PlayerId(index), DateTimeOffset.FromUnixTimeMilliseconds(NOW).AddSeconds(index - count));
+
+    // The people of one state, newest first, and which of them is looking.
+    private static IReadOnlyList<Player> Players(Moment moment)
+    {
+        IReadOnlyList<string> names = moment.Size switch
+        {
+            0 => [],
+            2 => [ARABIC, THAI],
+            _ => _roster,
+        };
+        // A guest who came late, or goes by another name, is the roster's Ploy under that name. A late one is the newest.
+        if (moment.Name is { } own && !names.Contains(own) && names.Count > 0)
+        {
+            var others = names.Where(name => name != PLOY);
+            names = moment.Assigned ? [own, .. others] : names.Select(name => name == PLOY ? own : name).ToList();
+        }
+        return names.Select((name, index) => new Player(index, name, AnswersOf(moment, name, index))).ToList();
+    }
+
+    private static IReadOnlyList<Given?> AnswersOf(Moment moment, string name, int index)
+    {
+        IReadOnlyList<Given?> answers = name == moment.Name && moment.Answers is { } own ? own : Usual(moment.Twist, name, index);
+        return [.. Enumerable.Range(0, _questions.Count).Select(q => q < answers.Count ? answers[q] : null)];
+    }
+
+    // What everybody answers unless a state says otherwise. Three lead, Steve is slow and then climbs, and the rest are
+    // behind them: their wrong answers come in early and their right ones late.
+    private static IReadOnlyList<Given?> Usual(Twist twist, string name, int index)
+    {
+        IReadOnlyList<Given?> leader = [Right(2000), Right(3000), Right(4000)];
+        var sharing = twist switch
+        {
+            Twist.SharedFirst => name == THAI,
+            Twist.FiveShareFirst => name is THAI or ARABIC or "Noor" or "Aiko",
+            _ => false,
+        };
+        if (sharing || name == CAPTAIN)
+        {
+            return leader;
+        }
+        IReadOnlyList<Given?> third = [Right(3400), Right(2400), Right(12000)];
+        if (name == ARABIC || (twist == Twist.SharedThird && name is "Noor" or "Aiko"))
+        {
+            return third;
+        }
+        if (name == THAI)
+        {
+            return [Right(2600), Right(3000), Right(10000)];
+        }
+        if (name == STEVE)
+        {
+            return [Right(16000), twist == Twist.NoClimber ? null : Right(1000), null];
+        }
+        IReadOnlyList<Given?> rest =
+        [
+            index % 4 == 3 ? Wrong(2000 + (index * 100)) : Right(5000 + (index * 200)),
+            index % 3 == 0 ? Wrong(3000 + (index * 100)) : Right(12000 + (index * 200)),
+            index % 2 == 0 ? Wrong(3000 + (index * 100)) : Right(15000 + (index * 100)),
+        ];
+        return twist == Twist.NoClimber ? [rest[0], null, rest[2]] : rest;
+    }
+
+    // One question's answers so far: while open, what has arrived in the 6 seconds gone by.
+    private static IReadOnlyDictionary<Guid, QuizAnswer> Round(Moment moment, IReadOnlyList<Player> players, int question)
+    {
+        var open = moment.Phase == QuizPhase.Open && question == moment.Question;
+        return players
+            .Select(player => (player.Index, Given: player.Answers[question - 1]))
+            .Where(one => one.Given is not null && (!open || one.Given.ElapsedMs <= 6000))
+            .ToDictionary(
+                one => PlayerId(one.Index),
+                one => Counted(_questions[question - 1], moment.Twist == Twist.NobodyScored ? one.Given! with { Correct = false } : one.Given!));
+    }
+
+    // The questions whose points are in: those before the one on screen, and it too once closed.
+    private static int CountedQuestions(Moment moment) => moment.Stage switch
+    {
+        QuizStage.Start => 0,
+        QuizStage.Question => moment.Phase is QuizPhase.Closed or QuizPhase.Shown ? moment.Question : moment.Question - 1,
+        _ => moment.Question,
+    };
+
+    private static IReadOnlyList<QuizStanding> Standings(Moment moment, IReadOnlyList<Player> players) => QuizStandings.Of(
+        Enumerable.Range(1, CountedQuestions(moment))
+            .Select(question => new QuizCountingRound(_questions[question - 1].Correct, Limit(moment) * 1000, Round(moment, players, question)))
+            .ToList(),
+        players.Select(player => Entrant(player.Index, players.Count)).ToList(),
+        Scoring(moment));
 
     private static object Sample(Moment moment)
     {
@@ -136,20 +282,25 @@ public static class QuizSamples
 
     private static bool HasOpened(Moment moment) => moment.Phase is QuizPhase.Open or QuizPhase.Closed or QuizPhase.Shown;
 
-    private static IReadOnlyList<int> Counts(Question question) => question.Options.Count == 4 ? [4, 29, 3, 2] : [30, 8];
-
     private static int Limit(Moment moment) => moment.Accuracy ? 60 : 20;
 
     private static QuizScoringMode Scoring(Moment moment) => moment.Accuracy ? QuizScoringMode.Accuracy : QuizScoringMode.Speed;
 
-    // The quiz slide's steps: start, question 1, question 2, its board, question 3, then the winners with 0 to 3 places.
-    private static int Step(Moment moment) => moment.Stage switch
+    private static bool HasBoard(Moment moment, int index) => _questions[index].Leaderboard || (index == 0 && moment.BoardAfterFirst);
+
+    // The quiz's steps as the server works them out from the slots.
+    private static IReadOnlyList<QuizStep> Steps(Moment moment) => QuizSteps.Of(JsonSerializer.SerializeToElement(
+        new { questions = _questions.Select((_, index) => new { leaderboard = HasBoard(moment, index) }) }, JsonSerializerOptions.Web));
+
+    private static int Step(Moment moment)
     {
-        QuizStage.Start => 0,
-        QuizStage.Question => moment.Question == 3 ? 4 : moment.Question,
-        QuizStage.Board => 3,
-        _ => 5 + moment.Revealed,
-    };
+        var stage = Enum.Parse<QuizStepStage>(moment.Stage.ToString());
+        int? question = moment.Stage is QuizStage.Question or QuizStage.Board ? moment.Question : null;
+        return Steps(moment).ToList().IndexOf(new QuizStep(stage, question, moment.Revealed));
+    }
+
+    // A round's number: each question's is one more, and a draft has the number the next round gets.
+    private static int Number(Moment moment) => HasOpened(moment) ? moment.Question : CountedQuestions(moment) + 1;
 
     private static RoundClock? Clock(Moment moment) =>
         moment.Phase == QuizPhase.Open ? new RoundClock(NOW + ((Limit(moment) - 6) * 1000), Limit(moment) * 1000, NOW) : null;
@@ -170,7 +321,7 @@ public static class QuizSamples
             moment.Phase == QuizPhase.Ready ? 3000 : null, moment.Revealed, NOW);
         return new PollActivity(
             opened ? $"0b7c6a52-1f0e-4f43-9d3a-5a1c2e8b7d1{moment.Question}" : null,
-            1,
+            Number(moment),
             phase,
             question?.Text ?? "",
             opened ? question!.Options : [],
@@ -192,14 +343,14 @@ public static class QuizSamples
             {
                 var current = moment.Stage == QuizStage.Question && index == moment.Question - 1;
                 IReadOnlyList<string> options = current && HasOpened(moment) && question.Kind == "pick" ? question.Options : [];
-                return new { question = current ? question.Text : "", options, kind = question.Kind, leaderboard = question.Leaderboard };
+                return new { question = current ? question.Text : "", options, kind = question.Kind, leaderboard = HasBoard(moment, index) };
             }).ToList(),
         };
         return new AudienceState(
             "7Kq2xYp9LmQa",
             43,
             AudiencePhase.Live,
-            new AudienceSlide(3, 12, "quiz", JsonSerializer.SerializeToElement(slots, JsonSerializerOptions.Web), 8, Step(moment), false, "dark"),
+            new AudienceSlide(3, 12, "quiz", JsonSerializer.SerializeToElement(slots, JsonSerializerOptions.Web), Steps(moment).Count - 1, Step(moment), false, "dark"),
             7,
             JsonSerializer.SerializeToElement(activity, JsonSerializerOptions.Web),
             null,
@@ -208,6 +359,8 @@ public static class QuizSamples
 
     private static GuestPollView GuestView(Moment moment, PollActivity activity)
     {
+        var players = Players(moment);
+        var own = players.SingleOrDefault(player => player.Name == moment.Name);
         // Points and places are kept back until the answer to the last closed question is out.
         var scored = moment.Stage switch
         {
@@ -216,8 +369,10 @@ public static class QuizSamples
             QuizStage.Winners => moment.Revealed == 3,
             _ => moment.Phase == QuizPhase.Shown || (moment.Phase != QuizPhase.Closed && moment.Question > 1),
         };
-        var standing = scored ? moment.Standing : null;
-        var answer = moment.Pick is { } pick ? new QuizGuestAnswer(pick, 3000) : null;
+        var standing = scored && own is not null ? Standings(moment, players).Single(row => row.Player == PlayerId(own.Index)) : null;
+        var answer = own is not null && HasOpened(moment) && Round(moment, players, moment.Question).TryGetValue(PlayerId(own.Index), out var given)
+            ? new QuizGuestAnswer(given.Pick - 1, given.ElapsedMs)
+            : null;
         var quiz = new QuizGuest(
             moment.Name,
             moment.Assigned,
@@ -225,7 +380,7 @@ public static class QuizSamples
             moment.Name is null ? null : moment.FromQuestion,
             standing?.Points,
             standing?.Place,
-            moment.Players,
+            players.Count,
             standing?.Moved,
             standing?.Right,
             standing?.TimeMs,
@@ -239,25 +394,27 @@ public static class QuizSamples
     {
         var question = Current(moment);
         var opened = HasOpened(moment);
-        IReadOnlyList<int> counts = opened ? Counts(question!) : [];
-        var named = moment.Players;
-        var wall = moment.Players switch
+        var players = Players(moment);
+        var counts = opened ? Counts(question!, Round(moment, players, moment.Question).Values.Select(answer => answer.Pick - 1)) : [];
+        var standings = Standings(moment, players);
+        var podium = moment.Stage == QuizStage.Winners ? QuizStandings.PodiumOf(standings) : null;
+        QuizRow ToRow(QuizStanding standing)
         {
-            0 => [],
-            2 => [ARABIC, THAI],
-            _ => moment.Name is null || _wall.Contains(moment.Name) ? _wall : [moment.Name, .. _wall.Take(20)],
-        };
-        var rows = Rows(moment);
+            var name = players.Single(player => PlayerId(player.Index) == standing.Player).Name;
+            return new QuizRow(standing.Player.ToString(), name, standing.Points, standing.Right, standing.TimeMs, standing.Place, standing.Moved);
+        }
+        var climber = QuizStandings.Climber(standings) is { } climbed ? ToRow(climbed) : null;
+        var board = moment.Stage == QuizStage.Board ? new QuizBoard(moment.Question, standings.Take(3).Select(ToRow).ToList(), climber) : null;
         var quiz = new QuizControl(
             RUN, moment.Stage, Step(moment), Scoring(moment), Limit(moment), _questions.Count,
             activity.Quiz!.Question, question?.Kind, moment.Phase, activity.Quiz.OpensInMs, NOW,
-            named, JOINED, moment.Players, wall,
+            players.Count, JOINED, players.Count, players.Take(21).Select(player => player.Name).ToList(),
             question?.Correct,
             opened ? counts[question!.Correct - 1] : null,
-            moment.Stage == QuizStage.Board ? Board(moment, rows) : null,
-            moment.Stage == QuizStage.Winners && moment.Ending != Ending.NobodyScored ? Podium(moment, rows) : null,
+            board,
+            podium is null ? null : new QuizPodiumView(podium.Rows.Select(ToRow).ToList(), podium.TiedMore, podium.SharedFirst),
             moment.Revealed,
-            rows.Count < 2 ? null : rows[0].Points - rows[1].Points);
+            QuizStandings.Lead(standings));
         return new PollControlView(
             131,
             4,
@@ -278,59 +435,9 @@ public static class QuizSamples
             Quiz: quiz);
     }
 
-    // The first three places, from the points after the last counting round: none before a question has closed.
-    private static IReadOnlyList<QuizRow> Rows(Moment moment)
-    {
-        if (moment.Players == 0 || moment.Stage == QuizStage.Start)
-        {
-            return [];
-        }
-        var winners = moment.Stage == QuizStage.Winners;
-        var counted = moment.Stage != QuizStage.Question || moment.Phase == QuizPhase.Shown ? moment.Question : moment.Question - 1;
-        if (counted == 0)
-        {
-            return [];
-        }
-        if (moment.Players == 2)
-        {
-            return [Row(1, THAI, winners ? 2550 : 1700, counted, 9000, 1, 0), Row(2, ARABIC, winners ? 1700 : 850, counted - 1, 26000, 2, 0)];
-        }
-        var (first, second, third) = moment.Ending switch
-        {
-            Ending.SharedFirst => ((2550, 1), (2550, 1), (850, 3)),
-            Ending.ThreeShareFirst => ((2550, 1), (2550, 1), (2550, 1)),
-            Ending.NobodyScored => ((0, 1), (0, 1), (0, 1)),
-            _ when winners => ((2550, 1), (1800, 2), (1700, 3)),
-            _ when counted == 2 => ((1850, 1), (1800, 2), (1750, 3)),
-            _ => ((950, 1), (900, 2), (880, 3)),
-        };
-        return
-        [
-            Row(1, CAPTAIN, first.Item1, RightOf(first.Item1), 9000, first.Item2, 0),
-            Row(2, THAI, second.Item1, RightOf(second.Item1), 12000, second.Item2, 1),
-            Row(3, ARABIC, third.Item1, RightOf(third.Item1), 12000, third.Item2, -1),
-        ];
-    }
-
-    private static int RightOf(int points) => (points + 999) / 1000;
-
-    private static QuizRow Row(int id, string name, int points, int right, int timeMs, int place, int moved) =>
-        new($"f4c1d7a2-6b3e-4a59-8d0f-2e9a7c5b130{id}", name, points, right, timeMs, place, moved);
-
-    private static QuizBoard Board(Moment moment, IReadOnlyList<QuizRow> rows) =>
-        new(2, rows, moment.Players > 3 ? Row(5, "Table 4 Steve", 1655, 2, 14000, 5, 6) : null);
-
-    private static QuizPodiumView Podium(Moment moment, IReadOnlyList<QuizRow> rows) => moment.Ending switch
-    {
-        Ending.SharedFirst => new(rows, 0, 2),
-        Ending.ThreeShareFirst => new(rows, 2, 5),
-        Ending.SharedThird => new(rows, 2, 1),
-        _ => new(rows, 0, 1),
-    };
-
     private static Dictionary<string, object> Answer()
     {
-        var late = new Moment("late", QuizStage.Question) { Phase = QuizPhase.Closed };
+        var late = new Moment("late", QuizStage.Question) { Phase = QuizPhase.Closed, Answers = [null] };
         var round = Activity(late).Round!;
         return new Dictionary<string, object>
         {
@@ -340,19 +447,23 @@ public static class QuizSamples
         };
     }
 
-    private enum Ending
+    // How the others' answers differ from the usual, for a hard case.
+    private enum Twist
     {
-        Clear,
+        None,
         SharedFirst,
-        ThreeShareFirst,
+        FiveShareFirst,
         SharedThird,
         NobodyScored,
+        NoClimber,
     }
 
     private sealed record Question(string Text, string Kind, IReadOnlyList<string> Options, int Correct, bool Leaderboard);
 
-    // Where the guest stands, when they may know it.
-    private sealed record Standing(int Points, int Place, int? Moved, int Right, int TimeMs, int Gained);
+    // A made-up answer: whether it was the right option, and when it arrived.
+    private sealed record Given(bool Correct, int ElapsedMs);
+
+    private sealed record Player(int Index, string Name, IReadOnlyList<Given?> Answers);
 
     // One state: Key names it in the file, the rest is where the quiz is and who is looking.
     private sealed record Moment
@@ -375,9 +486,9 @@ public static class QuizSamples
 
         public int Revealed { get; init; }
 
-        public int Players { get; init; } = 38;
+        public int Size { get; init; } = 38;
 
-        public Ending Ending { get; init; }
+        public Twist Twist { get; init; }
 
         public string? Name { get; init; } = PLOY;
 
@@ -387,8 +498,9 @@ public static class QuizSamples
 
         public int FromQuestion { get; init; } = 1;
 
-        public int? Pick { get; init; }
+        public bool BoardAfterFirst { get; init; }
 
-        public Standing? Standing { get; init; }
+        // The guest's answers, question by question. Null is what somebody of their name usually answers.
+        public IReadOnlyList<Given?>? Answers { get; init; } = [new(true, 3000), new(true, 3000), new(false, 3000)];
     }
 }

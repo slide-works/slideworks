@@ -70,7 +70,7 @@ public class QuizSamplePrivacyTests
         var options = before.SelectMany(state => Phones(state.Sample).SelectMany(phone => Properties(phone, "options")))
             .Select(list => list.GetArrayLength()).ToList();
 
-        before.Count.ShouldBe(2);
+        before.Count.ShouldBe(3);
         options.Count.ShouldBeGreaterThan(before.Count);
         options.ShouldAllBe(count => count == 0);
     }
@@ -89,6 +89,28 @@ public class QuizSamplePrivacyTests
         states.Count(state => !MayKnow(state.Sample)).ShouldBeGreaterThan(5);
         states.Where(state => MayKnow(state.Sample)).ShouldContain(state => Quiz(state.Sample.GetProperty("guestView")).GetProperty("points").ValueKind == JsonValueKind.Number);
         held.ShouldBeEmpty();
+    }
+
+    // The 409 of a late answer goes to a phone too (answer.late.current).
+    [Test]
+    public void Phone_WhenTheAnswerWasLate_ShouldHoldOnlyWhatItMay()
+    {
+        var file = File.ReadAllText(Path.Combine(JsonShape.ScreensDirectory(), QuizSamples.STATES_FILE));
+        var current = JsonSerializer.Deserialize<JsonElement>(file).GetProperty("answer").GetProperty("late").GetProperty("current");
+        var results = File.ReadAllText(Path.Combine(JsonShape.ScreensDirectory(), QuizSamples.RESULTS_FILE));
+        var questions = JsonSerializer.Deserialize<JsonElement>(results).GetProperty("run").GetProperty("questions").EnumerateArray()
+            .Select(question => question.GetProperty("question").GetString()!).ToList();
+        var own = Quiz(current).GetProperty("name").GetString();
+        var texts = Strings(current).ToList();
+
+        var others = States().SelectMany(state => Others(state.Sample, own)).Distinct().ToList();
+
+        others.Count.ShouldBeGreaterThan(20);
+        others.Where(name => texts.Any(text => text.Contains(name, StringComparison.Ordinal))).ShouldBeEmpty();
+        questions.Where(texts.Contains).ShouldBe([current.GetProperty("activity").GetProperty("question").GetString()!]);
+        Properties(current, "correct").Select(correct => correct.ValueKind).ShouldBe([JsonValueKind.Null]);
+        new[] { "points", "place", "moved", "right", "timeMs", "gained", "answer" }
+            .ShouldAllBe(field => Quiz(current).GetProperty(field).ValueKind == JsonValueKind.Null);
     }
 
     // Once the answer to the last closed question is out, on a board, and after all three places are revealed.

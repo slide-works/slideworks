@@ -4,18 +4,18 @@
       {
         "run": "3a8f5c1e-9b2d-4e7a-a6c4-0d1f8b2e5a93",
         "title": "On-call basics: what did you learn?",
-        "playedOn": "27 Dec 2026"
+        "playedOn": "2026-12-26 15:46 UTC"
       },
       {
         "run": "c2e7a914-5d3b-4f08-9a61-7b4c0e2d8f35",
         "title": "On-call basics: what did you learn?",
-        "playedOn": "20 Dec 2026"
+        "playedOn": "2026-12-26 11:46 UTC"
       }
     ]
   },
   "run": {
     "title": "On-call basics: what did you learn?",
-    "playedOn": "27 Dec 2026",
+    "playedOn": "2026-12-26 15:46 UTC",
     "scoring": "speed",
     "questions": [
       {
@@ -28,10 +28,10 @@
         ],
         "correct": 2,
         "counts": [
-          4,
-          29,
-          3,
-          2
+          0,
+          2,
+          1,
+          0
         ]
       },
       {
@@ -42,8 +42,8 @@
         ],
         "correct": 1,
         "counts": [
-          30,
-          7
+          2,
+          0
         ]
       },
       {
@@ -54,8 +54,8 @@
         ],
         "correct": 2,
         "counts": [
-          6,
-          31
+          0,
+          2
         ]
       }
     ],
@@ -110,10 +110,10 @@
         "name": "عبدالرحمن بن يوسف اد",
         "place": 3,
         "points": 850,
-        "timeMs": 43000,
+        "timeMs": 26000,
         "answers": [
           {
-            "pick": 0,
+            "pick": 2,
             "right": false,
             "elapsedMs": 3000
           },
