@@ -24,6 +24,7 @@ export function MoveSelect({ current, busy, moveName, move, ...select }: MoveSel
     <>
       <select
         {...select}
+        data-testid="move-select"
         className="field w-full min-w-0 max-md:min-h-11"
         value={chosen}
         disabled={busy}
@@ -32,6 +33,7 @@ export function MoveSelect({ current, busy, moveName, move, ...select }: MoveSel
       {chosen !== current && (
         <button
           type="button"
+          data-testid="move-confirm"
           className="btn-primary w-full max-md:min-h-11"
           aria-label={moveName(chosen)}
           disabled={busy}

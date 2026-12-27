@@ -23,6 +23,7 @@ type DeleteDeckDialogProps = {
 export function DeckTitleList({ label, titles }: { label: string; titles: readonly string[] }) {
   return (
     <ul
+      data-testid="deck-title-list"
       aria-label={label}
       tabIndex={0}
       className="max-h-[30dvh] list-disc overflow-y-auto rounded-panel border border-edge py-2 pr-3 pl-7 text-meta wrap-anywhere text-ink"

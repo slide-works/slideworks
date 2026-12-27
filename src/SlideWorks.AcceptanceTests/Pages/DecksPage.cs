@@ -76,16 +76,13 @@ public sealed class DecksPage(IPage page)
 
     public ILocator Menu => page.GetByTestId("row-menu");
 
-    // ⋯ → "Inside a deck": choose the parent by its title, then press Move. The select and the button have no test id,
-    // so they are used from the keyboard: Tab from the folder field reaches the select, typing picks the option, and Tab
-    // reaches Move.
-    public async Task PutInsideAsync(ILocator row, string parentTitle)
+    // ⋯ → "Inside a deck": choose the parent by its id, then press Move.
+    public async Task PutInsideAsync(ILocator row, string parentId)
     {
         await MenuToggle(row).ClickAsync();
-        await Menu.GetByTestId("folder-name").PressAsync("Tab");
-        await page.Keyboard.TypeAsync(parentTitle);
-        await page.Keyboard.PressAsync("Tab");
-        await page.Keyboard.PressAsync("Enter");
+        var section = Menu.GetByTestId("row-inside");
+        await section.GetByTestId("move-select").SelectOptionAsync(parentId);
+        await section.GetByTestId("move-confirm").ClickAsync();
     }
 
     // ⋯ → "Delete deck" or "Delete {n} decks", which opens the delete dialog. The part holds only that button.
@@ -96,6 +93,9 @@ public sealed class DecksPage(IPage page)
     }
 
     public ILocator DeleteDialog => page.GetByTestId("deck-delete-dialog");
+
+    // The titles the dialog lists as going to Trash with the deck.
+    public ILocator DeleteDialogTitles => DeleteDialog.GetByTestId("deck-title-list");
 
     public ILocator DeleteConfirm => DeleteDialog.GetByTestId("deck-delete-confirm");
 
