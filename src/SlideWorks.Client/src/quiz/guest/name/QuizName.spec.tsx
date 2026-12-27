@@ -89,8 +89,10 @@ test('takes the suggested name in one tap', async ({ mount, page }) => {
 });
 
 test('sends one name for two quick taps', async ({ mount, page }) => {
-  const { names } = await phone(page, mount, 'startNoName');
+  const { poll, names } = await phone(page, mount, 'startNoName');
   await expect(at(page, IDS.box)).toHaveValue('Calm Badger');
+  // The save is followed by a read, which has the name.
+  poll.setView(viewOf('startNamed', { name: 'Calm Badger' }));
 
   await at(page, IDS.play).evaluate((button: HTMLButtonElement) => {
     button.click();
