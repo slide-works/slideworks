@@ -69,7 +69,8 @@ export function NowPanel({
         )}
       </div>
 
-      <div className="flex items-center gap-3">
+      {/* With large text on a narrow page the row of buttons is wider than the page. */}
+      <div className={`flex items-center gap-3 ${tablet ? '' : 'flex-wrap'}`}>
         {!tablet && (
           <>
             <button

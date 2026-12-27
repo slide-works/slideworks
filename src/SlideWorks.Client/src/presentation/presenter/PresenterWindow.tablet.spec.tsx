@@ -411,4 +411,5 @@ test('Window_At200PercentTextOnAClosedFoldable_ShouldKeepTheTimerButtonsInReach'
     expect(button.x + button.width, id).toBeLessThanOrEqual(344);
     await page.getByTestId(id).click({ trial: true });
   }
+  expect((await pageExtra(page))[1]).toBe(0);
 });
