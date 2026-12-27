@@ -16,6 +16,7 @@ public sealed class DeleteDeckTool
         [Description("Required explicit confirmation. Pass true only after the person approves deletion of this specific deck by title; false is rejected.")] bool confirmed)
         => McpToolErrors.Run(async () =>
         {
+            // TODO(B3): the tool takes inside (C6) and passes it on.
             await deletion.DeleteAsync(deck, confirmed, inside: null, DeckDeletion.TOOL);
             return new DeleteDeckResult(true);
         });

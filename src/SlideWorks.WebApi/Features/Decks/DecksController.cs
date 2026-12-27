@@ -34,6 +34,8 @@ public class DecksController(DeckCommands commands, DeckQueries queries, DeckDel
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status404NotFound)]
+    // 409 has two bodies, and one status can declare only one: ErrorResponse (the deck is being presented), or
+    // RefusalResponse { error: "decksInsideChanged", message } when the decks inside aren't the ones confirmed (C6).
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status409Conflict)]
     public Task<NoContentResult> Delete(string id, [FromBody] DeleteDeckRequest request)
         => NoContentAfter(deletion.DeleteAsync(id, request.Confirmed, request.Inside, tool: null));

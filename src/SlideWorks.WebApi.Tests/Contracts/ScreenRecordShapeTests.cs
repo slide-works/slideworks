@@ -60,7 +60,7 @@ public class ScreenRecordShapeTests : ApiTestFixture
                     DeckSharing.Named, 3, "Yesterday", "/d/Ax7mNc4VqB2e/q4-appendix", 1, PARENT, null, false, At("decks", 2), null),
                 new DeckRow("Bd8uPd2tKm5R", "board-update", "Board update", "For the steering group", 10,
                     LastChange.From(Entry("You", ActorKind.Person, ActorVia.Web, null, "added slide 10"), isOwner: true),
-                    DeckSharing.Private, 0, "3 days ago", "/d/Bd8uPd2tKm5R/board-update", 0, null, leadership, false, At("decks", 3), "Hp6nTr2VbK8s"),
+                    DeckSharing.Named, 1, "3 days ago", "/d/Bd8uPd2tKm5R/board-update", 0, null, leadership, false, At("decks", 3), "Hp6nTr2VbK8s"),
             ],
             [
                 SharedDeckRow.From(
