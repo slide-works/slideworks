@@ -30,6 +30,7 @@ public class QuizViews(
     GuestSlideLanguage languages,
     IDeckTranslations translations,
     ILiveSeq seq,
+    ClosedRounds closedRounds,
     TimeProvider clock) : IQuizViews
 {
     private const int WALL_NAMES = 21;
@@ -61,6 +62,8 @@ public class QuizViews(
         {
             return draft with { Joined = joined };
         }
+        // The quiz's own joined is every guest of the session, as Ready is every name: a locked phone stays in both.
+        var guests = await roster.JoinedAsync(sessionId.ToString());
 
         var at = await OnScreenAsync(quiz, run);
         // The standings first: every player in them is then among the players read after.
@@ -88,7 +91,7 @@ public class QuizViews(
             }
             else
             {
-                var final = FinalOf(round);
+                var final = await FinalAsync(round);
                 (text, options, answered, counts) = (final.Question ?? "", final.Options, final.Answered, final.Counts);
                 there = round.JoinedAtClose ?? joined;
             }
@@ -119,7 +122,7 @@ public class QuizViews(
             OpensIn(at, now),
             now.ToUnixTimeMilliseconds(),
             players.Count,
-            joined,
+            guests,
             standings.Count,
             [.. players.OrderByDescending(p => p.CreatedAt).ThenBy(p => p.Id).Take(WALL_NAMES).Select(p => p.Name)],
             correct,
@@ -239,7 +242,7 @@ public class QuizViews(
         {
             return ("", []);
         }
-        var closed = at.Round is { ClosedAt: not null } round ? FinalOf(round) : null;
+        var closed = at.Round is { ClosedAt: not null } round ? await FinalAsync(round) : null;
         var asked = quiz.Content.Questions[number - 1];
         var (question, options) = closed is null ? (asked.Question, asked.Options) : (closed.Question ?? "", closed.Options);
         if (language is not null)
@@ -247,7 +250,7 @@ public class QuizViews(
             var settings = await translations.ForDeckAsync(quiz.Slide.DeckId);
             if (closed is not null)
             {
-                PutAsRan(quiz.Slide, number, asked.Kind, closed);
+                PutAsRan(quiz.Slide, number, asked.Kind, closed.Question ?? "", closed.Options);
             }
             var merged = QuizContent.Of((await languages.MergeAsync(quiz.Slide, language, settings)).Slots.GetRawText()).Questions[number - 1];
             (question, options) = (merged.Question, merged.Options);
@@ -257,14 +260,14 @@ public class QuizViews(
 
     // Puts the question as the closed round ran it on the slide, so a translation shows only while it still matches. The
     // slide is this call's own untracked row, so nothing is saved.
-    private static void PutAsRan(Slide slide, int number, QuizQuestionKind kind, PollFinal final)
+    private static void PutAsRan(Slide slide, int number, QuizQuestionKind kind, string asRan, IReadOnlyList<string> options)
     {
         var slots = JsonNode.Parse(slide.SlotsJson)!.AsObject();
         var question = slots[QUESTIONS]![number - 1]!.AsObject();
-        question[QUESTION] = final.Question ?? "";
+        question[QUESTION] = asRan;
         if (kind == QuizQuestionKind.Pick)
         {
-            question[OPTIONS] = new JsonArray([.. final.Options.Select(option => (JsonNode?)JsonValue.Create(option))]);
+            question[OPTIONS] = new JsonArray([.. options.Select(option => (JsonNode?)JsonValue.Create(option))]);
         }
         slide.SlotsJson = slots.ToJsonString();
     }
@@ -286,6 +289,7 @@ public class QuizViews(
         var step = steps[stepNumber];
         var rounds = await db.PollRounds.AsNoTracking()
             .Where(r => r.SlideId == quiz.Slide.Id && r.SessionId == run.SessionId && r.Kind == PollKind.Quiz)
+            .Select(r => new RoundRow(r.Id, r.Number, r.OpenedAt, r.ClosedAt, r.AnswerShownAt, r.LimitMs, r.ClosesAt, r.JoinedAtClose, r.QuizRunId, r.Question, r.Correct, r.OpensAt))
             .ToListAsync();
         var next = rounds.Count == 0 ? 1 : rounds.Max(r => r.Number) + 1;
         if (step.Stage != QuizStepStage.Question)
@@ -312,8 +316,10 @@ public class QuizViews(
         return await db.Users.AsNoTracking().Where(u => u.Id == owner).Select(u => u.Name).SingleAsync();
     }
 
-    private static PollFinal FinalOf(PollRound round)
-        => round.Final ?? throw new InvalidOperationException($"Closed quiz round {round.Id} has no Final.");
+    // Loaded and parsed once for everyone who reads the closed round, as a poll's is.
+    private async Task<ClosedRoundFacts> FinalAsync(RoundRow round)
+        => await closedRounds.ReadAsync(round.Id, round.ClosedAt!.Value)
+            ?? throw new InvalidOperationException($"Quiz round {round.Id} was reopened, which a quiz never does.");
 
     private static PollPhase PhaseOf(OnScreen at) => at.Phase switch
     {
@@ -338,5 +344,10 @@ public class QuizViews(
     private static string KindOf(QuizQuestion question) => question.Kind == QuizQuestionKind.TrueFalse ? TRUE_FALSE : PICK;
 
     // Phase and Round are there on a question only. Number is the round's, or the one the next round gets.
-    private sealed record OnScreen(QuizStep Step, int StepNumber, QuizPhase? Phase, PollRound? Round, int Number);
+    private sealed record OnScreen(QuizStep Step, int StepNumber, QuizPhase? Phase, RoundRow? Round, int Number);
+
+    // A round without its Final: every phone reads these at once, once for each round of the quiz.
+    private sealed record RoundRow(
+        Guid Id, int Number, DateTimeOffset? OpenedAt, DateTimeOffset? ClosedAt, DateTimeOffset? AnswerShownAt, int? LimitMs, DateTimeOffset? ClosesAt,
+        int? JoinedAtClose, Guid? QuizRunId, int? Question, int? Correct, DateTimeOffset? OpensAt);
 }

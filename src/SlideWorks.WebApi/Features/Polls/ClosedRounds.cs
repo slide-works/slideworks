@@ -71,6 +71,6 @@ public sealed class ClosedRounds(IServiceScopeFactory scopes) : IDisposable
         var final = round.Final ?? throw new InvalidOperationException($"Closed round {roundId} has no final result.");
         // A question's Shape starts with its layout (C1).
         var type = round.Shape is null ? null : QuestionTypes.Find(round.Shape.Split(':')[0]);
-        return new ClosedRoundFacts(final.Options, final.Counts, final.Answered, type is { HasRoom: true } ? final.Results : null, final.Guesses);
+        return new ClosedRoundFacts(final.Options, final.Counts, final.Answered, type is { HasRoom: true } ? final.Results : null, final.Guesses, final.Question);
     }
 }
