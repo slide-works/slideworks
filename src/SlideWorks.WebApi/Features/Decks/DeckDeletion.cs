@@ -68,15 +68,6 @@ public class DeckDeletion(
         return held;
     }
 
-    // C1's order: sorted here, never by the database, whose collation orders mixed-case ids differently.
-    public static async Task LockDecksAsync(AppDbContext db, IEnumerable<string> deckIds)
-    {
-        foreach (var id in deckIds.Order(StringComparer.Ordinal))
-        {
-            await db.LockAsync($"deck:{id}");
-        }
-    }
-
     // Null when only other people's decks inside changed between the read and the locks: nothing is written, and the caller
     // starts again with the new list.
     private async Task<Deletion?> TryDeleteAsync(string deckId, IReadOnlyList<string> shown, string? tool)
@@ -87,7 +78,7 @@ public class DeckDeletion(
 
         await using var presenting = await LockPresentingAsync(locks, [deckId, .. readMine]);
         await using var transaction = await db.Database.BeginTransactionAsync();
-        await LockDecksAsync(db, [deckId, .. read.Select(d => d.Id)]);
+        await db.LockDecksAsync([deckId, .. read.Select(d => d.Id)]);
         if (!await access.IsOwnerAsync(deckId, actor))
         {
             throw new NotFoundException(DeckReader.NOT_FOUND);
@@ -126,6 +117,8 @@ public class DeckDeletion(
         var now = clock.GetUtcNow();
         var deck = await db.RequireDeckAsync(deckId);
         deck.UpdatedAt = now;
+        // Cleared here because a server without families can restore a deck and leave it set.
+        deck.DeletedWithId = null;
         await TrashAsync(deck, now, tool);
         // UpdatedAt stays on the decks inside: they weren't edited, and Trash names them by it, newest first.
         foreach (var inside in await db.Decks.Where(d => mineIds.Contains(d.Id)).ToListAsync())

@@ -24,4 +24,14 @@ public static class DbWrites
             await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtext({name}))", ct);
         }
     }
+
+    // The "deck:<id>" locks of several decks, in the one order every writer of more than one takes them. Sorted here and
+    // never by the database, whose collation orders mixed-case ids differently.
+    public static async Task LockDecksAsync(this AppDbContext db, IEnumerable<string> deckIds, CancellationToken ct = default)
+    {
+        foreach (var id in deckIds.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
+        {
+            await db.LockAsync($"deck:{id}", ct);
+        }
+    }
 }

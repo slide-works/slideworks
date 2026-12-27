@@ -1,6 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Realtime;
 using SlideWorks.WebApi.Tests.Mcp;
 using SlideWorks.WebApi.Tests.Sharing;
@@ -171,6 +174,106 @@ public class RestoreFamilyTests : ApiTestFixture
         response.StatusCode.ShouldBe(HttpStatusCode.NoContent, await response.Content.ReadAsStringAsync());
         (await PlayAsync(viewer, inside)).ShouldBe(HttpStatusCode.OK);
     }
+
+    // The next three start from what a server without families leaves behind: during an upgrade, or after a rollback and a
+    // second upgrade, it writes DeletedAt alone and knows nothing of ParentId or DeletedWithId.
+    [Test]
+    public async Task Restore_WhenAnOldServerRestoredOnlyTheParent_ShouldListAndRestoreTheDeckInside()
+    {
+        using var owner = ClientFor(TestUser.NewApproved());
+        var parent = await SharingApi.CreateDeckAsync(owner, "Series");
+        var inside = await InsideAsync(Factory, owner, parent, "Part one");
+        using var deleted = await DeleteAsync(owner, parent, inside);
+        deleted.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await OldServerWritesAsync(parent, deletedAt: null);
+
+        var trash = await TrashIdsAsync(owner);
+        using var response = await RestoreAsync(owner, inside);
+
+        trash.ShouldBe([inside]);
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent, await response.Content.ReadAsStringAsync());
+        var row = (await RowsAsync(Factory, inside))[inside];
+        row.DeletedAt.ShouldBeNull();
+        row.DeletedWithId.ShouldBeNull();
+        row.ParentId.ShouldBe(parent);
+    }
+
+    [Test]
+    public async Task Delete_WhenAnOldServerRestoredADeckThatWentWithItsParent_ShouldDeleteItAloneAsItsOwnRow()
+    {
+        using var owner = ClientFor(TestUser.NewApproved());
+        var parent = await SharingApi.CreateDeckAsync(owner, "Series");
+        var inside = await InsideAsync(Factory, owner, parent, "Part one");
+        using var deleted = await DeleteAsync(owner, parent, inside);
+        deleted.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await OldServerWritesAsync(inside, deletedAt: null);
+
+        using var alone = await DeleteAsync(owner, inside);
+
+        alone.StatusCode.ShouldBe(HttpStatusCode.NoContent, await alone.Content.ReadAsStringAsync());
+        (await RowsAsync(Factory, inside))[inside].DeletedWithId.ShouldBeNull();
+        (await TrashIdsAsync(owner)).ShouldBe([inside, parent], ignoreOrder: true);
+        using var response = await RestoreAsync(owner, inside);
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent, await response.Content.ReadAsStringAsync());
+    }
+
+    [Test]
+    public async Task Restore_WhenAnOldServerDeletedTheParent_ShouldTakeOutTheLiveDecksStillNamingIt()
+    {
+        using var owner = ClientFor(TestUser.NewApproved());
+        using var other = ClientFor(TestUser.NewApproved());
+        var parent = await SharingApi.CreateDeckAsync(owner, "Series");
+        var mine = await InsideAsync(Factory, owner, parent, "Part one");
+        var theirs = await InsideAsync(Factory, other, parent, "Alex's part");
+        await OldServerWritesAsync(parent, Clock.GetUtcNow());
+        // With its parent in Trash the deck reads as top level, so another can go inside it.
+        var below = await InsideAsync(Factory, owner, mine, "Below part one");
+        using var mineEvents = Listen(Factory, mine);
+        using var theirEvents = Listen(Factory, theirs);
+
+        using var response = await RestoreAsync(owner, parent);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent, await response.Content.ReadAsStringAsync());
+        var rows = await RowsAsync(Factory, mine, theirs, below);
+        rows[mine].ParentId.ShouldBeNull();
+        rows[theirs].ParentId.ShouldBeNull();
+        rows[below].ParentId.ShouldBe(mine);
+        (await mineEvents.BeforeMarkerAsync()).ShouldHaveSingleItem().ShouldBeOfType<DeckChanged>().DeckId.ShouldBe(mine);
+        (await theirEvents.BeforeMarkerAsync()).ShouldHaveSingleItem().ShouldBeOfType<DeckChanged>().DeckId.ShouldBe(theirs);
+    }
+
+    [Test]
+    public async Task Restore_WhenADeckThatWentWithItIsStillNamedByALiveDeck_ShouldTakeThatDeckOut()
+    {
+        using var owner = ClientFor(TestUser.NewApproved());
+        var parent = await SharingApi.CreateDeckAsync(owner, "Series");
+        var inside = await InsideAsync(Factory, owner, parent, "Part one");
+        using var deleted = await DeleteAsync(owner, parent, inside);
+        deleted.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await OldServerWritesAsync(inside, deletedAt: null);
+        var below = await InsideAsync(Factory, owner, inside, "Below part one");
+        await OldServerWritesAsync(inside, Clock.GetUtcNow());
+
+        using var response = await RestoreAsync(owner, parent);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent, await response.Content.ReadAsStringAsync());
+        var rows = await RowsAsync(Factory, inside, below);
+        rows[inside].ParentId.ShouldBe(parent);
+        rows[below].ParentId.ShouldBeNull();
+    }
+
+    private async Task OldServerWritesAsync(string deck, DateTimeOffset? deletedAt)
+    {
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        (await db.Decks.IgnoreQueryFilters().SingleAsync(d => d.Id == deck)).DeletedAt = deletedAt;
+        await db.SaveChangesAsync();
+    }
+
+    private static async Task<string?[]> TrashIdsAsync(HttpClient client)
+        => (await client.GetFromJsonAsync<JsonElement>("/api/decks/trash")).GetProperty("decks").EnumerateArray()
+            .Select(row => row.GetProperty("id").GetString())
+            .ToArray();
 
     private static async Task ShareAsync(HttpClient owner, string deck, TestUser person, string access)
     {

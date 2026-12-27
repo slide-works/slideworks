@@ -2,6 +2,8 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using SlideWorks.WebApi.Data;
 using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.WebApi.Realtime.LiveState;
 using SlideWorks.WebApi.Tests.ScaleOut;
@@ -153,6 +155,33 @@ public class DeleteFamilyRaceTests : ApiTestFixture
         (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString()
             .ShouldBe("This deck changed since you last looked. Try again.");
         (await StoredAsync(parent, first, late)).ShouldBe(before);
+    }
+
+    [Test]
+    public async Task Restore_WhenALiveDeckNamingItIsTakenOutAfterTheFirstRead_ShouldRefuseAndWriteNothing()
+    {
+        using var owner = ClientFor(TestUser.NewApproved());
+        var parent = await SharingApi.CreateDeckAsync(owner, "Series");
+        var named = await InsideAsync(Factory, owner, parent, "Part one");
+        // As a server without families deletes it: the deck inside stays live and still names it.
+        await using (var scope = Factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            (await db.Decks.SingleAsync(d => d.Id == parent)).DeletedAt = Clock.GetUtcNow();
+            await db.SaveChangesAsync();
+        }
+        _beforeLock.Arm(LiveKeys.PresentLock(parent));
+        var restoring = RestoreAsync(owner, parent);
+        await _beforeLock.EnteredAsync();
+        await FamilySeed.TakeOutAsync(Factory, named);
+        var before = await StoredAsync(parent, named);
+
+        _beforeLock.Release();
+        await Bounded.AwaitAsync(restoring, "held restore");
+        using var response = await restoring;
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Conflict, await response.Content.ReadAsStringAsync());
+        (await StoredAsync(parent, named)).ShouldBe(before);
     }
 
     private static Task<HttpResponseMessage> RestoreAsync(HttpClient client, string deck)
