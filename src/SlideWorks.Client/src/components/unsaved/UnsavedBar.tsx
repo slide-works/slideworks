@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
 // The bar with Save that stays at the foot of a phone or tablet screen while there are changes. `children` are its
 // buttons. The page gets as much room under it as the bar is high, wherever in the page it is rendered, so it never
@@ -38,26 +38,21 @@ export function UnsavedBar({
   }, [show]);
 
   // The first change brings the bar, which can land on the field being typed in: the page moves it clear, by no more
-  // than the bar's own height, so a long box doesn't jump. Two frames later: the rest of the screen changes too (a
-  // title row that now says the changes aren't saved), and the browser moves the page for that only as it draws.
+  // than the bar's own height, so a long box doesn't jump. One render after the bar, so that the rest of the screen (a
+  // title row that now says the changes aren't saved) has changed too: moving before that leaves the field covered.
+  const [up, setUp] = useState(false);
+  useEffect(() => queueMicrotask(() => setUp(show)), [show]);
   useEffect(() => {
-    if (!show) return;
-    const clear = () => {
-      const field = document.activeElement;
-      // What the bar takes, 0 while it isn't shown.
-      const room = ref.current?.offsetHeight ?? 0;
-      if (!field?.matches('input, textarea, select') && !field?.closest('form')) return;
-      if (ref.current?.contains(field)) return;
-      // The scrolling element's height is the screen's, with or without a doctype.
-      const screen = (document.scrollingElement ?? document.documentElement).clientHeight;
-      const covered = field.getBoundingClientRect().bottom - (screen - room);
-      if (covered > 0) window.scrollBy(0, Math.min(covered, room));
-    };
-    let frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(clear);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [show]);
+    const field = document.activeElement;
+    if (!up || ref.current?.contains(field)) return;
+    if (!field?.matches('input, textarea, select') && !field?.closest('form')) return;
+    // What the bar takes, 0 while it isn't shown.
+    const room = ref.current?.offsetHeight ?? 0;
+    // The scrolling element's height is the screen's, with or without a doctype.
+    const screen = (document.scrollingElement ?? document.documentElement).clientHeight;
+    const covered = field.getBoundingClientRect().bottom - (screen - room);
+    if (covered > 0) window.scrollBy(0, Math.min(covered, room));
+  }, [up]);
 
   if (!show) return null;
   return (
