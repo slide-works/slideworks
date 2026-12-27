@@ -32,6 +32,7 @@ public static class CardsLayout
             Opt("icon", new IconSlot()),
             Opt("image", new ImageSlot(), "A picture in place of the icon"),
             Opt("badge", new BlockSlot(InlineBlocks.Badge)),
+            Opt("badgeTone", new EnumSlot("good", "warn", "bad", "info"), "The badge's colour; left out, it takes the accent"),
             Req("title", new TextSlot(70)),
             Req("text", new TextSlot(140)),
             Opt("chips", new ListSlot(new BlockSlot(InlineBlocks.Chip), 0, 4), "Optional. May be empty"),

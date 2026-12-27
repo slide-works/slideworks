@@ -12,7 +12,7 @@ public sealed class LimitsCheck : IPublishCheck
     {
         var findings = ManifestLimits.Check(facts.Manifest);
         return findings.Count == 0
-            ? CheckOutcome.Pass(KEY, LABEL, "", "basics")
+            ? CheckOutcome.Pass(KEY, LABEL, "Layouts, fonts and text are all within them.", "basics")
             : CheckOutcome.Fail(KEY, LABEL, "basics", findings[0].Code, findings[0].Path, findings[0].Message);
     }
 }

@@ -114,7 +114,7 @@ export const POLL_PANEL_TEST_IDS = {
   settings: 'poll-panel-settings',
   // The answer count
   answered: 'poll-panel-answered',
-  // "93% of 41 joined"
+  // "93% of 41 here now"
   rate: 'poll-panel-rate',
   bars: 'poll-panel-bars',
   // A question's one line in place of the bars: "Lowest: …, 2.8"

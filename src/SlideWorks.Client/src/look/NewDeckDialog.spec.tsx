@@ -371,3 +371,85 @@ test('screenshot: new deck dialog with my templates', async ({ mount, page }) =>
   await expect(page.getByTestId('look-preview')).toBeVisible();
   await expect(page.getByTestId('new-deck-dialog')).toHaveScreenshot('new-deck-my-templates.png');
 });
+
+test('it says both can be changed later, what the template adds, and that the palette passes', async ({
+  mount,
+  page,
+}) => {
+  await stubApi(page, { '/api/looks': { json: looks } });
+  await mount(<NewDeckDialog open onClose={noop} onCreated={noop} />);
+  const dialog = page.getByTestId('new-deck-dialog');
+
+  await expect(dialog).toContainText('Both can be changed later.');
+  await expect(page.getByTestId('new-deck-preview-note')).toHaveText(
+    'Talk · Cobalt. Tracker, footer, progress bar.',
+  );
+  await dialog.getByRole('radio', { name: /^Workshop/ }).check();
+  await expect(page.getByTestId('new-deck-preview-note')).toHaveText(
+    'Workshop · Cobalt. Tracker, footer, progress bar. Dividers list deep dives. Draft stamp on by default.',
+  );
+  await expect(page.getByTestId('new-deck-palette-note')).toHaveText(
+    'Built-in palette. All pairs pass.',
+  );
+});
+
+test('with many templates on a phone, Create deck stays in reach', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  const template = looks.templates[0];
+  const many = Array.from({ length: 14 }, (_, index) => ({
+    ...template,
+    name: `custom-${index}`,
+    ref: `tpl_${index}`,
+    label: `Quarterly-planning-and-review-template-number-${index}`,
+    isDefault: false,
+    builtIn: false,
+  }));
+  await stubApi(page, {
+    '/api/looks': { json: { ...looks, templates: [...looks.templates, ...many] } },
+  });
+  await mount(<NewDeckDialog open onClose={noop} onCreated={noop} />);
+  const dialog = page.getByTestId('new-deck-dialog');
+  await expect(dialog.getByRole('radio', { name: /number-13/ })).toBeAttached();
+
+  await expect(page.getByTestId('new-deck-create')).toBeInViewport({ ratio: 1 });
+  expect(await dialog.locator('form').evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+});
+
+test('a template chosen with the arrow keys is not under the footer', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  const template = looks.templates[0];
+  const many = Array.from({ length: 14 }, (_, index) => ({
+    ...template,
+    name: `custom-${index}`,
+    ref: `tpl_${index}`,
+    label: `Quarterly planning template ${index}`,
+    isDefault: false,
+    builtIn: false,
+  }));
+  await stubApi(page, {
+    '/api/looks': { json: { ...looks, templates: [...looks.templates, ...many] } },
+  });
+  await mount(<NewDeckDialog open onClose={noop} onCreated={noop} />);
+  const dialog = page.getByTestId('new-deck-dialog');
+  await expect(dialog.getByRole('radio', { name: /template 13/ })).toBeAttached();
+  const footer = dialog.locator('footer');
+  await dialog.locator('input[type=radio]:checked').focus();
+
+  for (let step = 1; step < looks.templates.length + many.length; step++) {
+    await page.keyboard.press('ArrowDown');
+    const row = (await dialog.locator('input[type=radio]:focus').boundingBox())!;
+    expect(row.y + row.height).toBeLessThanOrEqual((await footer.boundingBox())!.y);
+  }
+});
+
+test('on a narrow phone Create deck stays beside Cancel', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await stubApi(page, { '/api/looks': { json: looks } });
+  await mount(<NewDeckDialog open onClose={noop} onCreated={noop} />);
+  await expect(page.getByTestId('new-deck-create')).toBeEnabled();
+
+  const cancel = (await page.getByTestId('new-deck-cancel').boundingBox())!;
+  const create = (await page.getByTestId('new-deck-create').boundingBox())!;
+  expect(create.x).toBeGreaterThan(cancel.x);
+  expect(Math.abs(create.y - cancel.y)).toBeLessThan(cancel.height / 2);
+});

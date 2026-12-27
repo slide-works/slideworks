@@ -146,11 +146,10 @@ test('PollChip_WhenNoPoll_ShouldRenderNothing', async ({ mount, page }) => {
   await expect(page.getByTestId(IDS.pollChip)).toHaveCount(0);
 });
 
-test('PollChip_WhenQuestionsOpenWithNoPoll_ShouldShowChip', async ({ mount, page }) => {
+test('PollChip_WhenQuestionsOpenWithNoPoll_ShouldRenderNothing', async ({ mount, page }) => {
   await page.setViewportSize(LANDSCAPE);
   await mount(<PollChip state={audienceState({ activity: null, room: QUESTIONS_OPEN })} />);
-  await expect(page.getByTestId(IDS.pollChip)).toBeVisible();
-  await expect(page.getByTestId(IDS.pollChip)).toContainText('Poll open · turn upright to vote');
+  await expect(page.getByTestId(IDS.pollChip)).toHaveCount(0);
 });
 
 test('ListeningRail_WhenReaderIsThai_ShouldNameLanguageInThai', async ({ mount, page }) => {

@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -10,8 +11,9 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { bundleUrl } from '../bundle';
 import { TemplateShareDialog } from '../TemplateShareDialog';
 import { TEMPLATES_TEST_IDS, editorTabButtonTestId } from '../testIds';
-import type { EditorTab, TemplateManifest } from '../types';
+import type { EditorTab, TemplateChecklistRow, TemplateManifest, TemplateStatus } from '../types';
 import { useTemplateDraft, type ChangeOutcome } from '../useTemplateDraft';
+import { DiscardDraftDialog } from './DiscardDraftDialog';
 import { EditorPreview } from './EditorPreview';
 import { PublishChecklist } from './PublishChecklist';
 import { EDITOR_TABS, TAB_PARAM, tabOf, type EditorTabProps } from './tabProps';
@@ -20,6 +22,12 @@ import { FontsTab } from './tabs/FontsTab';
 import { LayoutsTab } from './tabs/LayoutsTab';
 import { LogoArtTab } from './tabs/LogoArtTab';
 import { PaletteTab } from './tabs/PaletteTab';
+
+const PILL_TONE: Record<TemplateStatus, string> = {
+  draft: 'pill-warn',
+  published: 'pill-ok',
+  archived: 'pill-neutral',
+};
 
 const TAB_CONTENT: { [T in EditorTab]: ComponentType<EditorTabProps> } = {
   basics: BasicsTab,
@@ -43,6 +51,21 @@ function tabForKey(key: string, from: EditorTab): EditorTab | null {
   return null;
 }
 
+type CheckState = TemplateChecklistRow['state'];
+
+// A tab's state is the worst of its checks; a tab with no check has nothing to fix.
+function tabState(rows: TemplateChecklistRow[], tab: EditorTab): CheckState {
+  const states = rows.filter((row) => row.tab === tab).map((row) => row.state);
+  if (states.includes('fail')) return 'fail';
+  return states.includes('todo') ? 'todo' : 'pass';
+}
+
+const DOT: Record<CheckState, { tone: string; words: string | undefined }> = {
+  pass: { tone: 'bg-ok', words: undefined },
+  fail: { tone: 'bg-bad', words: 'A check here failed' },
+  todo: { tone: 'bg-warn', words: 'Something here is left to do' },
+};
+
 const panelId = (tab: EditorTab) => `template-editor-panel-${tab}`;
 const tabId = (tab: EditorTab) => `template-editor-tab-${tab}`;
 
@@ -53,7 +76,8 @@ const NOT_SAVED = 'Could not save. Your change is still here.';
 type Failure =
   | { kind: 'stale' }
   | { kind: 'retry'; patch: Partial<TemplateManifest> }
-  | { kind: 'refused'; message: string };
+  // `holds`: the refused save also carried an earlier change that got no answer.
+  | { kind: 'refused'; message: string; holds: boolean };
 
 // /templates/:id/edit. Keyed by the template's id, so that moving to another template starts a
 // new editor: a save still in flight for the old one can never put its state on the new one.
@@ -68,8 +92,16 @@ export function TemplateEditor() {
 // Left, Right, Up, Down, Home and End move to a tab and open it.
 function OpenEditor({ id }: { id: string }) {
   const [search, setSearch] = useSearchParams();
-  const { load, saving, saveError, change, reload } = useTemplateDraft(id);
+  const { load, saving, saveError, change, reload, discard } = useTemplateDraft(id);
+  const [discarding, setDiscarding] = useState(false);
+  // Goes up on a discard, so that a tab holding what was typed starts again from the draft.
+  const [discards, setDiscards] = useState(0);
+  // Where the checklist puts its Publish button.
+  const [publishSlot, setPublishSlot] = useState<HTMLDivElement | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
+  // The open tab still shows a typed value the server refused.
+  const [held, setHeld] = useState(false);
+  const wasHeld = useRef(false);
   // What the preview shows ahead of the server, until each save is read back.
   const [optimistic, setOptimistic] = useState<Partial<TemplateManifest>>({});
   const [sharing, setSharing] = useState(false);
@@ -79,6 +111,7 @@ function OpenEditor({ id }: { id: string }) {
   const counter = useRef(0);
   const newest = useRef<Partial<Record<string, number>>>({});
   const shareButton = useRef<HTMLButtonElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const open = tabOf(search, OFFERED);
   const Tab = TAB_CONTENT[open];
   const loaded = load.kind === 'loaded' ? load.draft : null;
@@ -119,7 +152,8 @@ function OpenEditor({ id }: { id: string }) {
         setFailure({ kind: 'retry', patch });
       } else {
         failed.current = null;
-        setFailure({ kind: 'refused', message: outcome.message });
+        const holds = keys.some((key) => !(key in asked));
+        setFailure({ kind: 'refused', message: outcome.message, holds });
         forget(false);
       }
       return outcome;
@@ -127,11 +161,42 @@ function OpenEditor({ id }: { id: string }) {
     [change],
   );
 
+  // A refusal of a value that is no longer typed has nothing left to say.
+  const dropRefusal = useCallback(
+    () => setFailure((current) => (current?.kind === 'refused' && !current.holds ? null : current)),
+    [],
+  );
+
+  // Once the value is back at the saved one, the same goes for its refusal.
+  const hold = useCallback(
+    (next: boolean) => {
+      if (wasHeld.current && !next) dropRefusal();
+      wasHeld.current = next;
+      setHeld(next);
+    },
+    [dropRefusal],
+  );
+
   const reloadAfterStale = async () => {
     await reload();
     stale.current = false;
     setFailure(null);
   };
+
+  const discardDraft = async () => {
+    await discard();
+    failed.current = null;
+    stale.current = false;
+    setFailure(null);
+    setOptimistic({});
+    setDiscards((count) => count + 1);
+    setDiscarding(false);
+  };
+
+  // After the dialog has closed: while it is open, nothing outside it takes focus.
+  useEffect(() => {
+    if (discards > 0) heading.current?.focus();
+  }, [discards]);
 
   const preview = useMemo(
     () => loaded && { ...loaded, manifest: { ...loaded.manifest, ...optimistic } },
@@ -192,13 +257,21 @@ function OpenEditor({ id }: { id: string }) {
       : failure?.kind === 'retry'
         ? NOT_SAVED
         : (failure?.message ?? (saveError?.code === null ? saveError.message : null));
-  const state = saving ? 'Saving…' : alert !== null ? 'Not saved' : 'Saved';
+  const state = saving ? 'Saving…' : alert !== null || held ? 'Not saved' : 'Saved';
+  // A refused tick, chip or shape is drawn back as it was saved, so only typed text holds Publish.
+  const unsaved = held || (failure !== null && (failure.kind !== 'refused' || failure.holds));
 
   return (
     <section data-testid={TEMPLATES_TEST_IDS.editor} className="grid gap-5">
       <header className="flex flex-wrap items-center gap-3">
-        <h1 className="text-lg font-bold tracking-tight text-ink">{draft.name}</h1>
-        <span data-testid="template-editor-status" className="chip text-meta">
+        <h1
+          ref={heading}
+          tabIndex={-1}
+          className="min-w-0 text-lg font-bold tracking-tight wrap-anywhere text-ink"
+        >
+          {draft.name}
+        </h1>
+        <span data-testid="template-editor-status" className={`pill ${PILL_TONE[draft.status]}`}>
           {draft.status === 'draft'
             ? 'Draft'
             : draft.status === 'archived'
@@ -208,7 +281,7 @@ function OpenEditor({ id }: { id: string }) {
         <output data-testid="template-editor-save-state" className="text-meta text-ink-muted">
           {state}
         </output>
-        <div className="ml-auto flex gap-2">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           <a href={bundleUrl(id)} download className="btn-ghost no-underline">
             Download bundle
           </a>
@@ -221,6 +294,7 @@ function OpenEditor({ id }: { id: string }) {
           >
             Share
           </button>
+          <div ref={setPublishSlot} className="contents" />
         </div>
       </header>
 
@@ -244,32 +318,83 @@ function OpenEditor({ id }: { id: string }) {
         </div>
       )}
 
-      <div className="grid items-start gap-5 lg:grid-cols-[11rem_minmax(0,1fr)_minmax(0,1fr)]">
+      {draft.draftWaiting && (
         <div
-          role="tablist"
-          aria-label={`Sections of ${draft.name}`}
-          data-testid={TEMPLATES_TEST_IDS.editorTabs}
-          className="flex gap-1 lg:flex-col"
+          data-testid="template-editor-draft-banner"
+          className="flex flex-wrap items-center gap-3 rounded-panel border border-warn bg-warn-soft px-4 py-3 text-meta text-ink"
         >
-          {TABS.map(({ tab, label }) => (
-            <button
-              key={tab}
-              type="button"
-              role="tab"
-              id={tabId(tab)}
-              aria-selected={tab === open}
-              aria-controls={tab === open ? panelId(tab) : undefined}
-              tabIndex={tab === open ? 0 : -1}
-              onKeyDown={(event) => onTabKey(event, tab)}
-              data-testid={editorTabButtonTestId(tab)}
-              className={`rounded-md px-3 py-1.5 text-left text-meta font-medium ${
-                tab === open ? 'bg-panel-2 text-ink' : 'text-ink-muted hover:text-ink'
-              }`}
-              onClick={() => show(tab)}
-            >
-              {label}
-            </button>
-          ))}
+          <p className="min-w-0">
+            <strong>Draft of version {draft.version + 1}.</strong>{' '}
+            {draft.decksOnVersion === 0
+              ? `Version ${draft.version} stays in use until you publish.`
+              : draft.decksOnVersion === 1
+                ? `1 deck is on version ${draft.version} and stays there until it is updated.`
+                : `${draft.decksOnVersion} decks are on version ${draft.version} and stay there until each is updated.`}
+          </p>
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            className="btn-ghost ml-auto bg-panel"
+            onClick={() => setDiscarding(true)}
+          >
+            Discard draft
+          </button>
+        </div>
+      )}
+
+      <div className="grid items-start gap-5 lg:grid-cols-[11rem_minmax(0,1fr)_minmax(0,1fr)]">
+        <div className="grid min-w-0 gap-2">
+          <div
+            role="tablist"
+            aria-label={`Sections of ${draft.name}`}
+            data-testid={TEMPLATES_TEST_IDS.editorTabs}
+            className="flex flex-wrap gap-1 lg:flex-col"
+          >
+            {TABS.map(({ tab, label }) => {
+              const state = tabState(draft.checklist, tab);
+              return (
+                <button
+                  key={tab}
+                  type="button"
+                  title={DOT[state].words}
+                  aria-describedby={state === 'pass' ? undefined : `${tabId(tab)}-state`}
+                  role="tab"
+                  id={tabId(tab)}
+                  aria-selected={tab === open}
+                  aria-controls={tab === open ? panelId(tab) : undefined}
+                  tabIndex={tab === open ? 0 : -1}
+                  onKeyDown={(event) => onTabKey(event, tab)}
+                  data-testid={editorTabButtonTestId(tab)}
+                  className={`flex items-center gap-2 rounded-md border px-3 py-1.5 text-left text-meta font-medium ${
+                    tab === open
+                      ? 'border-edge bg-panel font-semibold text-ink'
+                      : 'border-transparent text-ink-muted hover:text-ink'
+                  }`}
+                  onClick={() => show(tab)}
+                >
+                  {/* The dot says which tab has a check to fix; the title says it in words. */}
+                  <span
+                    aria-hidden
+                    data-testid="template-editor-tab-dot"
+                    data-state={state}
+                    className={`size-2 shrink-0 rounded-full ${DOT[state].tone}`}
+                  />
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+          {/* What the dots' colours say, for screen readers, and for phones, which never show a title. */}
+          <p className="sr-only max-md:not-sr-only max-md:text-meta max-md:text-ink-muted">
+            {TABS.map(({ tab, label }) => {
+              const state = tabState(draft.checklist, tab);
+              return state === 'pass' ? null : (
+                <span key={tab} id={`${tabId(tab)}-state`} data-testid="template-editor-tab-words">
+                  {label}: {state === 'fail' ? 'failed' : 'to do'}.{' '}
+                </span>
+              );
+            })}
+          </p>
         </div>
         <div
           role="tabpanel"
@@ -278,13 +403,21 @@ function OpenEditor({ id }: { id: string }) {
           tabIndex={0}
           data-testid={TEMPLATES_TEST_IDS.editorPanel}
         >
-          <Tab {...props} />
+          <Tab key={discards} {...props} hold={hold} dropRefusal={dropRefusal} />
         </div>
         <div className="grid gap-5">
-          <EditorPreview draft={preview} />
-          <PublishChecklist {...props} />
+          <EditorPreview draft={preview} saved={draft} />
+          <PublishChecklist {...props} headerSlot={publishSlot} unsaved={unsaved} />
         </div>
       </div>
+
+      {discarding && (
+        <DiscardDraftDialog
+          version={draft.version}
+          onCancel={() => setDiscarding(false)}
+          onDiscard={discardDraft}
+        />
+      )}
 
       {sharing && (
         <TemplateShareDialog

@@ -244,6 +244,53 @@ test('PresenterPage_WhenNumberThenEnterTyped_ShouldJumpToThatSlide', async ({ mo
   expect(hub.updates).toEqual([{ slide: 12, step: 0, black: false, skipDeepDives: false }]);
 });
 
+test('PresenterPage_WhenTheSlideChangesOrNoKeyComes_ShouldDropTheTypedNumber', async ({
+  mount,
+  page,
+}) => {
+  await page.clock.install();
+  const hub = await openPresenter(page, mount);
+  await waitUntilLive(page);
+  const typed = page.getByTestId('typed-slide');
+
+  await page.keyboard.press('1');
+  await expect(typed).toBeVisible();
+  // Another window, a phone or a click moves the talk.
+  hub.pushState(paused({ seq: 43, slide: 5 }));
+  await expect(page.getByTestId('presenter-count')).toHaveText('5 / 16');
+  await expect(typed).toHaveCount(0);
+
+  await page.keyboard.press('2');
+  await expect(typed).toBeVisible();
+  await page.clock.runFor(3_100);
+  await expect(typed).toHaveCount(0);
+  await page.keyboard.press('Enter');
+  await settle(page, 300);
+  expect(hub.updates).toEqual([]);
+});
+
+test('PresenterPage_WhenTheKeyListIsOpen_ShouldListTheKeysAndTakeNoOthers', async ({
+  mount,
+  page,
+}) => {
+  const hub = await openPresenter(page, mount);
+  await waitUntilLive(page);
+
+  await page.keyboard.press('1');
+  await expect(page.getByTestId('typed-slide')).toHaveText('Go to slide 1 · Enter');
+
+  await page.keyboard.press('?');
+  const help = page.getByTestId('keys-help');
+  await expect(help).toContainText('Skip deep dives');
+  await expect(page.getByTestId('typed-slide')).toHaveCount(0);
+  for (const key of ['ArrowRight', 'b', 'd', '4']) await page.keyboard.press(key);
+  await settle(page, 300);
+  expect(hub.updates).toEqual([]);
+
+  await page.keyboard.press('Escape');
+  await expect(help).toHaveCount(0);
+});
+
 test('PresenterPage_WhenTPressed_ShouldResetTheTimer', async ({ mount, page }) => {
   const hub = await openPresenter(page, mount);
   await waitUntilLive(page);
@@ -291,17 +338,24 @@ test('PresenterPage_WhenNoAudienceWindowConnected_ShouldOfferToReopenIt', async 
     };
   });
 
-  await expect(page.getByTestId('presenter-audience-closed')).toContainText(
-    'Audience window closed',
-  );
+  // None has been here yet, so it isn't called closed.
+  await expect(page.getByTestId('presenter-audience-closed')).toContainText('No audience window ·');
+  await expect(page.getByTestId('presenter-audience-reopen')).toHaveText('Open');
   await page.getByTestId('presenter-audience-reopen').click();
   expect(await page.evaluate(() => (window as unknown as { opened: string[][] }).opened)).toEqual([
     [view.audienceUrl, `sw-audience-${deckId}`],
   ]);
 
-  // The audience window joining clears the banner.
+  // The audience window joining clears the banner, and closing it says so.
   hub.pushState(paused({ seq: 43 }));
   await expect(page.getByTestId('presenter-audience-closed')).toHaveCount(0);
+  hub.pushState(
+    paused({ seq: 44, connected: state.connected.filter((c) => c.role !== 'audience') }),
+  );
+  await expect(page.getByTestId('presenter-audience-closed')).toContainText(
+    'Audience window closed ·',
+  );
+  await expect(page.getByTestId('presenter-audience-reopen')).toHaveText('Reopen');
 });
 
 test('PresenterPage_WhenPhoneButtonClicked_ShouldOpenTheDialogWithTheRemoteUrl', async ({

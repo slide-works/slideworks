@@ -11,18 +11,20 @@ type LastChangeCellProps = {
 // name on a deck shared with you.
 export function LastChangeCell({ change, ownDeck }: LastChangeCellProps) {
   return (
-    <td data-testid="deck-last-change" className="px-3 text-ink-muted">
-      {change === null ? (
-        '—'
-      ) : change.via === 'mcp' ? (
-        <>
-          <span className="text-ink">{change.actor}</span> via MCP · {change.summary}
-        </>
-      ) : (
-        <>
-          <span className="text-ink">{ownDeck ? 'You' : change.actor}</span> · {change.summary}
-        </>
-      )}
+    <td data-testid="deck-last-change" className="card-line px-3 py-2 text-ink-muted">
+      <div className="line-clamp-2">
+        {change === null ? (
+          '—'
+        ) : change.via === 'mcp' ? (
+          <>
+            <span className="text-ink">{change.actor}</span> via MCP · {change.summary}
+          </>
+        ) : (
+          <>
+            <span className="text-ink">{ownDeck ? 'You' : change.actor}</span> · {change.summary}
+          </>
+        )}
+      </div>
     </td>
   );
 }

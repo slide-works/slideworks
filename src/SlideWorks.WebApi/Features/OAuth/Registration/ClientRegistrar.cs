@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Net;
+using System.Text;
 using Agoda.IoC.Core;
 using SlideWorks.WebApi.Features.OAuth.Stores;
 
@@ -17,7 +19,8 @@ public class ClientRegistrar(IOAuthClients clients, RegistrationLimiter limiter)
         {
             throw new OAuthRegistrationException(StatusCodes.Status429TooManyRequests, "too_many_requests", $"At most {RegistrationLimiter.PER_MINUTE} registrations a minute from one address or IPv6 /64. Try again shortly.", retryAfter);
         }
-        var name = request.ClientName?.Trim() ?? "";
+        // Format characters include the direction controls, which would turn the consent page's question backwards.
+        var name = string.Concat((request.ClientName ?? "").EnumerateRunes().Where(r => Rune.GetUnicodeCategory(r) != UnicodeCategory.Format)).Trim();
         if (name.Length == 0 || name.Any(char.IsControl))
         {
             throw new OAuthRegistrationException(StatusCodes.Status400BadRequest, "invalid_client_metadata", "client_name is required, with no control characters.");

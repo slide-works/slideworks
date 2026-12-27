@@ -51,7 +51,8 @@
       "ref": "tpl_Zk3fWy8Jn5Ts",
       "version": 4,
       "builtIn": false,
-      "owner": "Mira Okafor"
+      "owner": "Mira Okafor",
+      "topBar": "none"
     }
   ],
   "palettes": [

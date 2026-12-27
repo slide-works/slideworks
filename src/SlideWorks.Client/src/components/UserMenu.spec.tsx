@@ -189,3 +189,26 @@ test('user menu button shows the avatar and takes a name saved on the profile pa
     'Account: Quinn Ames',
   );
 });
+
+test('screenshot: the menu open on a phone', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  const admin = {
+    ...me,
+    name: 'Maximiliane Vanderbergen-Oyelaran',
+    isAdmin: true,
+    pendingRequests: 3,
+    avatar: { ...me.avatar, pictureUrl: null },
+  };
+  await stubApi(page, {
+    '/api/me': { json: admin },
+    '/api/decks': { json: { ...decksLibrary, decks: [], sharedWithMe: [] } },
+    '/api/signin/options': { json: { google: true } },
+  });
+  await mount(<AppRoutes />, { hooksConfig: { route: '/decks' } });
+  await expect(page.getByTestId('decks-empty')).toBeVisible();
+
+  await page.getByTestId('user-menu-button').click();
+  await expect(page.getByTestId('user-menu-signout')).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  await expect(page).toHaveScreenshot('user-menu-phone.png');
+});

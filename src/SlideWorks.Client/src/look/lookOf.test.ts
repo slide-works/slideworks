@@ -39,6 +39,12 @@ describe('lookOf', () => {
     });
   });
 
+  it('gives the top bar the row says, as a deck on the template would', () => {
+    const [template] = looks.templates;
+    const look = lookOf({ ...template, topBar: 'accent' }, looks.palettes[0], 'x');
+    expect(look.topBar).toBe('accent');
+  });
+
   it('has no title art when the template names none', () => {
     const [template] = looks.templates;
     const look = lookOf({ ...template, titleArt: null }, looks.palettes[0], 'x');

@@ -8,7 +8,7 @@ public static class LevelsLayout
     // The ladder's heading is in capitals, which run wider than the body's average: an em factor, not a width from the look.
     private const double LADDER_TITLE_EM = 0.85;
 
-    public static LayoutDefinition Definition { get; } = new("levels", "A ladder of levels with the current ones highlighted, beside a column of points, a paragraph or an image, with optional fact tiles under it.", LayoutSurface.Light,
+    public static LayoutDefinition Definition { get; } = new("levels", "A ladder of levels with the current ones highlighted, beside a column of points, a paragraph or an image, with optional fact tiles under it. Light or dark.", LayoutSurface.Either,
     [
         Opt("kicker", new TextSlot(KICKER)),
         Req("headline", new TextSlot(HEADLINE)),

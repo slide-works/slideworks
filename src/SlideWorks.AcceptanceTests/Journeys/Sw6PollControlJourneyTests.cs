@@ -61,7 +61,7 @@ public partial class Sw6PollControlJourneyTests : AcceptanceTest
         // with a sentence that says what to do.
         await MoveAsync(presenter, audience, "ArrowRight", POLL_SLIDE);
         await Expect(panel.State).ToHaveTextAsync("Draft");
-        await Expect(panel.Rate).ToHaveTextAsync("0 joined");
+        await Expect(panel.Rate).ToHaveTextAsync("0 here now");
         await Expect(panel.Round).ToHaveTextAsync("round 1");
         await Expect(panel.Settings).ToHaveTextAsync("Pick one · Live");
         await panel.Open.ClickAsync();
@@ -77,7 +77,7 @@ public partial class Sw6PollControlJourneyTests : AcceptanceTest
         // a fresh one: still draft. The big screen shows the question with empty tracks, and the phone says it isn't open.
         await MoveAsync(presenter, audience, "ArrowRight", POLL_SLIDE);
         await Expect(panel.State).ToHaveTextAsync("Draft");
-        await Expect(panel.Rate).ToHaveTextAsync("0% of 1 joined");
+        await Expect(panel.Rate).ToHaveTextAsync("0% of 1 here now");
         await Expect(screen.State).ToHaveTextAsync("Not open yet");
         await Expect(screen.Question).ToHaveTextAsync(QUESTION);
         foreach (var position in Enumerable.Range(0, OPTIONS.Length))
@@ -98,7 +98,7 @@ public partial class Sw6PollControlJourneyTests : AcceptanceTest
         await using var secondContext = await LiveDeck.OpenPhoneAsync(Browser);
         await JoinAsync(secondContext, code, presenter, 2);
         await MoveAsync(presenter, audience, "ArrowLeft", POLL_SLIDE);
-        await Expect(panel.Rate).ToHaveTextAsync("0% of 2 joined");
+        await Expect(panel.Rate).ToHaveTextAsync("0% of 2 here now");
         await Expect(panel.State).ToHaveTextAsync("Draft");
         await Expect(panel.Round).ToHaveTextAsync("round 1");
         await Expect(panel.Close).ToHaveCountAsync(0);
@@ -153,7 +153,7 @@ public partial class Sw6PollControlJourneyTests : AcceptanceTest
         await Expect(card.Sent).ToBeVisibleAsync();
         await Expect(panel.Answered).ToHaveTextAsync("1 answer");
         await Expect(panel.Count(1)).ToHaveTextAsync("1");
-        await Expect(panel.Rate).ToHaveTextAsync("100% of 1 joined");
+        await Expect(panel.Rate).ToHaveTextAsync("100% of 1 here now");
         await Expect(screen.Answered).ToHaveTextAsync("1 answer");
         await Expect(screen.Percent(1)).ToHaveTextAsync("100%");
         await Expect(screen.Bar(1)).ToHaveAttributeAsync("style", Width(100));
@@ -170,7 +170,7 @@ public partial class Sw6PollControlJourneyTests : AcceptanceTest
         await Expect(panel.Round).ToHaveTextAsync("round 2");
         await Expect(panel.Error).ToHaveCountAsync(0);
         await Expect(panel.Answered).ToHaveTextAsync("0 answers");
-        await Expect(panel.HistoryRound(1)).ToHaveTextAsync("Round 1: 1 answer, 100% of 1 joined, kept");
+        await Expect(panel.HistoryRound(1)).ToHaveTextAsync("Round 1: 1 answer, 100% of 1 here, kept");
         await Expect(panel.HistoryRound(2)).ToHaveCountAsync(0);
         await Expect(screen.Round).ToHaveTextAsync("Round 2");
         await Expect(screen.State).ToHaveTextAsync("Open");
@@ -192,7 +192,7 @@ public partial class Sw6PollControlJourneyTests : AcceptanceTest
         await Expect(panel.Answered).ToHaveTextAsync("1 answer");
         await Expect(panel.Count(1)).ToHaveTextAsync("0");
         await Expect(panel.Count(2)).ToHaveTextAsync("1");
-        await Expect(panel.HistoryRound(1)).ToHaveTextAsync("Round 1: 1 answer, 100% of 1 joined, kept");
+        await Expect(panel.HistoryRound(1)).ToHaveTextAsync("Round 1: 1 answer, 100% of 1 here, kept");
         await Expect(screen.Answered).ToHaveTextAsync("1 answer");
         await Expect(screen.Percent(1)).ToHaveTextAsync("0%");
         await Expect(screen.Percent(2)).ToHaveTextAsync("100%");

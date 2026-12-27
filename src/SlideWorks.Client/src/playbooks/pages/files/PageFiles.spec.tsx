@@ -124,14 +124,14 @@ test.describe('page files', () => {
     await page.getByTestId(IDS.input).setInputFiles(textFile('notes.txt'));
     await button(page, 'Remove notes.txt').click();
     await expect(row(page, 'notes.txt')).toHaveCount(0);
-    await expect(page.getByText('Not saved yet')).toHaveCount(0);
+    await expect(page.getByText('Unsaved changes')).toHaveCount(0);
   });
 
   test('leaving the page undoes the changes', async ({ mount, page }) => {
     const requests = await stubPagesApi(page, { get: { json: own } });
     await mount(<PageEditorHarness />, at(own));
     await button(page, `Remove ${sheet.name}`).click();
-    await expect(page.getByText('Not saved yet')).toBeVisible();
+    await expect(page.getByText('Unsaved changes')).toBeVisible();
     await page.getByRole('link', { name: '← Pages' }).click();
     await expect(page.getByText('elsewhere')).toBeVisible();
     expect(saves(requests)).toHaveLength(0);
@@ -173,7 +173,8 @@ test.describe('page files', () => {
       mimeType: 'application/octet-stream',
       buffer: Buffer.alloc(10 * 1024 * 1024),
     });
-    await expect.poll(() => uploaded).toEqual(['exact.bin']);
+    // The browser takes a while to hand 10 MB to the stub.
+    await expect.poll(() => uploaded, { timeout: 20_000 }).toEqual(['exact.bin']);
   });
 
   test('an 11th file is refused', async ({ mount, page }) => {
@@ -396,7 +397,7 @@ test.describe('page files', () => {
     await page.getByTestId(EDITOR.loadTheirs).click();
     await expect.poll(() => names(page.getByTestId(IDS.row))).toEqual([sheet.name]);
     await expect(button(page, `Remove ${sheet.name}`)).toBeVisible();
-    await expect(page.getByText('Not saved yet')).toHaveCount(0);
+    await expect(page.getByText('Unsaved changes')).toHaveCount(0);
   });
 
   test('making a page with files public says what that hands out', async ({ mount, page }) => {

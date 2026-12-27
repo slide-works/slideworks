@@ -13,7 +13,6 @@ import { useReReadOnJoin } from '../realtime/useReReadOnJoin';
 import { ActivityFeed } from './deck/ActivityFeed';
 import { DeckHeader } from './deck/DeckHeader';
 import { SubtitleCorrections } from './deck/corrections/SubtitleCorrections';
-import { LaterOnThisPage } from './deck/LaterOnThisPage';
 import { SlideDialog } from './deck/SlideDialog';
 import { SlideGrid } from './deck/SlideGrid';
 import { useSlideChecks, type Measure } from './deck/useSlideChecks';
@@ -29,7 +28,7 @@ type Load =
 const slideInHash = (hash: string) => (/^#[1-9]\d*$/.test(hash) ? Number(hash.slice(1)) : null);
 
 // /decks/:id: the deck page, from one GET /api/decks/{id} (DeckPageView): the
-// slide grid as real thumbnails, the activity log, Share and Present. A clicked
+// slide grid as real thumbnails, the latest activity, Share and Present. A clicked
 // slide opens in a dialog whose number is in the address (#7), so Back closes it.
 // It re-reads when the deck changes.
 export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
@@ -182,6 +181,15 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
   if (load.kind !== 'loaded') {
     return (
       <section data-testid="deck-page">
+        {load.kind === 'loading' && (
+          <p
+            role="status"
+            data-testid="deck-loading"
+            className="panel px-4 py-3 text-meta text-ink-muted"
+          >
+            Loading deck…
+          </p>
+        )}
         {load.kind === 'failed' && (
           <p role="alert" data-testid="deck-error" className="panel px-4 py-3 text-meta text-bad">
             {load.message}
@@ -195,8 +203,13 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
 
   const page = (
     <>
-      <DeckHeader view={view} onShare={() => setSharing(true)} onDeleted={onDeleted} />
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_18rem]">
+      <DeckHeader
+        view={view}
+        onShare={() => setSharing(true)}
+        onDeleted={onDeleted}
+        onTalkLengthSaved={() => void read()}
+      />
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_18rem]">
         <SlideGrid
           view={view}
           findings={checks.bySlide}
@@ -204,7 +217,9 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
           selected={marked.id === id ? marked.number : 0}
           onSelect={openSlide}
         />
-        <div className="grid gap-4">
+        {/* min-w-0 on each card: nothing in one may make the column wider than its track. */}
+        <div className="grid grid-cols-1 gap-4 *:min-w-0">
+          <ActivityFeed key={view.id} rows={view.activity} />
           {view.canEdit && <LookPanel deck={view} onSaved={showLook} />}
           {view.canEdit && (
             <>
@@ -214,8 +229,6 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
             </>
           )}
           {view.isOwner && <SubtitleCorrections deckId={view.id} />}
-          <ActivityFeed rows={view.activity} />
-          <LaterOnThisPage />
         </div>
       </div>
       {open && (
@@ -233,7 +246,12 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
 
   return (
     <JoinProvider deckId={view.id} join={view.join} owner={view.canEdit}>
-      <section ref={root} data-testid="deck-page" data-deck-id={view.id} className="grid gap-5">
+      <section
+        ref={root}
+        data-testid="deck-page"
+        data-deck-id={view.id}
+        className="grid grid-cols-1 gap-5"
+      >
         {/* One Q&A control for the card and the dialog's switches. */}
         {view.canEdit ? (
           <QaControlLive deckId={view.id} slide={null}>

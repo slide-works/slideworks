@@ -22,6 +22,7 @@ public class ProfileContractTests : ApiTestFixture
         var profile = await response.Content.ReadFromJsonAsync<JsonElement>();
         JsonShape.AssertMatches(profile, "profile.json", ScreenShapes.Profile);
         profile.TryGetProperty("people", out _).ShouldBeFalse();
+        profile.GetProperty("mcpUrl").GetString().ShouldEndWith("/mcp", Case.Sensitive);
         var identity = profile.GetProperty("identity");
         identity.GetProperty("name").GetString().ShouldBe(TestUser.Sam.Name);
         identity.GetProperty("email").GetString().ShouldBe(TestUser.Sam.Email);

@@ -13,6 +13,8 @@ export const PICKER_TEST_IDS = {
   retry: 'page-picker-retry',
   loadMore: 'page-picker-load-more',
   preview: 'page-picker-preview',
+  previewVisibility: 'page-picker-preview-visibility',
+  previewNote: 'page-picker-preview-note',
   previewText: 'page-picker-preview-text',
   previewError: 'page-picker-preview-error',
   brings: 'page-picker-brings',

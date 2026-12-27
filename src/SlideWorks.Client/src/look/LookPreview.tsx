@@ -6,17 +6,24 @@ import { deepDivesOf } from './deepDivesOf';
 
 const SLIDE_WIDTH = 1920;
 
-export type LookPreviewProps = { look: LookView; slides: RenderableSlide[] };
+export type LookPreviewProps = {
+  look: LookView;
+  slides: RenderableSlide[];
+  // The sample deck's title, author and parts, for the footer and the part tracker.
+  deck?: Pick<SlideDeck, 'title' | 'author' | 'parts'>;
+  // The first slide large and the rest half size under it.
+  lead?: boolean;
+};
 
 // A few slides under a look, live and scaled down, for the New deck dialog and
 // the Look panel. The slides render through SlideRenderer with every step
-// revealed, so changing the look re-skins them at once. The preview has no
-// deck of its own, so the frame shows no deck title, author or part tracker.
-export function LookPreview({ look, slides }: LookPreviewProps) {
+// revealed, so changing the look re-skins them at once. Without `deck` the
+// frame shows no deck title, author or part tracker.
+export function LookPreview({ look, slides, deck: sample, lead = false }: LookPreviewProps) {
   const deck: SlideDeck = {
-    title: '',
-    author: null,
-    parts: [],
+    title: sample?.title ?? '',
+    author: sample?.author ?? null,
+    parts: sample?.parts ?? [],
     look,
     deepDives: deepDivesOf(slides),
   };
@@ -26,7 +33,7 @@ export function LookPreview({ look, slides }: LookPreviewProps) {
       data-testid="look-preview"
       data-template={look.template.name}
       data-palette={look.palette.name}
-      className="grid gap-3"
+      className={lead ? 'grid grid-cols-2 gap-2 *:first:col-span-2' : 'grid gap-3'}
     >
       {slides.map((slide) => (
         <PreviewSlide key={slide.number} slide={slide} deck={deck} total={total} />

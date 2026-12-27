@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { DeepDiveMark } from './chrome/DeepDiveMark';
+import { DeepDiveKickerContext } from './chrome/deepDiveKicker';
 import { DraftStamp } from './chrome/DraftStamp';
 import { JoinBar } from './chrome/JoinBar';
 import { PartTracker } from './chrome/PartTracker';
@@ -86,6 +87,11 @@ export function SlideFrame({
   const meta = chrome.footer === 'date' ? look.footerDateLabel : author;
   const chromeless = CHROMELESS_LAYOUTS.includes(layout);
   const tracker = !chromeless && !NO_TRACKER_LAYOUTS.includes(layout) && chrome.tracker;
+  const [pillClaims, setPillClaims] = useState(0);
+  const claimPill = useCallback(() => {
+    setPillClaims((claims) => claims + 1);
+    return () => setPillClaims((claims) => claims - 1);
+  }, []);
   return (
     <SlideLookContext value={look}>
       <div
@@ -104,8 +110,10 @@ export function SlideFrame({
           <TemplateLogo placement="frame" />
         </div>
         {tracker && parts.length > 0 ? <PartTracker parts={parts} part={part} /> : null}
-        {deepDive ? <DeepDiveMark /> : null}
-        {children}
+        {deepDive && pillClaims === 0 ? <DeepDiveMark /> : null}
+        <DeepDiveKickerContext value={deepDive ? claimPill : null}>
+          {children}
+        </DeepDiveKickerContext>
         {layout === 'title' && look.draft && titleStamp === null ? <DraftStamp /> : null}
         {chromeless || chrome.footer === 'off' ? null : (
           <SlideFooter

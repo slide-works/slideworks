@@ -43,6 +43,12 @@
   border-color: var(--sw-good);
 }
 
+/* The answer keeps its green where it is also the guest's own pick. */
+.correct:has(:checked) {
+  border-color: var(--sw-good);
+  background: color-mix(in srgb, var(--sw-good) 5%, var(--sw-card));
+}
+
 .box {
   position: relative;
   z-index: 1;

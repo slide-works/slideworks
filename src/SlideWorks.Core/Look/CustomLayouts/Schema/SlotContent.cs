@@ -40,7 +40,9 @@ internal static class SlotContent
     // the item's place in its own list (so numbers spread over their range).
     private static JsonNode? Make(ISlotType type, bool maximum, int index, int position, int count) => type switch
     {
-        TextSlot text => JsonValue.Create(SampleText.Of(maximum ? text.MaxLength : Math.Min(SAMPLE_TEXT_CAP, Math.Max(1, (text.MaxLength + 1) / 2)))),
+        TextSlot text => JsonValue.Create(maximum
+            ? SampleText.Of(text.MaxLength)
+            : SampleText.Readable(Math.Min(SAMPLE_TEXT_CAP, Math.Max(1, (text.MaxLength + 1) / 2)), index)),
         NumberSlot number => Number(number, maximum, position, count),
         EnumSlot choice => JsonValue.Create(maximum ? Longest(choice.Values) : choice.Values[index % choice.Values.Count]),
         ListSlot list => List(list, maximum, index),

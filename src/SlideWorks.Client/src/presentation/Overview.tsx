@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
-import type { PresenterSlide, PresenterView } from '../api/types';
+import type { PresenterView } from '../api/types';
+import { groupByPart } from './groupByPart';
 import { PresenterThumb } from './PresenterThumb';
 
 type Props = {
@@ -10,22 +11,9 @@ type Props = {
   onClose(): void;
 };
 
-type Group = { part: number | null; heading: string | null; slides: PresenterSlide[] };
-
-// Consecutive slides of the same part form one group, in deck order. A slide with no part has no heading.
-function groupByPart(view: PresenterView): Group[] {
-  const groups: Group[] = [];
-  for (const slide of view.slides) {
-    const last = groups[groups.length - 1];
-    if (last && last.part === slide.part) last.slides.push(slide);
-    else
-      groups.push({
-        part: slide.part,
-        heading: slide.part === null ? null : (view.parts[slide.part - 1]?.name ?? null),
-        slides: [slide],
-      });
-  }
-  return groups;
+// "1 part", "3 parts", or nothing for none.
+function countOf(count: number, noun: string): string {
+  return count === 0 ? '' : `${count} ${noun}${count === 1 ? '' : 's'}`;
 }
 
 // The tile one row above or below the focused one, nearest across; null when there is no such row.
@@ -110,7 +98,13 @@ export function Overview({ view, current, skipDeepDives, onJump, onClose }: Prop
       <div className="mb-3 flex flex-wrap items-center gap-2.5 text-[12.5px] text-[#9aa3b8]">
         <b className="text-sm font-semibold text-[#e6e9f2]">Overview</b>
         <span>
-          {view.slides.length} slides · {view.parts.length} parts · {deepDiveCount} deep dives
+          {[
+            countOf(view.slides.length, 'slide'),
+            countOf(view.parts.length, 'part'),
+            countOf(deepDiveCount, 'deep dive'),
+          ]
+            .filter(Boolean)
+            .join(' · ')}
           {skipDeepDives ? ' (skipping)' : ''}
         </span>
         <span className="flex-1" />
@@ -122,11 +116,12 @@ export function Overview({ view, current, skipDeepDives, onJump, onClose }: Prop
           data-testid="overview-group"
           data-part={group.part ?? undefined}
           aria-label={group.heading ?? undefined}
+          className="mt-3.5 first-of-type:mt-0"
         >
           {group.heading && (
             <h3
               data-testid="overview-part"
-              className="mt-3.5 mb-2 text-[11px] leading-none font-semibold tracking-[0.12em] text-[#6ea0ff] uppercase first:mt-0"
+              className="mb-2 text-[11px] leading-none font-semibold tracking-[0.12em] text-[#6ea0ff] uppercase"
             >
               {group.heading}
             </h3>
@@ -165,7 +160,7 @@ export function Overview({ view, current, skipDeepDives, onJump, onClose }: Prop
                       isCurrent ? 'outline-3 outline-[#6ea0ff]' : ''
                     } ${dimmed ? 'opacity-30' : ''}`}
                   >
-                    <PresenterThumb view={view} slide={slide.number} />
+                    <PresenterThumb view={view} slide={slide.number} step={slide.steps} />
                   </div>
                   <div
                     className={`mt-[5px] flex items-center gap-1.5 text-[11.5px] leading-tight text-[#9aa3b8] ${

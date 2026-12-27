@@ -1,5 +1,5 @@
 import palettesJson from '@contracts/palettes.json' with { type: 'json' };
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { PaletteTokens } from '../../../api/types';
 import { editorTabTestId } from '../../testIds';
 import type { TemplateExtraColour, TemplateManifest, TemplateManifestPalette } from '../../types';
@@ -13,7 +13,8 @@ import {
   ratioText,
 } from '../contrast';
 import { omit } from '../basics/fields';
-import type { EditorTabProps } from '../tabProps';
+import { MAIN_COLOURS, colourName, pairLabel } from '../names';
+import { movedOn, useHold, type EditorTabProps } from '../tabProps';
 
 const BUILT_INS = palettesJson.palettes;
 const HEX_HELP = 'Use a colour like #0F766E.';
@@ -76,13 +77,12 @@ const GROUPS: { title: string; keys: string[] }[] = [
 const TOKEN_KEYS = Object.keys(BUILT_INS[0]!.tokens);
 const LISTED = new Set(GROUPS.flatMap((group) => group.keys));
 const OTHER = TOKEN_KEYS.filter((key) => !LISTED.has(key));
-const ALL_GROUPS = OTHER.length === 0 ? GROUPS : [...GROUPS, { title: 'Other', keys: OTHER }];
-
-// "deep-dive-pill" read as words: "Deep-dive pill".
-const pairLabel = (name: string) => {
-  const words = name.replace(/-/g, ' ').replace(/^deep dive/, 'deep-dive');
-  return words.charAt(0).toUpperCase() + words.slice(1);
-};
+// Every token that is not one of the main colours, folded away under its group.
+const MAIN_KEYS = new Set(MAIN_COLOURS.map((colour) => colour.key));
+const FOLDED_GROUPS = [...GROUPS, { title: 'Other', keys: OTHER }]
+  .map(({ title, keys }) => ({ title, keys: keys.filter((key) => !MAIN_KEYS.has(key)) }))
+  .filter((group) => group.keys.length > 0);
+const FOLDED_COUNT = FOLDED_GROUPS.reduce((total, group) => total + group.keys.length, 0);
 
 // A colour that may go into a style: only a validated 6-digit hex, never a typed string.
 const safe = (value: string | undefined): string | undefined =>
@@ -101,45 +101,79 @@ const fieldOfPath = (path: string | undefined): string | null => {
     .replace(/^extras$/, 'extras');
 };
 
-function Swatch({ colour }: { colour: string | undefined }) {
-  return (
-    <span
-      aria-hidden="true"
-      className="inline-block h-5 w-5 shrink-0 rounded border border-edge"
-      style={colour === undefined ? undefined : { background: colour }}
-    />
-  );
-}
-
 type ColourFieldProps = {
   id: string;
   label: string;
+  hint?: string;
   raw: string;
   saved: string;
   error: string | undefined;
   onChange(value: string): void;
 };
 
-// One colour: a swatch and a text input. Anything that is not 6-digit hex says how to write one.
-function ColourField({ id, label, raw, saved, error, onChange }: ColourFieldProps) {
+// The swatch, which is also a colour picker. Dragging in the picker only moves the swatch; the
+// colour is taken when the picker is done with it (the native change event), so one pick is one save.
+function Picker({
+  label,
+  colour,
+  onPick,
+}: {
+  label: string;
+  colour: string;
+  onPick(value: string): void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const pick = useRef(onPick);
+  useEffect(() => {
+    pick.current = onPick;
+  });
+  useEffect(() => {
+    const element = input.current!;
+    const taken = () => pick.current(element.value);
+    element.addEventListener('change', taken);
+    return () => element.removeEventListener('change', taken);
+  }, []);
+  // Uncontrolled, so React does not put the old colour back while the picker is open.
+  useEffect(() => {
+    input.current!.value = colour.toLowerCase();
+  }, [colour]);
+  return (
+    <input
+      ref={input}
+      type="color"
+      aria-label={`${label} picker`}
+      className="h-8 w-9 shrink-0 cursor-pointer rounded border border-edge bg-panel p-0.5"
+    />
+  );
+}
+
+// One colour: a swatch that picks and a text input. Anything that is not 6-digit hex says how to
+// write one.
+function ColourField({ id, label, hint, raw, saved, error, onChange }: ColourFieldProps) {
   const valid = isHexColour(raw);
   const text = valid ? error : HEX_HELP;
+  const described = [hint && `${id}-hint`, text && `${id}-error`].filter(Boolean).join(' ');
   return (
-    <div className="grid gap-0.5">
-      <label htmlFor={id} className="text-meta text-ink-muted">
+    <div className="grid min-w-0 content-start gap-0.5">
+      <label htmlFor={id} className="text-meta font-medium wrap-anywhere text-ink">
         {label}
       </label>
+      {hint && (
+        <p id={`${id}-hint`} className="text-meta text-ink-muted">
+          {hint}
+        </p>
+      )}
       <div className="flex items-center gap-2">
-        <Swatch colour={safe(valid ? raw : saved)} />
+        <Picker label={label} colour={safe(valid ? raw : saved) ?? '#000000'} onPick={onChange} />
         <input
           id={id}
           type="text"
-          className="field w-28 font-mono"
+          className="field w-full max-w-28 min-w-0 font-mono"
           spellCheck={false}
           autoComplete="off"
           value={raw}
           aria-invalid={text === undefined ? undefined : true}
-          aria-describedby={text === undefined ? undefined : `${id}-error`}
+          aria-describedby={described || undefined}
           onChange={(event) => onChange(event.target.value)}
         />
       </div>
@@ -158,7 +192,7 @@ function ColourField({ id, label, raw, saved, error, onChange }: ColourFieldProp
 // ratio, what it needs and a button that offers the nearest passing colour. Nothing changes a
 // colour but a click or typing. What was typed stays until the server has it: a refused colour
 // keeps its text and its message, and takes focus.
-export function PaletteTab({ draft, change }: EditorTabProps) {
+export function PaletteTab({ draft, change, hold, dropRefusal }: EditorTabProps) {
   const id = useId();
   const manifestPalette = draft.manifest.palette;
   const [typed, setTyped] = useState<Record<string, string>>({});
@@ -166,9 +200,19 @@ export function PaletteTab({ draft, change }: EditorTabProps) {
   // What was last handed to change(): the next change builds on it, so two quick edits both land.
   const working = useRef<TemplateManifestPalette | undefined>(undefined);
   const refused = useRef<Record<string, string>>({});
+  // Colours the server refused: they hold Publish while what was typed is still on screen.
+  const [rejected, setRejected] = useState<Partial<Record<string, true>>>({});
+  useHold(
+    hold,
+    Object.keys(typed).some((field) => rejected[field]),
+  );
 
   const inputId = (field: string) => `${id}-${field}`;
-  const focusField = (field: string) => document.getElementById(inputId(field))?.focus();
+  const focusField = (field: string) => {
+    const input = document.getElementById(inputId(field));
+    input?.closest('details')?.setAttribute('open', '');
+    input?.focus();
+  };
 
   const palette = manifestPalette;
   const extras: Extras = palette?.extras ?? [];
@@ -196,7 +240,8 @@ export function PaletteTab({ draft, change }: EditorTabProps) {
     };
   };
 
-  const send = (field: string, patch: Partial<TemplateManifest>) => {
+  // `value` is the text the field's box held when the patch was made; a change with no box has none.
+  const send = (field: string, patch: Partial<TemplateManifest>, value?: string) => {
     void change(patch).then((outcome) => {
       if (outcome.ok) {
         setTyped((current) => {
@@ -214,7 +259,17 @@ export function PaletteTab({ draft, change }: EditorTabProps) {
       if (outcome.code === null) return;
       working.current = undefined;
       const at = fieldOfPath(outcome.path) ?? field;
+      // Only about this box: the refusal can name another colour, sent again with this one.
+      if (
+        value !== undefined &&
+        at === field &&
+        movedOn(inputId(field), (text) => text === value)
+      ) {
+        dropRefusal?.();
+        return;
+      }
       refused.current[at] = typed[at] ?? '';
+      setRejected((current) => ({ ...current, [field]: true }));
       setErrors((current) => ({ ...current, [at]: outcome.message }));
       focusField(at);
     });
@@ -243,12 +298,13 @@ export function PaletteTab({ draft, change }: EditorTabProps) {
     setTyped((current) => ({ ...current, [field]: raw }));
     clearError(field);
     delete refused.current[field];
+    setRejected((current) => omit(current, field));
     if (isHexColour(raw)) apply(raw);
   };
 
   const setToken = (key: string, value: string) => {
     const next = build((base) => ({ ...base, [key]: value }));
-    send(key, { palette: next });
+    send(key, { palette: next }, value);
   };
   const setExtra = (index: number, part: 'colour' | 'ink', value: string) => {
     const next = build((base) => ({
@@ -257,7 +313,7 @@ export function PaletteTab({ draft, change }: EditorTabProps) {
         i === index ? { ...extra, [part]: value } : extra,
       ),
     }));
-    send(`extras.${index}.${part}`, { palette: next });
+    send(`extras.${index}.${part}`, { palette: next }, value);
   };
 
   const choose = (value: string) => {
@@ -329,7 +385,21 @@ export function PaletteTab({ draft, change }: EditorTabProps) {
           ),
         )?.name ?? CUSTOM);
 
-  const failing = tokens === null ? [] : checkPairs(tokens).filter((check) => !check.pass);
+  const checks = tokens === null ? [] : checkPairs(tokens);
+  const failing = checks.filter((check) => !check.pass);
+
+  const colourField = (key: string, hint?: string) => (
+    <ColourField
+      key={key}
+      id={inputId(key)}
+      label={colourName(key)}
+      hint={hint}
+      raw={valueOf(key, palette![key as keyof PaletteTokens])}
+      saved={palette![key as keyof PaletteTokens]}
+      error={errors[key]}
+      onChange={(value) => setColour(key, value, (hex) => setToken(key, hex))}
+    />
+  );
 
   return (
     <section
@@ -395,9 +465,7 @@ export function PaletteTab({ draft, change }: EditorTabProps) {
                   data-testid="palette-failing-pair"
                   className="flex flex-wrap items-center gap-2 rounded-md border border-edge p-2 text-meta"
                 >
-                  <span className="rounded-full bg-bad-soft px-2 py-0.5 font-semibold text-bad-ink">
-                    {ratioText(check.ratio)}
-                  </span>
+                  <span className="pill pill-bad">{ratioText(check.ratio)}</span>
                   <span>
                     {pairLabel(check.pair.name)} needs {check.pair.needed.toFixed(1)}:1
                   </span>
@@ -423,24 +491,46 @@ export function PaletteTab({ draft, change }: EditorTabProps) {
             })}
           </div>
 
-          {ALL_GROUPS.map((group) => (
-            <fieldset key={group.title} className="grid gap-2">
-              <legend className="text-meta font-semibold text-ink-muted">{group.title}</legend>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                {group.keys.map((key) => (
-                  <ColourField
-                    key={key}
-                    id={inputId(key)}
-                    label={key}
-                    raw={valueOf(key, palette[key as keyof PaletteTokens])}
-                    saved={palette[key as keyof PaletteTokens]}
-                    error={errors[key]}
-                    onChange={(value) => setColour(key, value, (hex) => setToken(key, hex))}
-                  />
+          <fieldset>
+            <legend className="mb-2 text-meta font-semibold text-ink-muted">Main colours</legend>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {MAIN_COLOURS.map(({ key, hint }) => colourField(key, hint))}
+            </div>
+          </fieldset>
+
+          <details>
+            <summary className="cursor-pointer text-meta font-semibold text-ink">
+              All other colours ({FOLDED_COUNT})
+            </summary>
+            <div className="mt-3 grid gap-4">
+              {FOLDED_GROUPS.map((group) => (
+                <fieldset key={group.title}>
+                  <legend className="mb-2 text-meta font-semibold text-ink-muted">
+                    {group.title}
+                  </legend>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    {group.keys.map((key) => colourField(key))}
+                  </div>
+                </fieldset>
+              ))}
+            </div>
+          </details>
+
+          <details data-testid="palette-passing-pairs">
+            <summary className="cursor-pointer text-meta font-semibold text-ink">
+              Passing pairs ({checks.length - failing.length} of {checks.length})
+            </summary>
+            <ul className="mt-2 grid gap-1 text-meta text-ink-muted">
+              {checks
+                .filter((check) => check.pass)
+                .map((check) => (
+                  <li key={check.pair.name} className="flex justify-between gap-2">
+                    <span>{pairLabel(check.pair.name)}</span>
+                    <span className="font-mono">{ratioText(check.ratio)}</span>
+                  </li>
                 ))}
-              </div>
-            </fieldset>
-          ))}
+            </ul>
+          </details>
 
           <fieldset className="grid gap-2">
             <legend className="text-meta font-semibold text-ink-muted">Extra colours</legend>

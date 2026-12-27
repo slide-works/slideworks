@@ -9,6 +9,8 @@ import type { AudienceStatus } from '../../guest/useAudience';
 import { openResponseErrorSentence } from '../errors';
 import { OPEN_RESPONSE_TEST_IDS as IDS } from '../testIds';
 import { holdsWords, useOpenResponse } from '../useOpenResponse';
+import { CARD, FIELD, HINT, KIND, SEND } from './cardLook';
+import { PrivacyLine } from './PrivacyLine';
 import { useSendFocus } from './useSendFocus';
 
 const SLOTS = [0, 1, 2] as const;
@@ -20,10 +22,13 @@ export function WordCard({
   code,
   slide,
   status,
+  presenter,
 }: {
   code: string;
   slide: number;
   status: AudienceStatus;
+  // Named on the privacy line.
+  presenter?: string;
 }) {
   const t = useT();
   const response = useOpenResponse(code, slide, status);
@@ -41,6 +46,8 @@ export function WordCard({
   const offline = !!view?.clock && status !== 'live';
   const send = useSendFocus(response.timedOut, first);
 
+  const typed = drafts.some((word) => word.trim() !== '');
+
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const sent = await response.sendWords(drafts.filter((word) => word.trim() !== ''));
@@ -48,30 +55,24 @@ export function WordCard({
     first.current?.focus();
   };
 
+  const kind = <p className={KIND}>{t('Word cloud')}</p>;
+
   return (
-    <section
-      data-testid={IDS.wordCard}
-      className="flex flex-col gap-3 rounded-[14px] bg-white/5 p-4 text-sm"
-    >
+    <section data-testid={IDS.wordCard} className={view ? CARD : 'flex flex-col gap-3 text-sm'}>
       {view && (
         <form onSubmit={submit} className="flex flex-col gap-2">
           {view.clock ? (
-            // The seconds stand beside the question and the bar takes the line below (CardClock). This card is dark, so the
-            // bar gets a dim track and the light accent: on the white cards' track the time gone outshines the time left.
-            <div className="flex flex-wrap items-center gap-2 [--sw-accent:var(--sw-accent-glow)] [--sw-grid:rgb(255_255_255/0.16)]">
-              <h2
-                data-testid={IDS.question}
-                className="font-head min-w-0 grow basis-[9rem] text-base font-bold"
-              >
-                {view.question}
-              </h2>
+            // As on the poll's card: the seconds stand at the end of the label's row, and the bar takes the line below.
+            <div className="flex flex-wrap items-center gap-2">
+              {kind}
               <CardClock key={view.round} clock={view.clock} />
             </div>
           ) : (
-            <h2 data-testid={IDS.question} className="font-head text-base font-bold">
-              {view.question}
-            </h2>
+            kind
           )}
+          <h2 data-testid={IDS.question} className="font-head text-base font-bold">
+            {view.question}
+          </h2>
           {SLOTS.map((slot) => (
             <input
               key={slot}
@@ -82,20 +83,27 @@ export function WordCard({
                 position: slot + 1,
                 total: SLOTS.length,
               })}
+              placeholder={t('Word {position}', { position: slot + 1 })}
               maxLength={MAX_WORD_LENGTH}
               value={drafts[slot]}
               onChange={(change) =>
                 setDrafts(drafts.map((word, at) => (at === slot ? change.target.value : word)))
               }
-              className="rounded-lg bg-black/30 px-3 py-2"
+              className={FIELD}
             />
           ))}
+          <p className={HINT}>
+            {t('Up to {words} words, {max} characters each.', {
+              words: SLOTS.length,
+              max: MAX_WORD_LENGTH,
+            })}
+          </p>
           <button
             {...send}
             type="submit"
             data-testid={IDS.submit}
-            disabled={view.phase !== 'open' || response.sending}
-            className="rounded-lg bg-(--sw-accent-glow) px-3 py-2 font-semibold disabled:opacity-50"
+            disabled={view.phase !== 'open' || response.sending || !typed}
+            className={SEND}
           >
             {t('Send')}
           </button>
@@ -108,14 +116,22 @@ export function WordCard({
         </div>
       )}
       {(response.error !== null || unsent) && (
-        <p data-testid={IDS.error} role="alert" className="text-[#fca5a5]">
+        <p
+          data-testid={IDS.error}
+          role="alert"
+          className={view ? 'text-[#b91c1c]' : 'text-[#fca5a5]'}
+        >
           {response.error !== null ? openResponseErrorSentence(response.error.code, t) : notSent(t)}
         </p>
       )}
       {view && view.mineWords.length > 0 && (
         <ul data-testid={IDS.mine} aria-label={t('Your words')} className="flex flex-wrap gap-1.5">
           {view.mineWords.map((word) => (
-            <li key={word} data-testid={IDS.mineEntry} className="rounded-full bg-white/10 px-2.5">
+            <li
+              key={word}
+              data-testid={IDS.mineEntry}
+              className="rounded-full bg-[#eef2ff] px-2.5 py-0.5"
+            >
               {word}
             </li>
           ))}
@@ -134,6 +150,7 @@ export function WordCard({
           ))}
         </ul>
       )}
+      {view && presenter !== undefined && <PrivacyLine presenter={presenter} />}
     </section>
   );
 }

@@ -6,7 +6,7 @@ namespace SlideWorks.WebApi.Features.Decks;
 
 // The presenter's decks. Signed out, the fallback policy answers 401 before this runs.
 [Route("api/decks")]
-public class DecksController(DeckCommands commands, DeckQueries queries, DeckDeletion deletion, DeckRecovery recovery) : ApiControllerBase
+public class DecksController(DeckCommands commands, DeckQueries queries, DeckDeletion deletion, DeckRecovery recovery, DeckReader reader) : ApiControllerBase
 {
     [HttpGet]
     [ProducesResponseType<DecksLibraryView>(StatusCodes.Status200OK)]
@@ -19,6 +19,13 @@ public class DecksController(DeckCommands commands, DeckQueries queries, DeckDel
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status404NotFound)]
     public Task<DeckPageView> Get(string id) => queries.PageAsync(id);
+
+    // The first slide, for the library's thumbnails, or slide n when the deck has it. Viewers may read it.
+    [HttpGet("{id}/cover")]
+    [ProducesResponseType<DeckCoverView>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status404NotFound)]
+    public Task<DeckCoverView> Cover(string id, [FromQuery] int? slide = null) => reader.GetCoverAsync(id, slide);
 
     [HttpDelete("{id}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]

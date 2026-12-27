@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useLocation } from 'react-router-dom';
 import { templateErrorCode, templateErrorMessage, templatesApi } from '../api';
 import { ApiError } from '../../api/client';
 import { TEMPLATES_TEST_IDS } from '../testIds';
 import type { EditorTab, TemplateChecklistRow } from '../types';
+import { pairSentence } from './names';
 import { TAB_PARAM, type EditorTabProps } from './tabProps';
 
 const MARK: Record<TemplateChecklistRow['state'], { glyph: string; word: string; tone: string }> = {
@@ -24,7 +26,18 @@ type Outcome =
 // The publish checklist: the rows the server gives, a count of what is left, Publish (off until
 // the server says canPublish) and, after a publish, the offer to move the person's own decks to
 // the new version. The server's checklist decides; nothing here enables Publish by itself.
-export function PublishChecklist({ draft, reload, saving }: EditorTabProps) {
+export function PublishChecklist({
+  draft,
+  reload,
+  saving,
+  headerSlot = null,
+  unsaved = false,
+}: EditorTabProps & {
+  // Where the Publish button and its reason go; without one they sit under the rows.
+  headerSlot?: HTMLElement | null;
+  // A change the server does not have yet: publishing would leave it out.
+  unsaved?: boolean;
+}) {
   const location = useLocation();
   const [publishing, setPublishing] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
@@ -36,8 +49,9 @@ export function PublishChecklist({ draft, reload, saving }: EditorTabProps) {
   const rows = useRef<HTMLUListElement>(null);
   const message = useRef<HTMLParagraphElement>(null);
   const publishButton = useRef<HTMLButtonElement>(null);
+  const reasonRefused = useRef<HTMLParagraphElement>(null);
 
-  const left = draft.checklist.filter((row) => row.state !== 'pass');
+  const left = draft.checklist.filter((row) => row.blocks);
   const nextVersion = draft.version + 1;
 
   // After a refused publish the checklist is read again; focus then goes to the first row to fix.
@@ -53,6 +67,11 @@ export function PublishChecklist({ draft, reload, saving }: EditorTabProps) {
   useEffect(() => {
     if (focusMessage > 0) message.current?.focus();
   }, [focusMessage]);
+
+  // The button is in the header: bring the reason it failed into view, once.
+  useEffect(() => {
+    if (refusal !== null) reasonRefused.current?.scrollIntoView({ block: 'nearest' });
+  }, [refusal]);
 
   const tabLink = (tab: EditorTab) => {
     const search = new URLSearchParams(location.search);
@@ -100,12 +119,34 @@ export function PublishChecklist({ draft, reload, saving }: EditorTabProps) {
 
   const reason = saving
     ? 'Saving your changes.'
-    : left.length > 0
-      ? `Fix ${left.length} ${left.length === 1 ? 'check' : 'checks'} to publish`
-      : !draft.canPublish
-        ? 'Not ready to publish yet.'
-        : null;
-  const blocked = publishing || saving || !draft.canPublish;
+    : unsaved
+      ? 'Your last change is not saved.'
+      : left.length > 0
+        ? `Fix ${left.length} ${left.length === 1 ? 'check' : 'checks'} to publish`
+        : !draft.canPublish
+          ? 'Not ready to publish yet.'
+          : null;
+  const blocked = publishing || saving || unsaved || !draft.canPublish;
+  const actions = (
+    <div className="flex flex-wrap items-center gap-2">
+      {reason !== null && (
+        <span id="publish-reason" className="text-meta text-ink-muted">
+          {reason}
+        </span>
+      )}
+      <button
+        ref={publishButton}
+        data-testid={TEMPLATES_TEST_IDS.publish}
+        type="button"
+        className="btn-primary"
+        disabled={blocked}
+        aria-describedby={reason === null ? undefined : 'publish-reason'}
+        onClick={() => void publish()}
+      >
+        {publishing ? 'Publishing…' : `Publish version ${nextVersion}`}
+      </button>
+    </div>
+  );
 
   return (
     <section
@@ -117,13 +158,13 @@ export function PublishChecklist({ draft, reload, saving }: EditorTabProps) {
         <h2 className="text-sm font-semibold text-ink">Publish checklist</h2>
         <span
           data-testid="checklist-count"
-          className={`text-meta font-semibold ${left.length === 0 ? 'text-ok' : 'text-bad'}`}
+          className={`pill ${left.length === 0 ? 'pill-ok' : 'pill-bad'}`}
         >
           {left.length === 0 ? 'All clear' : `${left.length} to fix`}
         </span>
       </div>
 
-      <ul ref={rows} className="grid gap-2">
+      <ul ref={rows} className="grid divide-y divide-edge">
         {draft.checklist.map((row) => {
           const mark = MARK[row.state];
           return (
@@ -133,7 +174,7 @@ export function PublishChecklist({ draft, reload, saving }: EditorTabProps) {
               data-testid="checklist-row"
               data-state={row.state}
               data-key={row.key}
-              className="flex items-start gap-2 text-meta"
+              className="flex items-start gap-2 py-2 text-meta first:pt-0 last:pb-0"
             >
               <span className={`w-4 shrink-0 font-bold ${mark.tone}`} aria-hidden="true">
                 {mark.glyph}
@@ -143,7 +184,12 @@ export function PublishChecklist({ draft, reload, saving }: EditorTabProps) {
                   <span className="sr-only">{mark.word}: </span>
                   {row.label}
                 </span>
-                {row.detail !== '' && <span className="text-ink-muted">{row.detail}</span>}
+                {row.detail !== '' && (
+                  <span className="text-ink-muted">
+                    {row.key === 'palette' ? pairSentence(row.detail) : row.detail}
+                    {row.state === 'todo' && !row.blocks && ' You can publish like this.'}
+                  </span>
+                )}
               </span>
               {row.state !== 'pass' && (
                 <Link
@@ -159,27 +205,10 @@ export function PublishChecklist({ draft, reload, saving }: EditorTabProps) {
         })}
       </ul>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <button
-          ref={publishButton}
-          data-testid={TEMPLATES_TEST_IDS.publish}
-          type="button"
-          className="btn-primary"
-          disabled={blocked}
-          aria-describedby={reason === null ? undefined : 'publish-reason'}
-          onClick={() => void publish()}
-        >
-          {publishing ? 'Publishing…' : `Publish version ${nextVersion}`}
-        </button>
-        {reason !== null && (
-          <span id="publish-reason" className="text-meta text-ink-muted">
-            {reason}
-          </span>
-        )}
-      </div>
+      {headerSlot === null ? actions : createPortal(actions, headerSlot)}
 
       {refusal !== null && (
-        <p role="alert" className="text-meta text-bad">
+        <p ref={reasonRefused} role="alert" className="text-meta text-bad">
           {refusal.message}
           {refusal.code === 'rights_not_confirmed' && (
             <>
@@ -193,7 +222,7 @@ export function PublishChecklist({ draft, reload, saving }: EditorTabProps) {
       )}
 
       {(outcome?.kind === 'published' || outcome?.kind === 'updated') && (
-        <div className="grid gap-2 rounded-md bg-good-soft p-3 text-meta text-good-ink">
+        <div className="grid gap-2 rounded-md bg-ok-soft p-3 text-meta text-ok">
           <p ref={message} tabIndex={-1} data-testid="publish-message">
             {outcome.kind === 'updated' ? (
               `${decks(outcome.count)} updated.`
@@ -209,7 +238,7 @@ export function PublishChecklist({ draft, reload, saving }: EditorTabProps) {
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                className="btn-ghost"
+                className="btn-ghost bg-panel"
                 disabled={updating}
                 onClick={() => void updateDecks()}
               >
@@ -217,7 +246,7 @@ export function PublishChecklist({ draft, reload, saving }: EditorTabProps) {
               </button>
               <button
                 type="button"
-                className="btn-ghost"
+                className="btn-ghost bg-panel"
                 onClick={() => {
                   setOutcome({ kind: 'dismissed', version: outcome.version });
                   publishButton.current?.focus();
@@ -228,7 +257,7 @@ export function PublishChecklist({ draft, reload, saving }: EditorTabProps) {
             </div>
           )}
           {updateError !== null && (
-            <p role="alert" className="text-bad-ink">
+            <p role="alert" className="text-bad">
               {updateError}
             </p>
           )}

@@ -51,14 +51,14 @@ export function AdminUserActions({ user, disabled, onAction }: Props) {
 
   if (confirming) {
     return (
-      <div className="flex items-center justify-end gap-2">
+      <div className="flex flex-wrap items-center justify-end gap-2 max-md:justify-start">
         <span className="text-meta text-ink-muted">Revoke access?</span>
         <button
           type="button"
           data-testid="admin-revoke-confirm"
           aria-label={`Revoke ${name}`}
           disabled={disabled}
-          className="btn-ghost border-bad text-bad"
+          className="btn-danger py-1.5"
           onClick={() => {
             setConfirming(false);
             onAction('revoke');
@@ -92,7 +92,7 @@ export function AdminUserActions({ user, disabled, onAction }: Props) {
   );
 
   return (
-    <div className="flex items-center justify-end gap-2">
+    <div className="flex flex-wrap items-center justify-end gap-2 max-md:justify-start">
       {user.access !== 'approved' && button('admin-approve', 'Approve', 'approve')}
       {user.access === 'pending' && button('admin-reject', 'Reject', 'reject')}
       {user.access === 'approved' && (

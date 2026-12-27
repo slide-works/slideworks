@@ -7,7 +7,7 @@ namespace SlideWorks.AcceptanceTests.Pages;
 public sealed class LayoutReviewPage(IPage page)
 {
     private const string CHECKS = """
-        list => JSON.stringify(Object.fromEntries([...list.children].map(item => [item.children[0].textContent, item.children[1].textContent])))
+        list => JSON.stringify(Object.fromEntries([...list.children].map(item => [item.dataset.check, item.querySelector('.sr-only').textContent.slice(2)])))
         """;
 
     // The dashed box's edges in the slide's own pixels: where it is drawn inside the render, divided by the render's scale.
@@ -40,7 +40,7 @@ public sealed class LayoutReviewPage(IPage page)
 
     public static string PathFor(string templateId, string name) => $"/templates/{templateId}/layouts/{name}";
 
-    // Each check's label and its word ("Passed", "Failed" or "Not yet").
+    // Each check's key and its word ("Passed", "Failed" or "Not yet").
     public async Task<Dictionary<string, string>> ChecksAsync() =>
         JsonSerializer.Deserialize<Dictionary<string, string>>(await Checks.EvaluateAsync<string>(CHECKS))!;
 

@@ -68,7 +68,7 @@ function OpenDeleteDialog({ view, onClose }: Omit<DeleteDialogProps, 'open'>) {
           <button
             type="button"
             data-testid={PLAYBOOK_EDITOR_TEST_IDS.deleteConfirm}
-            className="btn-primary"
+            className="btn-danger"
             disabled={busy}
             onClick={remove}
           >

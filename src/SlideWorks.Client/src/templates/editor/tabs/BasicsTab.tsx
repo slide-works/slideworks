@@ -6,11 +6,12 @@ import type { TemplateManifest } from '../../types';
 import type { ChangeOutcome } from '../../useTemplateDraft';
 import { fieldOfPath, linesOf, omit, type BasicsField } from '../basics/fields';
 import { SHAPE_CHOICES, shapeChoiceOf, shapeFor } from '../basics/shapeChoices';
-import type { EditorTabProps } from '../tabProps';
+import { movedOn, useHold, type EditorTabProps } from '../tabProps';
 
 // join, poll, qa and the question types are allowed in every template, so they are not chips.
 const ALWAYS = ['join', 'poll', 'qa', 'scales', 'ranking', 'points', 'grid', 'guess', 'pin'];
 const CHIPS = LAYOUT_NAMES.filter((name) => !ALWAYS.includes(name));
+const ALWAYS_SENTENCE = `${ALWAYS.slice(0, -1).join(', ')} and ${ALWAYS.at(-1)} are always allowed.`;
 
 const FOOTERS: { value: FooterMode; label: string }[] = [
   { value: 'author', label: 'Footer shows the author' },
@@ -26,6 +27,10 @@ const CHROME_TICKS: { field: BasicsField; key: keyof TemplateManifest['chrome'];
     { field: 'draft', key: 'draft', label: 'Draft stamp on new decks' },
   ];
 
+const SEGMENT =
+  'relative flex-1 bg-panel px-3 py-1.5 text-center whitespace-nowrap has-checked:bg-accent-soft has-checked:font-semibold has-checked:text-accent has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-accent';
+const SEGMENT_INPUT = 'absolute inset-0 cursor-pointer appearance-none';
+
 type TextField = 'label' | 'name' | 'purpose' | 'outline' | 'houseStyle';
 const isList = (field: TextField) => field === 'outline' || field === 'houseStyle';
 
@@ -40,7 +45,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 // where the person is. A refused field keeps what was typed, shows the server's sentence beside it
 // and takes focus; a failure with no field (the server could not be reached, a stale revision) is
 // shown by the editor's frame, which also owns Retry and Reload.
-export function BasicsTab({ draft, change }: EditorTabProps) {
+export function BasicsTab({ draft, change, hold, dropRefusal }: EditorTabProps) {
   const manifest = draft.manifest;
   const id = useId();
   const [typed, setTyped] = useState<Partial<Record<TextField, string>>>({});
@@ -48,6 +53,19 @@ export function BasicsTab({ draft, change }: EditorTabProps) {
   const [errors, setErrors] = useState<Partial<Record<BasicsField, string>>>({});
   const pendingRef = useRef<Pending>({});
   const sent = useRef<Partial<Record<string, string>>>({});
+  // Text fields that did not save (refused, or no answer): they hold Publish while what was typed
+  // differs from the saved value.
+  const [rejected, setRejected] = useState<Partial<Record<string, true>>>({});
+  useHold(
+    hold,
+    (Object.keys(typed) as TextField[]).some(
+      (field) =>
+        rejected[field] &&
+        !same(isList(field) ? linesOf(typed[field] ?? '') : typed[field], manifest[field]),
+    ),
+  );
+  // Text fields whose save got no answer: the frame still has the value to send again.
+  const unanswered = useRef<Partial<Record<string, true>>>({});
   // The last value the server refused for a text field: not sent again until the text changes.
   const refused = useRef<Partial<Record<string, string>>>({});
   // Structured values whose save got no answer: the frame sends them again under the next change.
@@ -113,15 +131,33 @@ export function BasicsTab({ draft, change }: EditorTabProps) {
       if (outcome.code === null) {
         if (key === 'chrome' || key === 'layouts' || key === 'shape') {
           failedKeys.current = { ...failedKeys.current, [key]: value };
+        } else {
+          unanswered.current[key] = true;
+          setRejected((current) => ({ ...current, [key]: true }));
         }
         return;
       }
       forgetCarried();
+      const at = fieldOfPath(outcome.path);
+      // Text typed since: the refusal is of a value the box no longer holds. (One that names
+      // another field is about a value this save carried for it, and is shown there.)
+      if (
+        key !== 'chrome' &&
+        key !== 'layouts' &&
+        key !== 'shape' &&
+        (at === null || at === key) &&
+        movedOn(`${id}-${key}`, (raw) => same(isList(key as TextField) ? linesOf(raw) : raw, value))
+      ) {
+        dropRefusal?.();
+        return;
+      }
       if (outcome.code !== null && (key === 'chrome' || key === 'layouts' || key === 'shape')) {
         // Refused: the frame draws the saved value again, so this tab does too.
         if (same(pendingRef.current[key], value)) setPend(omit(pendingRef.current, key));
-      } else if (outcome.code !== null) refused.current[key] = JSON.stringify(value);
-      const at = fieldOfPath(outcome.path);
+      } else if (outcome.code !== null) {
+        refused.current[key] = JSON.stringify(value);
+        setRejected((current) => ({ ...current, [key]: true }));
+      }
       if (at !== null) {
         setErrors((current) => ({ ...current, [at]: outcome.message }));
         document.getElementById(`${id}-${at}`)?.focus();
@@ -132,6 +168,8 @@ export function BasicsTab({ draft, change }: EditorTabProps) {
     clearError(field);
     sent.current[key] = JSON.stringify(value);
     delete refused.current[key];
+    delete unanswered.current[key];
+    setRejected((current) => omit(current, key));
     const carried = { ...failedKeys.current };
     void change({ [key]: value } as Partial<TemplateManifest>).then(settle(key, value, carried));
   };
@@ -141,8 +179,11 @@ export function BasicsTab({ draft, change }: EditorTabProps) {
     const raw = typed[field];
     if (raw === undefined) return;
     const value = isList(field) ? linesOf(raw) : raw;
-    if (same(value, manifest[field])) {
+    // Put back after no answer: sent, so that the frame does not send the undone value later.
+    if (same(value, manifest[field]) && !unanswered.current[field]) {
       setTyped((current) => omit(current, field));
+      delete refused.current[field];
+      clearError(field);
       return;
     }
     if (sent.current[field] === JSON.stringify(value)) return;
@@ -241,7 +282,7 @@ export function BasicsTab({ draft, change }: EditorTabProps) {
     <section
       data-testid={editorTabTestId('basics')}
       aria-labelledby={`${id}-heading`}
-      className="panel grid gap-4 p-4"
+      className="panel grid gap-6 p-4"
     >
       <h2 id={`${id}-heading`} className="text-sm font-semibold text-ink">
         Basics
@@ -251,10 +292,14 @@ export function BasicsTab({ draft, change }: EditorTabProps) {
         {textInput('label', 'Name')}
         {textInput('name', 'Short name', 'Shown to agents in list_templates.')}
       </div>
-      {textInput('purpose', 'What it is for')}
+      {textInput(
+        'purpose',
+        'What it is for',
+        'Agents read this in list_templates to pick a template.',
+      )}
 
       <fieldset className="grid gap-2">
-        <legend className="text-meta font-semibold text-ink-muted">Layouts allowed</legend>
+        <legend className="mb-2 text-meta font-semibold text-ink-muted">Layouts allowed</legend>
         <div className="flex flex-wrap gap-2">
           {CHIPS.map((name, index) => (
             <button
@@ -266,7 +311,7 @@ export function BasicsTab({ draft, change }: EditorTabProps) {
               data-testid={`template-layout-chip-${name}`}
               className={`rounded-full border px-2.5 py-0.5 text-meta ${
                 layouts.includes(name)
-                  ? 'border-accent bg-accent-light text-ink'
+                  ? 'border-accent bg-accent-soft text-ink'
                   : 'border-edge text-ink-muted'
               }`}
               onClick={() => toggleLayout(name)}
@@ -275,12 +320,12 @@ export function BasicsTab({ draft, change }: EditorTabProps) {
             </button>
           ))}
         </div>
-        <p className="text-meta text-ink-muted">join and poll are always allowed.</p>
+        <p className="text-meta text-ink-muted">{ALWAYS_SENTENCE}</p>
         {errorOf('layouts')}
       </fieldset>
 
-      <fieldset className="grid gap-1 text-meta">
-        <legend className="font-semibold text-ink-muted">Chrome defaults</legend>
+      <fieldset className="grid grid-cols-1 gap-2 text-meta sm:grid-cols-2">
+        <legend className="mb-2 font-semibold text-ink-muted">Chrome defaults</legend>
         {CHROME_TICKS.map(({ field, key, label }) => (
           <div key={key}>
             <label>
@@ -313,7 +358,7 @@ export function BasicsTab({ draft, change }: EditorTabProps) {
           </label>
           {errorOf('topBar')}
         </div>
-        <div className="grid gap-1">
+        <div className="grid gap-1 sm:col-span-2">
           <label htmlFor={`${id}-footer`} className="sr-only">
             Footer
           </label>
@@ -339,25 +384,34 @@ export function BasicsTab({ draft, change }: EditorTabProps) {
       {textArea('houseStyle', 'House style', 'One line each. The rules agents write by.')}
 
       <fieldset className="grid gap-1">
-        <legend className="text-meta font-semibold text-ink-muted">Shape</legend>
-        <div className="flex gap-4 text-meta">
+        <legend className="mb-2 text-meta font-semibold text-ink-muted">Shape</legend>
+        {/* Radio buttons drawn as one segmented control: each covers its segment, unseen. */}
+        <div className="flex w-full flex-wrap gap-px overflow-hidden rounded-md border border-edge bg-edge text-meta">
           {SHAPE_CHOICES.map(({ radius, label }) => (
-            <label key={radius}>
+            <label key={radius} className={SEGMENT}>
               <input
                 type="radio"
                 name={`${id}-shape`}
                 id={radius === (choice ?? SHAPE_CHOICES[0].radius) ? `${id}-shape` : undefined}
+                className={SEGMENT_INPUT}
                 checked={choice === radius}
                 aria-describedby={described('shape')}
                 onChange={() => apply('shape', 'shape', shapeFor(radius, shape.shadow))}
-              />{' '}
+              />
               {label}
             </label>
           ))}
           {choice === null && (
-            <label>
-              <input type="radio" name={`${id}-shape`} checked disabled readOnly /> Custom (
-              {shape.radius.md} px)
+            <label className={SEGMENT}>
+              <input
+                type="radio"
+                name={`${id}-shape`}
+                className={SEGMENT_INPUT}
+                checked
+                disabled
+                readOnly
+              />
+              Custom ({shape.radius.md} px)
             </label>
           )}
         </div>

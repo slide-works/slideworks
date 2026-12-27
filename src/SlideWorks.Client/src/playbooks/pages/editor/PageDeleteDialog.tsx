@@ -40,6 +40,7 @@ export function PageDeleteDialog({ view, open, onClose }: PageDeleteDialogProps)
             ]
       }
       confirmLabel="Delete page"
+      destructive
       busy={busy}
       onConfirm={() => void remove()}
       onCancel={() => onClose({ deleted: false, error: null })}

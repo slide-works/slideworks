@@ -33,6 +33,9 @@ export const templatesApi = {
   // The whole manifest and the revision the caller read; a newer revision on the server is 409 stale_revision.
   save: (id: string, manifest: TemplateManifest, revision: number) =>
     api.put<TemplateEditorView>(of(id), { manifest, revision }),
+  // Puts the draft back to the latest published version.
+  discardDraft: (id: string, revision: number) =>
+    api.post<TemplateEditorView>(`${of(id)}/discard-draft`, { revision }),
   checklist: (id: string) => api.get<TemplateChecklistView>(`${of(id)}/checklist`),
   publish: (id: string) => api.post<TemplatePublished>(`${of(id)}/publish`),
   archive: (id: string) => api.post<void>(`${of(id)}/archive`),

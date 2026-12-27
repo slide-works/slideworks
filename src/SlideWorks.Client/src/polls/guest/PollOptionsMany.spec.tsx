@@ -415,3 +415,21 @@ test('forced colours: a selected radio differs from an unselected one', async ({
   const b = await other.screenshot();
   expect(a.equals(b)).toBe(false);
 });
+
+test('the guest’s own right answer has the green border', async ({ mount, page }) => {
+  await mount(
+    <PollAnswerFixture picks={[0, 3]} mine={{ picks: [0, 3], revision: 1 }} pick="upTo" max={2}>
+      <PollCard activity={many({ phase: 'closed', correct: 4 })} presenter="Sam" />
+    </PollAnswerFixture>,
+  );
+  const option = page.getByTestId(pollOptionTestId(3)).locator('xpath=..');
+  const green = await option.evaluate((el) => {
+    const probe = el.appendChild(document.createElement('i'));
+    probe.style.color = 'var(--sw-good)';
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    return colour;
+  });
+
+  await expect(option).toHaveCSS('border-top-color', green);
+});

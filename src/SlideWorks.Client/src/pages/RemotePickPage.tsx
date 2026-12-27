@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Navigate, useOutletContext, useSearchParams } from 'react-router-dom';
-import { getLivePresentations } from '../api/presenter';
+import { ApiError } from '../api/client';
+import { getLivePresentations, getPresenterView } from '../api/presenter';
 import type { LivePresentation, MeView } from '../api/types';
+import { Avatar } from '../components/Avatar';
 import { LiveCard } from '../remote/LiveCard';
+import { NotYours } from '../remote/NotYours';
 
 // talks is null until the first read succeeds; a failed re-read keeps the last list and sets failed.
 interface Read {
@@ -70,19 +73,19 @@ export function RemotePickPage() {
   return (
     <main
       data-testid="remote-pick"
-      className="mx-auto flex min-h-screen max-w-md flex-col gap-3 bg-[#0a0e16] px-4 py-8 text-[#e2e8f0]"
+      // Dark across the whole screen, with the content kept to a phone's width.
+      className="flex min-h-screen flex-col gap-3 bg-[#0a0e16] px-[max(1rem,calc(50%-13rem))] py-8 text-[#e2e8f0]"
     >
+      <div className="flex items-center gap-2">
+        <Avatar avatar={me.avatar} testId="remote-avatar" />
+        <p data-testid="remote-signed-in" className="min-w-0 text-xs wrap-anywhere text-[#94a3b8]">
+          Signed in as {me.name}
+        </p>
+      </div>
       <h1 ref={heading} tabIndex={-1} className="text-[17px] font-bold outline-none">
         Presenting now
       </h1>
-      <p data-testid="remote-signed-in" className="text-xs text-[#94a3b8]">
-        Signed in as {me.name}
-      </p>
-      {notLive && (
-        <p data-testid="remote-not-live" role="status" className="text-xs text-[#fbbf24]">
-          That talk isn't live right now.
-        </p>
-      )}
+      {notLive && <WantedNotice key={wanted} deckId={wanted} />}
       {read.failed && (
         <div className="flex flex-col items-start gap-2">
           <p data-testid="remote-error" role="alert" className="text-sm text-[#fca5a5]">
@@ -112,6 +115,39 @@ export function RemotePickPage() {
           Not presenting anything. Open a deck's presenter view on your laptop and it shows up here.
         </p>
       )}
+      {read.talks && read.talks.length > 0 && (
+        <p
+          data-testid="remote-more"
+          className="rounded-xl border border-dashed border-[#334155] p-3 text-xs text-[#94a3b8]"
+        >
+          Not presenting anything else. Open a deck's presenter view on your laptop and it shows up
+          here.
+        </p>
+      )}
     </main>
+  );
+}
+
+// The deck the link named isn't in the list: either it is the person's and nobody is presenting it, or it isn't theirs.
+function WantedNotice({ deckId }: { deckId: string }) {
+  const [theirs, setTheirs] = useState<boolean | null>(null);
+  useEffect(() => {
+    let gone = false;
+    getPresenterView(deckId).then(
+      () => !gone && setTheirs(true),
+      (error: unknown) => !gone && setTheirs(!(error instanceof ApiError && error.status === 404)),
+    );
+    return () => {
+      gone = true;
+    };
+  }, [deckId]);
+  if (theirs === null) return null;
+  if (!theirs) {
+    return <NotYours deckId={deckId} testId="remote-not-yours" className="text-sm" />;
+  }
+  return (
+    <p data-testid="remote-not-live" role="status" className="text-xs text-[#fbbf24]">
+      That talk isn't live right now.
+    </p>
   );
 }

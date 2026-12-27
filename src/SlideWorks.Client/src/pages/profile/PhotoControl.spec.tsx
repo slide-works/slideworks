@@ -43,11 +43,13 @@ test('choosing a file shows the new picture and the uploaded line without Save',
     return r.fulfill({ json: withPhoto });
   });
   await mount(<AppRoutes />, route);
-  await expect(page.getByTestId('profile-photo-source')).toHaveText('Picture: Initials');
+  await expect(page.getByTestId('profile-photo-source')).toContainText('Showing your initials.');
 
   await page.getByTestId('profile-photo-input').setInputFiles(png);
 
-  await expect(page.getByTestId('profile-photo-source')).toHaveText('Picture: Your photo');
+  await expect(page.getByTestId('profile-photo-source')).toContainText(
+    'Showing your uploaded photo.',
+  );
   await expect(page.getByTestId('profile-photo-avatar-picture')).toHaveAttribute(
     'src',
     '/api/people/u1/photo/p1',
@@ -71,7 +73,7 @@ test('a refusal shows the server text under the photo and changes nothing', asyn
   await expect(page.getByTestId('profile-photo-error')).toHaveText(
     'That looks like a damaged image',
   );
-  await expect(page.getByTestId('profile-photo-source')).toHaveText('Picture: Initials');
+  await expect(page.getByTestId('profile-photo-source')).toContainText('Showing your initials.');
   await expect(page.getByRole('button', { name: 'Remove photo' })).toHaveCount(0);
 });
 
@@ -90,7 +92,7 @@ test('Remove photo shows only while a photo is uploaded and falls back on remova
 
   await expect(page.getByRole('button', { name: 'Remove photo' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Upload photo' })).toBeFocused();
-  await expect(page.getByTestId('profile-photo-source')).toHaveText('Picture: Initials');
+  await expect(page.getByTestId('profile-photo-source')).toContainText('Showing your initials.');
 });
 
 test('without a photo there is no Remove photo button', async ({ mount, page }) => {
@@ -115,7 +117,9 @@ test('a saved photo announces the new avatar to the user menu', async ({ mount, 
 
   await page.getByTestId('profile-photo-input').setInputFiles(png);
 
-  await expect(page.getByTestId('profile-photo-source')).toHaveText('Picture: Your photo');
+  await expect(page.getByTestId('profile-photo-source')).toContainText(
+    'Showing your uploaded photo.',
+  );
   const seen = await page.evaluate(() => (window as unknown as { seen: unknown[] }).seen);
   expect(seen).toEqual([{ name: withPhoto.identity.name, avatar: withPhoto.identity.avatar }]);
 });
@@ -169,5 +173,5 @@ test('a file over 5 MB is refused before posting, with the server wording', asyn
 
   await expect(page.getByTestId('profile-photo-error')).toHaveText('A photo may be at most 5 MB');
   expect(posted).toBe(0);
-  await expect(page.getByTestId('profile-photo-source')).toHaveText('Picture: Initials');
+  await expect(page.getByTestId('profile-photo-source')).toContainText('Showing your initials.');
 });

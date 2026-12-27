@@ -478,3 +478,19 @@ test('screenshot: share list at phone width', async ({ mount, page }) => {
   expect(access.y).toBeGreaterThan(name.y + name.height);
   await expect(page.getByTestId('sharing-dialog')).toHaveScreenshot('share-phone.png');
 });
+
+test('the open list of people starts under the team name and stays inside the box', async ({
+  mount,
+  page,
+}) => {
+  await stubForScreenshot(page);
+  await openDeckDialog(page, mount);
+
+  await page.getByTestId('sharing-team-show').click();
+  const people = (await page.getByTestId('sharing-team-people').boundingBox())!;
+  const name = (await page.getByTestId('sharing-team-name').boundingBox())!;
+  const box = (await page.getByRole('list', { name: /on this deck/ }).boundingBox())!;
+
+  expect(people.x).toBeCloseTo(name.x, 0);
+  expect(box.x + box.width - (people.x + people.width)).toBeGreaterThanOrEqual(8);
+});

@@ -347,8 +347,22 @@ public class CustomLayoutStoreTests : ApiTestFixture
         var row = checklist.GetProperty("checklist").EnumerateArray().Single(r => r.GetProperty("key").GetString() == "layouts");
         row.GetProperty("state").GetString().ShouldBe("fail");
         row.GetProperty("tab").GetString().ShouldBe("layouts");
-        row.GetProperty("detail").GetString().ShouldBe("alpha");
+        row.GetProperty("detail").GetString().ShouldBe("1 of 2 approved. alpha needs review, or remove it.");
         checklist.GetProperty("canPublish").GetBoolean().ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task Checklist_WhenTwoLayoutsAreUnapproved_ShouldNameBothAndSayToReviewThem()
+    {
+        var id = await CreateAsync();
+        var alpha = await UploadAsync(id, "alpha");
+        var beta = await UploadAsync(id, "beta");
+        await SetManifestAsync(id, ("alpha", alpha), ("beta", beta));
+
+        var checklist = await Client.GetFromJsonAsync<JsonElement>($"/api/templates/{id}/checklist");
+
+        checklist.GetProperty("checklist").EnumerateArray().Single(r => r.GetProperty("key").GetString() == "layouts")
+            .GetProperty("detail").GetString().ShouldBe("0 of 2 approved. alpha, beta need review, or remove them.");
     }
 
     [Test]
@@ -375,6 +389,7 @@ public class CustomLayoutStoreTests : ApiTestFixture
         response.StatusCode.ShouldBe(HttpStatusCode.OK, view.ToString());
         JsonShape.AssertMatches(view, TemplateScreenShapes.LAYOUT_REVIEW_FILE, TemplateScreenShapes.LayoutReview);
         view.GetProperty("asset").GetString().ShouldBe(alpha);
+        view.GetProperty("description").GetString().ShouldBe("A headline over 2 to 5 horizontal bars, each a share of 100. Can reveal one bar per step.");
         view.GetProperty("approved").GetBoolean().ShouldBeFalse();
         view.GetProperty("steps").GetInt32().ShouldBe(3);
         view.GetProperty("safeArea").GetProperty("ok").GetBoolean().ShouldBeFalse();

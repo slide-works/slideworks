@@ -39,6 +39,15 @@ public class TemplatesController(ITemplateDrafts drafts, ITemplatePublishing pub
     public Task<TemplateEditorView> Update(string id, UpdateTemplateRequest request)
         => drafts.UpdateAsync(actor, id, request.Manifest.GetRawText(), request.Revision);
 
+    [HttpPost("{id}/discard-draft")]
+    [ProducesResponseType<TemplateEditorView>(StatusCodes.Status200OK)]
+    [ProducesResponseType<TemplateErrorResponse>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<TemplateErrorResponse>(StatusCodes.Status409Conflict)]
+    public Task<TemplateEditorView> DiscardDraft(string id, DiscardTemplateDraftRequest request)
+        => drafts.DiscardDraftAsync(actor, id, request.Revision);
+
     [HttpGet("{id}/checklist")]
     [ProducesResponseType<TemplateChecklistView>(StatusCodes.Status200OK)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]

@@ -8,7 +8,7 @@ const COLUMNS = [
   { label: "What it's for" },
   { label: 'Sharing' },
   { label: 'Used in' },
-  { label: 'Length' },
+  { label: 'Length', optional: true },
   { label: 'Updated' },
   { label: 'Actions', hidden: true },
 ];
@@ -33,7 +33,7 @@ export function PageTable({
 }) {
   return (
     <div className="panel overflow-x-auto">
-      <table aria-label="Pages" className="w-full border-collapse text-meta">
+      <table aria-label="Pages" className="cards w-full border-collapse text-meta">
         <LedgerHead columns={COLUMNS} />
         {groups
           .filter((group) => group.rows.length > 0)

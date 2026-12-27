@@ -6,7 +6,7 @@ namespace SlideWorks.AcceptanceTests.Pages;
 // files with the list of findings when they are refused.
 public sealed class LayoutsTab(IPage page)
 {
-    private const string NAME_TEXT = "row => row.children[0].innerText";
+    private const string NAME_TEXT = "row => row.querySelector('[data-testid=\"custom-layout-name\"]').innerText";
     private const string FINDINGS = """
         list => JSON.stringify([...list.children].map(item => ({
           path: item.querySelector('code')?.textContent ?? null,

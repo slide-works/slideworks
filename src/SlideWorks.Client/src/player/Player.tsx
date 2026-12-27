@@ -1,9 +1,18 @@
 import type { ReactNode } from 'react';
-import { useCallback, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import {
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
+import { useNavigate } from 'react-router-dom';
 import type { DeckPlayView } from '../api/types';
 import { useLiveDrive } from '../live/useLiveDrive';
 import { useLiveSessionContext } from '../live/LiveSessionProvider';
 import { deepDivesOf } from '../look/deepDivesOf';
+import { KeysDialog, TypedSlide, type KeyRow } from '../presentation/KeysHelp';
 import { nextPosition, previousPosition } from '../presentation/navigate';
 import type { PresentationUpdate } from '../presentation/types';
 import type { SlideDeck } from '../slides/slots';
@@ -46,6 +55,25 @@ export type AudienceControl = {
 };
 
 function noop() {}
+
+// The keys that work here now, for the ? panel.
+function playerKeys(can: {
+  fullscreen: boolean;
+  black: boolean;
+  presenterView: boolean;
+}): KeyRow[] {
+  const rows: (KeyRow | false)[] = [
+    ['→ · Page Down · Space', 'Next'],
+    ['← · Page Up · Shift+Space', 'Previous'],
+    ['Home · End', 'First or last slide'],
+    ['Number, then Enter', 'Go to that slide'],
+    can.fullscreen && ['F', 'Fullscreen'],
+    can.black && ['B · .', 'Black screen'],
+    can.presenterView && ['P', 'Presenter view'],
+    ['?', 'This list'],
+  ];
+  return rows.filter((row) => row !== false);
+}
 
 // The deck player (K12): the scaled 1920×1080 stage over its control bar,
 // driven by keys, clicks, swipes and the `#slide.step` hash.
@@ -95,7 +123,7 @@ export function Player({
   );
   // While live, every move is the presentation's: the keys and the control bar ask for it and render the answer.
   const moves = useMemo(() => {
-    if (control?.frozen) return { next: noop, previous: noop, first: noop, last: noop };
+    if (control?.frozen) return { next: noop, previous: noop, first: noop, last: noop, jump: noop };
     if (!control?.live) return navigation;
     const { black, skipDeepDives, send, latest } = control;
     // From the newest position asked for, so a press inside the last one's round trip goes on from it.
@@ -111,16 +139,20 @@ export function Player({
       previous: () => go(previousPosition(from(), stepCounts, deepDives, skipDeepDives)),
       first: () => go({ slide: 1, step: 0 }),
       last: () => go({ slide: Math.max(stepCounts.length, 1), step: 0 }),
+      jump: (n: number) => {
+        if (n >= 1 && n <= stepCounts.length) go({ slide: n, step: 0 });
+      },
     };
   }, [control, navigation, position, stepCounts, deepDives]);
-  const { next, previous, first, last } = moves;
-  // B or . in the owner's live player blacks the room out and brings it back, as it does in the presenter window. It
-  // keeps the position the presentation is at, so it never moves the room.
+  const { next, previous, first, last, jump } = moves;
+  // B or . in the audience window or the owner's live player blacks the room out and brings it back, as it does in the
+  // presenter window, so a screen left black by a window that has gone can be brought back. It keeps the position the
+  // presentation is at, so it never moves the room.
   const black = useMemo(() => {
-    if (audience || !control?.live || control.frozen) return undefined;
+    if (!control?.live || control.frozen) return undefined;
     const { send, latest, skipDeepDives } = control;
     return () => send({ ...(latest?.() ?? position), black: !control.black, skipDeepDives });
-  }, [audience, control, position]);
+  }, [control, position]);
   const driven = audience?.driven ?? false;
 
   const fullscreen = useSyncExternalStore(subscribeFullscreen, isFullscreen);
@@ -133,11 +165,35 @@ export function Player({
     else root.current?.requestFullscreen().catch(() => {});
   }, []);
 
+  // P, for the owner outside the audience window: as the deck page's Presenter view, the audience window opens in the
+  // same key press that goes to the presenter window, so the popup blocker lets it through.
+  const navigate = useNavigate();
+  const canPresent = deck.isOwner && !audience;
+  const presenterView = useMemo(() => {
+    if (!canPresent) return undefined;
+    return () => {
+      window.open(`/d/${deck.id}/${deck.slug}?present`, `sw-audience-${deck.id}`);
+      void navigate(`/decks/${deck.id}/present`);
+    };
+  }, [canPresent, deck.id, deck.slug, navigate]);
+  const [keysShown, setKeysShown] = useState(false);
+  const help = useCallback(() => setKeysShown(true), []);
+
   const keyActions = useMemo(
-    () => ({ next, previous, first, last, fullscreen: toggleFullscreen, black }),
-    [next, previous, first, last, toggleFullscreen, black],
+    () => ({
+      next,
+      previous,
+      first,
+      last,
+      jump,
+      help,
+      presenterView,
+      fullscreen: toggleFullscreen,
+      black,
+    }),
+    [next, previous, first, last, jump, help, presenterView, toggleFullscreen, black],
   );
-  usePlayerKeys(keyActions);
+  const typed = usePlayerKeys(keyActions, position.slide);
 
   // Never in the audience window or in fullscreen, where the room sees the bar. Someone with only the link has no
   // deck page, so gets nothing.
@@ -163,8 +219,19 @@ export function Player({
           onNext={driven ? noop : next}
           onPrevious={driven ? noop : previous}
         />
+        <TypedSlide digits={typed} className="absolute inset-x-0 top-3" />
         {/* The audience window and the owner's live player both show the room's black screen. */}
         {control?.black && <Blackout />}
+        {/* Only in an audience window with no presenter or phone left to bring the slide back. */}
+        {audience && audience.black && audience.live && !driven && (
+          <p
+            data-testid="blackout-hint"
+            role="status"
+            className="absolute inset-x-0 bottom-3 px-4 text-center font-sans text-sm text-white/80"
+          >
+            Black screen · B to bring the slide back
+          </p>
+        )}
       </div>
       {!driven && (
         <PlayerControls
@@ -179,6 +246,7 @@ export function Player({
           onFullscreen={toggleFullscreen}
           joinBar={deck.look.joinBar}
           liveChip={!audience}
+          owner={canPresent}
           leading={back}
         />
       )}
@@ -201,6 +269,16 @@ export function Player({
         </p>
       )}
       {notice}
+      {keysShown && (
+        <KeysDialog
+          rows={playerKeys({
+            fullscreen: document.fullscreenEnabled,
+            black: black !== undefined,
+            presenterView: canPresent,
+          })}
+          onClose={() => setKeysShown(false)}
+        />
+      )}
     </section>
   );
 }

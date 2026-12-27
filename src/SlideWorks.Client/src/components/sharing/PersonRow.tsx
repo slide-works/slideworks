@@ -25,25 +25,29 @@ export function PersonRow({ person, paused, also, onAccess, onRemove }: PersonRo
   return (
     <li
       data-testid="sharing-person"
-      className="flex items-center gap-2.5 py-1.5 @max-[430px]:flex-wrap"
+      className="flex items-center gap-2.5 px-2.5 py-1.5 @max-[430px]:flex-wrap"
     >
-      {person.avatar ? (
-        <Avatar avatar={person.avatar} testId="sharing-person-avatar" />
-      ) : (
-        <span aria-hidden className="inline-block h-7 w-7 shrink-0 rounded-full bg-panel-2" />
-      )}
-      <div className="min-w-0 flex-1 text-meta @max-[430px]:basis-[60%] @max-[430px]:[overflow-wrap:anywhere] @max-[430px]:[&_*]:whitespace-normal">
+      <span className={`flex shrink-0 ${paused ? 'opacity-85' : ''}`}>
+        {person.avatar ? (
+          <Avatar avatar={person.avatar} testId="sharing-person-avatar" />
+        ) : (
+          <NoAvatar />
+        )}
+      </span>
+      <div
+        className={`min-w-0 flex-1 text-meta ${paused ? 'opacity-85' : ''} [overflow-wrap:anywhere] @max-[430px]:basis-[60%]`}
+      >
         {person.name !== null ? (
           <>
-            <b data-testid="sharing-person-name" className="block truncate text-ink">
+            <b data-testid="sharing-person-name" className="block text-ink">
               {person.name}
             </b>
-            <span data-testid="sharing-person-email" className="block truncate text-ink-muted">
+            <span data-testid="sharing-person-email" className="block text-ink-muted">
               {person.email}
             </span>
           </>
         ) : (
-          <span data-testid="sharing-person-email" className="block truncate text-ink">
+          <span data-testid="sharing-person-email" className="block text-ink">
             {person.email}
           </span>
         )}
@@ -63,5 +67,21 @@ export function PersonRow({ person, paused, also, onAccess, onRemove }: PersonRo
         onRemove={onRemove}
       />
     </li>
+  );
+}
+
+// Someone with no account yet has no avatar (D24), so a plain person mark stands in.
+function NoAvatar() {
+  return (
+    <span
+      aria-hidden
+      data-testid="sharing-person-no-avatar"
+      className="grid h-7 w-7 place-items-center rounded-full bg-panel-2 text-ink-muted"
+    >
+      <svg viewBox="0 0 16 16" className="size-4" fill="currentColor">
+        <circle cx="8" cy="5" r="3" />
+        <path d="M2.5 14c0-3 2.4-4.6 5.5-4.6s5.5 1.6 5.5 4.6z" />
+      </svg>
+    </span>
   );
 }

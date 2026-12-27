@@ -3,7 +3,7 @@ import { DeckTrashList } from './trash/DeckTrashList';
 
 export function DeckTrashPage() {
   return (
-    <section data-testid="deck-trash-page" className="grid gap-5">
+    <section data-testid="deck-trash-page" className="grid grid-cols-1 gap-5">
       <header className="grid justify-items-start gap-3">
         <Link to="/decks" data-testid="trash-back" className="btn-ghost">
           ← Back to decks

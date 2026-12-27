@@ -100,10 +100,8 @@ public sealed class PresenterPage(IPage page)
 
     public ILocator PhoneChips => Chips.Filter(new LocatorFilterOptions { HasTextRegex = new Regex("^Phone") });
 
-    // The grey chip shown when no audience window is connected, and its Reopen button.
+    // The grey chip shown when no audience window is connected.
     public ILocator NoAudienceChip => page.GetByTestId("presenter-no-audience");
-
-    public ILocator TopBarReopenAudience => page.GetByTestId("presenter-reopen-audience");
 
     public ILocator LiveChip => page.GetByTestId("presenter-live-chip");
 

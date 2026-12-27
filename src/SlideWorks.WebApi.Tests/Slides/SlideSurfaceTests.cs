@@ -46,6 +46,21 @@ public class SlideSurfaceTests : ApiTestFixture
         (await SlidesAsync(agent, deck)).Select(slide => slide.GetProperty("surface").GetString()).ShouldBe(["dark", "dark", "dark"]);
     }
 
+    [TestCase("stack", """{ "headline": "Seat", "segments": [{ "label": "Salary" }, { "label": "Office" }] }""")]
+    [TestCase("bars", """{ "headline": "Seat", "bars": [{ "label": "Was", "value": 5 }, { "label": "Now", "value": 2 }] }""")]
+    [TestCase("flow", """{ "headline": "Seat", "nodes": [{ "title": "People" }, { "title": "Software" }] }""")]
+    [TestCase("levels", """{ "headline": "Seat", "levels": { "items": [{ "mark": "1", "text": "Chat" }, { "mark": "2", "text": "Agents" }] }, "main": { "text": "Where we are." } }""")]
+    public async Task AddSlide_WhenADiagramIsDark_ShouldKeepIt(string layout, string slots)
+    {
+        await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
+        var deck = await DeckSeed.CreateDeckAsync(agent);
+
+        await OkAsync(agent, "add_slide", new { deck, layout, slots = Slots(slots), surface = "dark" });
+
+        var play = await Client.GetFromJsonAsync<JsonElement>($"/api/play/{deck}");
+        play.GetProperty("slides")[0].GetProperty("surface").GetString().ShouldBe("dark");
+    }
+
     [Test]
     public async Task AddSlide_WhenTitleIsLight_ShouldRefuse()
     {

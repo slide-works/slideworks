@@ -1,9 +1,15 @@
 import { useId, useState } from 'react';
 import { TEMPLATES_TEST_IDS } from '../../testIds';
+import { faceOfFileName } from '../names';
 import type { ChangeOutcome } from '../../useTemplateDraft';
 import type { TemplateAsset, TemplateFontRole, TemplateManifestFont } from '../../types';
 
 const ROLES: TemplateFontRole[] = ['head', 'body', 'mono'];
+const ROLE_NAMES: Record<TemplateFontRole, string> = {
+  head: 'Headings',
+  body: 'Body',
+  mono: 'Monospace',
+};
 const STYLES: TemplateManifestFont['style'][] = ['normal', 'italic'];
 const WHOLE_NUMBER = /^\d+$/;
 const NOT_A_WEIGHT = 'Weight is a whole number, such as 400.';
@@ -23,8 +29,9 @@ export function FontToAddRow({ asset, familyOf, onAdd }: Props) {
   const id = useId();
   const [role, setRole] = useState<TemplateFontRole>('head');
   const [typedFamily, setTypedFamily] = useState<string | null>(null);
-  const [weight, setWeight] = useState('400');
-  const [style, setStyle] = useState<TemplateManifestFont['style']>('normal');
+  const [face] = useState(() => faceOfFileName(asset.fileName));
+  const [weight, setWeight] = useState(face.weight);
+  const [style, setStyle] = useState<TemplateManifestFont['style']>(face.style);
   const [error, setError] = useState<{ field: Field | 'add'; message: string } | null>(null);
   const family = typedFamily ?? familyOf(role);
   const width = asset.meta.avgCharEm;
@@ -71,7 +78,7 @@ export function FontToAddRow({ asset, familyOf, onAdd }: Props) {
       <div className="flex flex-wrap items-end gap-3">
         <div className="grid gap-1">
           <label htmlFor={`${id}-role`} className={label}>
-            Role of {asset.fileName}
+            Role<span className="sr-only"> of {asset.fileName}</span>
           </label>
           <select
             id={`${id}-role`}
@@ -84,14 +91,14 @@ export function FontToAddRow({ asset, familyOf, onAdd }: Props) {
           >
             {ROLES.map((option) => (
               <option key={option} value={option}>
-                {option}
+                {ROLE_NAMES[option]}
               </option>
             ))}
           </select>
         </div>
         <div className="grid gap-1">
           <label htmlFor={`${id}-family`} className={label}>
-            Family of {asset.fileName}
+            Family<span className="sr-only"> of {asset.fileName}</span>
           </label>
           <input
             id={`${id}-family`}
@@ -106,7 +113,7 @@ export function FontToAddRow({ asset, familyOf, onAdd }: Props) {
         </div>
         <div className="grid gap-1">
           <label htmlFor={`${id}-weight`} className={label}>
-            Weight of {asset.fileName}
+            Weight<span className="sr-only"> of {asset.fileName}</span>
           </label>
           <input
             id={`${id}-weight`}
@@ -122,7 +129,7 @@ export function FontToAddRow({ asset, familyOf, onAdd }: Props) {
         </div>
         <div className="grid gap-1">
           <label htmlFor={`${id}-style`} className={label}>
-            Style of {asset.fileName}
+            Style<span className="sr-only"> of {asset.fileName}</span>
           </label>
           <select
             id={`${id}-style`}

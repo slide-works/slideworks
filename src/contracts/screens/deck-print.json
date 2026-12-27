@@ -139,7 +139,7 @@
       "ornament": {
         "colours": []
       },
-      "topBar": "none",
+      "topBar": "accent",
       "templateRef": "workshop",
       "templateVersion": null,
       "latestVersion": null,

@@ -38,9 +38,9 @@ test.describe('the chip over a slide in landscape', () => {
     await component.update(chip(poll));
     await expect(shown).toHaveText('Poll open · turn upright to vote');
 
-    // Only the audience's questions are open: a closed question to answer is not called open.
+    // Only the audience's questions are open: nothing to turn upright for.
     await component.update(chip({ ...question, phase: 'closed' }));
-    await expect(shown).toHaveText('Poll open · turn upright to vote');
+    await expect(shown).toHaveCount(0);
   });
 });
 

@@ -16,7 +16,7 @@ namespace SlideWorks.WebApi.Features.Playbooks.Mcp;
 public sealed partial class GetPlaybookTool
 {
     [McpServerTool(Name = "get_playbook", ReadOnly = true)]
-    [Description("Read a playbook and how to run it. The text is a brief: the steps to follow, the inputs to ask the person for, the template to build on and the playbook's prompt, which may be joined from pages and its own text. If it lists Files, read each one with get_page_file and save it at its path. If a part is marked missing, build without it and tell the person at the end which part was skipped. The structured result has the playbook's details and its parts without any text. A short name that matches more than one playbook (yours, one shared with you or a public one) answers the candidates: ask the person which one.")]
+    [Description("Read a playbook and how to run it. The text is a brief: the steps to follow, the inputs to ask the person for, the template to build on and the playbook's prompt, which may be joined from pages and its own text. If it lists Files, read each one with get_page_file and save it at its path. If a part is marked missing, build without it and tell the person at the end which part was skipped. The structured result has the playbook's details and its parts: each page's name and one-line purpose, without the prompt text. A short name that matches more than one playbook (yours, one shared with you or a public one) answers the candidates: ask the person which one.")]
     public Task<CallToolResult> GetPlaybook(
         IPlaybooks playbooks,
         IPlaybookParts parts,

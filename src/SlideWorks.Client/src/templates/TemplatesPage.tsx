@@ -73,7 +73,7 @@ export function TemplatesPage() {
   };
 
   return (
-    <section data-testid={TEMPLATES_TEST_IDS.page} className="grid gap-5">
+    <section data-testid={TEMPLATES_TEST_IDS.page} className="grid grid-cols-1 gap-5">
       <div className="grid gap-1.5">
         <header className="flex flex-wrap items-center gap-3">
           <h1 ref={heading} tabIndex={-1} className="text-lg font-bold tracking-tight text-ink">

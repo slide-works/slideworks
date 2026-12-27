@@ -3,6 +3,7 @@
 import { ApiError, api } from '../api/client';
 import type { ItemSharingResult, ItemSharingUpdate, ItemSharingView } from '../api/types';
 import type {
+  PlaybookCountsView,
   PlaybookEditorView,
   PlaybookFailure,
   PlaybookJoinedView,
@@ -15,6 +16,7 @@ const root = '/api/playbooks';
 const of = (id: string) => `${root}/${encodeURIComponent(id)}`;
 
 export const listPlaybooks = () => api.get<PlaybooksView>(root);
+export const getCounts = () => api.get<PlaybookCountsView>(`${root}/counts`);
 export const createPlaybook = (write: PlaybookWrite) => api.post<PlaybookEditorView>(root, write);
 export const getPlaybook = (id: string) => api.get<PlaybookEditorView>(of(id));
 // The form and the revision the caller loaded; a newer revision on the server is 409.

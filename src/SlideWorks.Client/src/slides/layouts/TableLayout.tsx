@@ -60,6 +60,7 @@ export function TableLayout({ slots, step }: LayoutProps<'table'>) {
                       key={c}
                       data-testid="table-cell"
                       data-struck={strike && c === 0 && step >= r + 1 ? 'true' : undefined}
+                      data-answer={strike && c > 0 ? 'true' : undefined}
                       className={styles.cell}
                     >
                       {withReveal(content, byRow && !(strike && c === 0), r + 1, step)}

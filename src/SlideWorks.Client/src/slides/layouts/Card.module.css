@@ -43,6 +43,19 @@
   margin-bottom: 34px;
 }
 
+/* The accent on a plain card, the tone on a plain toned one; a tinted or solid card's icon takes its ink. */
+.card:not([data-panel]) > .icon {
+  color: var(--sw-accent-text);
+}
+
+.card[data-fill='plain'] > .icon {
+  color: var(--card-rule);
+}
+
+:global(.sw-frame[data-surface='dark']) .card[data-fill='plain'] > .icon {
+  color: color-mix(in srgb, var(--card-rule) 60%, var(--sw-night-ink));
+}
+
 .picture {
   display: block;
   flex: none;
@@ -56,6 +69,13 @@
 .card > [data-testid='block-badge'] {
   align-self: flex-start;
   margin-bottom: 18px;
+}
+
+/* On a solid card the badge is plain small capitals in the panel's ink, with the pill's height. */
+.card[data-fill='solid'] > [data-testid='block-badge'] {
+  padding-inline: 0;
+  background: none;
+  color: var(--panel-ink);
 }
 
 .title {

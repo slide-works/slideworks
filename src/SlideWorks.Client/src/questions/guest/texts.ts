@@ -110,6 +110,8 @@ export const offlineKept = (t: TFunction) =>
 // The question changed under an answer that was on its way.
 export const questionChanged = (t: TFunction, presenter: string) =>
   t('{presenter} changed the question. Send this answer again?', { presenter });
+export const answeredElsewhere = (t: TFunction) =>
+  t('You answered this somewhere else. Send this answer instead?');
 export const sendIt = (t: TFunction) => t('Send it');
 export const sendItLabel = (t: TFunction, question: string) =>
   t('Send it: {question}', { question });

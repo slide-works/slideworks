@@ -106,6 +106,24 @@ public class DecksLibraryTests : ApiTestFixture
     }
 
     [Test]
+    public async Task Get_WhenSharedWithYou_ShouldCarryTheOwnersAvatar()
+    {
+        await using var alexAgent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Alex);
+        var deck = await DeckSeed.CreateDeckAsync(alexAgent, "Alex's roadmap");
+        using var alex = ClientFor(TestUser.Alex);
+        (await alex.PutAsJsonAsync($"/api/decks/{deck}/sharing", new { level = "named", viewers = new[] { TestUser.Sam.Email } })).EnsureSuccessStatusCode();
+
+        var (_, library) = await GetLibraryAsync(Client);
+
+        JsonShape.AssertMatches(library, "decks-library.json", ScreenShapes.DecksLibrary);
+        var row = library.GetProperty("sharedWithMe").EnumerateArray().Single(r => r.GetProperty("id").GetString() == deck);
+        row.GetProperty("ownerName").GetString().ShouldBe(TestUser.Alex.Name);
+        var avatar = row.GetProperty("ownerAvatar");
+        avatar.GetProperty("initials").GetString().ShouldNotBeNullOrEmpty();
+        avatar.GetProperty("colour").GetString().ShouldNotBeNullOrEmpty();
+    }
+
+    [Test]
     public async Task Get_WhenSignedOut_ShouldReturn401()
     {
         using var anonymous = ClientFor(TestUser.Anonymous);

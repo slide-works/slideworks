@@ -20,7 +20,8 @@ export type PlaybookCall =
   | 'getSharing'
   | 'putSharing'
   | 'dismissNotice'
-  | 'looks';
+  | 'looks'
+  | 'counts';
 
 // One request the page made: which call, the playbook it was for, and the body it sent.
 export type PlaybookRequest = { call: PlaybookCall; id: string | null; body: unknown };
@@ -29,6 +30,7 @@ const ONE = '([^/]+)';
 const CALLS: readonly { call: PlaybookCall; method: string; path: RegExp }[] = [
   { call: 'list', method: 'GET', path: /^\/api\/playbooks$/ },
   { call: 'create', method: 'POST', path: /^\/api\/playbooks$/ },
+  { call: 'counts', method: 'GET', path: /^\/api\/playbooks\/counts$/ },
   { call: 'get', method: 'GET', path: new RegExp(`^/api/playbooks/${ONE}$`) },
   { call: 'save', method: 'PUT', path: new RegExp(`^/api/playbooks/${ONE}$`) },
   { call: 'delete', method: 'DELETE', path: new RegExp(`^/api/playbooks/${ONE}$`) },
@@ -62,6 +64,13 @@ const DEFAULTS: { [C in PlaybookCall]: { status: number; json?: unknown } } = {
   putSharing: { status: 200, json: saved },
   dismissNotice: { status: 204 },
   looks: { status: 200, json: looks },
+  counts: {
+    status: 200,
+    json: {
+      playbooks: playbooks.mine.length + playbooks.sharedWithMe.length + playbooks.public.length,
+      pages: 6,
+    },
+  },
 };
 
 const isList = (answers: StubbedResponses): answers is readonly StubbedResponse[] =>
@@ -89,7 +98,8 @@ export async function stubPlaybooksApi(
     if (!found) return route.fallback();
 
     const id = isLooks ? undefined : found.path.exec(pathname)?.[1];
-    if (!isLooks) {
+    // The looks and the tab counts are read on the side of what a spec follows.
+    if (!isLooks && found.call !== 'counts') {
       requests.push({
         call: found.call,
         id: id === undefined ? null : decodeURIComponent(id),

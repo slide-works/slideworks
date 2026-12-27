@@ -1,5 +1,6 @@
 {
   "name": "bar-chart",
+  "description": "A headline over 2 to 5 horizontal bars, each a share of 100. Can reveal one bar per step.",
   "asset": "0a1b2c3d4e5f60718293a4b5c6d7e8f9",
   "approved": false,
   "surface": "light",

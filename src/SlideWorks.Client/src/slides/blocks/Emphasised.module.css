@@ -30,3 +30,13 @@
 :global(.sw-frame[data-surface='dark']) .phrase[data-tone='negative'] {
   color: color-mix(in srgb, var(--sw-bad) 55%, var(--sw-night-ink));
 }
+
+/* On a deep dive the accent is the deep-dive colour, as its kicker is. */
+:global(.sw-frame[data-deep-dive='true']) .phrase[data-tone='accent'] {
+  color: var(--sw-dd);
+}
+
+:global(.sw-frame[data-surface='dark'][data-deep-dive='true']) .phrase[data-tone='accent'],
+:global(.sw-frame[data-dark='true'][data-deep-dive='true']) .phrase[data-tone='accent'] {
+  color: var(--sw-dd-on-night);
+}

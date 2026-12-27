@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using SlideWorks.Core;
 using SlideWorks.Core.Look;
 using SlideWorks.WebApi.Data;
+using SlideWorks.WebApi.Features.Accounts.Avatars;
 using SlideWorks.WebApi.Features.Activity;
 using SlideWorks.WebApi.Features.Checks;
 using SlideWorks.WebApi.Features.Decks.Mcp;
@@ -37,7 +38,8 @@ public class DeckQueries(
     IStoredSlideChecks storedChecks,
     IDisplayDates dates,
     IGroupMembership membership,
-    IShareList shareList)
+    IShareList shareList,
+    IAvatars avatars)
 {
     public const int ACTIVITY_MAX = 50;
 
@@ -62,6 +64,9 @@ public class DeckQueries(
         var entries = await activity.ListAsync(deckId, ACTIVITY_MAX);
         var template = await templates.ForDeckAsync(deck, CancellationToken.None);
         var findings = await storedChecks.CheckAsync(deckId, [.. Enumerable.Range(1, slides.Count)], CancellationToken.None);
+        // One read for the owner and everyone in the log.
+        var userIds = entries.Select(e => e.ActorUserId).OfType<Guid>().Append(deck.OwnerId).Distinct().ToList();
+        var users = await db.Users.AsNoTracking().Where(u => userIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id);
         return new DeckPageView(
             deck.Id,
             deck.Slug,
@@ -77,8 +82,16 @@ public class DeckQueries(
             DeckParts.Read(deck),
             looks.PageOf(deck, template),
             slides.Select(slide => DeckPageSlide.From(deck, slide, template)).ToList(),
-            entries.Select(entry => ActivityRow.From(entry, dates.Ago(entry.At), isOwner, actor.PresenterId)).ToList(),
-            findings);
+            entries.Select(entry => ActivityRow.From(
+                entry,
+                dates.Ago(entry.At),
+                isOwner,
+                actor.PresenterId,
+                entry.ActorUserId is { } id && users.TryGetValue(id, out var user) ? avatars.For(user) : null)).ToList(),
+            findings,
+            deck.TalkMinutes,
+            users[deck.OwnerId].Name,
+            avatars.For(users[deck.OwnerId]));
     }
 
     // list_decks: the decks the agent's presenter owns, newest change first, then the decks shared with them with write
@@ -200,13 +213,15 @@ public class DeckQueries(
                 d.UpdatedAt,
                 Write = db.DeckViewers.Any(v => v.DeckId == d.Id && v.Email == email && v.Access == DeckViewerAccess.Write)
                     || teamGrants.Any(g => g.DeckId == d.Id && g.Access == DeckViewerAccess.Write),
-                OwnerName = db.Users.Where(u => u.Id == d.OwnerId).Select(u => u.Name).Single(),
+                d.OwnerId,
                 SlideCount = db.Slides.Count(s => s.DeckId == d.Id && s.DeletedAt == null),
                 ViewerCount = db.DeckViewers.Count(v => v.DeckId == d.Id),
                 TeamCount = listedTeams.Count(g => g.DeckId == d.Id),
                 LastChange = db.ActivityEntries.Where(e => e.DeckId == d.Id).OrderByDescending(e => e.At).ThenByDescending(e => e.Id).FirstOrDefault(),
             })
             .ToListAsync();
+        var ownerIds = decks.Select(d => d.OwnerId).Distinct().ToList();
+        var owners = await db.Users.AsNoTracking().Where(u => ownerIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id);
         var through = await shareList.ThroughAsync(ShareKind.Deck, [.. decks.Select(d => d.Id)], email);
         return decks
             .Select(d => SharedDeckRow.From(
@@ -222,7 +237,8 @@ public class DeckQueries(
                     dates.Ago(d.UpdatedAt),
                     DeckLinks.Play(d.Id, d.Slug),
                     d.TeamCount),
-                d.OwnerName,
+                owners[d.OwnerId].Name,
+                avatars.For(owners[d.OwnerId]),
                 d.Write ? "write" : "read",
                 through.GetValueOrDefault(d.Id)))
             .ToList();

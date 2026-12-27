@@ -15,4 +15,5 @@ public sealed record ResolvedPart(
     Visibility? Visibility,
     long? Revision,
     string? Text,
-    ResolvedPartMissing? Missing);
+    ResolvedPartMissing? Missing,
+    string? Purpose = null);

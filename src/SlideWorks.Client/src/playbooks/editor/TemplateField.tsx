@@ -50,7 +50,7 @@ export function TemplateField({
   const name = options.find((option) => option.ref === value)?.label ?? current?.name ?? null;
 
   return (
-    <div className="grid gap-1">
+    <div className="grid grid-cols-1 gap-1">
       <label htmlFor={id} className="text-xs font-semibold tracking-wider text-ink-muted uppercase">
         Template
       </label>

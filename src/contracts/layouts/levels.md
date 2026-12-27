@@ -1,8 +1,8 @@
-Surface: light. Steps: none.
+Surface: either. Steps: none.
 
 ## levels
 
-A ladder of levels with the current ones highlighted, beside a column of points, a paragraph or an image, with optional fact tiles under it.
+A ladder of levels with the current ones highlighted, beside a column of points, a paragraph or an image, with optional fact tiles under it. Light or dark.
 
 | Slot | Kind | Required | Limits | Notes |
 |---|---|---|---|---|

@@ -27,7 +27,7 @@ public sealed partial class TemplatePublishing(AppDbContext db, TimeProvider clo
         _ = await db.Templates.AsNoTracking().SingleOrDefaultAsync(t => t.Id == id && t.OwnerId == me)
             ?? throw new NotFoundException($"No template '{id}'.");
         var rows = PublishChecks.Run(await FactsAsync(id, noTracking: true));
-        return new TemplateChecklistView([.. rows.Select(r => r.Row)], rows.All(r => !r.Blocks));
+        return new TemplateChecklistView([.. rows.Select(r => r.Row with { Blocks = r.Blocks })], rows.All(r => !r.Blocks));
     }
 
     public async Task<TemplatePublished> PublishAsync(ICurrentActor actor, string id)

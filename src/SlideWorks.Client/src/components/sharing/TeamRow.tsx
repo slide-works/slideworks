@@ -38,9 +38,11 @@ export function TeamRow({ team, directory, paused, onAccess, onRemove }: TeamRow
 
   return (
     <li data-testid="sharing-team">
-      <div className="flex items-center gap-2.5 py-1.5 @max-[430px]:flex-wrap">
-        <TeamIcon muted={!reachable} />
-        <div className="min-w-0 flex-1 text-meta [overflow-wrap:anywhere] @max-[430px]:basis-[60%]">
+      <div className="flex items-center gap-2.5 px-2.5 py-1.5 @max-[430px]:flex-wrap">
+        <TeamIcon muted={!reachable || paused} />
+        <div
+          className={`min-w-0 flex-1 text-meta ${paused ? 'opacity-85' : ''} [overflow-wrap:anywhere] @max-[430px]:basis-[60%]`}
+        >
           <b data-testid="sharing-team-name" className="block text-ink">
             {team.name}
           </b>

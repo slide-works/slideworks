@@ -4,8 +4,8 @@ import { ApiError, api } from '../api/client';
 import type { ProfileView } from '../api/profile';
 import { AgentsPanel } from './profile/AgentsPanel';
 import { DevicesPanel } from './profile/DevicesPanel';
-import { NameColourForm } from './profile/NameColourForm';
-import { PhotoControl } from './profile/PhotoControl';
+import { IdentityPanel } from './profile/IdentityPanel';
+import { PanelHeader } from './profile/PanelHeader';
 import { TimeZoneField } from './profile/TimeZoneField';
 
 type State =
@@ -49,44 +49,44 @@ export function ProfilePage() {
   }
   const profile = state.kind === 'loaded' ? state.profile : null;
   return (
-    <section data-testid="profile-page" className="grid max-w-2xl gap-5">
-      <h2 className="text-lg font-bold tracking-tight text-ink">Profile</h2>
+    <section data-testid="profile-page" className="mx-auto grid w-full max-w-2xl grid-cols-1 gap-5">
+      <div>
+        <h2 className="text-2xl font-bold tracking-tight text-ink">Your profile</h2>
+        <p className="text-meta text-ink-muted">
+          Your name and picture show wherever your work does: the menu, deck activity and share
+          dialogs.
+        </p>
+      </div>
       {profile && (
         <>
-          <section
-            data-testid="profile-identity-panel"
-            aria-labelledby="profile-identity-title"
-            className="panel grid gap-3 p-4"
-          >
-            <h3 id="profile-identity-title" className="text-sm font-bold text-ink">
-              Identity
-            </h3>
-            <NameColourForm identity={profile.identity} />
-            <PhotoControl identity={profile.identity} />
-          </section>
+          <IdentityPanel identity={profile.identity} />
           <section
             data-testid="profile-account-panel"
             aria-labelledby="profile-account-title"
-            className="panel grid gap-3 p-4"
+            className="panel grid grid-cols-1 overflow-hidden"
           >
-            <h3 id="profile-account-title" className="text-sm font-bold text-ink">
-              Account
-            </h3>
-            <TimeZoneField account={profile.account} />
-            <p data-testid="profile-access" className="text-meta text-ink-muted">
-              Access: {profile.account.isAdmin ? 'Admin' : 'Member'}
-            </p>
-            {profile.account.isAdmin && (
-              <Link
-                to={profile.account.adminUrl}
-                data-testid="profile-admin-link"
-                className="text-meta font-medium text-accent"
-              >
-                Manage people
-              </Link>
-            )}
+            <PanelHeader id="profile-account-title" title="Account" />
+            <div className="grid grid-cols-1 items-start gap-4 p-4 sm:grid-cols-2">
+              <TimeZoneField account={profile.account} />
+              <div className="grid justify-items-start gap-1">
+                <span className="text-meta font-medium text-ink">Access</span>
+                <span data-testid="profile-access" className="flex flex-wrap gap-1.5">
+                  <span className="pill pill-ok">Approved</span>
+                  {profile.account.isAdmin && <span className="pill pill-accent">Admin</span>}
+                </span>
+                {profile.account.isAdmin && (
+                  <Link
+                    to={profile.account.adminUrl}
+                    data-testid="profile-admin-link"
+                    className="text-meta font-medium text-accent"
+                  >
+                    Manage people <span aria-hidden>→</span>
+                  </Link>
+                )}
+              </div>
+            </div>
           </section>
-          <AgentsPanel agents={profile.agents} />
+          <AgentsPanel agents={profile.agents} mcpUrl={profile.mcpUrl} />
           <DevicesPanel devices={profile.devices} />
         </>
       )}

@@ -42,7 +42,7 @@ public static class ChartLayout
         Opt("callout", new BlockSlot(InlineBlocks.Callout), "Under the chart; the plot shrinks to make room"),
         Opt("marker", Obj(
             Req("x", new NumberSlot(1, 12, false), "1 is the first xLabel; 3.5 sits between the third and the fourth"),
-            Req("label", new TextSlot(20))), "A dashed vertical line with a label"),
+            Req("label", new TextSlot(20))), "A dashed vertical line with a label. On a bar chart with no highlight, the bars before it are drawn lighter"),
     ], rules: Rule);
 
     private static void Rule(JsonElement slots, string path, SlotValidation validation)

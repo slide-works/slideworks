@@ -56,8 +56,9 @@
   font: 600 44px/1.2 var(--sw-font-body);
 }
 
+/* A bright green for the dark slide, in the palette's own good hue. */
 .count {
-  color: var(--sw-good-soft);
+  color: oklch(from var(--sw-good) 0.8 0.18 h);
 }
 
 .notLive {
@@ -74,7 +75,7 @@
 }
 
 .count i {
-  background: var(--sw-good);
+  background: oklch(from var(--sw-good) 0.8 0.18 h);
 }
 
 .notLive i {

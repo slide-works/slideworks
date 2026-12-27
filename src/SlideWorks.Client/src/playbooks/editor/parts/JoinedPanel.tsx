@@ -44,9 +44,6 @@ export function JoinedPanel({ playbookId, saved, stale }: JoinedPanelProps) {
       aria-label="What the agent reads"
       className="grid gap-2"
     >
-      <h3 className="text-xs font-semibold tracking-wider text-ink-muted uppercase">
-        What the agent reads
-      </h3>
       {stale && (
         <p data-testid={PARTS_TEST_IDS.joinedStale} className="text-meta text-ink-muted">
           Save to see your changes here.
@@ -73,17 +70,26 @@ export function JoinedPanel({ playbookId, saved, stale }: JoinedPanelProps) {
       )}
       {load.kind === 'loaded' && (
         <>
-          <span data-testid={PARTS_TEST_IDS.joinedCounts} className="text-meta text-ink-muted">
-            {plural(load.joined.parts, 'part', 'parts')},{' '}
-            {load.joined.length.toLocaleString('en-US')} characters
-            {load.joined.missing > 0 && `, ${load.joined.missing} missing`}
-          </span>
-          <pre
-            data-testid={PARTS_TEST_IDS.joinedText}
-            className="field max-h-96 overflow-auto font-mono text-meta whitespace-pre-wrap"
-          >
-            {load.joined.text}
-          </pre>
+          <details className="panel px-3 py-2">
+            <summary className="cursor-pointer text-meta">
+              <b className="text-ink">What the agent reads</b>{' '}
+              <span className="text-ink-muted">
+                the joined prompt, read only. <code>get_playbook</code> puts it under &quot;##
+                Prompt&quot;
+              </span>
+            </summary>
+            {/* The length is the meter's, above: only one is shown. */}
+            <p data-testid={PARTS_TEST_IDS.joinedCounts} className="my-1 text-meta text-ink-muted">
+              {plural(load.joined.parts, 'part', 'parts')}
+              {load.joined.missing > 0 && `, ${load.joined.missing} missing`}
+            </p>
+            <pre
+              data-testid={PARTS_TEST_IDS.joinedText}
+              className="field max-h-96 overflow-auto font-mono text-meta wrap-anywhere whitespace-pre-wrap"
+            >
+              {load.joined.text}
+            </pre>
+          </details>
         </>
       )}
     </section>

@@ -54,7 +54,7 @@ test('SharingForm_WhenTeamsAreRefused_ShouldSayItUnderTheFieldAndFocusIt', async
 
   await page.getByTestId('sharing-save').click();
 
-  await expect(page.getByTestId('sharing-error')).toHaveText(error);
+  await expect(page.getByTestId('sharing-error')).toHaveText('No team directory is set up');
   await expect(page.getByTestId('sharing-email-input')).toBeFocused();
   await expect(page.getByTestId('sharing-email-input')).toHaveAttribute(
     'aria-describedby',

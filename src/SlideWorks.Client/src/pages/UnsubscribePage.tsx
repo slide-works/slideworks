@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { ApiError, api } from '../api/client';
+import { AUTH_TITLE, AuthCard } from '../components/AuthCard';
 
 const GENERIC_PROBLEM = 'Something went wrong, try again';
 
@@ -39,10 +40,11 @@ export function UnsubscribePage() {
   };
 
   return (
-    <main data-testid="unsubscribe-page" className="mx-auto grid max-w-md gap-3 px-4 py-16">
+    <AuthCard testId="unsubscribe-page">
       {state === 'done' && (
         <section data-testid="unsubscribe-done" className="grid gap-3">
-          <h1 ref={result} tabIndex={-1} className="page-title">
+          <h1 ref={result} tabIndex={-1} className="text-xl font-bold tracking-tight text-ok">
+            <span aria-hidden>✓ </span>
             Done
           </h1>
           <p className="text-meta text-ink-muted">SlideWorks won’t email this address again.</p>
@@ -50,7 +52,7 @@ export function UnsubscribePage() {
       )}
       {state === 'failed' && (
         <section data-testid="unsubscribe-error" role="alert" className="grid gap-3">
-          <h1 ref={result} tabIndex={-1} className="page-title">
+          <h1 ref={result} tabIndex={-1} className="text-xl font-bold tracking-tight text-bad">
             Link didn’t work
           </h1>
           <p className="text-meta text-ink-muted">
@@ -60,7 +62,7 @@ export function UnsubscribePage() {
       )}
       {(state === 'ask' || state === 'sending') && (
         <section data-testid="unsubscribe-ask" className="grid gap-3">
-          <h1 data-testid="unsubscribe-heading" className="page-title">
+          <h1 data-testid="unsubscribe-heading" className={AUTH_TITLE}>
             Stop emails from SlideWorks?
           </h1>
           <p className="text-meta text-ink-muted">
@@ -74,7 +76,7 @@ export function UnsubscribePage() {
           )}
           <button
             type="button"
-            className="btn-primary justify-self-start"
+            className="btn-primary"
             data-testid="unsubscribe-stop"
             disabled={state === 'sending'}
             onClick={() => void stop()}
@@ -83,6 +85,6 @@ export function UnsubscribePage() {
           </button>
         </section>
       )}
-    </main>
+    </AuthCard>
   );
 }

@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { revokeDeviceSession, type DeviceRow } from '@slideworks/core/deviceSessions';
 import { ApiError } from '../../api/client';
 import { ModalDialog } from '../../components/sharing/ModalDialog';
+import { PanelHeader } from './PanelHeader';
 
 // The Signed-in devices panel (K4): one row per phone signed in to the person's account, beside Connected agents.
 // Sign out asks first in a dialog, then sends DELETE /api/auth/device-sessions/{id}. While that runs the dialog can't be
@@ -62,35 +63,32 @@ export function DevicesPanel({ devices: initial }: { devices: DeviceRow[] }) {
     <section
       data-testid="profile-devices"
       aria-labelledby="profile-devices-title"
-      className="panel grid gap-3 p-4"
+      className="panel grid grid-cols-1 overflow-hidden"
     >
-      <h3
-        id="profile-devices-title"
-        ref={headingRef}
-        tabIndex={-1}
-        className="text-sm font-bold text-ink"
-      >
-        Signed-in devices
-      </h3>
+      <PanelHeader id="profile-devices-title" title="Signed-in devices" headingRef={headingRef} />
       {error !== null && (
-        <p role="alert" data-testid="profile-devices-error" className="text-meta text-bad">
+        <p
+          role="alert"
+          data-testid="profile-devices-error"
+          className="px-4 pt-3 text-meta text-bad"
+        >
           {error}
         </p>
       )}
       {devices.length === 0 ? (
-        <p data-testid="profile-devices-empty" className="text-meta text-ink-muted">
+        <p data-testid="profile-devices-empty" className="p-4 text-meta text-ink-muted">
           No phones are signed in.
         </p>
       ) : (
-        <ul className="grid gap-3">
+        <ul className="grid grid-cols-1 gap-3 p-4">
           {devices.map((device) => (
             <li
               key={device.id}
               data-testid="profile-device"
               data-device-id={device.id}
-              className="flex items-start justify-between gap-3 text-meta"
+              className="flex flex-wrap items-start justify-between gap-3 text-meta"
             >
-              <div className="grid">
+              <div className="grid min-w-0 grow basis-48 wrap-anywhere">
                 <span data-testid="profile-device-name" className="font-semibold text-ink">
                   {device.deviceName}
                 </span>
@@ -110,7 +108,7 @@ export function DevicesPanel({ devices: initial }: { devices: DeviceRow[] }) {
                   else signOutRefs.current.set(device.id, node);
                 }}
                 onClick={() => ask(device)}
-                className="btn-ghost"
+                className="btn-ghost ml-auto"
               >
                 Sign out
               </button>
@@ -150,7 +148,7 @@ export function DevicesPanel({ devices: initial }: { devices: DeviceRow[] }) {
                 aria-label={`Sign out ${asking.deviceName}`}
                 disabled={sending}
                 onClick={() => void signOut(asking)}
-                className="btn-primary"
+                className="btn-danger"
               >
                 Sign out
               </button>

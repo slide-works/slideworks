@@ -37,7 +37,7 @@ test('re-runs contrast when a colour changes', async ({ mount, page }) => {
   await expect(page.getByText('Every contrast pair passes.')).toBeVisible();
   await expect(page.getByTestId('palette-failing-pair')).toHaveCount(0);
 
-  await page.getByLabel('dd', { exact: true }).fill('#ea580c');
+  await page.getByLabel('Deep dives', { exact: true }).fill('#ea580c');
   await expect(page.getByText('1 contrast pair fails.')).toBeVisible();
   const pair = page.getByTestId('palette-failing-pair');
   await expect(pair).toContainText('Deep-dive pill needs 4.5:1');
@@ -47,7 +47,7 @@ test('re-runs contrast when a colour changes', async ({ mount, page }) => {
 
   await component.update(<PaletteTab {...editorTabProps({ change, draft: FAILING })} />);
   await expect(page.getByTestId('palette-failing-pair')).toHaveCount(1);
-  await expect(page.getByLabel('dd', { exact: true })).toHaveValue('#ea580c');
+  await expect(page.getByLabel('Deep dives', { exact: true })).toHaveValue('#ea580c');
 });
 
 test('offers the nearest passing colour and applies it only on request', async ({
@@ -60,7 +60,7 @@ test('offers the nearest passing colour and applies it only on request', async (
   await expect(use).toBeVisible();
   // Nothing changed a colour by itself.
   expect(patches).toHaveLength(0);
-  await expect(page.getByLabel('dd', { exact: true })).toHaveValue('#ea580c');
+  await expect(page.getByLabel('Deep dives', { exact: true })).toHaveValue('#ea580c');
 
   await use.click();
   expect(patches).toHaveLength(1);
@@ -76,6 +76,24 @@ test('offers the nearest passing colour and applies it only on request', async (
     />,
   );
   await expect(page.getByTestId('palette-failing-pair')).toHaveCount(0);
+});
+
+test('shows the main colours by name, folds the rest and picks from the swatch', async ({
+  mount,
+  page,
+}) => {
+  // Saves that don't answer, so what was picked stays on screen.
+  const { patches, change } = recorder(false);
+  await mount(<PaletteTab {...editorTabProps({ draft: templateEditor, change })} />);
+  await expect(page.getByLabel('Accent', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Second accent', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Accent dark', { exact: true })).toBeHidden();
+  await page.getByText(/^All other colours/).click();
+  await expect(page.getByLabel('Accent dark', { exact: true })).toBeVisible();
+
+  await page.getByLabel('Accent picker', { exact: true }).fill('#0b5d57');
+  await expect(page.getByLabel('Accent', { exact: true })).toHaveValue('#0b5d57');
+  await expect.poll(() => patches.length).toBe(1);
 });
 
 test('adds an extra colour with its ink', async ({ mount, page }) => {
@@ -97,7 +115,7 @@ test('adds an extra colour with its ink', async ({ mount, page }) => {
   await expect(page.getByRole('button', { name: 'Add an extra colour' })).toBeDisabled();
 
   // An ink that does not read on its colour is flagged.
-  await page.getByLabel('extra-4 ink').fill('#060a18');
+  await page.getByLabel('extra-4 ink', { exact: true }).fill('#060a18');
   await expect(
     page.getByText(/extra-4 ink is \d\.\d:1 on its colour and needs 4\.5:1/),
   ).toBeVisible();
@@ -106,7 +124,7 @@ test('adds an extra colour with its ink', async ({ mount, page }) => {
 test('refuses a colour that is not hex', async ({ mount, page }) => {
   const { patches, change } = recorder();
   await mount(<PaletteTab {...editorTabProps({ change })} />);
-  const input = page.getByLabel('accent', { exact: true });
+  const input = page.getByLabel('Accent', { exact: true });
   await input.fill('blue');
   await expect(page.getByText('Use a colour like #0F766E.')).toBeVisible();
   await expect(input).toHaveAttribute('aria-invalid', 'true');
@@ -124,9 +142,9 @@ test('shows the sentence of a refused colour and focuses the field', async ({ mo
       path: 'palette.accent',
     });
   await mount(<PaletteTab {...editorTabProps({ change })} />);
-  await page.getByLabel('accent', { exact: true }).fill('#123456');
+  await page.getByLabel('Accent', { exact: true }).fill('#123456');
   await expect(page.getByText('palette.accent must be a colour.')).toBeVisible();
-  await expect(page.getByLabel('accent', { exact: true })).toBeFocused();
+  await expect(page.getByLabel('Accent', { exact: true })).toBeFocused();
 });
 
 test('locks the palette', async ({ mount, page }) => {

@@ -306,7 +306,7 @@ public partial class Sw6PollTroubleJourneyTests : AcceptanceTest
         await Expect(talk.Screen.Percent(1)).ToHaveTextAsync("67%");
         await Expect(talk.Screen.Percent(2)).ToHaveTextAsync("0%");
         await Expect(talk.Panel.Answered).ToHaveTextAsync("3 answers");
-        await Expect(talk.Panel.Rate).ToHaveTextAsync("100% of 3 joined");
+        await Expect(talk.Panel.Rate).ToHaveTextAsync("100% of 3 here now");
         var panelOpen = await PanelCountsAsync(talk.Panel, OPTIONS.Length);
         panelOpen.ShouldBe(new[] { 1, 2, 0 });
         await using var agent = await AgentSeed.ConnectAsync(TestUser.Sam);
@@ -329,7 +329,7 @@ public partial class Sw6PollTroubleJourneyTests : AcceptanceTest
         await Expect(talk.Panel.State).ToHaveTextAsync("Closed");
         await Expect(talk.Screen.State).ToHaveTextAsync("Closed");
         await Expect(talk.Panel.Answered).ToHaveTextAsync("3 answers");
-        await Expect(talk.Panel.Rate).ToHaveTextAsync("100% of 3 joined");
+        await Expect(talk.Panel.Rate).ToHaveTextAsync("100% of 3 here");
         await Expect(talk.Screen.Answered).ToHaveTextAsync("3 answers");
         await Expect(talk.Screen.Percent(0)).ToHaveTextAsync("33%");
         await Expect(talk.Screen.Percent(1)).ToHaveTextAsync("67%");
@@ -359,7 +359,7 @@ public partial class Sw6PollTroubleJourneyTests : AcceptanceTest
         await Expect(talk.Screen.Answered).ToHaveTextAsync("2 answers");
         await Expect(talk.Screen.Percent(3)).ToHaveTextAsync("100%");
         await Expect(talk.Panel.Answered).ToHaveTextAsync("2 answers");
-        await Expect(talk.Panel.Rate).ToHaveTextAsync("67% of 3 joined");
+        await Expect(talk.Panel.Rate).ToHaveTextAsync("67% of 3 here now");
         await Expect(talk.Panel.Count(3)).ToHaveTextAsync("2");
         var panelLater = await PanelCountsAsync(talk.Panel, OPTIONS.Length + 1);
         panelLater.ShouldBe(new[] { 0, 0, 0, 2 });

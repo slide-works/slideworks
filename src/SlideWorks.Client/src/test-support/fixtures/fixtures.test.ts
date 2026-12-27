@@ -136,6 +136,7 @@ const SHARED_DECK_ROW = keys<SharedDeckRow>({
   updatedLabel: true,
   playUrl: true,
   ownerName: true,
+  ownerAvatar: true,
   access: true,
   through: true,
 });
@@ -157,6 +158,9 @@ const DECK_PAGE = keys<DeckPageView>({
   slides: true,
   activity: true,
   findings: true,
+  talkMinutes: true,
+  ownerName: true,
+  ownerAvatar: true,
 });
 const DECK_PAGE_SLIDE = keys<DeckPageSlide>({
   number: true,
@@ -178,6 +182,7 @@ const ACTIVITY = keys<ActivityRow>({
   summary: true,
   atLabel: true,
   isMe: true,
+  avatar: true,
 });
 const DECK_PLAY = keys<DeckPlayView>({
   id: true,
@@ -472,6 +477,7 @@ const LOOKS_TEMPLATE = keys<LooksTemplate>({
   version: true,
   builtIn: true,
   owner: true,
+  topBar: true,
 });
 const LOOKS_PALETTE = keys<LooksPalette>({
   name: true,
@@ -639,6 +645,11 @@ describe('screen JSON examples', () => {
     expect(nullPaths(deckPage)).toEqual([
       ...partNulls,
       ...builtInLookNulls,
+      // An agent's change has no avatar (A18), and a person's has no tool.
+      '$.activity[0].avatar',
+      '$.activity[1].avatar',
+      '$.activity[2].tool',
+      '$.activity[3].avatar',
       '$.findings[0].language',
     ]);
   });

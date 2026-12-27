@@ -9,30 +9,32 @@ import type { EditorTabProps } from '../tabProps';
 
 type Status = 'checking' | 'Needs review' | 'Approved' | 'unknown';
 
-// Whether the owner has approved the layout's current files, from the review the server keeps
-// (the editor view does not carry it). Asked again when the layout's file changes, so a replaced
-// layout reads "Needs review" at once.
-function useApproval(templateId: string, name: string, file: string): Status {
-  const [seen, setSeen] = useState<{ file: string; status: Status } | null>(null);
+type Review = { status: Status; description: string };
+
+// Whether the owner has approved the layout's current files, and what the upload says the layout is
+// for, from the review the server keeps (the editor view carries neither). Asked again when the
+// layout's file changes, so a replaced layout reads "Needs review" at once.
+function useReview(templateId: string, name: string, file: string): Review {
+  const [seen, setSeen] = useState<(Review & { file: string }) | null>(null);
   useEffect(() => {
     let active = true;
     templatesApi.layoutReview(templateId, name).then(
-      (review) =>
-        active && setSeen({ file, status: review.approved ? 'Approved' : 'Needs review' }),
-      () => active && setSeen({ file, status: 'unknown' }),
+      ({ approved, description }) =>
+        active && setSeen({ file, description, status: approved ? 'Approved' : 'Needs review' }),
+      () => active && setSeen({ file, description: '', status: 'unknown' }),
     );
     return () => {
       active = false;
     };
   }, [templateId, name, file]);
-  return seen?.file === file ? seen.status : 'checking';
+  return seen?.file === file ? seen : { status: 'checking', description: '' };
 }
 
-const STATUS_TEXT: Record<Status, string> = {
-  checking: 'Checking…',
-  'Needs review': 'Needs review',
-  Approved: 'Approved',
-  unknown: 'Status unknown',
+const STATUS_PILL: Record<Status, { text: string; tone: string }> = {
+  checking: { text: 'Checking…', tone: 'pill-neutral' },
+  'Needs review': { text: 'Needs review', tone: 'pill-warn' },
+  Approved: { text: 'Approved', tone: 'pill-ok' },
+  unknown: { text: 'Status unknown', tone: 'pill-neutral' },
 };
 
 function LayoutRow({
@@ -46,32 +48,43 @@ function LayoutRow({
   file: string;
   onRemove: () => void;
 }) {
-  const status = useApproval(templateId, name, file);
+  const { status, description } = useReview(templateId, name, file);
   return (
     <li
       data-testid="custom-layout-row"
       data-layout-name={name}
-      className="flex flex-wrap items-center gap-3"
+      className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3"
     >
-      <span className="font-semibold text-ink">{name}</span>
-      <span data-testid="custom-layout-status" className="text-meta text-ink-muted">
-        {STATUS_TEXT[status]}
-      </span>
-      <Link
-        to={`/templates/${encodeURIComponent(templateId)}/layouts/${encodeURIComponent(name)}`}
-        data-layout-link={name}
-        className="text-meta font-semibold text-accent underline"
-      >
-        {`Review ${name}`}
-      </Link>
-      <button
-        type="button"
-        className="btn-ghost"
-        aria-label={`Remove layout ${name}`}
-        onClick={onRemove}
-      >
-        Remove
-      </button>
+      <div className="grid min-w-0 flex-1 basis-48 gap-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <span data-testid="custom-layout-name" className="font-semibold wrap-anywhere text-ink">
+            {name}
+          </span>
+          <span data-testid="custom-layout-status" className={`pill ${STATUS_PILL[status].tone}`}>
+            {STATUS_PILL[status].text}
+          </span>
+        </div>
+        {description === '' ? null : (
+          <p className="text-meta wrap-anywhere text-ink-muted">{description}</p>
+        )}
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <Link
+          to={`/templates/${encodeURIComponent(templateId)}/layouts/${encodeURIComponent(name)}`}
+          data-layout-link={name}
+          className="text-meta font-semibold wrap-anywhere text-accent underline"
+        >
+          {`${status === 'Approved' ? 'Open' : 'Review'} ${name}`}
+        </Link>
+        <button
+          type="button"
+          className="btn-ghost"
+          aria-label={`Remove layout ${name}`}
+          onClick={onRemove}
+        >
+          Remove
+        </button>
+      </div>
     </li>
   );
 }
@@ -135,9 +148,15 @@ export function LayoutsTab({ draft, change }: EditorTabProps) {
       aria-label={`Custom layouts of ${draft.name}`}
       className="panel grid gap-4 p-4"
     >
-      <h2 id={`${id}-heading`} className="text-sm font-semibold text-ink">
-        Custom layouts
-      </h2>
+      <div className="grid gap-1">
+        <h2 id={`${id}-heading`} className="text-sm font-semibold text-ink">
+          Custom layouts
+        </h2>
+        <p className="text-meta text-ink-muted">
+          Your own slide layouts, each made of an HTML, a CSS and a slots file. Approve each one
+          before you publish.
+        </p>
+      </div>
       <div className="grid gap-2">
         <h3 id={`${id}-list`} className="text-meta font-semibold text-ink-muted">
           Layouts in this template
@@ -145,7 +164,7 @@ export function LayoutsTab({ draft, change }: EditorTabProps) {
         {layouts.length === 0 ? (
           <p className="text-meta text-ink-muted">No custom layouts yet.</p>
         ) : (
-          <ul aria-labelledby={`${id}-list`} className="grid gap-2">
+          <ul aria-labelledby={`${id}-list`} className="grid divide-y divide-edge">
             {layouts.map((layout) => (
               <LayoutRow
                 key={layout.name}

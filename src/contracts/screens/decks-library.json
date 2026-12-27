@@ -56,6 +56,7 @@
       "playUrl": "/d/Ob3nWk1Jn9Ef/onboarding-week-one",
       "teamCount": 1,
       "ownerName": "Alex Chen",
+      "ownerAvatar": { "initials": "AC", "colour": "violet", "pictureUrl": "https://slideworks.example/avatars/alex-chen.png" },
       "access": "read",
       "through": "Payments platform"
     }

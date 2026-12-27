@@ -23,6 +23,8 @@ type Props = {
   id: string;
   side: LogoSide;
   asset: TemplateAsset | undefined;
+  // The colour the dark logo is shown on: the palette's night colour.
+  night: string;
   busy: boolean;
   // A refused upload is an alert; a refused save is text beside the control.
   uploadError: string | null;
@@ -36,6 +38,7 @@ export function LogoSlot({
   id,
   side,
   asset,
+  night,
   busy,
   uploadError,
   saveError,
@@ -50,8 +53,10 @@ export function LogoSlot({
       <legend className="text-meta font-semibold text-ink-muted">{text.legend}</legend>
       <div
         className={`flex h-20 items-center justify-center rounded-panel border border-edge p-2 ${
-          side === 'dark' ? 'bg-ink' : 'bg-panel'
+          side === 'dark' ? '' : 'bg-panel'
         }`}
+        data-testid={`logo-preview-${side}`}
+        style={side === 'dark' ? { backgroundColor: night } : undefined}
       >
         {asset ? (
           <img
@@ -65,7 +70,14 @@ export function LogoSlot({
           </span>
         )}
       </div>
-      {asset ? <p className="text-meta text-ink-muted">{asset.fileName}</p> : null}
+      {asset ? (
+        <p className="flex flex-wrap items-center gap-2 text-meta wrap-anywhere text-ink-muted">
+          {asset.fileName}
+          {/* The server refuses an SVG that is not safe, so a stored one is. */}
+          {asset.contentType === 'image/svg+xml' && <span className="pill pill-ok">safe SVG</span>}
+        </p>
+      ) : null}
+      <p className="text-meta text-ink-muted">SVG, PNG or WebP, up to 10 MB.</p>
       <div className="flex flex-wrap gap-2">
         <ImagePicker
           id={`${id}-${side}`}

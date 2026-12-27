@@ -168,7 +168,14 @@ export function ChartPlot({
       ) : null}
       {kind === 'bar' ? (
         <>
-          <ChartBars series={series} slot={slot} centre={centre} y={y} highlight={lit} />
+          <ChartBars
+            series={series}
+            slot={slot}
+            centre={centre}
+            y={y}
+            highlight={lit}
+            markerX={marker?.x}
+          />
           {compareLine}
           <ChartBarValues
             series={series}

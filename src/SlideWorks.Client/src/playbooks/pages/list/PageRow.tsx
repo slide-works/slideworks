@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { SharingPills } from '../../list/SharingPills';
 import { sharingText } from '../../list/sharingText';
+import { OPTIONAL_CELL } from '../../../pages/decks/LedgerHead';
 import { filesText } from '../files/fileWords';
 import type { ItemSource } from '../../../api/types';
 import type { PageRowView } from '../types';
@@ -42,27 +43,35 @@ export function PageRow({
     <tr
       data-testid={PAGES_LIST_TEST_IDS.row}
       data-page-id={row.id}
-      className="border-b border-edge last:border-b-0 hover:bg-ground/50"
+      // No line under the table's last row: the panel's own border is there.
+      className="border-b border-edge [tbody:last-child>&:last-child]:border-b-0 hover:bg-ground/50"
     >
-      <td className={CELL}>
-        <span data-testid={PAGES_LIST_TEST_IDS.rowName} className="block font-semibold text-ink">
+      <td className={`${CELL} card-title`}>
+        <Link
+          to={href}
+          data-testid={PAGES_LIST_TEST_IDS.rowName}
+          className="block font-semibold text-ink no-underline hover:text-accent"
+        >
           {row.name}
+        </Link>
+        <span className="block font-mono text-[12px] text-ink-muted md:whitespace-nowrap">
+          {row.shortName}
         </span>
-        <span className="block font-mono text-[12px] text-ink-muted">{row.shortName}</span>
         {!own && row.owner !== null && (
           <span className="block text-[12px] text-ink-muted">by {row.owner}</span>
         )}
       </td>
-      <td className={`${CELL} max-w-sm text-ink-muted`}>{row.purpose}</td>
+      <td className={`${CELL} card-line max-w-sm text-ink-muted`}>{row.purpose}</td>
       <td className={CELL}>
         <SharingPills
+          visibility={row.visibility}
           label={sharingText(row, own)}
           canEdit={own ? null : row.canEdit}
           labelTestId={PAGES_LIST_TEST_IDS.rowSharing}
           accessTestId={PAGES_LIST_TEST_IDS.rowAccess}
         />
       </td>
-      <td className={CELL} data-testid={PAGES_LIST_TEST_IDS.rowUsedIn}>
+      <td data-label="Used in" className={CELL} data-testid={PAGES_LIST_TEST_IDS.rowUsedIn}>
         <span className="block whitespace-nowrap text-ink">
           {playbooksText(row.usedIn.playbooks)}
         </span>
@@ -70,7 +79,10 @@ export function PageRow({
           <span className="block text-[12px] whitespace-nowrap text-ink-muted">{second}</span>
         )}
       </td>
-      <td className={`${CELL} font-mono text-[12.5px] whitespace-nowrap text-ink-muted`}>
+      <td
+        data-label="Length"
+        className={`${CELL} ${OPTIONAL_CELL} font-mono text-[12.5px] whitespace-nowrap text-ink-muted`}
+      >
         {row.length.toLocaleString('en-US')}
         {row.files > 0 && (
           <span data-testid={PAGES_LIST_TEST_IDS.rowFiles} className="block font-sans text-[12px]">
@@ -78,9 +90,11 @@ export function PageRow({
           </span>
         )}
       </td>
-      <td className={`${CELL} whitespace-nowrap text-ink-muted`}>{row.updated}</td>
-      <td className={`${CELL} text-right whitespace-nowrap`}>
-        <span className="inline-flex items-center gap-3">
+      <td data-label="Updated" className={`${CELL} whitespace-nowrap text-ink-muted`}>
+        {row.updated}
+      </td>
+      <td className={`${CELL} card-actions text-right lg:whitespace-nowrap`}>
+        <span className="inline-flex flex-wrap items-center justify-end gap-x-3 max-md:justify-start">
           <Link
             to={href}
             aria-label={`${row.canEdit ? 'Edit' : 'View'} ${row.name}`}

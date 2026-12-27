@@ -20,6 +20,8 @@ public sealed class FontRightsCheck : IPublishCheck
                 TemplateErrorCodes.RIGHTS_NOT_CONFIRMED,
                 "fonts",
                 TemplateErrorTexts.Format(TemplateErrorCodes.RIGHTS_NOT_CONFIRMED))
-            : CheckOutcome.Pass(KEY, LABEL, "", "fonts");
+            : CheckOutcome.Pass(KEY, LABEL, Confirmed(facts), "fonts");
     }
+
+    private static string Confirmed(PublishFacts facts) => facts.Manifest.Fonts.Count == 0 ? "No font files to confirm." : "Confirmed.";
 }

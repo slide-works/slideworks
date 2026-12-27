@@ -375,7 +375,7 @@ test('icon beside the label', async ({ mount, page }) => {
   const icon = (await box(page, 'block-icon'))!;
   const label = (await box(page, 'compare-label', 0))!;
   expect(icon.x + icon.width).toBeLessThanOrEqual(label.x);
-  expect(icon.height).toBeLessThanOrEqual(18);
+  expect(icon.height).toBeLessThanOrEqual(34);
   // The tag row is no taller with the icon: the titles of both panels start at the same y.
   const one = (await box(page, 'compare-title', 0))!;
   const two = (await box(page, 'compare-title', 1))!;

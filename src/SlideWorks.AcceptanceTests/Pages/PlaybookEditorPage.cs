@@ -66,7 +66,7 @@ public sealed partial class PlaybookEditorPage(IPage page)
 
     public ILocator Prompt => Form.GetByTestId("playbook-prompt");
 
-    public ILocator Save => Form.GetByTestId("playbook-save");
+    public ILocator Save => page.GetByTestId("playbook-save");
 
     public ILocator AddInput => page.GetByTestId("playbook-add-input");
 

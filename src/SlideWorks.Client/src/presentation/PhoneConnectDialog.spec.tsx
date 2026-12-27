@@ -26,6 +26,32 @@ test('open, it shows the remote url', async ({ mount, page }) => {
   const { remoteUrl } = presenterView();
   await mount(<PhoneConnectDialog remoteUrl={remoteUrl} open onClose={() => {}} />);
   await expect(page.getByTestId('phone-connect-url')).toHaveText(remoteUrl);
+  // Its QR code opens the same address, without asking for a pairing code.
+  const qr = page.getByTestId('phone-connect-remote-qr').locator('path');
+  await expect(qr).toHaveAttribute('d', qrPath(remoteUrl).path);
+});
+
+test('PhoneConnectDialog_WhenASignInCodeShows_ShouldShowOnlyThatCodeAndKeepTheLink', async ({
+  mount,
+  page,
+}) => {
+  await mockPairings(page);
+  await mount(<PhoneConnectDialog remoteUrl={presenterView().remoteUrl} open onClose={() => {}} />);
+  const codes = page.getByTestId('phone-connect').locator('path');
+  await expect(codes).toHaveCount(1);
+  await expect(page.getByTestId('phone-connect-remote-qr')).toContainText(
+    "Scan with your phone's camera",
+  );
+
+  await page.getByTestId(CAPTIONS_TEST_IDS.phoneShowCode).click();
+
+  await expect(page.getByText('Scan with the SlideWorks app')).toBeVisible();
+  // The element that holds the code holds its link and nothing else: a phone journey reads its text as the link.
+  await expect(page.getByTestId(CAPTIONS_TEST_IDS.phoneQr)).toHaveText(/^\S+#code=\S+$/);
+  await expect(page.getByTestId('phone-connect-remote-qr')).toHaveCount(0);
+  await expect(codes).toHaveCount(1);
+  await expect(page.getByTestId('phone-connect-url')).toBeVisible();
+  await expect(page.getByTestId('phone-connect-copy')).toBeVisible();
 });
 
 test('closed, it renders nothing', async ({ mount, page }) => {
@@ -56,6 +82,7 @@ test('PhoneConnectDialog_WhenOpened_ShouldLeadWithSignInAndMintOnlyOnShowCode', 
   const drawn = await qr.locator('path').getAttribute('d');
   expect(drawn).toBe(qrPath(`${PAIR_URL}1`).path);
   expect(pairings.calls).toBe(1);
+  await expect(page.getByTestId(CAPTIONS_TEST_IDS.phoneShowCode)).toHaveText('Show a new code');
   await expect(page.getByTestId('phone-connect')).toContainText(
     'Each code works once, for 2 minutes. Phones signed in this way are listed on your Profile, where you can sign them out.',
   );

@@ -12,8 +12,10 @@ import type { CloudWord } from '../../openResponses/types';
 import { ClockRing } from '../../time/slides/ClockRing';
 import { SlideHeading } from '../blocks/SlideHeading';
 import type { LayoutProps } from '../slots';
+import { OpenResponseFoot, OpenResponseJoin } from './OpenResponseChrome';
 import timing from './timedHeading.module.css';
 import { packWords, WORD_WEIGHT, type PackedWord, type Spot, type SpriteCache } from './packWords';
+import chrome from './PollLayout.module.css';
 
 const NO_WORDS: readonly CloudWord[] = [];
 
@@ -108,10 +110,8 @@ export function WordCloudLayout({ slots }: LayoutProps<'word-cloud'>) {
   const clock = screen?.clock;
   const heading = <SlideHeading layout="word-cloud" headline={slots.question} />;
   return (
-    <div
-      data-testid="layout-word-cloud"
-      className={clock ? `sw-layout ${timing.timed}` : 'sw-layout'}
-    >
+    <div data-testid="layout-word-cloud" className={`sw-layout ${chrome.poll}`}>
+      <OpenResponseJoin />
       {/* The band is a new parent, so the headline is fitted again when the ring comes or goes. */}
       {clock ? <div className={timing.band}>{heading}</div> : heading}
       <div
@@ -121,6 +121,11 @@ export function WordCloudLayout({ slots }: LayoutProps<'word-cloud'>) {
         data-pack-error={failed ? 'true' : undefined}
       >
         <div ref={box} style={BOX}>
+          {screen?.phase === 'open' && words.length === 0 && (
+            <p data-testid="word-cloud-waiting" className={chrome.waiting}>
+              {t('Answer on your phone. Words show here.')}
+            </p>
+          )}
           {words.length > 0 && size !== null && (
             <svg
               role="list"
@@ -146,6 +151,7 @@ export function WordCloudLayout({ slots }: LayoutProps<'word-cloud'>) {
           )}
         </div>
       </div>
+      <OpenResponseFoot screen={screen} />
       {clock ? <ClockRing clock={clock} /> : null}
     </div>
   );

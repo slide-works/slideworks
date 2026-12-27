@@ -24,6 +24,8 @@ export function MissingPartRow({
 }: MissingPartRowProps) {
   const missing = part.missing;
   const who = part.owner ?? 'You';
+  // The day is enough: the server's time also says the clock and zone.
+  const since = missing?.since?.replace(/ \d{2}:\d{2}.*$/, '');
   // A page that isn't shared with the reader has no name to call it by.
   const called = part.name ?? `part ${index + 1}`;
   const text =
@@ -32,15 +34,19 @@ export function MissingPartRow({
       : missing.why === 'notShared'
         ? `A page you can't open. Runs skip it. Ask ${who} to share it.`
         : missing.why === 'private'
-          ? `${who} made this page private on ${missing.since}. Runs skip this part, and the agent says so at the end.`
-          : `${who} deleted this page on ${missing.since}. Runs skip this part.`;
+          ? `${who} made this page private on ${since}. Runs skip this part, and the agent says so at the end.`
+          : `${who} deleted this page on ${since}. Runs skip this part.`;
   return (
-    <li data-testid={PARTS_TEST_IDS.part} className="panel grid gap-1 border-warn p-3">
-      <div className="flex items-center gap-2">
-        <span className="text-meta text-ink-muted">{index + 1}</span>
+    <li
+      data-testid={PARTS_TEST_IDS.part}
+      className="panel grid grid-cols-1 gap-1 border-warn p-3 wrap-anywhere"
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="w-5 shrink-0 text-meta text-ink-muted tabular-nums">{index + 1}</span>
         <b data-testid={PARTS_TEST_IDS.partName} className="text-ink">
           {part.name ?? 'Missing part'}
         </b>
+        <span className="pill pill-warn">Missing</span>
         {!readOnly && (
           <span className="ml-auto flex gap-1">
             <button
@@ -70,7 +76,7 @@ export function MissingPartRow({
         {text}
       </p>
       {!readOnly && (
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button
             type="button"
             data-testid={PARTS_TEST_IDS.findAnother}

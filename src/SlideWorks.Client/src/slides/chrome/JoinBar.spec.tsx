@@ -154,7 +154,7 @@ test('screenshot: join bar on a dark slide', async ({ mount, page }) => {
   await expect(page.getByTestId('slide-frame')).toHaveScreenshot('join-bar-dark.png');
 });
 
-const longHost = 'presentations.example-university.org/j';
+const longHost = 'presentation.example-university.org/join';
 
 test('a 40 character host wraps in the join bar, shows in full and keeps the bar clear', async ({
   mount,

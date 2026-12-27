@@ -30,6 +30,35 @@
   grid-row: 4 / -1;
 }
 
+/* While a poll is up the page is one screen tall (the shell's top pad and footer aside), so the right pane's reactions
+   and tabs stay in view and the card's side scrolls. */
+.grid[data-poll] {
+  flex: none;
+  height: calc(100dvh - 7rem);
+  min-height: 20rem;
+}
+
+.grid[data-poll] .act {
+  overflow-y: auto;
+}
+
+/* The slide shrinks to make room for the card, which takes what is left and scrolls its options with Send in view. */
+.grid[data-poll] .slide {
+  max-width: calc(30dvh * 16 / 9);
+  margin-inline: auto;
+}
+
+.grid[data-poll] .act > section {
+  min-height: 17rem;
+}
+
+/* On a short screen that leaves the options no room: the card keeps its own height and the pane scrolls. */
+@media (max-height: 699px) {
+  .grid[data-poll] .act > section {
+    flex: 1 0 auto;
+  }
+}
+
 .head {
   grid-area: head;
 }
@@ -77,6 +106,20 @@
     gap: 0.75rem;
     min-height: 0;
     grid-area: left;
+  }
+
+  .grid[data-poll] .left {
+    overflow-y: auto;
+  }
+
+  .grid[data-poll] .act {
+    min-height: 17rem;
+  }
+
+  @media (max-height: 699px) {
+    .grid[data-poll] .act {
+      flex: 1 0 auto;
+    }
   }
 
   .right {

@@ -57,6 +57,7 @@ const asPart = (row: PageRowView): PagePart => ({
   missing: null,
   files: row.files,
   filesChanged: null,
+  purpose: row.purpose,
 });
 
 // The playbook's prompt as an ordered list of parts (D6): pages and the own text, each movable and removable, with the
@@ -106,9 +107,9 @@ export function PartsEditor({
   const full = parts.length >= PARTS_LIMIT;
 
   return (
-    <section data-testid={PARTS_TEST_IDS.editor} className="grid gap-2">
+    <section data-testid={PARTS_TEST_IDS.editor} className="grid grid-cols-1 gap-2">
       <span className={LABEL}>Prompt</span>
-      <ol ref={list} className="grid gap-2">
+      <ol ref={list} className="grid grid-cols-1 gap-2">
         {parts.map((part, index) => {
           const common = {
             index,

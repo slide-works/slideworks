@@ -10,14 +10,14 @@ const MAX_BYTES = 5 * 1024 * 1024;
 const TOO_LARGE = `A photo may be at most ${MAX_BYTES / (1024 * 1024)} MB`;
 
 // The photo part of the Identity panel (D28): upload and remove are their own calls (POST and DELETE /api/me/photo) and
-// take effect at once, never waiting for the panel's Save. The line under the photo says which picture is showing, and a
-// refusal shows under it in the server's words. The raw bytes go as the body, with the file's type as Content-Type.
-export function PhotoControl({ identity }: { identity: ProfileIdentity }) {
-  const [shown, setShown] = useState({ source: identity, from: identity });
-  if (shown.from !== identity) {
-    setShown({ source: identity, from: identity });
-  }
-  const current = shown.source;
+// take effect at once, never waiting for the panel's Save. A refusal shows under the buttons in the server's words. The raw bytes go as the body, with the file's type as Content-Type.
+export function PhotoControl({
+  identity,
+  onChange,
+}: {
+  identity: ProfileIdentity;
+  onChange: (identity: ProfileIdentity) => void;
+}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -44,7 +44,7 @@ export function PhotoControl({ identity }: { identity: ProfileIdentity }) {
         return false;
       }
       const profile = (await response.json()) as ProfileView;
-      setShown({ source: profile.identity, from: identity });
+      onChange(profile.identity);
       announceProfileSaved(profile.identity.name, profile.identity.avatar);
       return true;
     } catch {
@@ -79,56 +79,49 @@ export function PhotoControl({ identity }: { identity: ProfileIdentity }) {
     }
   };
 
-  let picture = 'Initials';
-  if (current.hasPhoto) {
-    picture = 'Your photo';
-  } else if (current.avatar.pictureUrl !== null) {
-    picture = 'Your Google picture';
-  }
   return (
-    <div className="grid gap-2">
-      <div className="flex items-center gap-3">
-        <Avatar avatar={current.avatar} size="lg" testId="profile-photo-avatar" />
+    <div className="grid justify-items-center gap-2 text-center">
+      <Avatar avatar={identity.avatar} size="xl" testId="profile-photo-avatar" />
+      <button
+        ref={choose}
+        type="button"
+        disabled={busy}
+        onClick={() => input.current?.click()}
+        className="btn-ghost"
+      >
+        {identity.hasPhoto ? 'Replace photo' : 'Upload photo'}
+      </button>
+      {identity.hasPhoto && (
         <button
-          ref={choose}
           type="button"
+          data-testid="profile-photo-remove"
           disabled={busy}
-          onClick={() => input.current?.click()}
-          className="btn-ghost"
+          onClick={remove}
+          className="btn-off text-meta text-ink-muted underline hover:text-ink"
         >
-          {current.hasPhoto ? 'Replace photo' : 'Upload photo'}
+          Remove photo
         </button>
-        {current.hasPhoto && (
-          <button
-            type="button"
-            data-testid="profile-photo-remove"
-            disabled={busy}
-            onClick={remove}
-            className="btn-ghost"
-          >
-            Remove photo
-          </button>
-        )}
-        <input
-          ref={input}
-          type="file"
-          accept="image/png,image/jpeg,image/webp"
-          data-testid="profile-photo-input"
-          aria-label="Choose a photo"
-          className="sr-only"
-          tabIndex={-1}
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            event.target.value = '';
-            if (file) void upload(file);
-          }}
-        />
-      </div>
-      <p data-testid="profile-photo-source" className="text-meta text-ink-muted">
-        Picture: {picture}
-      </p>
+      )}
+      <input
+        ref={input}
+        type="file"
+        accept="image/png,image/jpeg,image/webp"
+        data-testid="profile-photo-input"
+        aria-label="Choose a photo"
+        className="sr-only"
+        tabIndex={-1}
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = '';
+          if (file) void upload(file);
+        }}
+      />
       {error !== null && (
-        <p role="alert" data-testid="profile-photo-error" className="text-meta text-bad">
+        <p
+          role="alert"
+          data-testid="profile-photo-error"
+          className="rounded-panel bg-bad-soft px-2 py-1 text-meta text-bad"
+        >
           {error}
         </p>
       )}

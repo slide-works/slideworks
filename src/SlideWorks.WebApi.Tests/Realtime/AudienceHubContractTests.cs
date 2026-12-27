@@ -269,9 +269,11 @@ public class AudienceHubContractTests : ApiTestFixture
     {
         var (deckA, codeA) = await LiveDeckAsync();
         var (deckB, codeB) = await LiveDeckAsync();
+        var owner = await WatcherAsync(deckA);
         var onA = await JoinedGuestAsync(codeA);
         var onB = await JoinedGuestAsync(codeB);
-        var owner = await WatcherAsync(deckA);
+        // The join's count, read here so that it can't stand in for the one asserted below.
+        await owner.NextAudienceAsync();
 
         await Bus.PublishAsync(State(deckA, 5, AudiencePhase.Live));
         await Bus.PublishAsync(new AudienceEnded(deckB));
@@ -282,15 +284,19 @@ public class AudienceHubContractTests : ApiTestFixture
         // guests' joins has passed, so that count is not held back.
         Clock.Advance(TimeSpan.FromSeconds(1));
         await Bus.PublishAsync(new JoinedCount(deckA, 9));
-        (await owner.NextAudienceAsync()).GetProperty("type").GetString().ShouldBe("joinedCount");
+        var next = await owner.NextAudienceAsync();
+        next.GetProperty("type").GetString().ShouldBe("joinedCount");
+        next.GetProperty("count").GetInt32().ShouldBe(9);
     }
 
     [Test]
     public async Task Publish_WhenReadingIn_ShouldReachTheOwnerOnly()
     {
         var (deck, code) = await LiveDeckAsync();
-        var guest = await JoinedGuestAsync(code);
         var owner = await WatcherAsync(deck);
+        var guest = await JoinedGuestAsync(code);
+        // The join's count goes out in the background: read here, it can't arrive as the frame asserted below.
+        await owner.NextAudienceAsync();
 
         await Bus.PublishAsync(new ReadingIn(deck, [new ReadingInCount("en", 1)]));
         await Bus.PublishAsync(State(deck, 6, AudiencePhase.Live));

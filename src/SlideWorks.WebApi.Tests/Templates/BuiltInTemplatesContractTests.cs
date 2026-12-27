@@ -23,8 +23,8 @@ public class BuiltInTemplatesContractTests : TemplatesContractTests
 
         var look = TemplateLook.OfBuiltIn(withArt);
 
-        look.ShouldBe(TemplateLook.None with { ArtKind = "generator", ArtGenerator = withArt.TitleArt });
-        TemplateLook.OfBuiltIn(withArt with { TitleArt = null }).ShouldBe(TemplateLook.None);
+        look.ShouldBe(TemplateLook.None with { ArtKind = "generator", ArtGenerator = withArt.TitleArt, TopBar = "accent" });
+        TemplateLook.OfBuiltIn(withArt with { TitleArt = null }).ShouldBe(TemplateLook.None with { TopBar = "accent" });
         TemplateLook.None.ArtKind.ShouldBe("none");
         TemplateLook.None.TopBar.ShouldBe("none");
     }

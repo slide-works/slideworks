@@ -1,18 +1,8 @@
-import { useRef } from 'react';
-import { useCopyText, type CopyState } from '../../components/useCopyText';
-
-const COPY_LABEL: Record<CopyState, string> = {
-  idle: 'Copy',
-  copied: 'Copied',
-  failed: 'Select and copy',
-};
+import { McpAddress } from './McpAddress';
 
 // "Connect an agent": the MCP server URL with a copy button. The library shows
 // it until the presenter's first agent connects (connect.show).
 export function ConnectBanner({ mcpUrl }: { mcpUrl: string }) {
-  const urlRef = useRef<HTMLElement>(null);
-  const copy = useCopyText(urlRef);
-
   return (
     <div
       data-testid="connect-banner"
@@ -34,21 +24,7 @@ export function ConnectBanner({ mcpUrl }: { mcpUrl: string }) {
         <b className="text-accent-dark">Connect an agent:</b> add this MCP server, then ask it to
         &ldquo;make a deck about …&rdquo;
       </span>
-      <code
-        ref={urlRef}
-        data-testid="connect-mcp-url"
-        className="select-all rounded-md border border-edge bg-panel px-2 py-1 font-mono text-[12.5px]"
-      >
-        {mcpUrl}
-      </code>
-      <button
-        type="button"
-        data-testid="connect-copy"
-        className="rounded-md border border-edge-strong bg-panel px-3 py-1.5 text-meta font-medium text-ink"
-        onClick={() => copy.copy(mcpUrl)}
-      >
-        {COPY_LABEL[copy.state]}
-      </button>
+      <McpAddress mcpUrl={mcpUrl} />
     </div>
   );
 }

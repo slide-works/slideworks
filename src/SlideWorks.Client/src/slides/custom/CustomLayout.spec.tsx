@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
 import { customLayoutSample } from '../../test-support/fixtures/customLayout';
 import { lookViewOf } from '../../test-support/fixtures/lookViewOf';
+import { pixelsOf, ratioOf } from '../../test-support/pixels';
 import { stubApi } from '../../test-support/stubApi';
 import { SlideRenderer, type RenderableSlide } from '../SlideRenderer';
 import type { CustomLayoutView, TreeNode } from './layoutTree';
@@ -75,6 +76,21 @@ const bars = (page: Page) => page.locator(`.${P}row`);
 const barOf = (page: Page, index: number) => page.locator(`.${P}bar`).nth(index);
 const colour = (locator: ReturnType<Page['locator']>) =>
   locator.evaluate((el) => getComputedStyle(el).color);
+
+test("a layout's own inverse panel stays dark on a dark slide", async ({ mount, page }) => {
+  const layout = layoutOf(
+    [node({ classes: [`${P}panel`], slot: 'headline' })],
+    `.${P}panel { background: var(--sw-panel-inverse); color: var(--sw-panel-inverse-ink); }`,
+  );
+  await open(mount, page, { layouts: [layout], surface: 'dark' });
+
+  const panel = page.locator(`.${P}panel`);
+  const ratio = ratioOf(
+    await pixelsOf(page, await panel.evaluate((el) => getComputedStyle(el).backgroundColor)),
+    await pixelsOf(page, lookViewOf('talk', 'cobalt').palette.tokens['panel-inverse']),
+  );
+  expect(ratio).toBe(1);
+});
 
 test.describe('bindings', () => {
   test('number sets a variable', async ({ mount, page }) => {

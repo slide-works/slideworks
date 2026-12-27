@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import type { AudienceEvent } from '../../guest/audienceEvents';
 import type { CaptionLine, CaptionsState } from '../../captions/types';
 import type { GuestView } from '../../guest/guestView';
+import { AudiencePollsContext } from '../../guest/AudiencePollsContext';
 import { GuestFollowing } from '../../guest/GuestFollowing';
 import type { WebVoice } from '../../guest/listen/types';
 import type { AudienceStatus } from '../../guest/useAudience';
@@ -45,6 +46,11 @@ export function GuestFollowingHarness({
       made;
     return made;
   });
+  // A poll on screen needs the audience connection's poll channel; no tally ever arrives on this one.
+  const [polls] = useState(() => ({
+    onTally: () => () => {},
+    watchPoll: () => Promise.resolve(),
+  }));
   const captions = useMemo(
     () => ({
       subscribe: (handler: (event: AudienceEvent) => void) => {
@@ -57,14 +63,16 @@ export function GuestFollowingHarness({
     [captionsState, lines, handlers],
   );
   return (
-    <GuestFollowing
-      view={view}
-      state={view.state}
-      status={status}
-      captions={captions}
-      setListening={() => Promise.resolve()}
-      engine={handle.engine}
-      screenLock={handle.lock}
-    />
+    <AudiencePollsContext value={polls}>
+      <GuestFollowing
+        view={view}
+        state={view.state}
+        status={status}
+        captions={captions}
+        setListening={() => Promise.resolve()}
+        engine={handle.engine}
+        screenLock={handle.lock}
+      />
+    </AudiencePollsContext>
   );
 }

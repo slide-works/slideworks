@@ -789,7 +789,7 @@
     },
     {
       "name": "stack",
-      "surface": "light",
+      "surface": "either",
       "tracker": true,
       "slots": [
         {
@@ -851,7 +851,7 @@
     },
     {
       "name": "bars",
-      "surface": "light",
+      "surface": "either",
       "tracker": true,
       "slots": [
         {
@@ -908,7 +908,7 @@
     },
     {
       "name": "flow",
-      "surface": "light",
+      "surface": "either",
       "tracker": true,
       "slots": [
         {
@@ -955,7 +955,7 @@
     },
     {
       "name": "levels",
-      "surface": "light",
+      "surface": "either",
       "tracker": true,
       "slots": [
         {

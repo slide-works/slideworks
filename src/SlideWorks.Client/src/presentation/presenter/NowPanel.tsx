@@ -1,5 +1,6 @@
 import type { PresenterView } from '../../api/types';
 import { PresenterThumb } from '../PresenterThumb';
+import { RoomScreen } from '../RoomScreen';
 
 type Props = {
   view: PresenterView;
@@ -45,7 +46,9 @@ export function NowPanel({
       </h2>
 
       <div className="relative overflow-hidden rounded-lg ring-2 ring-[#8ea5ff]/60">
-        <PresenterThumb view={view} slide={slide} step={step} />
+        <RoomScreen deckId={view.id} slide={slide}>
+          <PresenterThumb view={view} slide={slide} step={step} />
+        </RoomScreen>
         {black && (
           <p
             data-testid="presenter-black-badge"

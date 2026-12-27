@@ -62,7 +62,7 @@ export function ComparePanel({
     >
       {side.icon !== undefined && iconFor(side.icon) !== undefined ? (
         <div data-testid="compare-tag-row" className={styles.tagRow}>
-          <Icon name={side.icon} size={18} />
+          <Icon name={side.icon} size={34} />
           {label}
         </div>
       ) : (

@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
 import { LAYOUT_SLOTS } from '../test-support/fixtures/layoutSlots';
 import { sampleDeck } from '../test-support/fixtures/screens';
+import { LocationProbe } from '../test-support/LocationProbe';
 import { mountPlayer } from '../test-support/mountPlayer';
 import { stubApi } from '../test-support/stubApi';
 import { Player } from './Player';
@@ -583,4 +584,94 @@ test('a video plays in the slide, links to YouTube, and stops when the slide is 
   await page.keyboard.press('ArrowLeft');
   await expectOnSlide(page, 2);
   await expect(page.getByTestId('video-frame')).toHaveCount(1);
+});
+
+test('Player_WhenASlideNumberAndEnterAreTyped_ShouldShowTheNumberAndJumpThere', async ({
+  mount,
+  page,
+}) => {
+  await mountPlayer(mount, page, <Player deck={sampleDeck} />);
+
+  await page.keyboard.press('1');
+  await page.keyboard.press('2');
+  await expect(page.getByTestId('typed-slide')).toHaveText('Go to slide 12 · Enter');
+  await page.keyboard.press('Enter');
+  await expectOnSlide(page, 12);
+  await expect(page.getByTestId('typed-slide')).toHaveCount(0);
+
+  // Esc drops what was typed, so a later Enter goes nowhere.
+  await page.keyboard.press('3');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('typed-slide')).toHaveCount(0);
+  await page.keyboard.press('Enter');
+  await expectOnSlide(page, 12);
+});
+
+test('Player_WhenTheSlideChangesOrNoKeyComes_ShouldDropTheTypedNumber', async ({ mount, page }) => {
+  await page.clock.install();
+  await mountPlayer(mount, page, <Player deck={sampleDeck} />);
+  const typed = page.getByTestId('typed-slide');
+
+  await page.keyboard.press('1');
+  await expect(typed).toBeVisible();
+  // Moved by mouse: the hash changes as a click or a control bar button would change it.
+  await page.evaluate(() => {
+    window.location.hash = '3';
+  });
+  await expectOnSlide(page, 3);
+  await expect(typed).toHaveCount(0);
+  await page.keyboard.press('Enter');
+  await expectOnSlide(page, 3);
+
+  await page.keyboard.press('2');
+  await expect(typed).toBeVisible();
+  await page.clock.runFor(3_100);
+  await expect(typed).toHaveCount(0);
+  await page.keyboard.press('Enter');
+  await expectOnSlide(page, 3);
+});
+
+test('Player_WhenQuestionMarkIsPressed_ShouldListTheKeysAndIgnoreThemUntilClosed', async ({
+  mount,
+  page,
+}) => {
+  await mountPlayer(mount, page, <Player deck={{ ...sampleDeck, isOwner: false }} />);
+
+  await page.keyboard.press('?');
+  const help = page.getByTestId('keys-help');
+  await expect(help).toContainText('Go to that slide');
+  // Not the owner, and not live: no presenter view and no black screen to list.
+  await expect(help).not.toContainText('Presenter view');
+  await expect(help).not.toContainText('Black screen');
+  await page.keyboard.press('End');
+  await page.keyboard.press('Escape');
+  await expect(help).toHaveCount(0);
+  await expectOnSlide(page, 1);
+});
+
+test('Player_WhenPIsPressedByTheOwner_ShouldOpenThePresenterViewAndTheAudienceWindow', async ({
+  mount,
+  page,
+}) => {
+  await page.evaluate(() => {
+    window.open = (url) => {
+      document.body.dataset.opened = String(url);
+      return null;
+    };
+  });
+  await mountPlayer(
+    mount,
+    page,
+    <LocationProbe>
+      <Player deck={{ ...sampleDeck, isOwner: true }} />
+    </LocationProbe>,
+  );
+
+  await page.keyboard.press('p');
+
+  await expect(page.getByTestId('location')).toHaveText(`/decks/${sampleDeck.id}/present`);
+  await expect(page.locator('body')).toHaveAttribute(
+    'data-opened',
+    `/d/${sampleDeck.id}/${sampleDeck.slug}?present`,
+  );
 });

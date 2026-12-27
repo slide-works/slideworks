@@ -52,13 +52,24 @@
   vertical-align: top;
 }
 
-/* The highlighted row: a light accent band with an accent strip on its left. */
+/* The highlighted row: a light accent band with an accent strip on its left and a bold first cell. */
 .row[data-highlight='true'] > .cell {
-  background: color-mix(in srgb, var(--sw-accent-light) 50%, var(--sw-card));
+  background: var(--sw-accent-light);
+}
+
+/* An info badge has the band's own fill. */
+.row[data-highlight='true'] > .cell [data-tone='info'] {
+  background: var(--sw-card);
 }
 
 .row[data-highlight='true'] > .cell:first-child {
   box-shadow: inset 6px 0 0 var(--sw-accent);
+  font-weight: 700;
+}
+
+/* Strike-and-answer: the answers are bold. */
+.cell[data-answer='true'] {
+  font-weight: 700;
 }
 
 /* Strike-and-answer: the row before the current step dims, and the left cell

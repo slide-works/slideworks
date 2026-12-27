@@ -62,7 +62,7 @@ export function StatusBar({
       : 'Start the timer';
 
   return (
-    <div className="grid gap-2 px-4 pt-4">
+    <div className="grid grid-cols-1 gap-2 px-4 pt-4">
       <div className="flex items-center gap-2">
         <span
           data-testid="speaker-status"
@@ -105,15 +105,19 @@ export function StatusBar({
         </button>
       </div>
       <div className="flex items-center gap-2 text-[10px] font-semibold tracking-widest text-slate-400 uppercase">
-        <span>Now</span>
+        <span className="shrink-0">Now</span>
         <b
           data-testid="speaker-count"
-          className="font-mono font-medium tracking-normal text-slate-100"
+          className="shrink-0 font-mono font-medium tracking-normal whitespace-nowrap text-slate-100"
         >
           {slide} / {total}
         </b>
         <span className="flex-1" />
-        {part && <span data-testid="speaker-part">{part}</span>}
+        {part && (
+          <span data-testid="speaker-part" title={part} className="min-w-0 truncate">
+            {part}
+          </span>
+        )}
       </div>
     </div>
   );

@@ -24,7 +24,7 @@ public partial class SharingDialogTests : AcceptanceTest
 
         await Expect(dialog.Root).ToHaveCountAsync(0);
         await Expect(deck.Share).ToBeFocusedAsync();
-        await Expect(deck.SharingLevel).ToHaveTextAsync("1 named viewer");
+        await Expect(deck.SharingLevel).ToHaveTextAsync("Shared with 1 person");
 
         await deck.Share.ClickAsync();
         await Expect(dialog.Level("named")).ToBeCheckedAsync();

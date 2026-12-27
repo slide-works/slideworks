@@ -7,6 +7,8 @@ export type PollConflictProps = {
   // The poll as it is now: its question names the buttons.
   activity: PollActivity;
   presenter: string;
+  // The guest's answer was changed from somewhere else; the poll wasn't.
+  elsewhere?: boolean;
   // Send it: sends the kept pick again.
   onSend: () => void;
   // Clear: drops the kept pick.
@@ -18,8 +20,15 @@ const BUTTON =
 
 // A 409 came back: the answer went against an old round or revision. The pick is kept and the card asks again. Focus
 // moves to the message when the card appears, so a screen reader reads it once, on focus (no alert role on top). The
-// props don't say which round the pick was sent against, so it says only that the poll changed.
-export function PollConflict({ activity, presenter, onSend, onClear }: PollConflictProps) {
+// props don't say which round the pick was sent against, so unless the answer was changed elsewhere it says only that
+// the poll changed.
+export function PollConflict({
+  activity,
+  presenter,
+  elsewhere,
+  onSend,
+  onClear,
+}: PollConflictProps) {
   const t = useT();
   const message = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
@@ -37,7 +46,9 @@ export function PollConflict({ activity, presenter, onSend, onClear }: PollConfl
         data-testid={POLL_CARD_TEST_IDS.conflictMessage}
         className="text-[13px] leading-snug font-semibold outline-none"
       >
-        {t('{presenter} changed the poll. Send this pick again?', { presenter })}
+        {elsewhere
+          ? t('You answered this somewhere else. Send this answer instead?')
+          : t('{presenter} changed the poll. Send this pick again?', { presenter })}
       </p>
       <div className="flex gap-2">
         <button

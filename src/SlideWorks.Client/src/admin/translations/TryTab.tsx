@@ -1,5 +1,8 @@
 import { useRef, useState, type ReactElement } from 'react';
 import { ApiError, api } from '../../api/client';
+import { LedgerHead } from '../../pages/decks/LedgerHead';
+import { modelColour } from './modelColours';
+import { NoModels } from './NoModels';
 import { ADMIN_TRANSLATIONS_TEST_IDS as IDS } from './testIds';
 import type {
   AdminModelCard,
@@ -16,6 +19,41 @@ const BOTH = 'both';
 const MAX_TEXT = 500;
 // From this many models the last mode reads "All n" instead of "Both".
 const ALL_FROM = 3;
+// An answer this slow reads amber: a caption is late by then.
+const SLOW_MS = 2000;
+const EARLIER_COLUMNS = [
+  { label: 'Pair' },
+  { label: 'Model' },
+  { label: 'Time' },
+  { label: 'Text' },
+];
+// How many earlier answers are kept.
+const EARLIER_MAX = 20;
+
+const SAMPLES = [
+  {
+    label: 'Release train',
+    text: 'Next, how the team ships smaller changes every day.',
+    from: 'en',
+    to: 'th',
+  },
+  {
+    label: 'Audience question (Thai)',
+    text: 'คำถามจากผู้ฟังจะขึ้นบนจอหลังจากผู้พูดอนุมัติ',
+    from: 'th',
+    to: 'en',
+  },
+  { label: 'Short line', text: 'Any questions?', from: 'en', to: 'th' },
+];
+
+// An answer from before the latest Translate, for the table under the results.
+export type EarlierTry = {
+  key: number;
+  pair: string;
+  model: string;
+  ms: number;
+  text: string;
+};
 
 // One request of a Try: the model it forces (null: as live) and what has come back so far.
 type Run = {
@@ -82,20 +120,35 @@ function outcomeMessage(
   }
 }
 
+// The route live sentences of this pair take today.
+const liveRoute = (view: AdminTranslationsView, { from, to }: { from: string; to: string }) =>
+  view.routes.find(
+    (cell) => (cell.a === from && cell.b === to) || (cell.a === to && cell.b === from),
+  );
+
+const timeTone = (ms: number) => (ms >= SLOW_MS ? 'text-warn' : 'text-ok');
+
 // The model's name, with the OpenRouter chip when its speech goes there (SW-1261 C11).
-function RunName({ view, id }: { view: AdminTranslationsView; id: string | null }): ReactElement {
+function RunName({
+  view,
+  id,
+  live,
+}: {
+  view: AdminTranslationsView;
+  id: string | null;
+  // Why live sentences go to this model, when they do.
+  live?: string;
+}): ReactElement {
   const hosted = id !== null && view.openRouterModels.some((model) => model.id === id);
   return (
     <p className="flex flex-wrap items-baseline gap-x-2 font-semibold text-ink">
       {modelName(view, id)}
       {hosted && (
-        <span
-          data-testid={IDS.tryResultOpenRouter}
-          className="rounded-full bg-panel-2 px-2 text-ink-muted"
-        >
+        <span data-testid={IDS.tryResultOpenRouter} className="pill bg-ink text-white">
           OpenRouter
         </span>
       )}
+      {live !== undefined && <span className="pill pill-neutral">live uses this: {live}</span>}
     </p>
   );
 }
@@ -129,16 +182,30 @@ function RunCard({
   }
   const { result } = run.state;
   const message = outcomeMessage(view, result, asked, run.modelId);
+  const id = result.modelId ?? run.modelId;
+  const route = liveRoute(view, asked);
+  // Only a picked model: as live, the line under the text already says how it was routed.
+  // Kind 'none' still names the model it would have used: nothing is live for that pair.
+  const live =
+    run.modelId !== null && route?.kind !== 'none' && route?.modelId === run.modelId
+      ? route.kind === 'override'
+        ? 'pair override'
+        : 'default'
+      : undefined;
   return (
-    <div data-testid={IDS.tryResult} className="panel grid gap-1 px-4 py-3 text-meta">
-      <RunName view={view} id={result.modelId ?? run.modelId} />
+    <div
+      data-testid={IDS.tryResult}
+      className={`panel grid gap-1 border-l-4 px-4 py-3 text-meta ${modelColour(view.models, id)?.edge}`}
+    >
+      <RunName view={view} id={id} live={live} />
       {message === null ? (
         <>
           <p data-testid={IDS.tryResultText} className="text-base text-ink">
             {result.text}
           </p>
           <p data-testid={IDS.tryResultMeta} className="font-mono text-ink-muted">
-            {result.ms} ms · tokens {result.tokensIn} → {result.tokensOut} ·{' '}
+            <span className={`font-semibold ${timeTone(result.ms)}`}>{result.ms} ms</span> · tokens{' '}
+            {result.tokensIn} → {result.tokensOut} ·{' '}
             {[result.glossarySent ? 'Glossary sent' : 'No glossary sent', ROUTE_LABELS[result.via]]
               .filter((part) => part !== null)
               .join(' · ')}
@@ -154,9 +221,38 @@ function RunCard({
   );
 }
 
+function EarlierTries({ tries }: { tries: EarlierTry[] }): ReactElement {
+  return (
+    <div className="grid grid-cols-1 gap-2">
+      <h3 className="text-meta font-semibold text-ink">Earlier tries</h3>
+      <div className="panel relative overflow-x-auto">
+        <table aria-label="Earlier tries" className="w-full border-collapse text-meta">
+          <LedgerHead columns={EARLIER_COLUMNS} />
+          <tbody>
+            {tries.map((one) => (
+              <tr key={one.key} className="border-b border-edge align-top last:border-b-0">
+                <td className="px-3 py-2 font-mono whitespace-nowrap text-ink-muted">{one.pair}</td>
+                <td className="px-3 py-2 text-ink">{one.model}</td>
+                <td className={`px-3 py-2 font-mono whitespace-nowrap ${timeTone(one.ms)}`}>
+                  {one.ms} ms
+                </td>
+                <td className="px-3 py-2 wrap-anywhere text-ink">{one.text}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 // The Try it tab (SW-943 K9, K11): translate a sentence with the real engine. Its answer is not a view, so it never goes
 // through `apply`. "Both" sends one request per model at once and shows each result as it arrives.
-export function TryTab({ view }: AdminTranslationsPartProps): ReactElement {
+export function TryTab(props: AdminTranslationsPartProps): ReactElement {
+  return props.view.models.length === 0 ? <NoModels {...props} /> : <TryForm {...props} />;
+}
+
+function TryForm({ view }: AdminTranslationsPartProps): ReactElement {
   const [text, setText] = useState('');
   const [from, setFrom] = useState(view.languages[0]?.code ?? '');
   const [to, setTo] = useState(view.languages[1]?.code ?? '');
@@ -165,13 +261,84 @@ export function TryTab({ view }: AdminTranslationsPartProps): ReactElement {
   const [asked, setAsked] = useState({ from, to });
   const [running, setRunning] = useState(false);
   const generation = useRef(0);
+  const [earlier, setEarlier] = useState<EarlierTry[]>([]);
+  const kept = useRef(0);
+
+  // The answers on screen move to the table as the next Translate replaces them.
+  const keep = () => {
+    const answered = runs.flatMap((run) => {
+      if (run.state.kind !== 'done' || run.state.result.text === null) return [];
+      const { result } = run.state;
+      return [
+        {
+          key: ++kept.current,
+          pair: `${asked.from} → ${asked.to}`,
+          model: modelName(view, result.modelId ?? run.modelId),
+          ms: result.ms,
+          text: result.text!,
+        },
+      ];
+    });
+    setEarlier((before) => [...answered, ...before].slice(0, EARLIER_MAX));
+  };
+
+  const languageSelect = (
+    label: string,
+    testId: string,
+    value: string,
+    set: (v: string) => void,
+  ) => (
+    <select
+      aria-label={label}
+      data-testid={testId}
+      className="field"
+      value={value}
+      onChange={(event) => set(event.target.value)}
+    >
+      {view.languages.map((language) => (
+        <option key={language.code} value={language.code}>
+          {language.name === language.englishName
+            ? language.name
+            : `${language.englishName} ${language.name}`}
+        </option>
+      ))}
+    </select>
+  );
+
+  const offers = (code: string) => view.languages.some((language) => language.code === code);
+  const live = liveRoute(view, { from, to });
+
+  const modes = [
+    {
+      value: AS_LIVE,
+      label: live?.modelId
+        ? `As live: ${modelName(view, live.modelId)}${live.kind === 'none' ? ' (down)' : ''}`
+        : 'As live',
+    },
+    ...view.models.map((model) => ({ value: model.id, label: model.displayName })),
+    {
+      value: BOTH,
+      label:
+        view.models.length >= ALL_FROM
+          ? `All ${view.models.length}, side by side`
+          : 'Both, side by side',
+    },
+  ];
+
+  // The tab stays mounted while another is open, so the picked model may have been removed since.
+  const picked = modes.some((one) => one.value === mode) ? mode : AS_LIVE;
 
   const translate = () => {
     if (running) return;
     const targets: (string | null)[] =
-      mode === AS_LIVE ? [null] : mode === BOTH ? view.models.map((model) => model.id) : [mode];
+      picked === AS_LIVE
+        ? [null]
+        : picked === BOTH
+          ? view.models.map((model) => model.id)
+          : [picked];
     const mine = ++generation.current;
     const body = { text, from, to };
+    keep();
     setAsked({ from, to });
     setRunning(true);
     setRuns(
@@ -203,45 +370,23 @@ export function TryTab({ view }: AdminTranslationsPartProps): ReactElement {
     });
   };
 
-  const languageSelect = (
-    label: string,
-    testId: string,
-    value: string,
-    set: (v: string) => void,
-  ) => (
-    <select
-      aria-label={label}
-      data-testid={testId}
-      className="field"
-      value={value}
-      onChange={(event) => set(event.target.value)}
-    >
-      {view.languages.map((language) => (
-        <option key={language.code} value={language.code}>
-          {language.englishName} {language.name}
-        </option>
-      ))}
-    </select>
-  );
-
-  const modes = [
-    { value: AS_LIVE, label: 'As live' },
-    ...view.models.map((model) => ({ value: model.id, label: model.displayName })),
-    {
-      value: BOTH,
-      label:
-        view.models.length >= ALL_FROM
-          ? `All ${view.models.length}, side by side`
-          : 'Both, side by side',
-    },
-  ];
-
   return (
-    <div data-testid={IDS.tryTab} className="grid gap-4 md:grid-cols-2">
+    <div data-testid={IDS.tryTab} className="grid grid-cols-1 gap-4 md:grid-cols-2">
       <div className="grid content-start gap-3">
         <div className="flex flex-wrap items-center gap-2">
           {languageSelect('From', IDS.tryFrom, from, setFrom)}
-          <span aria-hidden="true">→</span>
+          <button
+            type="button"
+            aria-label="Swap languages"
+            title="Swap languages"
+            className="btn-ghost"
+            onClick={() => {
+              setFrom(to);
+              setTo(from);
+            }}
+          >
+            ⇄
+          </button>
           {languageSelect('To', IDS.tryTo, to, setTo)}
         </div>
         <textarea
@@ -252,6 +397,23 @@ export function TryTab({ view }: AdminTranslationsPartProps): ReactElement {
           value={text}
           onChange={(event) => setText(event.target.value)}
         />
+        <div className="flex flex-wrap items-center gap-2 text-meta text-ink-muted">
+          Samples:
+          {SAMPLES.filter((sample) => offers(sample.from) && offers(sample.to)).map((sample) => (
+            <button
+              key={sample.label}
+              type="button"
+              className="rounded-full bg-panel-2 px-2.5 py-1 text-ink hover:bg-accent-soft"
+              onClick={() => {
+                setText(sample.text);
+                setFrom(sample.from);
+                setTo(sample.to);
+              }}
+            >
+              {sample.label}
+            </button>
+          ))}
+        </div>
         <div
           role="radiogroup"
           aria-label="Model"
@@ -259,12 +421,16 @@ export function TryTab({ view }: AdminTranslationsPartProps): ReactElement {
           className="flex flex-wrap gap-2"
         >
           {modes.map((one) => (
-            <label key={one.value} data-testid={IDS.tryModeOption} className="btn-ghost gap-2">
+            <label
+              key={one.value}
+              data-testid={IDS.tryModeOption}
+              className={`btn-ghost gap-2 ${picked === one.value ? 'border-accent bg-accent-soft text-accent-dark' : ''}`}
+            >
               <input
                 type="radio"
                 name="try-mode"
                 value={one.value}
-                checked={mode === one.value}
+                checked={picked === one.value}
                 onChange={() => setMode(one.value)}
               />
               {one.label}
@@ -289,10 +455,11 @@ export function TryTab({ view }: AdminTranslationsPartProps): ReactElement {
             " The OpenRouter models are charged to the server's OpenRouter key."}
         </p>
       </div>
-      <div className="grid content-start gap-3">
+      <div className="grid grid-cols-1 content-start gap-3">
         {runs.map((run) => (
           <RunCard key={run.key} run={run} view={view} asked={asked} />
         ))}
+        {earlier.length > 0 && <EarlierTries tries={earlier} />}
       </div>
     </div>
   );

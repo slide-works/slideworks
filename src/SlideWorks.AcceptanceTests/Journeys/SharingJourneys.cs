@@ -47,7 +47,7 @@ public partial class SharingJourneys : AcceptanceTest
         await dialog.ChooseAsync("named");
         await dialog.AddEmailAsync(TestUser.Alex.Email);
         await dialog.Save.ClickAsync();
-        await Expect(deck.SharingLevel).ToHaveTextAsync("1 named viewer");
+        await Expect(deck.SharingLevel).ToHaveTextAsync("Shared with 1 person");
 
         // Leave the deck page before swapping the session: a re-read it still has out (on join, or on the DeckChanged the
         // save publishes) could land after the swap and send the page away, aborting the next navigation.

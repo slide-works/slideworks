@@ -14,7 +14,7 @@ export function NotesPanel({ notes, size, onSmaller, onLarger }: Props) {
     <section
       data-testid="presenter-notes"
       aria-label="Notes"
-      className="grid min-w-0 content-start gap-2"
+      className="flex min-w-0 grow flex-col gap-2"
     >
       <h2 className="flex items-center gap-2 text-[11px] font-semibold tracking-[0.12em] text-[#94a3b8] uppercase">
         Notes
@@ -41,7 +41,7 @@ export function NotesPanel({ notes, size, onSmaller, onLarger }: Props) {
       </h2>
       <div
         data-testid="presenter-notes-body"
-        className="grid max-h-[50vh] min-h-36 gap-2 overflow-auto rounded-lg border border-[#1f2937] bg-[#111827] px-4 py-3 leading-normal"
+        className="grid max-h-[50vh] min-h-36 grow content-start gap-2 overflow-auto rounded-lg border border-[#1f2937] bg-[#111827] px-4 py-3 leading-normal"
         style={{ fontSize: `${size}px` }}
       >
         {notes ? (

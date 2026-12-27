@@ -56,6 +56,7 @@ test.describe('DevicesPanel', () => {
     await expect(dialog).toContainText('The app will need to sign in again.');
     expect(calls).toEqual([]);
 
+    await expect(dialog.getByTestId('profile-device-confirm')).toHaveClass(/\bbtn-danger\b/);
     await dialog.getByTestId('profile-device-confirm').click();
 
     await expect(dialog).toHaveCount(0);
@@ -166,4 +167,14 @@ test.describe('DevicesPanel', () => {
 
     await expect(page).toHaveScreenshot('profile-devices-sign-out.png', { maxDiffPixels: 200 });
   });
+});
+
+test('at 360 px with 200% text a device name keeps most of the panel', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await stubApi(page, { '/api/me': { json: me }, '/api/me/profile': { json: profile } });
+  await mount(<AppRoutes />, { hooksConfig: { route: '/profile' } });
+  await page.addStyleTag({ content: 'html { font-size: 200% }' });
+
+  const name = (await page.getByTestId('profile-device-name').first().boundingBox())!;
+  expect(name.width).toBeGreaterThan(150);
 });

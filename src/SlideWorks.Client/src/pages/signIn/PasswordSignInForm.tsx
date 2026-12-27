@@ -42,7 +42,7 @@ export function PasswordSignInForm({ returnTo }: { returnTo: string }) {
         type="button"
         data-testid={IDS.reveal}
         aria-expanded={false}
-        className="justify-self-start text-meta text-ink-muted underline hover:text-ink"
+        className="justify-self-center text-meta text-ink-muted underline hover:text-ink"
         onClick={() => setStep({ kind: 'open', error: null })}
       >
         Sign in with email
@@ -69,7 +69,11 @@ export function PasswordSignInForm({ returnTo }: { returnTo: string }) {
   const busy = step.kind !== 'open';
 
   return (
-    <form data-testid={IDS.form} className="grid gap-3" onSubmit={(event) => void submit(event)}>
+    <form
+      data-testid={IDS.form}
+      className="grid grid-cols-1 gap-3 text-left"
+      onSubmit={(event) => void submit(event)}
+    >
       <div className="grid gap-1">
         <label htmlFor="signin-email" className="text-meta font-medium text-ink">
           Email
@@ -115,7 +119,7 @@ export function PasswordSignInForm({ returnTo }: { returnTo: string }) {
       <button
         type="submit"
         data-testid={IDS.submit}
-        className="btn-ghost justify-self-start"
+        className="btn-ghost"
         disabled={busy}
         aria-busy={busy}
       >

@@ -107,11 +107,28 @@ public static class JsonShape
             problems.Add($"{Describe(path)}: the example array is empty; give it one element so its items can be checked");
             return;
         }
-        var first = example[0];
+        var item = ItemShape(example);
         foreach (var element in actual.EnumerateArray())
         {
-            Compare(element, first, path + "[]", rules, problems);
+            Compare(element, item, path + "[]", rules, problems);
         }
+    }
+
+    // What every item is checked against: the first example item, with each field it leaves null taken from the first
+    // item that fills it. In the deck page's change log an agent's entry has a tool and no avatar, a person's the reverse.
+    private static JsonElement ItemShape(JsonElement example)
+    {
+        var first = example[0];
+        if (first.ValueKind != JsonValueKind.Object)
+        {
+            return first;
+        }
+        var items = example.EnumerateArray().Where(item => item.ValueKind == JsonValueKind.Object).ToList();
+        return JsonSerializer.SerializeToElement(first.EnumerateObject().ToDictionary(
+            field => field.Name,
+            field => items
+                .Select(item => item.TryGetProperty(field.Name, out var value) ? value : field.Value)
+                .FirstOrDefault(value => value.ValueKind != JsonValueKind.Null, field.Value)));
     }
 
     private static string KindOf(JsonElement element) => element.ValueKind switch

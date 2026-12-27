@@ -12,7 +12,10 @@ test('numbered-cards renders the sample slide', async ({ mount, page }) => {
   await mount(render(sample(13)));
 
   const layout = page.getByTestId('layout-numbered-cards');
-  await expect(layout.getByTestId('numbered-cards-kicker')).toHaveText('Before you split a story');
+  // The sample slide is a deep dive: its pill shares the kicker's line.
+  await expect(layout.getByTestId('numbered-cards-kicker')).toHaveText(
+    'Deep diveBefore you split a story',
+  );
   await expect(layout.getByRole('heading', { level: 2 })).toHaveText(
     'Four questions, in this order',
   );

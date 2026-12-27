@@ -90,8 +90,14 @@ test.describe('PartsEditor', () => {
     await expect(page.getByTestId(PARTS_TEST_IDS.add)).toHaveCount(0);
     await expect(page.getByTestId(PARTS_TEST_IDS.findAnother)).toHaveCount(0);
     await expect(page.getByLabel('Prompt', { exact: true })).toHaveJSProperty('readOnly', true);
-    await page.getByRole('button', { name: 'View House deck rules' }).click();
+    const view = page.getByRole('button', { name: 'View House deck rules' });
+    await view.click();
+    // Over the page, not under the list, and closing gives focus back.
+    await expect(page.getByRole('dialog')).toBeInViewport();
     await expect(page.getByTestId(PAGES_TEST_IDS.viewPanel)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId(PAGES_TEST_IDS.viewPanel)).toHaveCount(0);
+    await expect(view).toBeFocused();
   });
 
   test('shows each page as Private or Public', async ({ mount, page }) => {

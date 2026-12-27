@@ -8,6 +8,7 @@ import type {
   LooksView,
 } from '../api/types';
 import { ModalDialog } from '../components/sharing/ModalDialog';
+import { ContrastMark } from './ContrastMark';
 import { TemplatePreview } from './TemplatePreview';
 import { OwnerTag, TemplateRow } from './TemplateRow';
 import { inGroups, paletteFor } from './templateLooks';
@@ -43,6 +44,26 @@ function lockedLabel(choice: Choice): string {
   const name =
     choice.template.lockedPalette === 'template' ? choice.template.label : choice.palette.label;
   return `${name} (set by the template)`;
+}
+
+// What the preview shows and what the template puts on its slides.
+function previewNote({ template, palette }: Choice): string {
+  const { chrome } = template;
+  const shown = [
+    chrome.tracker && 'tracker',
+    chrome.footer !== 'off' && 'footer',
+    chrome.progress && 'progress bar',
+  ]
+    .filter(Boolean)
+    .join(', ');
+  return [
+    `${template.label} · ${palette.label}.`,
+    shown && `${shown.charAt(0).toUpperCase()}${shown.slice(1)}.`,
+    chrome.deepDivesOnDivider && 'Dividers list deep dives.',
+    chrome.draft && 'Draft stamp on by default.',
+  ]
+    .filter(Boolean)
+    .join(' ');
 }
 
 const errorText = (error: unknown) =>
@@ -111,7 +132,11 @@ function OpenDialog({ onClose, onCreated, initialTemplate }: Omit<NewDeckDialogP
       widthClassName="max-w-4xl"
       onClose={onClose}
     >
-      <form className="grid max-h-[calc(100dvh-3rem)] gap-0 overflow-y-auto" onSubmit={create}>
+      {/* The scroll padding keeps a row chosen with the keys clear of the footer that stays in view. */}
+      <form
+        className="grid max-h-[calc(100dvh-3rem)] scroll-pb-28 gap-0 overflow-y-auto"
+        onSubmit={create}
+      >
         <header className="flex flex-wrap items-baseline gap-3 border-b border-edge px-5 py-3">
           <h2 id="new-deck-heading" className="text-base font-bold text-ink">
             New deck
@@ -217,12 +242,15 @@ function OpenDialog({ onClose, onCreated, initialTemplate }: Omit<NewDeckDialogP
                   <span
                     id="new-deck-palette-note"
                     data-testid="new-deck-palette-note"
-                    className="text-meta text-ink-muted"
+                    className={`text-meta ${
+                      !locked && choice.palette.contrast.pass ? 'text-ok' : 'text-ink-muted'
+                    }`}
                   >
+                    {!locked && choice.palette.contrast.pass && <ContrastMark pass />}
                     {locked
                       ? `The ${choice.template.label} template locks its palette.`
                       : choice.palette.contrast.pass
-                        ? 'All pairs pass.'
+                        ? 'Built-in palette. All pairs pass.'
                         : `Lowest pair: ${choice.palette.contrast.lowest.pair}.`}
                   </span>
                 </label>
@@ -234,14 +262,14 @@ function OpenDialog({ onClose, onCreated, initialTemplate }: Omit<NewDeckDialogP
             <TemplatePreview
               template={choice.template}
               palette={choice.palette}
-              note={`${choice.template.label} · ${choice.palette.label}`}
+              note={previewNote(choice)}
               noteTestId="new-deck-preview-note"
             />
           )}
         </div>
 
-        <footer className="flex flex-wrap items-center gap-2 border-t border-edge px-5 py-3">
-          {error && (
+        <footer className="sticky bottom-0 flex flex-wrap items-center gap-2 border-t border-edge bg-panel px-5 py-3">
+          {error ? (
             <p
               id="new-deck-error"
               role="alert"
@@ -250,24 +278,28 @@ function OpenDialog({ onClose, onCreated, initialTemplate }: Omit<NewDeckDialogP
             >
               {error}
             </p>
+          ) : (
+            <p className="mr-auto text-meta text-ink-muted">Both can be changed later.</p>
           )}
-          <span className="ml-auto" />
-          <button
-            type="button"
-            data-testid="new-deck-cancel"
-            className="btn-ghost"
-            onClick={onClose}
-          >
-            Cancel
-          </button>
-          <button
-            type="submit"
-            data-testid="new-deck-create"
-            className="btn-primary py-1.5"
-            disabled={saving || choice === null}
-          >
-            Create deck
-          </button>
+          {/* The two buttons wrap together, never one alone. */}
+          <span className="ml-auto flex gap-2">
+            <button
+              type="button"
+              data-testid="new-deck-cancel"
+              className="btn-ghost"
+              onClick={onClose}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              data-testid="new-deck-create"
+              className="btn-primary py-1.5"
+              disabled={saving || choice === null}
+            >
+              Create deck
+            </button>
+          </span>
         </footer>
       </form>
     </ModalDialog>

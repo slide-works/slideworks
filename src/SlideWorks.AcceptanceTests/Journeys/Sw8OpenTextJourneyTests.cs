@@ -51,7 +51,8 @@ public class Sw8OpenTextJourneyTests : AcceptanceTest
         {
             await Expect(phone.Guest.Slide).ToHaveAttributeAsync("data-slide", $"{WALL}", new() { Timeout = PUSH_TIMEOUT });
             await Expect(phone.Card.Question).ToHaveTextAsync(QUESTION, new() { Timeout = PUSH_TIMEOUT });
-            await Expect(phone.Card.Submit).ToBeEnabledAsync(new() { Timeout = PUSH_TIMEOUT });
+            // Send is off until the guest has typed something; each click below waits for it to come on.
+            await Expect(phone.Card.Submit).ToBeDisabledAsync();
         }
 
         await first.Card.Box.FillAsync(ANSWER);
@@ -94,6 +95,7 @@ public class Sw8OpenTextJourneyTests : AcceptanceTest
         await second.Card.Box.FillAsync(TooLong);
 
         await Expect(second.Card.Box).ToHaveValueAsync(TooLong[..200]);
+        await Expect(second.Card.Submit).ToBeEnabledAsync();
         (await second.Guest.Root.Page.EvaluateAsync<bool>(SETTLE)).ShouldBeTrue();
         await Expect(second.Card.Error).ToHaveCountAsync(0);
         await Expect(second.Card.Mine).ToHaveCountAsync(0);

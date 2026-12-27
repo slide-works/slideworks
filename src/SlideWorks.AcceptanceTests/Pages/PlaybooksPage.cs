@@ -43,6 +43,11 @@ public sealed class PlaybooksPage(IPage page)
 
     public static ILocator TemplateTagOf(ILocator row) => row.GetByTestId("playbook-template-tag");
 
+    public static ILocator TemplateSwatchOf(ILocator row) => row.GetByTestId("playbook-template-swatch");
+
+    // The number on a library tab, "playbooks" or "pages".
+    public ILocator TabCount(string tab) => page.GetByTestId($"playbooks-tab-count-{tab}");
+
     public static ILocator OpenOf(ILocator row) => row.GetByTestId("playbook-row-open");
 
     // The Parts cell ("2 pages + own text"), its "{k} missing" mark, and the sharing and access pills of a row.
@@ -51,6 +56,9 @@ public sealed class PlaybooksPage(IPage page)
     public static ILocator FilesOf(ILocator row) => row.GetByTestId("playbook-row-files");
 
     public static ILocator MissingOf(ILocator row) => row.GetByTestId("playbook-row-missing");
+
+    // The same warning under the name, shown from 768 to 1023 px where the Parts column is hidden.
+    public static ILocator MissingUnderNameOf(ILocator row) => row.GetByTestId("playbook-row-missing-narrow");
 
     public static ILocator VisibilityOf(ILocator row) => row.GetByTestId("playbook-row-visibility");
 

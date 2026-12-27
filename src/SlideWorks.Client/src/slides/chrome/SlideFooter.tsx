@@ -31,8 +31,9 @@ export function SlideFooter({ number, total, deckTitle, meta, logoUrl, draft }: 
   return (
     <div className="sw-footer" data-testid="slide-footer">
       <span className="sw-footer-text" data-testid="slide-footer-text">
-        <b>{number}</b> / {total} · {deckTitle}
-        {meta === null ? null : ` · ${meta}`}
+        <b>{number}</b> / {total}
+        {deckTitle === '' ? null : ` · ${deckTitle}`}
+        {meta === null || meta === '' ? null : ` · ${meta}`}
       </span>
       <span className="sw-footer-end" data-testid="slide-footer-end">
         {draft ? (

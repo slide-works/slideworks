@@ -260,11 +260,12 @@ public class OpenResponseLimitTests : ApiTestFixture
         round.ClosedAt.ShouldNotBeNull();
         (await TextsAsync(opened)).ShouldBe(["Calm"]);
         var sent = await ClosedEventAsync(owner, eventType);
-        while (sent.GetProperty(list).GetArrayLength() == 0)
+        // The close's own event reads the round and then its answers, so it can carry the answer under the revision from
+        // before it. The answer's event follows with both.
+        while (sent.GetProperty(list).GetArrayLength() == 0 || sent.GetProperty("revision").GetInt32() != round.Revision)
         {
             sent = await ClosedEventAsync(owner, eventType);
         }
-        sent.GetProperty("revision").GetInt32().ShouldBe(round.Revision);
         var view = await (await guest.GetPathAsync($"/api/join/{live.Code}/slides/{SLIDE}/response")).Content.ReadFromJsonAsync<JsonElement>();
         view.GetProperty("phase").GetString().ShouldBe("closed");
         view.ToString().ShouldContain("Calm");

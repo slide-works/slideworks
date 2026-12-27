@@ -4,7 +4,8 @@ import { Avatar } from '../Avatar';
 import { countOf } from './countOf';
 import { FULL_EMAIL, PeopleField } from './PeopleField';
 import { PersonRow, type PersonEntry } from './PersonRow';
-import { typedPerson } from './shareListRequest';
+import { Refusal } from './Refusal';
+import { refusalWords, typedPerson } from './shareListRequest';
 import { alsoNote, personRemovedNote, teamOf, teamRemovedNote } from './teamNotes';
 import { TeamRow, type TeamEntry } from './TeamRow';
 import { optionId, TeamSuggestions } from './TeamSuggestions';
@@ -164,7 +165,7 @@ export function ShareList({
   return (
     <section
       aria-labelledby="sharing-people-heading"
-      className="@container grid gap-2 px-[18px] pb-3"
+      className="@container grid grid-cols-1 gap-2 px-[18px] pb-3"
     >
       <h3 id="sharing-people-heading" className="text-sm font-semibold text-ink">
         {withTeams ? 'People and teams' : 'People'}{' '}
@@ -222,22 +223,20 @@ export function ShareList({
         </p>
       )}
       {error && (
-        <p
-          id="sharing-people-error"
-          role="alert"
-          data-testid="sharing-error"
-          className="text-meta text-bad"
-        >
-          {error}
-        </p>
+        <Refusal>
+          <b>Not shared.</b>
+          <p id="sharing-people-error" role="alert" data-testid="sharing-error">
+            {refusalWords(error)}
+          </p>
+        </Refusal>
       )}
       <ul
         aria-label={`${withTeams ? 'People and teams' : 'People'} on this ${noun}`}
-        className="divide-y divide-edge"
+        className="divide-y divide-edge rounded-panel border border-edge"
       >
-        <li data-testid="sharing-owner" className="flex items-center gap-2.5 py-1.5">
+        <li data-testid="sharing-owner" className="flex items-center gap-2.5 px-2.5 py-1.5">
           <Avatar avatar={owner.avatar} testId="sharing-owner-avatar" />
-          <div className="min-w-0 flex-1 text-meta">
+          <div className="min-w-0 flex-1 text-meta @max-[430px]:wrap-anywhere @max-[430px]:[&_*]:whitespace-normal">
             <b className="block truncate text-ink">{owner.name} (you)</b>
             <span className="block truncate text-ink-muted">{owner.email}</span>
           </div>

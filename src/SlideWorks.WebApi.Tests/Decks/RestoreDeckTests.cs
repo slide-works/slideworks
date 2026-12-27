@@ -65,6 +65,8 @@ public class RestoreDeckTests : ApiTestFixture
         trash.GetProperty("decks").EnumerateArray().Select(row => row.GetProperty("title").GetString())
             .ShouldBe(listed.Select(id => titles[id.ShouldNotBeNull()]));
         trash.GetProperty("decks").EnumerateArray().ShouldAllBe(row => !string.IsNullOrWhiteSpace(row.GetProperty("deletedLabel").GetString()));
+        trash.GetProperty("decks").EnumerateArray().Select(row => row.GetProperty("deletedLabel").GetString())
+            .ShouldAllBe(label => label!.StartsWith("Deleted ", StringComparison.Ordinal));
         IsError(result).ShouldBeFalse(result.GetRawText());
         var wireTrash = result.GetProperty("structuredContent");
         JsonShape.AssertMatches(wireTrash, "decks-trash.json", ScreenShapes.DecksTrash);

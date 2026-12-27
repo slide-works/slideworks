@@ -2,10 +2,6 @@
    The headline stays left of it, and the band is two headline lines tall, so the body starts below the ring. The height
    is on the band, not on the headline, which useFitText measures. */
 
-.timed {
-  position: relative;
-}
-
 .band {
   min-height: 138px;
 }

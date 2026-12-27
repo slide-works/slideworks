@@ -238,7 +238,26 @@ test('shows a refused dot list beside the dots', async ({ mount, page }) => {
   await expect(group.getByRole('button', { name: 'bad' })).toBeFocused();
 });
 
+test('a field reached with the keyboard is not left under the sticky header', async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 500 });
+  const { tab } = await open(page, mount, [templateEditor]);
+  const before = tab.getByRole('button', { name: 'Remove the dark logo' });
+  await tab.getByRole('checkbox', { name: /Show the dark logo/ }).focus();
+  await before.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - 10));
+
+  await page.keyboard.press('Shift+Tab');
+
+  await expect(before).toBeFocused();
+  const header = (await page.locator('[data-app-header]').boundingBox())!;
+  expect((await before.boundingBox())!.y).toBeGreaterThanOrEqual(header.y + header.height);
+});
+
 test('screenshot: logo and art tab', async ({ mount, page }) => {
+  // Taller than the panel, so the sticky header never covers its heading.
+  await page.setViewportSize({ width: 1280, height: 1100 });
   const { tab } = await open(page, mount, [templateEditor]);
   await expect(tab.getByRole('img', { name: /Logo on dark slides/ })).toBeVisible();
   await expect(tab).toHaveScreenshot('logo-art-tab.png');

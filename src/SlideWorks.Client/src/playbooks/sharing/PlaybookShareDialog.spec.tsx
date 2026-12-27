@@ -86,6 +86,14 @@ test.describe('PlaybookShareDialog', () => {
     await expect(dialog.getByRole('button', { name: 'Copy link' })).toBeVisible();
   });
 
+  test('with nobody listed Private says nothing of people below', async ({ mount, page }) => {
+    const { dialog } = await open(mount, page, {
+      getSharing: { status: 200, json: { ...itemSharing, people: [], teams: [] } },
+    });
+    await expect(dialog).toContainText('Only you, and agents signed in as you.');
+    await expect(dialog).not.toContainText("can't open it until you switch back");
+  });
+
   const LEVELS = [
     { name: 'Private', sent: { level: 'private' } },
     { name: 'Public', sent: { level: 'public', everyone: 'read' } },
@@ -259,7 +267,9 @@ test.describe('PlaybookShareDialog', () => {
     const error = 'teams: that team is no longer in Team directory';
     const { dialog } = await open(mount, page, { putSharing: { status: 400, json: { error } } });
     await save(dialog);
-    await expect(dialog.getByTestId('sharing-error')).toHaveText(error);
+    await expect(dialog.getByTestId('sharing-error')).toHaveText(
+      'That team is no longer in Team directory',
+    );
     await expect(dialog.getByTestId('sharing-email-input')).toBeFocused();
     await expect(dialog.getByTestId('sharing-team')).toHaveCount(1);
   });

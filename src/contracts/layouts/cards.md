@@ -15,6 +15,7 @@ Surface: either. Steps: one per `cards` item when `reveal` is `one-by-one`.
 | `cards[].image.image` | text | yes | up to 64 chars | The image id that upload_image returned |
 | `cards[].image.alt` | text | yes | up to 500 chars | What the image shows, for screen readers |
 | `cards[].badge` | block `badge` | no | up to 36 chars |  |
+| `cards[].badgeTone` | `good` or `warn` or `bad` or `info` | no |  | The badge's colour; left out, it takes the accent |
 | `cards[].title` | text | yes | up to 70 chars |  |
 | `cards[].text` | text | yes | up to 140 chars |  |
 | `cards[].chips` | list of block `chip` | no | 0–4 items; each up to 24 chars | Optional. May be empty |

@@ -171,6 +171,35 @@ test('OpenAnswerCard_WhenTheSubmitIsStored_ShouldShowTheAnswer', async ({ mount,
   await expect(box).toBeFocused();
 });
 
+test('WordCard_ShouldSayWhatToTypeAndSendOnlyOnceSomethingIs', async ({ mount, page }) => {
+  await stubOpenResponses(page, { slide: 3, view: wordsView([]) });
+  await mount(<WordCard code="482913" slide={3} status="live" presenter="Sam" />);
+  const card = page.getByTestId(IDS.wordCard);
+
+  await expect(card).toContainText('Word cloud');
+  await expect(card).toContainText('Up to 3 words, 25 characters each.');
+  await expect(card).toContainText('Private: Sam can’t see who sent what');
+  await expect(card.getByPlaceholder('Word 1')).toBeVisible();
+  await expect(page.getByTestId(IDS.submit)).toBeDisabled();
+  await page.getByTestId(IDS.input).first().fill('Calm');
+  await expect(page.getByTestId(IDS.submit)).toBeEnabled();
+});
+
+test('OpenAnswerCard_ShouldSayWhatToTypeAndSendOnlyOnceSomethingIs', async ({ mount, page }) => {
+  await stubOpenResponses(page, { slide: 3, view: textView('') });
+  await mount(<OpenAnswerCard code="482913" slide={3} status="live" presenter="Sam" />);
+  const card = page.getByTestId(IDS.answerCard);
+
+  await expect(card).toContainText('Open question');
+  await expect(card).toContainText('Up to 200 characters.');
+  await expect(card.getByPlaceholder('Type your answer')).toBeVisible();
+  await expect(page.getByTestId(IDS.submit)).toBeDisabled();
+  await page.getByTestId(IDS.input).fill('  ');
+  await expect(page.getByTestId(IDS.submit)).toBeDisabled();
+  await page.getByTestId(IDS.input).fill('Ship it');
+  await expect(page.getByTestId(IDS.submit)).toBeEnabled();
+});
+
 const view = guestView('live');
 
 const on = (layout: 'word-cloud' | 'open-text'): AudienceCurrent =>
@@ -232,12 +261,13 @@ test('WordCard_WhenTheHubOpensADraftRound_ShouldSendForThatRoundAndCloseWithIt',
 
   const open: WordCloudEvent = { ...ROUND, type: 'wordCloud', slide: 3, guests: 0, words: [] };
   hub.pushWordCloud({ ...open, revision: 1 });
-  await expect(page.getByTestId(IDS.submit)).toBeEnabled();
   await page.getByTestId(IDS.input).first().fill('Calm');
+  await expect(page.getByTestId(IDS.submit)).toBeEnabled();
   await page.getByTestId(IDS.submit).click();
   await expect(page.getByTestId(IDS.mineEntry)).toHaveText(['Calm']);
   expect(stub.sends).toEqual([{ round: 'round_1', revision: 1, words: ['Calm'] }]);
 
+  await page.getByTestId(IDS.input).first().fill('Busy');
   hub.pushWordCloud({ ...open, phase: 'closed', revision: 2 });
   await expect(page.getByTestId(IDS.submit)).toBeDisabled();
   await expect(page.getByTestId(IDS.mineEntry)).toHaveText(['Calm']);
@@ -297,8 +327,8 @@ test('WordCard_WhenTheHubOpensTheRoundDuringTheFirstRead_ShouldSendForTheOpenRou
   await expect(page.getByTestId(IDS.roomEntry)).toHaveText(['Ready']);
   first.release();
 
-  await expect(page.getByTestId(IDS.submit)).toBeEnabled();
   await page.getByTestId(IDS.input).first().fill('Calm');
+  await expect(page.getByTestId(IDS.submit)).toBeEnabled();
   await page.getByTestId(IDS.submit).click();
   await expect(page.getByTestId(IDS.mineEntry)).toHaveText(['Calm']);
   expect(stub.sends).toEqual([{ round: 'round_1', revision: 1, words: ['Calm'] }]);

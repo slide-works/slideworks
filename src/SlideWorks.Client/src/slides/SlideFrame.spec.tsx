@@ -392,7 +392,8 @@ test('a deep dive shows the pill and the deep-dive top bar', async ({ mount, pag
   const frame = page.getByTestId('slide-frame');
   await expect(page.getByTestId('deep-dive-pill')).toHaveCount(0);
   const accent = await tokenColour(page, '--sw-accent');
-  expect(await frame.evaluate((e) => getComputedStyle(e, '::before').backgroundColor)).toBe(accent);
+  await expect(page.getByTestId('top-bar')).toHaveCSS('background-color', accent);
+  expect(await frame.evaluate((e) => getComputedStyle(e, '::before').content)).toBe('none');
 
   await component.update(slide({ deepDive: true }));
   await expect(frame).toHaveAttribute('data-deep-dive', 'true');

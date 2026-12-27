@@ -9,6 +9,8 @@ export type FitBudget = {
   floor: number;
   // At most this many lines of `lineHeight` × the font size.
   lines?: number;
+  // Fewer lines to keep to when some size down to the floor does: `lines` is then the fallback.
+  preferLines?: number;
   // The element's line height as a multiple of its font size (default 1).
   lineHeight?: number;
   // At most this tall, in canvas px, read from the layout on each fit. Pass a
@@ -73,7 +75,7 @@ function fitsParentWidth(element: HTMLElement, parent: HTMLElement): boolean {
 // measure that starts a load is seen here. Don't drop the check for a single
 // wait at mount: a box shown later would keep its fallback-font fit.
 export function useFitText(ref: RefObject<HTMLElement | null>, budget: FitBudget, text: string) {
-  const { start, floor, lines, lineHeight = 1, maxHeight, width = false } = budget;
+  const { start, floor, lines, preferLines, lineHeight = 1, maxHeight, width = false } = budget;
 
   useLayoutEffect(() => {
     const element = ref.current;
@@ -85,11 +87,11 @@ export function useFitText(ref: RefObject<HTMLElement | null>, budget: FitBudget
     // Set while a fit waits for fonts to load; one wait at a time.
     let waitingForFonts = false;
 
-    const fits = (size: number) => {
+    const fits = (size: number, most = lines) => {
       element.style.fontSize = `${size}px`;
       const height = element.offsetHeight;
       // One px of slack for the rounding in offsetHeight.
-      if (lines !== undefined && height > lines * lineHeight * size + 1) return false;
+      if (most !== undefined && height > most * lineHeight * size + 1) return false;
       if (maxHeight !== undefined && height > maxHeight(element)) return false;
       if (width && element.parentElement !== null) {
         return fitsParentWidth(element, element.parentElement);
@@ -108,7 +110,15 @@ export function useFitText(ref: RefObject<HTMLElement | null>, budget: FitBudget
       }
       waiting?.disconnect();
       waiting = null;
-      element.style.fontSize = `${largestFit(start, floor, fits)}px`;
+      let size =
+        preferLines === undefined
+          ? undefined
+          : largestFit(start, floor, (s) => fits(s, preferLines));
+      // The floor is what largestFit answers when nothing fits, so it is checked.
+      if (size === undefined || !fits(size, preferLines)) {
+        size = largestFit(start, floor, (s) => fits(s));
+      }
+      element.style.fontSize = `${size}px`;
       if (document.fonts.status === 'loading' && !waitingForFonts) {
         waitingForFonts = true;
         void document.fonts.ready.then(() => {
@@ -123,5 +133,5 @@ export function useFitText(ref: RefObject<HTMLElement | null>, budget: FitBudget
       active = false;
       waiting?.disconnect();
     };
-  }, [ref, text, start, floor, lines, lineHeight, maxHeight, width]);
+  }, [ref, text, start, floor, lines, preferLines, lineHeight, maxHeight, width]);
 }

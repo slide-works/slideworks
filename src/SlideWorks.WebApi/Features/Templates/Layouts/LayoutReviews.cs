@@ -22,6 +22,7 @@ public static class LayoutReviews
         var tree = Json(LayoutTreeJson.Write(compiled.Tree));
         return new LayoutReviewView(
             compiled.Name,
+            compiled.Description,
             layout.AssetId,
             layout.Approved,
             compiled.Surface,

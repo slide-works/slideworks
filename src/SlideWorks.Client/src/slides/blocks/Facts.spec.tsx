@@ -61,3 +61,8 @@ test('screenshot: facts block', async ({ mount }) => {
   );
   await expect(component).toHaveScreenshot('block-facts.png');
 });
+
+test('tiles have the card shadow', async ({ mount, page }) => {
+  await mount(host([tile(1), tile(2)]));
+  await expect(page.getByTestId('facts-tile').first()).not.toHaveCSS('box-shadow', 'none');
+});

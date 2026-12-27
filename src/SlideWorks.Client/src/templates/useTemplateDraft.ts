@@ -42,6 +42,8 @@ export type TemplateDraft = {
   change(patch: Partial<TemplateManifest>): Promise<ChangeOutcome>;
   // Reads the editor view again (after an upload or a publish).
   reload(): Promise<void>;
+  // Puts the draft back to the latest published version, after the saves already queued. Throws when refused.
+  discard(): Promise<void>;
 };
 
 // The template editor's one draft: GET /api/templates/{id}, then PUT with the revision on each
@@ -159,5 +161,27 @@ export function useTemplateDraft(id: string): TemplateDraft {
     [id, accept, enqueue],
   );
 
-  return { load, saving: pending > 0, saveError, change, reload };
+  const discard = useCallback(
+    () =>
+      enqueue(async () => {
+        const current = latest.current;
+        if (current?.forId !== id) throw new Error(NOT_LOADED);
+        accept(await templatesApi.discardDraft(id, current.draft.revision));
+        setSaveError(null);
+      }),
+    [id, accept, enqueue],
+  );
+
+  // Coming back to the tab: the template may have been published or changed elsewhere since. A read
+  // that fails says nothing: the person asked for nothing and nothing of theirs is unsaved.
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible' || latest.current === null) return;
+      void enqueue(() => templatesApi.get(id).then(accept, () => undefined));
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [id, accept, enqueue]);
+
+  return { load, saving: pending > 0, saveError, change, reload, discard };
 }

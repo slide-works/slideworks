@@ -13,7 +13,10 @@
       "deckCount": 3,
       "updatedLabel": "2 min ago",
       "sharing": "named",
-      "owner": null
+      "owner": null,
+      "draftWaiting": false,
+      "checksLeft": 0,
+      "viewerCount": 4
     },
     {
       "id": "tpl_Bq7mXr2Vc9Hd",
@@ -28,7 +31,10 @@
       "deckCount": 0,
       "updatedLabel": "yesterday",
       "sharing": "private",
-      "owner": null
+      "owner": null,
+      "draftWaiting": false,
+      "checksLeft": 2,
+      "viewerCount": 0
     }
   ],
   "shared": [
@@ -45,7 +51,10 @@
       "deckCount": 1,
       "updatedLabel": "12 Nov 2026",
       "sharing": "link",
-      "owner": "Mira Okafor"
+      "owner": "Mira Okafor",
+      "draftWaiting": false,
+      "checksLeft": 0,
+      "viewerCount": 0
     }
   ],
   "builtIn": [
@@ -62,7 +71,10 @@
       "deckCount": 5,
       "updatedLabel": "16 Nov 2026",
       "sharing": "private",
-      "owner": null
+      "owner": null,
+      "draftWaiting": false,
+      "checksLeft": 0,
+      "viewerCount": 0
     }
   ]
 }

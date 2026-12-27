@@ -39,6 +39,7 @@ test('ClearTalk_WhenConfirmed_ShouldPostAndGoToLogTab', async ({ mount, page }) 
   await expect(page.getByTestId(IDS.clearDialog)).toContainText(
     "Clear the text of this talk? Timings and models stay. This can't be undone.",
   );
+  await expect(page.getByTestId(IDS.clearConfirm)).toHaveClass(/\bbtn-danger\b/);
   await page.getByTestId(IDS.clearConfirm).click();
 
   await expect(page.getByTestId('location')).toHaveText('/admin/translations?tab=log');

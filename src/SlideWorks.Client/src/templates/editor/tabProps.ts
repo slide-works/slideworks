@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import type { EditorTab, TemplateEditorView, TemplateManifest } from '../types';
 import type { ChangeOutcome } from '../useTemplateDraft';
 
@@ -11,7 +12,24 @@ export type EditorTabProps = {
   change(patch: Partial<TemplateManifest>): Promise<ChangeOutcome>;
   reload(): Promise<void>;
   saving: boolean;
+  // Says whether the tab still shows a typed value the server refused: Publish waits for it.
+  hold?(held: boolean): void;
+  // A refusal came for a value the box no longer holds: the frame's alert about it goes.
+  dropRefusal?(): void;
 };
+
+// Whether the box has moved on from the text that was sent, so that its refusal marks nothing.
+// A box that is not on screen has not: the refusal is still the only word on it.
+export function movedOn(boxId: string, stillSent: (text: string) => boolean): boolean {
+  const box = document.getElementById(boxId) as HTMLInputElement | HTMLTextAreaElement | null;
+  return box !== null && !stillSent(box.value);
+}
+
+export function useHold(hold: EditorTabProps['hold'], held: boolean) {
+  useEffect(() => hold?.(held), [hold, held]);
+  // A tab that closes drops what was typed, so it holds nothing back.
+  useEffect(() => () => hold?.(false), [hold]);
+}
 
 // The open tab is the `tab` search parameter of /templates/:id/edit.
 export const TAB_PARAM = 'tab';

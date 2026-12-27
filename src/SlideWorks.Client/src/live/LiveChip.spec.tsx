@@ -276,7 +276,8 @@ test('LiveChip follows the deck ending from another window', async ({ mount, pag
   await expect(page.getByTestId('live-chip-go-live')).toBeVisible();
 });
 
-test('LiveChip touch targets are at least 48px', async ({ mount, page }) => {
+test('LiveChip touch targets are at least 48px on a phone', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
   await stubDeckHub(page, hubOptions);
   await stubLive(page, idle);
   await mount(chip(true));
@@ -286,6 +287,19 @@ test('LiveChip touch targets are at least 48px', async ({ mount, page }) => {
     expect(box?.height).toBeGreaterThanOrEqual(48);
     expect(box?.width).toBeGreaterThanOrEqual(48);
   }
+});
+
+test('LiveChip_WhenOnALaptop_ShouldGiveEveryControlOneHeight', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await stubDeckHub(page, hubOptions);
+  await stubLive(page, idle);
+  await mount(chip(true));
+  await page.getByTestId('live-chip-go-live').click();
+  for (const id of ['live-chip-join-bar', CAPTIONS_TEST_IDS.liveChipToggle, 'live-chip-end']) {
+    expect((await page.getByTestId(id).boundingBox())?.height).toBe(36);
+  }
+  const pill = page.getByTestId('live-chip').getByRole('group');
+  expect((await pill.boundingBox())?.height).toBe(36);
 });
 
 for (const failure of [500, 'network'] as const) {

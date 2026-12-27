@@ -175,7 +175,7 @@ public sealed class PlaybookParts(AppDbContext db, IPageAccess pageAccess, IPage
             orderby part.Position
             select new ReadRow(
                 part.Kind, part.PageId, part.PageName, page.ShortName, page.Name, (Guid?)page.OwnerId, owner.Name, (Visibility?)page.Visibility,
-                (long?)page.Revision, page.Text, page.DeletedAt, page.VisibilityChangedAt)).ToListAsync();
+                (long?)page.Revision, page.Text, page.DeletedAt, page.VisibilityChangedAt, page.Purpose)).ToListAsync();
         if (rows.Count == 0)
         {
             return [OwnText(prompt)];
@@ -203,7 +203,7 @@ public sealed class PlaybookParts(AppDbContext db, IPageAccess pageAccess, IPage
         var ownerName = row.OwnerId == me ? null : row.OwnerName;
         if (visible)
         {
-            return new ResolvedPart(PlaybookPartKind.Page, row.PageId, row.ShortName, row.Name, row.OwnerId, ownerName, row.Visibility, row.Revision, row.Text, null);
+            return new ResolvedPart(PlaybookPartKind.Page, row.PageId, row.ShortName, row.Name, row.OwnerId, ownerName, row.Visibility, row.Revision, row.Text, null, row.Purpose);
         }
         var since = row.DeletedAt ?? row.VisibilityChangedAt;
         if (ownsPlaybook && row.PageName is { } name && since is { } when)
@@ -227,7 +227,7 @@ public sealed class PlaybookParts(AppDbContext db, IPageAccess pageAccess, IPage
         var held = missing is null ? counts[part.PageId!] : null;
         return new PlaybookPartView(
             PlaybookPartKind.Page, part.PageId, part.ShortName, part.Name, part.OwnerName, part.Visibility, part.Revision, part.Text?.Length, missing,
-            held?.Count, held?.Latest is { } latest ? dates.Ago(latest) : null);
+            held?.Count, held?.Latest is { } latest ? dates.Ago(latest) : null, part.Purpose);
     }
 
     private static PlaybookRefusedException Invalid(string message) => Refuse(PlaybookErrorCodes.PARTS_INVALID, message);
@@ -238,5 +238,5 @@ public sealed class PlaybookParts(AppDbContext db, IPageAccess pageAccess, IPage
 
     private sealed record ReadRow(
         PlaybookPartKind Kind, string? PageId, string? PageName, string? ShortName, string? Name, Guid? OwnerId, string? OwnerName,
-        Visibility? Visibility, long? Revision, string? Text, DateTimeOffset? DeletedAt, DateTimeOffset? VisibilityChangedAt);
+        Visibility? Visibility, long? Revision, string? Text, DateTimeOffset? DeletedAt, DateTimeOffset? VisibilityChangedAt, string? Purpose);
 }

@@ -370,6 +370,7 @@ test('a live qa slide with questions open does not say "Questions are off" or "N
   const slide = page.getByTestId(GUEST_TEST_IDS.slide);
   await expect(slide.getByTestId(QA.slide)).toHaveCount(1);
   await expect(slide.getByTestId(QA.title)).toHaveText('Questions from the room');
+  await expect(page.getByRole('button', { name: 'Go to questions' })).toBeVisible();
   await expect(slide.getByTestId(QA.off)).toHaveCount(0);
   await expect(slide.getByTestId(QA.notLive)).toHaveCount(0);
   await expect(slide.getByTestId(QA.notLivePill)).toHaveCount(0);
@@ -499,12 +500,15 @@ test('puts the sideways hint off while a question is on, and brings it back afte
   await expect(hintOf(page)).toBeVisible();
 });
 
-test('keeps the sideways hint on a poll', async ({ mount, page }) => {
+test('puts the sideways hint off while a poll is open', async ({ mount, page }) => {
   const hub = await guestPageAt(page, mount);
 
   hub.pushActivity(pollActivity());
 
   await expect(page.getByRole('region', { name: 'Poll' })).toBeVisible();
+  await expect(hintOf(page)).toBeHidden();
+
+  hub.pushActivity(pollActivity('closed'));
   await expect(hintOf(page)).toBeVisible();
 });
 

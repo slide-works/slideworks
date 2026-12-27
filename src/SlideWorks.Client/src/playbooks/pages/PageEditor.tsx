@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
+import { EditorLayout, NewTitleRow } from '../editor/EditorLayout';
 import { getPage } from './api';
 import { PageAboutCard } from './editor/PageAboutCard';
 import { PageEditorHeader } from './editor/PageEditorHeader';
@@ -48,6 +49,9 @@ function LoadedEditor({ id }: { id: string | null }) {
   const isNew = id === null;
   const [view, setView] = useState<PageEditorView>(EMPTY);
   const nameRef = useRef<HTMLInputElement>(null);
+  // The title row's place for the form's buttons, and whether there is anything to save.
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const [dirty, setDirty] = useState(false);
   const [load, setLoad] = useState<Load>(isNew ? { kind: 'loaded' } : { kind: 'loading' });
 
   useEffect(() => {
@@ -84,11 +88,24 @@ function LoadedEditor({ id }: { id: string | null }) {
     );
   }
 
+  const actions = <span ref={setSlot} className="contents" />;
   return (
-    <div data-testid={PAGES_TEST_IDS.editorPage}>
-      {!isNew && (
+    <div data-testid={PAGES_TEST_IDS.editorPage} className="grid grid-cols-1 gap-4">
+      {isNew ? (
+        <NewTitleRow
+          back={
+            <Link to="/playbooks/pages" className="text-meta text-ink-muted">
+              ← Pages
+            </Link>
+          }
+          title="New page"
+          actions={actions}
+        />
+      ) : (
         <PageEditorHeader
           view={view}
+          dirty={dirty}
+          actions={actions}
           onShared={refreshShared}
           onUsedInChanged={refreshUsedIn}
           onRename={() => {
@@ -97,10 +114,26 @@ function LoadedEditor({ id }: { id: string | null }) {
           }}
         />
       )}
-      {!isNew && !view.canEdit && <PageReadOnlyBanner view={view} />}
-      <PageForm view={view} isNew={isNew} onSaved={setView} nameRef={nameRef} />
-      {!isNew && <PageUsedInCard view={view} />}
-      <PageAboutCard view={view} />
+      <EditorLayout
+        cards={
+          <>
+            {!isNew && <PageUsedInCard view={view} />}
+            <PageAboutCard view={view} />
+          </>
+        }
+      >
+        {!isNew && !view.canEdit && (
+          <PageReadOnlyBanner view={view} onUsedInChanged={refreshUsedIn} />
+        )}
+        <PageForm
+          view={view}
+          isNew={isNew}
+          onSaved={setView}
+          nameRef={nameRef}
+          actionsSlot={slot}
+          onDirty={setDirty}
+        />
+      </EditorLayout>
     </div>
   );
 }

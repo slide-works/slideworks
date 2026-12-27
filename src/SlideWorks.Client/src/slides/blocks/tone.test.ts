@@ -7,11 +7,11 @@ describe('tonePair', () => {
     ['accent', 'soft', 'accent-light', 'accent-dark'],
     ['positive', 'soft', 'good-soft', 'good-ink'],
     ['negative', 'soft', 'bad-soft', 'bad-ink'],
-    ['inverse', 'soft', 'night', 'night-ink'],
+    ['inverse', 'soft', 'inverse-surface', 'night-ink'],
     ['accent', 'solid', 'panel-accent', 'panel-accent-ink'],
     ['positive', 'solid', 'panel-positive', 'panel-positive-ink'],
     ['negative', 'solid', 'panel-negative', 'panel-negative-ink'],
-    ['inverse', 'solid', 'panel-inverse', 'panel-inverse-ink'],
+    ['inverse', 'solid', 'inverse-panel', 'inverse-panel-ink'],
   ])('%s %s is %s with %s', (tone, fill, surface, ink) => {
     expect(tonePair(tone, fill)).toEqual({ surface, ink });
   });
@@ -64,7 +64,7 @@ describe('toneRule', () => {
     ['accent', 'accent'],
     ['positive', 'good'],
     ['negative', 'bad'],
-    ['inverse', 'night'],
+    ['inverse', 'inverse-rule'],
     ['info', 'accent'],
     ['good', 'good'],
     ['bad', 'bad'],

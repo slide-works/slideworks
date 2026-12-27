@@ -332,3 +332,27 @@ test('PortraitHint_WhenShown_ShouldMatchScreenshot', async ({ mount, page }) => 
   await expect(page.getByTestId(GUEST_TEST_IDS.portraitHint)).toBeVisible();
   await expect(page).toHaveScreenshot('portrait-hint.png', { maxDiffPixels: 100 });
 });
+
+test('Landscape_WhenOverlayShows_ShouldMoveTheNoticeOutOfTheWay', async ({ mount, page }) => {
+  await page.clock.install({ time: 0 });
+  await page.clock.pauseAt(1000);
+  await page.setViewportSize(LANDSCAPE);
+  await mount(
+    <FakeListenProvider>
+      <LandscapeLayer
+        index={3}
+        count={12}
+        connected
+        progress={0.25}
+        languageChip={null}
+        notice={<p>Poll open</p>}
+      />
+    </FakeListenProvider>,
+  );
+  const notice = page.getByText('Poll open');
+  await expect(notice).toBeVisible();
+  await tapSurface(page).click();
+  await expect(notice).toHaveCount(0);
+  await page.clock.runFor(3100);
+  await expect(notice).toBeVisible();
+});

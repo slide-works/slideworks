@@ -384,3 +384,43 @@ test('WordCloudLayout_WhenThereAreNoWords_ShouldMarkItsBodyPackedAtOnce', async 
   await expect(slide(page).getByTestId('word-cloud-body')).toHaveAttribute('data-packed', 'true');
   await expect(word(page, 0)).toHaveCount(0);
 });
+
+test('WordCloudLayout_WhenTheRoundIsOpenWithNoWords_ShouldSayToAnswerOnThePhone', async ({
+  mount,
+  page,
+}) => {
+  await stubLive(page, control(5, []));
+  await mount(player());
+
+  await expect(slide(page).getByTestId('word-cloud-waiting')).toHaveText(
+    'Answer on your phone. Words show here.',
+  );
+  await expect(slide(page).getByTestId('open-response-join')).toContainText(liveJoin.codeLabel);
+  await expect(slide(page).getByTestId('open-response-state')).toHaveText('Open');
+  await expect(slide(page).getByTestId('open-response-count')).toHaveText('0 answers');
+});
+
+test('WordCloudLayout_WhenWordsAreLongOrInThaiOrJapanese_ShouldDrawThemInsideTheBody', async ({
+  mount,
+  page,
+}) => {
+  const texts = ['W'.repeat(25), 'การทำงานเป็นทีมที่ดีมาก', '継続的インテグレーションと自動化'];
+  await stubLive(
+    page,
+    control(
+      5,
+      texts.map((text, index) => ({ number: index + 1, text, count: 1, hidden: false })),
+    ),
+  );
+  await mount(player());
+
+  await expect(slide(page).getByTestId('word-cloud-body')).toHaveAttribute('data-packed', 'true');
+  const body = (await slide(page).getByTestId('word-cloud-body').boundingBox())!;
+  const words = await drawn(page);
+  expect(words.map((w) => w.text)).toEqual(texts);
+  for (const w of words) {
+    expect(w.left).toBeGreaterThanOrEqual(0);
+    expect(w.right).toBeLessThanOrEqual(1920);
+    expect(w.bottom).toBeLessThanOrEqual(body.y + body.height + 1);
+  }
+});

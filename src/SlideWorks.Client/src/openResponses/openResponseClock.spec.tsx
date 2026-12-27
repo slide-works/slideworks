@@ -209,6 +209,7 @@ test('moves focus to the text box when the time closes a round under Send', asyn
     'open-text',
     viewOf('open-text', open, clockWith(30_000)),
   );
+  await box(page).fill('Half a thought');
   await id(page, IDS.submit).focus();
 
   hub.pushAudienceEvent(eventOf('open-text', closed));
@@ -227,6 +228,7 @@ test('reads the card again when the page shows again while a clock runs', async 
     'word-cloud',
     viewOf('word-cloud', open, clockWith(30_000)),
   );
+  await box(page).fill('Calm');
   await answer(viewOf('word-cloud', closed));
   await expect(id(page, IDS.submit)).toBeEnabled();
 

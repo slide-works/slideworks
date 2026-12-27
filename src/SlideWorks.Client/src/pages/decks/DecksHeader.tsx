@@ -1,9 +1,10 @@
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { Link } from 'react-router-dom';
 
 type DecksHeaderProps = {
   deckCount: number | null;
   search: string;
+  searchRef: Ref<HTMLInputElement>;
   onSearch(search: string): void;
   // The "+ New deck" button, which the page owns because it opens the page's dialog.
   newDeck: ReactNode;
@@ -11,7 +12,7 @@ type DecksHeaderProps = {
 
 // The library's heading row: "Decks" with the count, the title search and
 // "+ New deck".
-export function DecksHeader({ deckCount, search, onSearch, newDeck }: DecksHeaderProps) {
+export function DecksHeader({ deckCount, search, searchRef, onSearch, newDeck }: DecksHeaderProps) {
   return (
     <div className="flex flex-wrap items-center gap-3">
       <h1 className="text-lg font-bold tracking-tight text-ink">Decks</h1>
@@ -25,6 +26,7 @@ export function DecksHeader({ deckCount, search, onSearch, newDeck }: DecksHeade
       )}
       <input
         type="search"
+        ref={searchRef}
         aria-label="Search decks"
         placeholder="Search decks"
         data-testid="decks-search"

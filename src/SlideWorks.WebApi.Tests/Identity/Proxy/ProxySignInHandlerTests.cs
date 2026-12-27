@@ -148,6 +148,8 @@ public class ProxySignInHandlerTests : ApiTestFixture
     // C10: a guest page under a language prefix keeps the exclusions of its unprefixed twin; an unknown prefix is no language, so
     // the path is an ordinary page and the proxy identity is read.
     [TestCase("/j/482913", false)]
+    [TestCase("/join", false)]
+    [TestCase("/th/join", false)]
     [TestCase("/th/j/482913", false)]
     [TestCase("/zh-Hant/j/482913", false)]
     [TestCase("/ZH-HANT/d/abc/slug", false)]

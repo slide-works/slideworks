@@ -37,8 +37,24 @@ Only the owner's signed-in sessions can drive a talk, on the laptop or from a ph
 | D | Skip deep dives |
 | T | Reset the timer |
 | Esc | Close the overview or the open dialog |
+| ? | The list of keys |
 
-The audience window takes the same movement keys (→, PageDown and Space for next, ← and PageUp for previous, Home and End), plus Shift+Space for previous and F for fullscreen. You can drive from its own screen if you have to.
+The presenter window also has P, R, A and H for polls, word clouds and open answers, and ? lists every key.
+
+### Keys in the player and the audience window
+
+| Key | Does |
+|---|---|
+| → / PageDown / Space | Next |
+| ← / PageUp / Shift+Space | Previous |
+| Home / End | First / last slide |
+| A slide number, then Enter | Jump to that slide |
+| F | Fullscreen |
+| B or . | Blackout, while the deck is live |
+| P | Presenter view (the owner's player only) |
+| ? | The list of keys |
+
+No key works while you are typing in a field or a dialog is open. You can drive from the audience window's own screen if you have to. If the screen is black and no presenter window or phone is connected any more (closed, reloaded or crashed), the window says so: press B to bring the slide back. A crash is noticed after about half a minute.
 
 ## Deep dives
 
@@ -46,7 +62,7 @@ A slide marked as a deep dive is skipped while **Skip deep dives** is on (D, or 
 
 ## Talk length
 
-A deck can have an optional talk length in whole minutes (1 to 600). It is set by an agent with `set_talk_length`, or through `PUT /api/decks/{id}/talk-length` by the owner. Clearing it (`null`) removes the countdown; the timer then only counts up. Each change appears in the deck's activity.
+A deck can have an optional talk length in whole minutes (1 to 600). The owner, or a person with write access, sets it from the timer in the presenter window (the length itself, or **Set length**) or from **Set talk length** on the deck page. An agent sets it with `set_talk_length`, and `PUT /api/decks/{id}/talk-length` does the same. Clearing it (`null`) removes the countdown; the timer then only counts up. Each change appears in the deck's activity.
 
 ## The phone remote
 

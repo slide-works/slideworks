@@ -51,6 +51,33 @@ public class DeckReader(
         return await PlayAsync(deck, isOwner, !isOwner && await IsSharedWithMeAsync(deck), language);
     }
 
+    // The deck's picture: one slide, for anyone who may open the deck. The phone remote asks for a talk's current slide;
+    // with none, or a number the deck doesn't have, it is the first.
+    public async Task<DeckCoverView> GetCoverAsync(string deckId, int? number = null)
+    {
+        if (!await access.CanViewAsync(deckId, actor))
+        {
+            throw new NotFoundException(NOT_FOUND);
+        }
+        var deck = await LoadDeckAsync(deckId);
+        var template = await templates.ForDeckAsync(deck, CancellationToken.None);
+        var live = db.Slides.AsNoTracking().Where(s => s.DeckId == deckId && s.DeletedAt == null).OrderBy(s => s.Position);
+        var asked = number is null ? null : await live.FirstOrDefaultAsync(s => s.Position == number - 1);
+        var shown = asked ?? await live.FirstOrDefaultAsync();
+        // Only a divider lists the deep dives, so no other slide's picture carries them.
+        List<Slide> deepDives = shown?.Layout == "divider"
+            ? await live.Where(s => s.DeepDive && s.Id != shown.Id).ToListAsync()
+            : [];
+        return new DeckCoverView(
+            deck.Title,
+            deck.Author,
+            DeckParts.Read(deck),
+            looks.Of(deck, template),
+            await live.CountAsync(),
+            shown is null ? null : DeckPlaySlide.From(shown, template),
+            [.. deepDives.Select(slide => DeckPlaySlide.From(slide, template))]);
+    }
+
     // For the render API (behind a render token) and the card cache only (L9): the play view with the deck's revision
     // and sharing, and no access check. An unknown deck is 404 "Deck not found". Only the render page passes a language (K9);
     // the card, print and PDF stay on the primary.

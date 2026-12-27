@@ -6,7 +6,11 @@ import { VISIBILITY_LABEL } from '../../../components/sharing/shareLabel';
 export function PageAboutCard({ view }: { view: PageEditorView }) {
   const saved = view.id !== '';
   return (
-    <aside data-testid={PAGE_EDITOR_TEST_IDS.aboutCard} data-page={view.id}>
+    <aside
+      data-testid={PAGE_EDITOR_TEST_IDS.aboutCard}
+      data-page={view.id}
+      className="panel grid gap-2 p-3"
+    >
       <h2 className="text-base font-bold text-ink">About this page</h2>
       {saved && (
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 text-meta">

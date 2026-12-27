@@ -1,7 +1,8 @@
-import { memo } from 'react';
+import { memo, useId } from 'react';
 import type { DeckPageSlide, SlideFinding } from '../../api/types';
 import { SlideRenderer } from '../../slides/SlideRenderer';
 import type { SlideDeck } from '../../slides/slots';
+import { DeepDiveTag } from './DeepDiveTag';
 import { SlideChecksBadge } from './SlideChecksBadge';
 import { useFitWidth } from './useFitWidth';
 
@@ -28,12 +29,13 @@ export const SlideThumb = memo(function SlideThumb({
   onSelect,
 }: SlideThumbProps) {
   const { ref, scale } = useFitWidth<HTMLDivElement>(SLIDE_WIDTH);
+  const selectId = useId();
   return (
     <li data-testid="deck-thumb" data-slide={slide.number} className="grid gap-1">
       <div
         ref={ref}
         className={`relative aspect-video overflow-hidden rounded-md border bg-panel ${
-          selected ? 'border-accent ring-2 ring-accent' : 'border-edge'
+          selected ? 'border-accent ring-2 ring-accent' : 'border-edge hover:border-accent'
         }`}
       >
         {/* A picture of the slide: hidden from assistive tech, and inert so nothing in it takes focus. */}
@@ -45,23 +47,28 @@ export const SlideThumb = memo(function SlideThumb({
         >
           <SlideRenderer slide={slide} deck={deck} total={total} step={slide.steps} />
         </div>
-        <div className="pointer-events-none absolute top-1 right-1">
-          <SlideChecksBadge slide={slide.number} findings={findings} />
-        </div>
         <button
+          id={selectId}
           type="button"
           data-testid="deck-thumb-select"
           aria-pressed={selected}
           aria-haspopup="dialog"
-          aria-label={`Slide ${slide.number}, ${slide.layout}`}
+          aria-label={`Slide ${slide.number}, ${slide.layout}${slide.deepDive ? ', deep dive' : ''}`}
           className="absolute inset-0 cursor-pointer rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           onClick={() => onSelect(slide.number)}
         />
+        {/* A label, so the badge can show its title on hover and a click on it still opens the slide. */}
+        <label htmlFor={selectId} className="absolute top-1 right-1 flex cursor-pointer">
+          <SlideChecksBadge slide={slide.number} findings={findings} />
+        </label>
       </div>
-      <div className="flex justify-between text-xs text-ink-muted">
+      <div className="flex flex-wrap items-center justify-between gap-x-2 text-xs text-ink-muted">
         <span>{slide.number}</span>
-        <span data-testid="deck-thumb-layout" className="font-mono">
-          {slide.layout}
+        <span className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
+          <span data-testid="deck-thumb-layout" className="font-mono">
+            {slide.layout}
+          </span>
+          {slide.deepDive && <DeepDiveTag />}
         </span>
       </div>
     </li>

@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
+import { ActivitySlot } from '../../guest/ActivitySlot';
 import type { PollActivity } from '../../polls/types';
 import { AskSheetProbe } from '../../test-support/AskSheetProbe';
 import { audienceState } from '../../test-support/fixtures/guestStates';
@@ -432,3 +433,33 @@ test('screenshot Questions with a poll open', async ({ mount, page }) => {
   await mount(tabs({ tab: 'questions', activity: OPEN_POLL }));
   await expect(page).toHaveScreenshot('qa-tabs-poll-dot.png');
 });
+
+for (const questions of ['open', 'closed'] as const) {
+  test(`GuestTabs_WhenOnAQaSlideWithQuestions${questions === 'open' ? 'Open' : 'Closed'}_ShouldPointThereOnlyWhenTheRoomCanAsk`, async ({
+    mount,
+    page,
+  }) => {
+    await stubQuestionsApi(page, { view: guestQuestions('view') });
+    await mount(
+      <GuestQa
+        code="482913"
+        state={audienceState({ room: qaRoom(questions), activity: null })}
+        status="live"
+        presenter="Sam Rivera"
+      >
+        <ActivitySlot code="482913" activity={null} status="live" presenter="Sam Rivera" qaSlide />
+      </GuestQa>,
+    );
+    const go = page.getByRole('button', { name: 'Go to questions' });
+    if (questions === 'closed') {
+      await expect(page.getByText('Nothing to answer yet')).toBeVisible();
+      await expect(go).toHaveCount(0);
+      return;
+    }
+    await expect(page.getByText('Ask or upvote a question')).toBeVisible();
+    await go.click();
+    const tab = page.getByTestId(QA_TABS_TEST_IDS.questionsTab);
+    await expect(tab).toHaveAttribute('aria-selected', 'true');
+    await expect(tab).toBeFocused();
+  });
+}

@@ -180,6 +180,8 @@ public class QuestionPumpTests : QaTestFixture
         {
             Publisher.FailWith(null);
         }
+        // The pump reads the clock and then arms the timer: a clock moved in between would leave a timer that never fires.
+        await ArmedAsync();
         await ChangeAsync(PollKind.Qa);
         Clock.Advance(QuestionPump.Interval);
         await PublishedAsync(2);

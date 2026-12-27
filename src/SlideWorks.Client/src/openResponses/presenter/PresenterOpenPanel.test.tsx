@@ -2,7 +2,10 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import controlSample from '@contracts/screens/open-response-control.json' with { type: 'json' };
-import { usePresenterPollKeys } from '../../presentation/presenter/usePresenterKeys';
+import {
+  usePresenterOpenKeys,
+  usePresenterPollKeys,
+} from '../../presentation/presenter/usePresenterKeys';
 import { englishT } from '@slideworks/core/i18n';
 import { openResponseErrorSentence } from '../errors';
 import { stubOpenResponses } from '../stubOpenResponses';
@@ -173,6 +176,33 @@ function PollKeys({ onToggle }: { onToggle: () => void }) {
   usePresenterPollKeys({ togglePoll: onToggle }, false);
   return null;
 }
+
+function AllKeys(on: { toggle(): void; reveal(): void; showAnswer(): void; hide(): void }) {
+  usePresenterPollKeys(
+    { togglePoll: on.toggle, reveal: on.reveal, showAnswer: on.showAnswer },
+    false,
+  );
+  usePresenterOpenKeys({ hide: on.hide }, false);
+  return null;
+}
+
+test('Keys_WhenADialogIsOpen_ShouldDoNothingOnPRAAndH', async () => {
+  const on = { toggle: vi.fn(), reveal: vi.fn(), showAnswer: vi.fn(), hide: vi.fn() };
+  await act(async () => {
+    root.render(<AllKeys {...on} />);
+  });
+  const dialog = document.createElement('dialog');
+  dialog.setAttribute('open', '');
+  document.body.appendChild(dialog);
+
+  for (const key of ['p', 'r', 'a', 'h']) await act(async () => press(key));
+  for (const action of Object.values(on)) expect(action).not.toHaveBeenCalled();
+
+  // The same keys work once it has gone.
+  dialog.remove();
+  for (const key of ['p', 'r', 'a', 'h']) await act(async () => press(key));
+  for (const action of Object.values(on)) expect(action).toHaveBeenCalledTimes(1);
+});
 
 test('Keys_WhenTheSlideIsAWordCloud_ShouldToggleOnPAndDoNothingOnR', async () => {
   const control = structuredClone(controlSample.draft) as OpenResponseControlView & {

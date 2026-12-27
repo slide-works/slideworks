@@ -77,6 +77,9 @@ public sealed class FakeTemplateDrafts : ITemplateDrafts
         return Task.FromResult(answer);
     }
 
+    public Task<TemplateEditorView> DiscardDraftAsync(ICurrentActor actor, string id, int revision)
+        => Task.FromResult(Answer($"Discard {id} {revision}", Editor));
+
     private T Answer<T>(string call, T answer)
     {
         lock (_gate)

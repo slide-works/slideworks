@@ -12,6 +12,8 @@ type ChartBarsProps = {
   highlight?: number;
   // Whether the chart has a comparison line, which like a highlight puts the values under the whole-chart rule.
   compared?: boolean;
+  // The marker's x, in slots as the chart takes it: the bars before it are drawn lighter.
+  markerX?: number;
 };
 
 type Placed = { j: number; i: number; x: number; value: number; label: string };
@@ -26,8 +28,16 @@ function geometry(series: ChartSlots['series'], slot: number) {
 
 // The bars of a bar chart, from the zero line to the value. Values are not here: ChartBarValues draws them after
 // everything else, so nothing covers a digit.
-export function ChartBars({ series, slot, centre, y, highlight }: ChartBarsProps) {
+export function ChartBars({ series, slot, centre, y, highlight, markerX }: ChartBarsProps) {
   const { group, gap, bar } = geometry(series, slot);
+  // A highlight has its own quiet colours, so the marker then changes nothing.
+  const before = (i: number) => highlight === undefined && markerX !== undefined && i + 1 < markerX;
+  const fillOf = (j: number, i: number) => {
+    if (highlight !== undefined) return quietFill(j, highlight);
+    return before(i)
+      ? `color-mix(in srgb, ${SERIES_COLORS[j]} 35%, var(--sw-paper))`
+      : SERIES_COLORS[j];
+  };
   return (
     <g>
       {series.map((s, j) =>
@@ -41,7 +51,8 @@ export function ChartBars({ series, slot, centre, y, highlight }: ChartBarsProps
             width={bar}
             height={Math.abs(y(value) - y(0))}
             rx={Math.min(6, bar / 2)}
-            style={{ fill: highlight === undefined ? SERIES_COLORS[j] : quietFill(j, highlight) }}
+            data-before={before(i) ? 'true' : undefined}
+            style={{ fill: fillOf(j, i) }}
           />
         )),
       )}

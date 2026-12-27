@@ -11,6 +11,8 @@ export type PlayerNavigation = {
   previous(): void;
   first(): void;
   last(): void;
+  // To the start of slide n; a number the deck doesn't have goes nowhere.
+  jump(n: number): void;
 };
 
 function positionFromLocation(stepCounts: readonly number[]): PlayerPosition {
@@ -99,8 +101,15 @@ export function usePlayerNavigation(
   const first = useCallback(() => setPosition(FIRST_POSITION), []);
   const last = useCallback(() => setPosition({ slide: Math.max(total, 1), step: 0 }), [total]);
 
+  const jump = useCallback(
+    (n: number) => {
+      if (n >= 1 && n <= total) setPosition({ slide: n, step: 0 });
+    },
+    [total],
+  );
+
   return useMemo(
-    () => ({ position, next, previous, first, last }),
-    [position, next, previous, first, last],
+    () => ({ position, next, previous, first, last, jump }),
+    [position, next, previous, first, last, jump],
   );
 }

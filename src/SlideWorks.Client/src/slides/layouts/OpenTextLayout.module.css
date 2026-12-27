@@ -5,6 +5,7 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
+  overflow: hidden;
   margin-top: var(--sw-space-4);
 }
 
@@ -26,6 +27,11 @@
   padding: 18px 28px;
   border-radius: var(--sw-radius-md);
   background: var(--sw-card);
+}
+
+/* An older answer the body has no room for. */
+.answer[hidden] {
+  display: none;
 }
 
 .number {

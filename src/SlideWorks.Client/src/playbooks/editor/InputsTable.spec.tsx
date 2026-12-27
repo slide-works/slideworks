@@ -35,4 +35,20 @@ test.describe('InputsTable', () => {
     await page.getByLabel('Input 2 name').fill('sprint_2');
     await expect(page.getByRole('alert')).toHaveCount(0);
   });
+
+  test('opens a folded input at the first tap, and with Enter', async ({ mount, page }) => {
+    await page.setViewportSize({ width: 360, height: 700 });
+    await mount(<InputsTableHarness start={[one]} />);
+    const fold = page.getByRole('button', { name: 'Show input 1: sprint' });
+    const name = page.getByLabel('Input 1 name');
+    await expect(name).toBeHidden();
+    await fold.click();
+    await expect(fold).toHaveAttribute('aria-expanded', 'true');
+    await expect(name).toBeVisible();
+    await fold.click();
+    await expect(name).toBeHidden();
+
+    await fold.press('Enter');
+    await expect(name).toBeVisible();
+  });
 });

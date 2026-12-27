@@ -11,7 +11,12 @@ import { PublishChecklist } from './PublishChecklist';
 const READY: TemplateEditorView = {
   ...templateEditor,
   canPublish: true,
-  checklist: templateEditor.checklist.map((row) => ({ ...row, state: 'pass', detail: '' })),
+  checklist: templateEditor.checklist.map((row) => ({
+    ...row,
+    state: 'pass',
+    detail: '',
+    blocks: false,
+  })),
 };
 const NEXT = templateEditor.version + 1;
 
@@ -68,6 +73,7 @@ test('offers Update my decks after publishing', async ({ mount, page }) => {
   );
   await page.getByRole('button', { name: `Publish version ${NEXT}` }).click();
   const message = page.getByTestId('publish-message');
+  await expect(message.locator('..')).toHaveCSS('background-color', 'rgb(227, 244, 234)');
   await expect(message).toContainText(`Version ${NEXT} published.`);
   await expect(message).toContainText('3 of your decks are on an older version.');
   await expect(message).toBeFocused();

@@ -121,8 +121,9 @@
   font: 600 32px/1.35 var(--sw-font-body);
 }
 
+/* Wider than the 1480 px the server's fit counts, so the 'Source:' prefix adds no line. */
 .source {
-  max-width: 1480px;
+  max-width: 1680px;
   margin: 24px 0 0;
   overflow-wrap: anywhere;
   color: var(--sw-muted);

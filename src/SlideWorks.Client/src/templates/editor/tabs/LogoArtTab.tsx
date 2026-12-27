@@ -3,6 +3,8 @@ import { editorTabTestId } from '../../testIds';
 import type { TemplateManifest } from '../../types';
 import type { ChangeOutcome } from '../../useTemplateDraft';
 import { omit } from '../basics/fields';
+import { isHexColour } from '../contrast';
+import { BASE_PALETTE } from '../EditorPreview';
 import { LogoSlot, type LogoSide } from '../logoart/LogoSlot';
 import { OrnamentDots } from '../logoart/OrnamentDots';
 import { TitleArtChoice, type ArtChoice } from '../logoart/TitleArtChoice';
@@ -54,6 +56,14 @@ export function LogoArtTab({ draft, change, reload }: EditorTabProps) {
   const shown = pendingChoice ?? choiceOf(manifest.titleArt);
   const showOnDark = pendingOnDark ?? manifest.logos.showOnDark;
   const dots = pendingDots ?? manifest.ornament.dots;
+  // The colours the slides will draw in: the template's own, else the default palette's.
+  const colours: Partial<Record<string, string>> = Object.fromEntries(
+    [
+      ...Object.entries(manifest.palette ?? BASE_PALETTE.tokens),
+      ...(manifest.palette?.extras ?? []).map(({ name, colour }) => [name, colour]),
+    ].filter(([, colour]) => typeof colour === 'string' && isHexColour(colour)),
+  );
+  const night = colours.night ?? BASE_PALETTE.tokens.night;
 
   const focusControl = (control: Control) => {
     if (control === 'dots') return;
@@ -176,6 +186,7 @@ export function LogoArtTab({ draft, change, reload }: EditorTabProps) {
             id={id}
             side={side}
             asset={assetOf(manifest.logos[side])}
+            night={night}
             busy={busy !== null}
             uploadError={uploadErrors[side] ?? null}
             saveError={saveErrors[side] ?? null}
@@ -198,6 +209,7 @@ export function LogoArtTab({ draft, change, reload }: EditorTabProps) {
           />{' '}
           Show the dark logo on title, divider and close slides
         </label>
+        <p className="text-ink-muted">A deck’s own logo replaces the template’s.</p>
         {saveErrors.showOnDark === undefined ? null : (
           <p id={`${id}-onDark-error`} className="text-bad">
             {saveErrors.showOnDark}
@@ -221,6 +233,7 @@ export function LogoArtTab({ draft, change, reload }: EditorTabProps) {
       />
 
       <OrnamentDots
+        colours={colours}
         id={id}
         dots={dots}
         error={saveErrors.dots ?? null}

@@ -25,6 +25,6 @@ A line, bar or stacked column chart of 1–3 series, with an optional highlighte
 | `callout.fill` | `soft` or `solid` | no | default `soft` | 'soft' (the default) tints it; 'solid' fills it with the tone's colour |
 | `callout.text` | text | yes | up to 220 chars |  |
 | `callout.reveal` | `with-slide` or `last` | no | default `with-slide` | 'with-slide' (the default) shows it with the slide; 'last' shows it as one more step after the others |
-| `marker` | object | no |  | A dashed vertical line with a label |
+| `marker` | object | no |  | A dashed vertical line with a label. On a bar chart with no highlight, the bars before it are drawn lighter |
 | `marker.x` | number | yes | 1 to 12 | 1 is the first xLabel; 3.5 sits between the third and the fourth |
 | `marker.label` | text | yes | up to 20 chars |  |

@@ -66,7 +66,7 @@ test('the form saves the name and colour and shows the saved name', async ({ mou
   await page.getByRole('radio', { name: 'Teal' }).click();
   await page.getByTestId('profile-save').click();
 
-  await expect(page.getByTestId('profile-name')).toHaveText('Quinn Ames');
+  await expect(page.getByTestId('profile-name-input')).toHaveValue('Quinn Ames');
   await expect(page.getByTestId('user-menu-avatar-initials')).toHaveText('QA');
   await expect(page.getByTestId('profile-save')).toBeDisabled();
   await expect(page.getByTestId('profile-name-input')).toBeFocused();
@@ -92,5 +92,26 @@ test('a refused name shows the server text under the name and focuses it', async
     'Your name must be 1 to 60 characters.',
   );
   await expect(page.getByTestId('profile-name-input')).toBeFocused();
-  await expect(page.getByTestId('profile-name')).toHaveText(profile.identity.name);
+  await expect(page.getByTestId('profile-name-input')).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.getByTestId('profile-name-input')).toHaveCSS(
+    'border-top-color',
+    'rgb(192, 54, 44)',
+  );
+  // Cancel goes back to the name still saved.
+  await page.getByTestId('profile-cancel').click();
+  await expect(page.getByTestId('profile-name-input')).toHaveValue(profile.identity.name);
+});
+
+test('at 360 px with 200% text the footer stays inside the panel', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await stubApi(page, { '/api/me': { json: me }, '/api/me/profile': { json: profile } });
+  await mount(<AppRoutes />, route);
+  await page.addStyleTag({ content: 'html { font-size: 200% }' });
+  const form = (await page.getByTestId('profile-identity').boundingBox())!;
+
+  for (const id of ['profile-photo-source', 'profile-save', 'profile-cancel']) {
+    const box = (await page.getByTestId(id).boundingBox())!;
+    expect(box.x, id).toBeGreaterThanOrEqual(form.x);
+    expect(box.x + box.width, id).toBeLessThanOrEqual(form.x + form.width);
+  }
 });

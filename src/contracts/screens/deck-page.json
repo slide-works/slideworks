@@ -135,7 +135,7 @@
     "ornament": {
       "colours": []
     },
-    "topBar": "none",
+    "topBar": "accent",
     "templateRef": "workshop",
     "templateVersion": null,
     "latestVersion": null,
@@ -252,7 +252,8 @@
       "tool": "add_slide",
       "summary": "added slide 3 close",
       "atLabel": "2 min ago",
-      "isMe": false
+      "isMe": false,
+      "avatar": null
     },
     {
       "actor": "Claude",
@@ -261,7 +262,22 @@
       "tool": "set_sharing",
       "summary": "changed sharing: Private → Anyone with the link",
       "atLabel": "5 min ago",
-      "isMe": false
+      "isMe": false,
+      "avatar": null
+    },
+    {
+      "actor": "Sam Rivera",
+      "actorKind": "person",
+      "via": "web",
+      "tool": null,
+      "summary": "renamed the deck to “Ship smaller”",
+      "atLabel": "7 min ago",
+      "isMe": true,
+      "avatar": {
+        "initials": "SR",
+        "colour": "teal",
+        "pictureUrl": "https://slideworks.example/avatars/sam-rivera.png"
+      }
     },
     {
       "actor": "Claude",
@@ -270,7 +286,8 @@
       "tool": "create_deck",
       "summary": "created the deck",
       "atLabel": "9 min ago",
-      "isMe": false
+      "isMe": false,
+      "avatar": null
     }
   ],
   "findings": [
@@ -283,5 +300,8 @@
       "message": "The image's alt text \"image\" doesn't say what it shows. Describe it in a few words.",
       "language": null
     }
-  ]
+  ],
+  "talkMinutes": 30,
+  "ownerName": "Sam Rivera",
+  "ownerAvatar": { "initials": "SR", "colour": "teal", "pictureUrl": "https://slideworks.example/avatars/sam-rivera.png" }
 }

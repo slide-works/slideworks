@@ -7,6 +7,12 @@ import { calloutStep } from '../steps';
 import styles from './StackLayout.module.css';
 import { StackSegment } from './StackSegment';
 
+// A lead is a figure such as '+5%', set as large as its 220 px column takes.
+function leadSize(lead: string): number {
+  if (lead.length <= 4) return 72;
+  return lead.length <= 6 ? 52 : 42;
+}
+
 // A stack of 2–8 labelled segments that make one whole, with optional values,
 // a highlighted segment and points beside it. The figure is a 500 px stack
 // over the total and the caption; the points, and a callout at the foot, are
@@ -40,7 +46,7 @@ export function StackLayout({ slots, step }: LayoutProps<'stack'>) {
         ))}
       </div>
       {total !== undefined ? (
-        <div data-testid="stack-total" className={styles.total}>
+        <div data-testid="stack-total" data-check-size="designed:18" className={styles.total}>
           {total}
         </div>
       ) : null}
@@ -65,7 +71,9 @@ export function StackLayout({ slots, step }: LayoutProps<'stack'>) {
                 point
               ) : (
                 <>
-                  <b className={styles.lead}>{point.lead}</b>
+                  <b className={styles.lead} style={{ fontSize: leadSize(point.lead) }}>
+                    {point.lead}
+                  </b>
                   <span>{point.text}</span>
                 </>
               )}

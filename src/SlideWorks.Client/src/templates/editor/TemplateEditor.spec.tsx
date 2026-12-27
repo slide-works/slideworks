@@ -186,11 +186,25 @@ test('shows a loading message first', async ({ mount, page }) => {
   await expect(page.getByText('Loading the template…')).toHaveCount(0);
 });
 
+test('a draft template has an amber status', async ({ mount, page }) => {
+  await stubApi(page, { '/api/me': { json: me } });
+  await stubTemplatesApi(page, { get: { json: { ...templateEditor, status: 'draft' } } });
+  await mount(<AppRoutes />, at());
+  const status = page.getByTestId('template-editor-status');
+  await expect(status).toHaveText('Draft');
+  await expect(status).toHaveCSS('background-color', 'rgb(253, 240, 225)');
+  await expect(status).toHaveCSS('color', 'rgb(174, 85, 11)');
+});
+
 test('shows the draft state and the save state in the header', async ({ mount, page }) => {
   await stubApi(page, { '/api/me': { json: me } });
   await stubTemplatesApi(page);
   await mount(<AppRoutes />, at());
   await expect(page.getByTestId('template-editor-status')).toHaveText('Published · v2');
+  await expect(page.getByTestId('template-editor-status')).toHaveCSS(
+    'background-color',
+    'rgb(227, 244, 234)',
+  );
   await expect(page.getByTestId('template-editor-save-state')).toHaveText('Saved');
   await expect(page.getByRole('link', { name: 'Download bundle' })).toHaveAttribute(
     'href',
@@ -256,7 +270,7 @@ test('does not save a text field that was not changed', async ({ mount, page }) 
   const purpose = page.getByLabel('What it is for');
   await purpose.focus();
   await purpose.press('Tab');
-  await expect(page.getByText('join and poll are always allowed.')).toBeVisible();
+  await expect(page.getByText(/^join, poll, qa, .* and pin are always allowed\.$/)).toBeVisible();
   expect(requests.map(({ call }) => call)).toEqual(['get']);
 });
 

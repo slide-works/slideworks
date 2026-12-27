@@ -48,6 +48,13 @@ public sealed class DeckPage(IPage page)
 
     public ILocator ActivityRows => page.GetByTestId("deck-activity").GetByTestId("activity-row");
 
+    // The side column shows the latest few; older changes are in the dialog this opens.
+    public async Task<ILocator> OpenAllActivityAsync()
+    {
+        await page.GetByTestId("activity-all").ClickAsync();
+        return page.GetByTestId("activity-dialog").GetByTestId("activity-row");
+    }
+
     public ILocator Share => page.GetByTestId("deck-share");
 
     public ILocator Delete => page.GetByTestId("deck-delete");

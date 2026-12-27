@@ -72,7 +72,7 @@ public class LookRecordShapeTests : ApiTestFixture
         look.Logos.ShouldBe(new LookLogosView(null, null, false));
         look.Art.ShouldBe(new LookArtView("none", null, null));
         look.Ornament.Colours.ShouldBeEmpty();
-        look.TopBar.ShouldBe("none");
+        look.TopBar.ShouldBe("accent");
         look.TemplateRef.ShouldBe("update");
         look.TemplateVersion.ShouldBeNull();
         look.LatestVersion.ShouldBeNull();

@@ -260,3 +260,35 @@ test('audience mode sends nothing at the end of the deck', async ({ mount, page 
   await settle(page, 300);
   expect(hub.updates).toEqual([]);
 });
+
+test('a blacked-out audience window left alone says how to bring the slide back, and B does', async ({
+  mount,
+  page,
+}) => {
+  const hub = await openAudience(page, stateAt(2, { black: true }));
+  await mount(<AppRoutes />, { hooksConfig: { route: audienceRoute } });
+  await joined(page);
+  const hint = page.getByTestId('blackout-hint');
+  await expect(page.getByTestId('blackout')).toBeVisible();
+  await expect(hint).toHaveCount(0);
+
+  // A second presenter window or the phone keeps the blackout, and there is no hint.
+  hub.pushState(stateAt(2, { black: true, connected: [audience, phone] }));
+  await settle(page, 300);
+  await expect(hint).toHaveCount(0);
+  await expect(page.getByTestId('blackout')).toBeVisible();
+
+  // The presenter has gone, however it went: the server drops it from the connected list.
+  hub.pushState(stateAt(2, { black: true, connected: [audience] }));
+  await expect(hint).toHaveText('Black screen · B to bring the slide back');
+  await expect(page.getByTestId('blackout')).toBeVisible();
+
+  await page.keyboard.press('b');
+  await expect(page.getByTestId('blackout')).toHaveCount(0);
+  await expect(hint).toHaveCount(0);
+  expect(hub.updates).toEqual([{ slide: 2, step: 0, black: false, skipDeepDives: false }]);
+
+  await page.keyboard.press('.');
+  await expect(page.getByTestId('blackout')).toBeVisible();
+  expect(hub.updates.at(-1)).toMatchObject({ slide: 2, black: true });
+});

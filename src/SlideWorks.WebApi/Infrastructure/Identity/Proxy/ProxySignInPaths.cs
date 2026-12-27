@@ -14,6 +14,7 @@ public static class ProxySignInPaths
         new("/oauth/revoke"),
         new("/mcp"),
         new("/j"),
+        new("/join"),
         new("/d"),
     ];
 
