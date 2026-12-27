@@ -56,7 +56,6 @@ public class DeckSources(AppDbContext db, IGroupMembership membership) : IDeckSo
                 {
                     DeckId = deck.Id,
                     InMyParent = deck.Id != source.Id && mine.Contains(source.OwnerId),
-                    Shared = source.Sharing != DeckSharing.Private,
                     Person = db.DeckViewers.Where(v => v.DeckId == source.Id && v.Email == normalized)
                         .Select(v => (DeckViewerAccess?)v.Access)
                         .FirstOrDefault(),
@@ -74,14 +73,9 @@ public class DeckSources(AppDbContext db, IGroupMembership membership) : IDeckSo
                 named[deck.Key] = new NamedGrant(DeckViewerAccess.Write, null);
                 continue;
             }
-            // A row is here only for a source that names them, or for their own parent, which was answered above.
-            var shared = deck.Where(r => r.Shared).ToList();
-            if (shared.Count == 0)
-            {
-                continue;
-            }
-            var byEmail = shared.Max(r => r.Person);
-            var byTeam = shared.Where(r => r.TeamId != null)
+            // Every other row's source names them and isn't private: their own decks are sources only for the decks inside.
+            var byEmail = deck.Max(r => r.Person);
+            var byTeam = deck.Where(r => r.TeamId != null)
                 .OrderByDescending(r => r.TeamAccess)
                 .ThenBy(r => r.TeamName, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(r => r.TeamId, StringComparer.Ordinal)
