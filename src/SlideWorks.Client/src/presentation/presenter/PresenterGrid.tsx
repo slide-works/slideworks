@@ -255,7 +255,8 @@ function placeIn(box: HTMLElement): Place | null {
 }
 
 // Scrolls by the smallest distance one of the rows that were in view has moved, so that a row that votes sent elsewhere
-// in the list isn't followed. The rows below the box count only when none of those is left. A tab or sort the presenter changed is left as it falls.
+// in the list isn't followed. The rows below the box count only when none of those is left. A tab or sort the presenter
+// changed is left as it falls.
 function holdPlace(box: HTMLElement, place: Place) {
   if (place.list !== listShown(box)) return;
   const rows = questionRows(box);
