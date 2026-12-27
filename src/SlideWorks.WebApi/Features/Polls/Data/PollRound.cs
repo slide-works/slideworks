@@ -5,8 +5,9 @@ namespace SlideWorks.WebApi.Features.Polls.Data;
 // One round of a poll in one audience session (V2, D7; SW-9 Q2). Number starts at 1 per poll per session. A round with no
 // OpenedAt is a draft (a new round on a manual poll, not opened yet); with OpenedAt and no ClosedAt it is open; with
 // ClosedAt it is closed, and Final and JoinedAtClose are written in the same transaction. A session has at most one round
-// of each kind without ClosedAt (draft or open), which a partial unique index enforces. Rounds are closed, never deleted.
-// Only Features/Polls and Features/Qa write them.
+// of each kind without ClosedAt (draft or open), which a partial unique index enforces. A quiz's scheduled round has OpensAt
+// and no OpenedAt (C5). Number is unique per poll, session and kind. Rounds are closed, never deleted. Only Features/Polls,
+// Features/Qa and Features/Quiz write them.
 public class PollRound
 {
     public Guid Id { get; set; }
@@ -16,7 +17,7 @@ public class PollRound
     // Copied from the round's poll.
     public PollKind Kind { get; set; }
 
-    // The poll slide, for a slide round; null for a Q&A round.
+    // The slide, for a slide round or a quiz round; null for a Q&A round.
     public Guid? SlideId { get; set; }
 
     public Guid SessionId { get; set; }
@@ -44,4 +45,14 @@ public class PollRound
 
     // The question's shape when the round opened (SW-10 C4), or null on a poll. PollReader.IsCurrent reads it.
     public string? Shape { get; set; }
+
+    // The next four are set only on a quiz round (C5): the run it belongs to, its 1-based question, the correct option as
+    // it was copied at opening, and when a scheduled round is to open.
+    public Guid? QuizRunId { get; set; }
+
+    public int? Question { get; set; }
+
+    public int? Correct { get; set; }
+
+    public DateTimeOffset? OpensAt { get; set; }
 }

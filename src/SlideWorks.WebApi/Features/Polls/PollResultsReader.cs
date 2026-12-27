@@ -1,5 +1,6 @@
 using Agoda.IoC.Core;
 using Microsoft.EntityFrameworkCore;
+using SlideWorks.Core.Polls;
 using SlideWorks.Core.Polls.Questions;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Decks;
@@ -43,7 +44,7 @@ public class PollResultsReader(AppDbContext db, PollReader reader, IPollTallies 
         var (question, options) = PollReader.ContentOf(row.Layout, row.SlotsJson);
 
         var rounds = await db.PollRounds.AsNoTracking()
-            .Where(r => r.SlideId == row.Id && r.OpenedAt != null)
+            .Where(r => r.SlideId == row.Id && r.Kind == PollKind.Slide && r.OpenedAt != null)
             .ToListAsync();
         var sessionIds = rounds.Select(r => r.SessionId).Distinct().ToList();
         var starts = await db.AudienceSessions.AsNoTracking().Where(s => sessionIds.Contains(s.Id)).Select(s => new { s.Id, s.StartedAt }).ToListAsync();

@@ -32,7 +32,7 @@ public class PrintPollResults(AppDbContext db, IPollTallies tallies) : IPrintPol
             .Where(p => p.SlideId != null && slideIds.Contains(p.SlideId.Value))
             .ToDictionaryAsync(p => p.SlideId!.Value, p => p.ToSettings(), ct);
         var opened = await db.PollRounds.AsNoTracking()
-            .Where(r => r.SessionId == sessionId && r.SlideId != null && slideIds.Contains(r.SlideId.Value) && r.OpenedAt != null)
+            .Where(r => r.SessionId == sessionId && r.Kind == PollKind.Slide && r.SlideId != null && slideIds.Contains(r.SlideId.Value) && r.OpenedAt != null)
             .ToListAsync(ct);
 
         var printed = new List<PrintPoll>();

@@ -100,16 +100,16 @@ public class PollReader(AppDbContext db, PollRows rows, IAudienceSessions sessio
     public async Task<Guid?> LiveSessionAsync(string deckId)
         => await sessions.ForDeckAsync(deckId) is { Phase: AudiencePhase.Live, SessionId: { } id } ? Guid.Parse(id) : null;
 
-    // Every round of the slide in the session, discarded drafts included, by number.
+    // Every poll round of the slide in the session, discarded drafts included, by number. A quiz's rounds are never one.
     public async Task<IReadOnlyList<PollRound>> RoundsAsync(Guid slideId, Guid sessionId, bool tracked)
     {
-        var query = db.PollRounds.Where(r => r.SlideId == slideId && r.SessionId == sessionId);
+        var query = db.PollRounds.Where(r => r.SlideId == slideId && r.SessionId == sessionId && r.Kind == PollKind.Slide);
         return await (tracked ? query : query.AsNoTracking()).OrderBy(r => r.Number).ToListAsync();
     }
 
     // The same rounds without their Finals, for a guest's reads.
     public async Task<IReadOnlyList<RoundState>> RoundStatesAsync(Guid slideId, Guid sessionId)
-        => await db.PollRounds.AsNoTracking().Where(r => r.SlideId == slideId && r.SessionId == sessionId)
+        => await db.PollRounds.AsNoTracking().Where(r => r.SlideId == slideId && r.SessionId == sessionId && r.Kind == PollKind.Slide)
             .OrderBy(r => r.Number).Select(RoundState.Columns).ToListAsync();
 
     // A round that was opened and then closed, as opposed to a draft that was discarded.

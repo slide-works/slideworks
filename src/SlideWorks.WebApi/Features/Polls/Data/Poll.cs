@@ -41,6 +41,9 @@ public class Poll
     // Choice (the option list), text or cloud. Choice on every poll from before open questions.
     public PollAnswersForm Answers { get; set; }
 
+    // A quiz slide's QuizSettings as JSON (C5), or null. Text, so a row with a broken one still loads.
+    public string? Quiz { get; set; }
+
     public static Poll From(Guid slideId, string deckId, PollSettings settings) => new()
     {
         Id = Guid.NewGuid(),
