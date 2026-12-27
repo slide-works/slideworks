@@ -1,9 +1,12 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import type { Locator, Page } from 'playwright/test';
 import { AppRoutes } from '../AppRoutes';
+import { GRID_INPUT_TEST_IDS } from '../questions/guest/grid/testIds';
+import { PIN_INPUT_TEST_IDS } from '../questions/guest/pin/testIds';
+import { POINTS_INPUT_TEST_IDS } from '../questions/guest/points/testIds';
 import type { GuestPollView, PollActivity } from '../polls/types';
 import { QA_REACTION_ROW_TEST_IDS, QA_TABS_TEST_IDS } from '../qa/testIds';
-import { scalesScoreTestId } from '../questions/guest/scales/testIds';
+import { SCALES_TEST_IDS, scalesScoreTestId } from '../questions/guest/scales/testIds';
 import { QUESTION_CARD_TEST_IDS as CARD } from '../questions/guest/testIds';
 import { guestView } from '../test-support/fixtures/guestStates';
 import {
@@ -11,6 +14,7 @@ import {
   questionGuestView,
   questionTally,
 } from '../test-support/fixtures/questionStates';
+import { setAppBridge } from '../test-support/listen/appBridge';
 import { expectNoSidewaysScroll, SMALL_PHONE, PHONE } from '../test-support/phone';
 import { stubApi } from '../test-support/stubApi';
 import { stubDeckHub } from '../test-support/stubDeckHub';
@@ -231,3 +235,50 @@ test('GuestQuestion_WhenSendIsFocused_ShouldNotSitUnderThePinnedTabs', async ({ 
   await expect(send).toBeInViewport({ ratio: 1 });
   expect(await uncovered(send)).toBe(true);
 });
+
+// What each type pins to the top of the screen, and something under it that can be brought into view.
+const STUCK = {
+  grid: (page: Page) => [id(page, GRID_INPUT_TEST_IDS.words), id(page, CARD.card).locator('input')],
+  pin: (page: Page) => [id(page, PIN_INPUT_TEST_IDS.hint), id(page, CARD.card).locator('input')],
+  points: (page: Page) => [
+    id(page, POINTS_INPUT_TEST_IDS.left).locator('xpath=ancestor::div[1]'),
+    id(page, POINTS_INPUT_TEST_IDS.option).locator('button'),
+  ],
+  scales: (page: Page) => [id(page, SCALES_TEST_IDS.ends), id(page, scalesScoreTestId(1, 1))],
+} as const;
+
+for (const type of ['grid', 'pin', 'points', 'scales'] as const) {
+  for (const [where, top] of [
+    ['InABrowser', 0],
+    ['InTheApp', 64],
+  ] as const) {
+    test(`GuestQuestion_WhenScrolled${where}_ShouldPinTheHeadingClearOfWhatIsAbove: ${type}`, async ({
+      mount,
+      page,
+    }) => {
+      const activity = questionActivity(type);
+      const { hub, api } = await guest(page, mount, activity);
+      // Only after the page has joined the talk as a web page: in the app it would join through the app.
+      if (top > 0) await setAppBridge(page, true);
+      // A new round draws the card again, with the bridge there.
+      const second: PollActivity = { ...activity, round: 'r2', number: 2 };
+      api.setView(unanswered(second));
+      hub.pushActivity(second);
+      await expect(id(page, CARD.round)).toHaveText('Round 2');
+      // Room to scroll the heading off the top, however short the card is.
+      await page.addStyleTag({ content: 'body { padding-bottom: 100vh }' });
+      const [heading, under] = STUCK[type](page);
+
+      await expect(heading!).toHaveCSS('top', `${top}px`);
+      await heading!.evaluate((el) =>
+        window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY),
+      );
+      expect((await box(heading!)).y).toBeCloseTo(top, 0);
+
+      // What is brought into view stops under the heading.
+      await under!.first().evaluate((el) => el.scrollIntoView());
+      const stuck = await box(heading!);
+      expect((await box(under!.first())).y).toBeGreaterThanOrEqual(stuck.y + stuck.height - 0.5);
+    });
+  }
+}

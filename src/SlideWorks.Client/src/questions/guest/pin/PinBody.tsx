@@ -45,7 +45,7 @@ export function PinBody({ ask, draft, onChange, locked }: QuestionBodyProps<PinA
   return (
     <div
       data-testid={IDS.input}
-      className="@container flex flex-col gap-2.5 [&_input]:scroll-mt-(--hint)"
+      className="@container flex flex-col gap-2.5 [&_input]:scroll-mt-[calc(var(--hint)+var(--sticky-top,0px))]"
       style={{ '--hint': `${above}px` } as CSSProperties}
     >
       {/* Stuck over the picture while that is in view. With large text it would cover too much, and scrolls away. It
@@ -54,7 +54,7 @@ export function PinBody({ ask, draft, onChange, locked }: QuestionBodyProps<PinA
         ref={stick}
         data-testid={IDS.hint}
         dir="auto"
-        className={`top-0 z-20 bg-white py-0.5 text-center text-[0.75rem] leading-tight text-(--sw-muted) @min-[14rem]:sticky @max-[14rem]:hyphens-auto ${locked || failed ? 'invisible' : ''}`}
+        className={`top-(--sticky-top,0px) z-20 bg-white py-0.5 text-center text-[0.75rem] leading-tight text-(--sw-muted) @min-[14rem]:sticky @max-[14rem]:hyphens-auto ${locked || failed ? 'invisible' : ''}`}
       >
         {value ? dragPin(t) : tapToPin(t)}
       </p>

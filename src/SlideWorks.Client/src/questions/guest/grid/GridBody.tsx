@@ -109,7 +109,7 @@ export function GridBody({
   return (
     <div
       data-testid={IDS.input}
-      className="@container flex flex-col gap-2 [&_input]:scroll-mt-(--words)"
+      className="@container flex flex-col gap-2 [&_input]:scroll-mt-[calc(var(--words)+var(--sticky-top,0px))]"
       style={{ '--words': `${above}px` } as CSSProperties}
     >
       {/* Over the words, so only they stick. The buttons stay on a sent grid, where the sliders read every idea. */}
@@ -130,7 +130,7 @@ export function GridBody({
       <div
         ref={stick}
         data-testid={IDS.words}
-        className="top-0 z-20 flex items-center gap-2 bg-white py-0.5 text-[0.84rem] leading-tight font-semibold @min-[14rem]:sticky @max-[14rem]:flex-wrap @max-[14rem]:hyphens-auto"
+        className="top-(--sticky-top,0px) z-20 flex items-center gap-2 bg-white py-0.5 text-[0.84rem] leading-tight font-semibold @min-[14rem]:sticky @max-[14rem]:flex-wrap @max-[14rem]:hyphens-auto"
       >
         {number(current)}
         {/* Every idea's words lie on top of each other, unseen, so the pad stays put from one idea to the next. */}

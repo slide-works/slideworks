@@ -69,7 +69,7 @@ export function ScalesBody({
           id={endsId}
           ref={measureEnds}
           data-testid={IDS.ends}
-          className="top-0 z-10 @min-[14rem]:sticky flex justify-between gap-3 bg-white py-1 text-[0.71875rem] leading-tight text-(--sw-muted)"
+          className="top-(--sticky-top,0px) z-10 @min-[14rem]:sticky flex justify-between gap-3 bg-white py-1 text-[0.71875rem] leading-tight text-(--sw-muted)"
         >
           <span className="min-w-0">
             {ask.min} <span dir="auto">{ask.minLabel}</span>
@@ -92,7 +92,7 @@ export function ScalesBody({
               aria-describedby={labelled ? endsId : undefined}
               aria-disabled={locked}
               data-testid={scalesStatementTestId(statement)}
-              className="@min-[14rem]:scroll-mt-(--ends) border-t border-(--sw-grid) py-[0.3125rem] first:border-0"
+              className="@min-[14rem]:scroll-mt-[calc(var(--ends)+var(--sticky-top,0px))] border-t border-(--sw-grid) py-[0.3125rem] first:border-0"
             >
               {/* With large text the number goes under the statement rather than squeeze it. */}
               <div className="mb-[0.3125rem] flex flex-wrap justify-between gap-x-2 text-[0.84375rem] leading-snug font-medium">
@@ -126,7 +126,7 @@ export function ScalesBody({
                       aria-label={scoreLabel(t, score, text)}
                       aria-disabled={locked}
                       data-testid={scalesScoreTestId(statement, score)}
-                      className="peer absolute inset-0 size-full @min-[14rem]:scroll-mt-(--ends) cursor-pointer appearance-none aria-disabled:cursor-default"
+                      className="peer absolute inset-0 size-full @min-[14rem]:scroll-mt-[calc(var(--ends)+var(--sticky-top,0px))] cursor-pointer appearance-none aria-disabled:cursor-default"
                     />
                     <span
                       aria-hidden

@@ -1,4 +1,5 @@
-import { useId, useLayoutEffect, useRef } from 'react';
+import { bridgeAvailable } from '@slideworks/core/liveSpeech/guestBridge';
+import { useId, useLayoutEffect, useRef, type CSSProperties } from 'react';
 import type { AudienceStatus } from '../../guest/useAudience';
 import { useT } from '../../i18n/useT';
 import { CardClock } from '../../time/guest/CardClock';
@@ -10,6 +11,10 @@ import { privacyNote, roundNumber } from './texts';
 
 const sameValues = (a: QuestionDraft, b: readonly number[]) =>
   a.length === b.length && a.every((v, i) => v === b[i]);
+
+// The app draws its web page under the status bar, as tall as the guest shell's top pad. What an input pins to the top of
+// a scrolling page stops below it there.
+const BELOW_STATUS_BAR = { '--sticky-top': '4rem' } as CSSProperties;
 
 export type QuestionCardProps = {
   view: QuestionAnswerView;
@@ -46,6 +51,8 @@ export function QuestionCard({
   // The room's numbers show beside an answer that counts, never while one is being filled in.
   const counted = sent && (state === 'sent' || state === 'loading' || activity.phase === 'closed');
   const page = scroll === 'page';
+  // In its own box the card is already below the shell's pad.
+  const underStatusBar = page && bridgeAvailable(window as Parameters<typeof bridgeAvailable>[0]);
 
   // A new question or round is read from its top: a page scrolled past it goes back.
   const box = useRef<HTMLDivElement>(null);
@@ -72,6 +79,7 @@ export function QuestionCard({
       >
         {/* No overflow of its own: an input may stick to the top of what scrolls. */}
         <article
+          style={underStatusBar ? BELOW_STATUS_BAR : undefined}
           data-testid={IDS.card}
           aria-labelledby={questionId}
           // Scrolled by the page, what gets the focus or is scrolled to stops above the pinned reactions and tabs.

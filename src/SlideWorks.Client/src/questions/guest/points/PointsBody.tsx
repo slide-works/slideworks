@@ -25,7 +25,7 @@ const RING = 4;
 const QUIET_MS = 1000;
 
 const BUTTON =
-  'min-h-11 w-[44px] touch-manipulation scroll-mt-(--left) cursor-pointer rounded-[10px] border-[1.5px] border-(--sw-grid) text-xl leading-none text-[#1e3a8a] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sw-accent-dark) aria-disabled:cursor-default aria-disabled:text-[#b6bfcd] forced-colors:aria-disabled:text-[GrayText]';
+  'min-h-11 w-[44px] touch-manipulation scroll-mt-[calc(var(--left)+var(--sticky-top,0px))] cursor-pointer rounded-[10px] border-[1.5px] border-(--sw-grid) text-xl leading-none text-[#1e3a8a] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sw-accent-dark) aria-disabled:cursor-default aria-disabled:text-[#b6bfcd] forced-colors:aria-disabled:text-[GrayText]';
 
 // What a screen reader hears. It is its own component so that a new one starts from nothing, with no quiet second.
 function Heard({ said }: { said: string }) {
@@ -88,7 +88,7 @@ export function PointsBody({
       <div
         ref={measureLeft}
         // Padding and bar in px, so large text grows only the words and what sticks stays small.
-        className="sticky top-0 z-10 grid gap-[4px] bg-white pt-[2px] pb-[6px] text-[0.8125rem] leading-tight font-semibold"
+        className="sticky top-(--sticky-top,0px) z-10 grid gap-[4px] bg-white pt-[2px] pb-[6px] text-[0.8125rem] leading-tight font-semibold"
       >
         {/* As tall as the widest words from the start, so no button moves when they get shorter. */}
         <span
