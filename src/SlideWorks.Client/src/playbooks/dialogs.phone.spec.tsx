@@ -20,6 +20,7 @@ import { EditorHeaderHarness } from './editor/testing/EditorHeaderHarness';
 import { FileViewDialog } from './pages/files/FileViewDialog';
 import { PAGE_FILES_TEST_IDS } from './pages/files/testIds';
 import { PagePicker } from './pages/PagePicker';
+import { VisibilityConfirmDialog } from './pages/VisibilityConfirmDialog';
 import { PICKER_TEST_IDS } from './pages/picker/testIds';
 import { PageShare } from './pages/sharing/PageShare';
 import { PAGE_SHARE_TEST_IDS } from './pages/sharing/testIds';
@@ -237,6 +238,39 @@ for (const [size, phone, large] of SIZES) {
       await dialog.evaluate((root) => (root.scrollTop = root.scrollHeight / 2));
       await expectUncovered(search);
       await expectUncovered(add);
+    });
+
+    test(`ConfirmVisibility_WhenANameIsLong_ShouldKeepItsButtonsOnScreen ${size}`, async ({
+      mount,
+      page,
+    }) => {
+      await mount(
+        <VisibilityConfirmDialog
+          open
+          title={`Make “${LONG}” and its pages public?`}
+          lines={[`Anyone signed in can then see ${LONG}${LONG}.`]}
+          note={<p className="text-meta">{LONG + LONG}</p>}
+          confirmLabel="Make both public"
+          busy={false}
+          onConfirm={() => {}}
+          onCancel={() => {}}
+        />,
+      );
+      if (large) await enlarge(page);
+      const dialog = page.getByTestId(PAGES_TEST_IDS.visibilityDialog);
+      await fontsLoaded(page);
+
+      expect(
+        await dialog.evaluate((root) => root.scrollWidth - root.clientWidth),
+      ).toBeLessThanOrEqual(0);
+      for (const id of [PAGES_TEST_IDS.visibilityConfirm, PAGES_TEST_IDS.visibilityCancel]) {
+        const button = dialog.getByTestId(id);
+        // At 200% text the buttons are below the fold, reached by scrolling.
+        if (large) await button.scrollIntoViewIfNeeded();
+        else await expectDialogFits(dialog, button);
+        await expectUncovered(button);
+        await expectTouchSize(button);
+      }
     });
 
     test(`FileViewer_WhenTheFileIsLong_ShouldKeepCloseInView ${size}`, async ({ mount, page }) => {
