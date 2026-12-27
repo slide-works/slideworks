@@ -100,7 +100,7 @@ const NEXT =
 // Under another panel the questions' heading is as high as the button stuck to the top of the box (PANEL_OPEN), which
 // then stands beside it and covers neither the heading nor what is under it.
 const PANELS =
-  'flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto [grid-area:panel] [&>section:not(.sr-only)~[data-testid=qa-panel]>h2]:flex [&>section:not(.sr-only)~[data-testid=qa-panel]>h2]:min-h-11 [&>section:not(.sr-only)~[data-testid=qa-panel]>h2]:items-center';
+  'flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto [overflow-anchor:none] [grid-area:panel] [&>section:not(.sr-only)~[data-testid=qa-panel]>h2]:flex [&>section:not(.sr-only)~[data-testid=qa-panel]>h2]:min-h-11 [&>section:not(.sr-only)~[data-testid=qa-panel]>h2]:items-center';
 
 // The button back to an open poll or answers, at the top right of the panels' box. Its row has no height, and takes back
 // the gap under it.

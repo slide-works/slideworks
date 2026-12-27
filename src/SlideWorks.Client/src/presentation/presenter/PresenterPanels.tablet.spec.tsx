@@ -372,6 +372,92 @@ test('Panels_WhenTheQuestionReadIsGone_ShouldKeepTheNextOneInPlace', async ({ mo
   await expectInPlace(page, next, place);
 });
 
+test('Panels_WhenVotesMoveTheFirstQuestionInView_ShouldKeepTheOthersInPlace', async ({
+  mount,
+  page,
+}) => {
+  const { hub, row, questions, view } = await readingAQuestion(mount, page, POLL_SLIDE);
+  const next = page.getByTestId((await rows(page).nth(3).getAttribute('data-testid'))!);
+  const place = await rowPlace(next);
+  const voted = await row.getAttribute('data-testid');
+
+  pushQaControl(hub, {
+    ...view,
+    seq: view.seq + 2,
+    questions: questions.map((q) =>
+      qaPanelRowTestId(q.number) === voted ? { ...q, votes: 100 } : q,
+    ),
+  });
+  await expect(rows(page).first()).toHaveAttribute('data-testid', voted!);
+
+  await expectInPlace(page, next, place);
+});
+
+test('Panels_WhenAnAnswerArrivesAboveTheQuestions_ShouldKeepHideOnTheSameAnswer', async ({
+  mount,
+  page,
+}) => {
+  let count = 5;
+  const posted: string[] = [];
+  await page.route('**/api/decks/*/slides/*/response**', (route) => {
+    const request = route.request();
+    if (request.method() !== 'GET') posted.push(new URL(request.url()).pathname);
+    return route.fulfill({
+      json: {
+        kind: 'open-text',
+        phase: 'open',
+        round: 'round_1',
+        number: 1,
+        revision: count,
+        results: 'live',
+        opens: 'arrival',
+        revealed: true,
+        guests: count,
+        entries: Array.from({ length: count }, (_, i) => ({
+          number: i + 1,
+          text: `Answer ${i + 1}`,
+          hidden: false,
+        })),
+      },
+    });
+  });
+  const { hub, toSlide } = await open(mount, page, TABLET_SIZES.duoUpright);
+  toSlide(ANSWERS_SLIDE);
+  const hide = page.getByTestId(OPEN_PRESENTER_IDS.hide(2));
+  await expect(hide).toBeVisible();
+  await page.getByTestId('presenter-tool-questions').tap();
+  await expect(rows(page).first()).toBeAttached();
+  const panels = page.getByTestId(OPEN_PRESENTER_IDS.panel).locator('xpath=..');
+  // The box runs to its heading when the questions open: then the presenter goes back up to the answers.
+  await expect.poll(() => headingOffset(page)).toBeLessThan(page.viewportSize()!.height / 4);
+  await expect
+    .poll(async () => {
+      await panels.evaluate((el) => (el.scrollTop = 60));
+      await settle(page);
+      return panels.evaluate((el) => el.scrollTop);
+    })
+    .toBe(60);
+  const { x, y, width, height } = (await hide.boundingBox())!;
+
+  count = 6;
+  hub.pushAudienceEvent({
+    type: 'openText',
+    slide: ANSWERS_SLIDE,
+    phase: 'open',
+    round: 'round_1',
+    number: 1,
+    revision: count,
+    revealed: true,
+    guests: count,
+    answers: [],
+  });
+  await expect(page.getByTestId(OPEN_PRESENTER_IDS.hide(6))).toBeAttached();
+  await settle(page);
+  await page.touchscreen.tap(x + width / 2, y + height / 2);
+
+  await expect.poll(() => posted).toEqual([expect.stringMatching(/entries\/2\/hide$/)]);
+});
+
 test('Panels_WhenTheSortIsChanged_ShouldNotFollowTheQuestion', async ({ mount, page }) => {
   await readingAQuestion(mount, page, POLL_SLIDE);
 

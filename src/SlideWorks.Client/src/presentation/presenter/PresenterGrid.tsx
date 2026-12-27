@@ -229,10 +229,13 @@ function listShown(box: HTMLElement) {
   return `${tab?.dataset.testid} ${sort?.getAttribute('aria-label')}`;
 }
 
-// Null at the top of the box, where whatever arrives above must show.
+// Null at the top of the box, where whatever arrives above must show, and until the questions' panel is at the top:
+// above it the presenter is reading another panel, which must not move for what arrives in it.
 function placeIn(box: HTMLElement): Place | null {
   if (box.scrollTop <= 0) return null;
   const { top, bottom } = box.getBoundingClientRect();
+  const questions = box.querySelector(`[data-testid="${QA_PANEL_TEST_IDS.panel}"]`);
+  if (questions !== null && questions.getBoundingClientRect().top > top + 1) return null;
   const rows = questionRows(box);
   const first = rows.findIndex((row) => {
     const at = row.getBoundingClientRect();
@@ -247,16 +250,17 @@ function placeIn(box: HTMLElement): Place | null {
   };
 }
 
-// Scrolls by as far as the first of the remembered rows still there has moved: not at all where the browser has
-// already anchored it. A tab or sort the presenter changed is left as it falls.
+// Scrolls by the smallest distance one of the remembered rows still there has moved, so that a row that votes sent
+// elsewhere in the list isn't followed. A tab or sort the presenter changed is left as it falls.
 function holdPlace(box: HTMLElement, place: Place) {
   if (place.list !== listShown(box)) return;
   const rows = questionRows(box);
-  for (const kept of place.rows) {
+  const { top } = box.getBoundingClientRect();
+  const moves = place.rows.flatMap((kept) => {
     const row = rows.find((it) => it.dataset.testid === kept.id);
-    if (row === undefined) continue;
-    const moved = row.getBoundingClientRect().top - box.getBoundingClientRect().top - kept.top;
-    if (Math.abs(moved) >= 0.5) box.scrollTop += moved;
-    return;
-  }
+    return row === undefined ? [] : [row.getBoundingClientRect().top - top - kept.top];
+  });
+  if (moves.length === 0) return;
+  const moved = moves.reduce((least, move) => (Math.abs(move) < Math.abs(least) ? move : least));
+  if (Math.abs(moved) >= 0.5) box.scrollTop += moved;
 }
