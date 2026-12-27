@@ -187,6 +187,40 @@ answer sent more than 1 s before the end, which is as long as a whole write may 
 the app to get to it. The report counts those and says how long before the end the earliest late answer was sent. A
 server that stamps the arrival less than 1 s too late passes both checks.
 
+The 1 s rule is for a tool and an app on the same machine. Over a real network, one slow answer can break it without any
+fault in the app.
+
+##### Results with a time limit
+
+The build is commit 8d325ca6, which holds release 1 of SW-11. The machine is a laptop with 16 threads (Intel Core Ultra X7
+358H) and 23 GB under WSL, tool and app on it over loopback, SQLite, server GC. No other tests or builds ran. Each run had
+a fresh host and the presenter's probes (`--owner-cookie`). The first three polls had a 30 s limit and `--last 5`. The
+other three had no limit and `--seconds 30`.
+
+| Date (UTC) | Poll | Joined | Window (s) | Joined in (s) | Write p50 (ms) | Write p95 (ms) | Write p99 (ms) | Results p95 (ms) | Errors | Load avg start / end | Gate |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 2026-12-27 03:10 | 30 s limit | 1,000 | last 5 | 2.0 | 4.3 | 42.0 | 142.1 | 481 | 0 | 3.51 / 3.92 | pass |
+| 2026-12-27 03:10 | 30 s limit | 1,000 | last 5 | 1.8 | 4.6 | 40.7 | 54.1 | 488 | 0 | 3.69 / 2.63 | pass |
+| 2026-12-27 03:11 | 30 s limit | 999 | last 5 | 1.8 | 4.1 | 18.9 | 117.5 | 481 | 1 (a join) | 2.58 / 1.81 | pass |
+| 2026-12-27 03:12 | no limit | 1,000 | 30 | 1.6 | 5.0 | 19.1 | 27.4 | 478 | 0 | 1.75 / 1.18 | pass |
+| 2026-12-27 03:12 | no limit | 1,000 | 30 | 1.7 | 4.9 | 17.4 | 61.7 | 481 | 0 | 1.17 / 2.16 | pass |
+| 2026-12-27 03:13 | no limit | 1,000 | 30 | 1.9 | 5.0 | 18.2 | 108.5 | 477 | 0 | 2.07 / 1.59 | pass |
+
+How the answers to the polls with a limit were sorted:
+
+| Run | Accepted | Refused as too late | Refused though in time | Failed for another reason | No round |
+|---|---|---|---|---|---|
+| 1 | 1,000 | 0 | 0 | 0 | 0 |
+| 2 | 1,000 | 0 | 0 | 0 | 0 |
+| 3 | 999 | 0 | 0 | 0 | 0 |
+
+Every guest who joined had their answer accepted, though all of them answered in the last 5 s. In run 3 one guest's join
+request got no response, so that guest never answered. Write p95 was 19 to 42 ms with the limit and 17 to 19 ms without,
+where the same answers were spread over 30 s. Results p95 was the same for both.
+
+No answer came late in these runs, so they don't show a late refusal under load. They don't measure word clouds or open
+text either, which save each answer on its own.
+
 #### The presenter's screens and actions
 
 A run like the one above has no screen that receives the presenter's full results (`pollControl`), and every phone reads

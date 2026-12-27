@@ -43,7 +43,7 @@ The layouts that take either surface are `statement`, `quote`, `bullets`, `big-n
 }
 ```
 
-`statement` is set at 210 px. Write a line break as `\n`. It takes at most 3 lines and shrinks to 110 px to keep them. It shows no part tracker.
+`statement` is set at 160 px. Write a line break as `\n`. It takes at most 3 lines and shrinks to 110 px to keep them. It shows no part tracker.
 
 ## Emphasis
 
