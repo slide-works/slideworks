@@ -148,13 +148,22 @@ public class QuizNameTests : PollTestFixture
         // The refusal is this person's own: anyone else may have the name.
         await using var other = await SeatedAsync(seeded);
         (await NameAsync(other, seeded, "Ploy")).GetProperty("name").GetString().ShouldBe("Ploy");
-        // Their own refused name is never suggested back to them.
-        await using var third = await SeatedAsync(seeded);
-        await NameAsync(third, seeded, "Aiko");
-        await NameAsync(other, seeded, "Ploy 2");
-        await NameAsync(third, seeded, "Ploy");
-        await RenameAsync(seeded, (await PlayersAsync(seeded)).Single(p => p.GuestId == guest.GuestId).Id.ToString());
-        (await BodyAsync(await SendNameAsync(guest, seeded, "Ploy 2"))).GetProperty("suggestion").GetString().ShouldBe("Ploy 2 2");
+    }
+
+    // Nobody has the refused name, and it is still not offered to the person it was taken from.
+    [Test]
+    public async Task Name_WhenTheNextNumberWasTakenFromThem_ShouldSuggestTheOneAfter()
+    {
+        var seeded = await SeedQuizAsync();
+        await using var guest = await SeatedAsync(seeded);
+        await using var other = await SeatedAsync(seeded);
+        await NameAsync(guest, seeded, "Ploy 2");
+        await RenameAsync(seeded, (await PlayersAsync(seeded)).ShouldHaveSingleItem().Id.ToString());
+        await NameAsync(other, seeded, "Ploy");
+
+        var response = await SendNameAsync(guest, seeded, "Ploy");
+
+        (await BodyAsync(response)).GetProperty("suggestion").GetString().ShouldBe("Ploy 3");
     }
 
     [Test]
