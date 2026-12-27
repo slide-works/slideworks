@@ -622,6 +622,103 @@ test.describe('saves with no answer, on a phone', () => {
     expect(sent[3].label).toBe(label);
   });
 
+  const nameBox = (page: Page) => page.getByLabel('Name', { exact: true });
+  const purposeBox = (page: Page) => page.getByLabel('What it is for');
+
+  // The name the server refuses gets no answer, so the next change carries it.
+  async function lostNameThen(mount: Mount, page: Page, next: () => Promise<unknown>) {
+    const saves = await holdSaves(page);
+    await mount(<AppRoutes />, route());
+    await nameBox(page).fill('Refused name');
+    await nameBox(page).blur();
+    await saves.answer(0, 'lost');
+    await expect(state(page)).toHaveText('Not saved');
+    await next();
+    await saves.answer(1, 'refused');
+    await expect.poll(() => saves.sent.length).toBe(3);
+    expect(saves.sent[1].label).toBe('Refused name');
+    expect(saves.sent[2].label).toBe(label);
+    return saves;
+  }
+
+  async function correctName(page: Page, saves: Awaited<ReturnType<typeof holdSaves>>) {
+    await saves.answer(2, 'saved');
+    await expect(state(page)).toHaveText('Not saved');
+    await nameBox(page).fill('Good name');
+    await nameBox(page).blur();
+    await saves.answer(3, 'saved');
+    await expect(state(page)).toHaveText('Saved');
+    expect(saves.sent[3].label).toBe('Good name');
+  }
+
+  test('text typed after a lost refused name is still sent', async ({ mount, page }) => {
+    const saves = await lostNameThen(mount, page, async () => {
+      await purposeBox(page).fill('A new purpose');
+      await purposeBox(page).blur();
+    });
+    expect(saves.sent[2].purpose).toBe('A new purpose');
+    await correctName(page, saves);
+    expect(saves.sent[3].purpose).toBe('A new purpose');
+  });
+
+  test('a chip tapped after a lost refused name is still sent', async ({ mount, page }) => {
+    const saves = await lostNameThen(mount, page, () => firstChip(page).tap());
+    expect(saves.sent[2].layouts).not.toEqual(layouts);
+    expect(saves.sent[2].layouts).toEqual(saves.sent[1].layouts);
+    await correctName(page, saves);
+    expect(saves.sent[3].layouts).toEqual(saves.sent[1].layouts);
+  });
+
+  test('a tab drawn again keeps a tick with no answer', async ({ mount, page }) => {
+    const { sent, answer } = await holdSaves(page);
+    await mount(<AppRoutes />, route());
+    await tracker(page).tap();
+    await answer(0, 'lost');
+    await expect(state(page)).toHaveText('Not saved');
+
+    await page.getByTestId(editorTabButtonTestId('fonts')).tap();
+    await page.getByTestId(editorTabButtonTestId('basics')).tap();
+    await expect(tracker(page)).toBeChecked({ checked: !chrome.tracker });
+    await progress(page).tap();
+    await answer(1, 'saved');
+
+    await expect(state(page)).toHaveText('Saved');
+    expect(sent[1].chrome).toEqual({
+      ...chrome,
+      tracker: !chrome.tracker,
+      progress: !chrome.progress,
+    });
+    await expect(tracker(page)).toBeChecked({ checked: !chrome.tracker });
+  });
+
+  test('a Discard that fails leaves a lost tick with its Retry', async ({ mount, page }) => {
+    const { sent, answer } = await holdSaves(page, {
+      get: { json: { ...templateEditor, draftWaiting: true } },
+      discardDraft: { status: 500, json: { error: 'failed', message: 'Something broke.' } },
+    });
+    await mount(<AppRoutes />, route());
+    await tracker(page).tap();
+    await nameBox(page).fill('Refused name');
+    await nameBox(page).blur();
+    await answer(0, 'lost');
+    await expect.poll(() => sent.length).toBe(2);
+
+    await page.getByRole('button', { name: 'Discard draft' }).tap();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Discard draft' }).tap();
+    await answer(1, 'refused');
+    await expect(dialog.getByRole('alert')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Cancel' }).tap();
+
+    await retryIn(page).tap();
+    await answer(2, 'saved');
+
+    await expect(bar(page)).toHaveCount(0);
+    expect(sent[2].chrome.tracker).toBe(!chrome.tracker);
+    expect(sent[2].label).toBe(label);
+    await expect(tracker(page)).toBeChecked({ checked: !chrome.tracker });
+  });
+
   test('a Retry that fails again shows it is saving, then says it failed again', async ({
     mount,
     page,

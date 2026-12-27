@@ -41,6 +41,23 @@ const TAB_CONTENT: { [T in EditorTab]: ComponentType<EditorTabProps> } = {
   layouts: LayoutsTab,
 };
 
+// A tab drawn anew starts from the draft with the changes that have no answer yet on top, so that
+// its next change is built on them. They stay on top only until each is answered.
+function Redrawn({
+  tab: Tab,
+  unanswered,
+  draft,
+  ...props
+}: EditorTabProps & {
+  tab: ComponentType<EditorTabProps>;
+  unanswered: Partial<TemplateManifest>;
+}) {
+  const [carried] = useState(() => Object.keys(unanswered));
+  const still = Object.entries(unanswered).filter(([key]) => carried.includes(key));
+  const manifest = { ...draft.manifest, ...Object.fromEntries(still) };
+  return <Tab {...props} draft={{ ...draft, manifest }} />;
+}
+
 const TABS = EDITOR_TABS;
 const OFFERED = TABS.map(({ tab }) => tab);
 
@@ -185,11 +202,12 @@ function OpenEditor({ id }: { id: string }) {
           setFailure({ kind: 'retry', attempt: mine });
         }
       } else {
-        // The server refuses a patch as a whole: the rest goes once more without the refused
-        // ones, or without the one it names. Each time drops one or more, so this cannot loop.
+        // The server refuses a patch as a whole: the rest goes once more without the one it names,
+        // or else without what was just asked. Each time drops one or more, so this cannot loop.
         const named = outcome.path?.split(/[.[]/)[0];
-        const one = named !== undefined && keys.includes(named) ? [named] : keys;
-        failed.current = without(own.length > 0 ? own : one);
+        failed.current = without(
+          named !== undefined && keys.includes(named) ? [named] : own.length > 0 ? own : keys,
+        );
         holds = failed.current !== null;
         setFailure({ kind: 'refused', message: outcome.message, holds });
         forget(false);
@@ -242,6 +260,15 @@ function OpenEditor({ id }: { id: string }) {
     discardRun.current.running = true;
     try {
       await discard();
+    } catch (error) {
+      // The draft is still there, and so is what had no answer: it needs its Retry again.
+      const unsent = failed.current;
+      if (unsent !== null) {
+        counter.current += 1;
+        setOptimistic((current) => ({ ...current, ...unsent }));
+        setFailure({ kind: 'retry', attempt: counter.current });
+      }
+      throw error;
     } finally {
       discardRun.current.running = false;
     }
@@ -484,8 +511,10 @@ function OpenEditor({ id }: { id: string }) {
             tabIndex={0}
             data-testid={TEMPLATES_TEST_IDS.editorPanel}
           >
-            <Tab
-              key={discards}
+            <Redrawn
+              key={`${open}-${discards}`}
+              tab={Tab}
+              unanswered={optimistic}
               {...props}
               hold={hold}
               dropRefusal={dropRefusal}
