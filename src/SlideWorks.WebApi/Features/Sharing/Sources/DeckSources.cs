@@ -137,8 +137,9 @@ public class DeckSources(AppDbContext db, IGroupMembership membership) : IDeckSo
         return db.DeckGroupGrants.Where(g => g.RemovedAt == null && teamIds.Contains(g.GroupId));
     }
 
-    // The one definition of which sources give a person a deck of someone else's: one that isn't private and names them or
-    // a team of theirs, and one they own, which only ever gives the decks inside it.
+    // Which sources give a person a deck of someone else's: one that isn't private and names them or a team of theirs, and
+    // one they own, which only ever gives the decks inside it. AnyOpenToAsync writes the same rule a second time, with the
+    // link added, as one query over many decks, so a change here is a change there.
     private IQueryable<Deck> Giving(IQueryable<Deck> among, string email)
     {
         var mine = UserIds(email);

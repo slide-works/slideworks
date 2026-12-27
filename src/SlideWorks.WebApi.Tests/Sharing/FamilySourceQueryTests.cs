@@ -91,18 +91,50 @@ public class FamilySourceQueryTests : ApiTestFixture
         var now = new Dictionary<string, bool>();
         var before = new Dictionary<string, bool>();
 
-        foreach (var email in people)
+        // Each as stored, in another case, with spaces around it, and an empty one.
+        var spellings = people
+            .Concat(people.OfType<string>().SelectMany(email => new[] { email.ToUpperInvariant(), $"  {email} " }))
+            .Append("")
+            .ToList();
+
+        foreach (var spelled in spellings)
         {
-            now[email ?? "nobody"] = await sources.AnyOpenToAsync(among, email);
+            now[spelled ?? "nobody"] = await sources.AnyOpenToAsync(among, spelled);
+            // The reach's lists hold emails as ViewerEmails keeps them, so the old answer is asked with that.
+            var email = string.IsNullOrWhiteSpace(spelled) ? null : ViewerEmails.Normalize(spelled);
             var teams = await membership.GroupIdsOf(email).ToListAsync();
             var reaches = await sources.ReachAsync([family.Deck]);
-            before[email ?? "nobody"] = reaches.Values.Any(reach => reach.Level == DeckSharing.Link
+            before[spelled ?? "nobody"] = reaches.Values.Any(reach => reach.Level == DeckSharing.Link
                 || (reach.Level == DeckSharing.Named
                     && ((email != null && reach.People.ContainsKey(email)) || teams.Exists(reach.Teams.ContainsKey))));
         }
 
         people.Count.ShouldBeGreaterThan(2);
         now.ShouldBe(before, ignoreOrder: true);
+    }
+
+    // ParentId has no foreign key, so a row can point at a deck that isn't there.
+    [TestCase(DeckSharing.Private)]
+    [TestCase(DeckSharing.Named)]
+    [TestCase(DeckSharing.Link)]
+    public async Task Queries_WhenTheParentIdPointsAtNothing_ShouldAnswerAsForNoParent(DeckSharing level)
+    {
+        var (deck, person, _) = await ListedDeckAsync(TestUser.Sam, level);
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var sources = scope.ServiceProvider.GetRequiredService<IDeckSources>();
+        (await db.Decks.Where(d => d.Id == deck).ExecuteUpdateAsync(set => set.SetProperty(d => d.ParentId, "nosuchdeck00"))).ShouldBe(1);
+        var among = db.Decks.Where(d => d.Id == deck);
+
+        var of = await sources.Of(deck).Select(d => d.Id).ToListAsync();
+        var byLink = await sources.IsOpenByLinkAsync(deck);
+        var toThePerson = await sources.AnyOpenToAsync(among, person);
+        var toAStranger = await sources.AnyOpenToAsync(among, TestUser.NewApproved().Email);
+
+        of.ShouldBe([deck]);
+        byLink.ShouldBe(level == DeckSharing.Link);
+        toThePerson.ShouldBe(level != DeckSharing.Private);
+        toAStranger.ShouldBe(level == DeckSharing.Link);
     }
 
     // A deck of Sam's, inside a parent of Sam's or of another person's when a parent level is given. Each of the two lists
