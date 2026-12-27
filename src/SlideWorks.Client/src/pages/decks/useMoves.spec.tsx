@@ -129,13 +129,18 @@ test('Dismiss clears the notice, and the next move does too', async ({ mount, pa
 test('taking out, filing and pinning call their routes', async ({ mount, page }) => {
   const { library, sent } = await open(mount, page);
   const reads = library.reads;
+  // The list is read again and the controls are back: the next change is taken.
+  const done = async (count: number) => {
+    await expect.poll(() => library.reads).toBe(reads + count);
+    await expect.poll(async () => (await movesOf(page)).busy).toBe(false);
+  };
 
   await callProp(page, boardMenu, 'moves.takeOut', '$deck', FOLDER.leadership);
-  await expect.poll(() => library.reads).toBe(reads + 1);
+  await done(1);
   await callProp(page, boardMenu, 'moves.moveToFolder', '$deck', null);
-  await expect.poll(() => library.reads).toBe(reads + 2);
+  await done(2);
   await callProp(page, boardMenu, 'moves.setPinned', '$deck', true);
-  await expect.poll(() => library.reads).toBe(reads + 3);
+  await done(3);
 
   expect(sent).toEqual([
     {
