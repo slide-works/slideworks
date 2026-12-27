@@ -47,7 +47,7 @@ async function move(
   library.view = then;
   await toggle(page).click();
   await page.getByRole('combobox', { name: 'Inside a deck' }).selectOption(DECK.review);
-  await page.getByRole('button', { name: 'Move Board update inside the deck' }).click();
+  await page.getByRole('button', { name: /^Move .* inside the deck$/ }).click();
   return { library, sent };
 }
 
