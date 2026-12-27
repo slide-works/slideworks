@@ -191,9 +191,9 @@ describe('arrange', () => {
   it('sorts a mixed family newest first by when each deck changed', () => {
     const result = draw(
       [
-        deck('talk', 1),
         deck('mine-8', 8, { parentId: 'talk' }),
         deck('mine-4', 4, { parentId: 'talk' }),
+        deck('talk', 1),
       ],
       [deck('theirs-9', 9, { parentId: 'talk' }), deck('theirs-4', 4, { parentId: 'talk' })],
     );
