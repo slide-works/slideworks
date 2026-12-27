@@ -31,6 +31,7 @@ import { clientId } from '../presentation/usePresentation';
 import { NavButtons } from '../remote/speaker/NavButtons';
 import { NextRow, nextLabel } from '../remote/speaker/NextRow';
 import { NowSlide } from '../remote/speaker/NowSlide';
+import { FoldSwitchBar, useFoldChange } from '../presentation/FoldSwitchBar';
 import { PresenterWindowNote } from '../remote/speaker/PresenterWindowNote';
 import { SpeakerNotes } from '../remote/speaker/SpeakerNotes';
 import { StatusBar } from '../remote/speaker/StatusBar';
@@ -68,6 +69,7 @@ export function SpeakerPage() {
   // Once per page: a new label would rejoin the presentation.
   const [label] = useState(() => deviceLabel(navigator.userAgent, 'Phone'));
   const presentation = usePresentation(id, 'phone', label);
+  const unfolded = useFoldChange('window');
 
   // A tap on the pick page's card takes control (D39). Its navigation state is read once for this mount, then cleared with
   // a replace, so a reload or a back-navigation to this URL doesn't take it again.
@@ -187,6 +189,7 @@ export function SpeakerPage() {
               state={presentation.state}
               presentation={presentation}
               refreshFailed={refreshFailed}
+              unfolded={unfolded}
             />
           </QaControlLive>
         </OpenResponseControlLive>
@@ -201,8 +204,10 @@ function SpeakerMode({
   state,
   presentation,
   refreshFailed,
+  unfolded,
 }: {
   id: string;
+  unfolded: boolean;
   view: PresenterView;
   state: PresentationState;
   presentation: Presentation;
@@ -421,9 +426,12 @@ function SpeakerMode({
           className="flex min-h-0 flex-1 flex-col overflow-y-auto sideways:contents pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:contents"
         >
           <div className="mt-2 grid shrink-0 gap-3 pointer-coarse:[@media(max-height:600px)]:mt-1 pointer-coarse:[@media(max-height:600px)]:gap-1 sideways:col-start-1 pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:col-start-1 sideways:row-span-2 pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:row-span-2 sideways:row-start-2 pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:row-start-2 sideways:min-h-0 pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:min-h-0 sideways:content-start pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:content-start sideways:overflow-y-auto pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:overflow-y-auto">
-            <PresenterWindowNote
-              onClosed={() => (other ? focusTakeControl() : nextRef.current?.focus())}
-            />
+            {/* Once the screen is no longer a phone's, the line over the slide offers the window instead. */}
+            {!unfolded && (
+              <PresenterWindowNote
+                onClosed={() => (other ? focusTakeControl() : nextRef.current?.focus())}
+              />
+            )}
             {/* In the scrolling part, so a tall notice never pushes Next or the notes off the screen. */}
             {status !== 'live' && (
               <div
@@ -446,7 +454,12 @@ function SpeakerMode({
               </div>
             )}
             {/* A foldable's cover screen is wide and short: a narrower slide leaves room for the notes. */}
-            <div className="mx-auto w-full pointer-coarse:[@media(orientation:portrait)_and_(min-width:440px)_and_(max-width:599px)_and_(max-height:700px)]:max-w-[calc(75dvh-90px)]">
+            <div className="relative mx-auto w-full pointer-coarse:[@media(orientation:portrait)_and_(min-width:440px)_and_(max-width:599px)_and_(max-height:700px)]:max-w-[calc(75dvh-90px)]">
+              <FoldSwitchBar
+                to="window"
+                changed={unfolded}
+                onLostFocus={() => (other ? focusTakeControl() : nextRef.current?.focus())}
+              />
               <NowSlide view={view} slide={state.slide} step={state.step} black={state.black} />
             </div>
             <NextRow

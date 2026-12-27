@@ -25,6 +25,7 @@ import { KeysDialog, TypedSlide, type KeyRow } from '../presentation/KeysHelp';
 import { Overview } from '../presentation/Overview';
 import { PhoneConnectDialog } from '../presentation/PhoneConnectDialog';
 import { NextPanel } from '../presentation/presenter/NextPanel';
+import { FoldSwitchBar, useFoldChange } from '../presentation/FoldSwitchBar';
 import { notesSlide } from '../presentation/notesPlace';
 import { NotesPanel } from '../presentation/presenter/NotesPanel';
 import { NowPanel } from '../presentation/presenter/NowPanel';
@@ -103,6 +104,7 @@ export function PresenterPage() {
 // state the server sends back (D4).
 function PresenterWindow() {
   const { id = '' } = useParams();
+  const folded = useFoldChange('remote');
   // Computed once: a new label would rejoin the presentation.
   const [label] = useState(() => deviceLabel(navigator.userAgent, 'Browser'));
   const { load, refreshFailed } = usePresenterView(id);
@@ -284,6 +286,15 @@ function PresenterWindow() {
             {message}
           </p>
         )}
+
+        {/* No height: it lies over the top of what is under the messages. */}
+        <div className="relative">
+          <FoldSwitchBar
+            to="remote"
+            changed={folded}
+            onLostFocus={() => mainRef.current?.focus()}
+          />
+        </div>
 
         <PresenterControls deckId={id} slide={state.slide}>
           <PresenterGrid
