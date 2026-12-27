@@ -342,6 +342,39 @@ test('a family with 30 decks inside fits 360 px, with long names', async ({ moun
   expect(await width()).toBeLessThanOrEqual(360);
 });
 
+test('with the folder rail beside them, both tables keep a row’s actions on one line', async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize({ width: 1200, height: 900 });
+  await stubLibrary(page);
+  await mount(<DecksPage />, at('/decks'));
+  await toggleOf(page, 'Q4 platform review').click();
+  await expect(page.getByTestId('folder-rail')).toBeVisible();
+  const actions = page.locator('tr[data-deck-id] .card-actions > div');
+  await expect(actions).toHaveCount(7);
+  await page.evaluate(() => document.fonts.ready);
+
+  // Each row's star, ⋯ and Present share one middle, and no table scrolls sideways.
+  const middles = await actions.evaluateAll((rows) =>
+    rows.map((row) => {
+      const found = [...row.children].map((child) => {
+        const box = child.getBoundingClientRect();
+        return box.top + box.height / 2;
+      });
+      return Math.round(Math.max(...found) - Math.min(...found));
+    }),
+  );
+  expect(middles).toEqual(Array(7).fill(0));
+  const tables = page.locator('table');
+  await expect(tables).toHaveCount(2);
+  expect(
+    await tables.evaluateAll((all) =>
+      all.map((table) => table.parentElement!.scrollWidth - table.parentElement!.clientWidth),
+    ),
+  ).toEqual([0, 0]);
+});
+
 for (const [name, width, height] of [
   ['laptop', 1200, 760],
   ['phone', 360, 1800],

@@ -33,7 +33,7 @@ export function DecksTable({ sections, list }: { sections: DecksTableSection[]; 
       <table
         data-testid="decks-table"
         aria-label="Your decks"
-        className="cards w-full border-collapse text-meta md:max-xl:[&_:is(th,td)]:px-2"
+        className="cards w-full border-collapse text-meta md:[&_:is(th,td)]:px-2"
       >
         <LedgerHead columns={COLUMNS} />
         {sections.map(({ name, ...section }) => (

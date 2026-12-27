@@ -29,8 +29,11 @@ export function SharedWithMeRow({
     </span>
   );
   const access = (
-    <td className="px-3 py-2 whitespace-nowrap text-ink">
-      <AccessPill access={row.access} testId="shared-access" />
+    <td className="px-3 py-2 text-ink">
+      {/* The pill stays whole; "Through {team}" under it may wrap. */}
+      <span className="whitespace-nowrap">
+        <AccessPill access={row.access} testId="shared-access" />
+      </span>
       {row.through !== null && (
         <span data-testid="shared-through" className="mt-0.5 block text-xs text-ink-muted">
           Through {row.through}
@@ -86,7 +89,7 @@ export function SharedWithMeRow({
         {row.updatedLabel}
       </td>
       <td className="card-actions px-3 py-2">
-        <div className="flex flex-wrap items-center gap-1 md:justify-end">
+        <div className="flex flex-wrap items-center gap-1 md:flex-nowrap md:justify-end">
           {actions}
           <PresentLink playUrl={row.playUrl} />
         </div>

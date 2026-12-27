@@ -57,7 +57,7 @@ export function OwnedDeckRow({
         {row.updatedLabel}
       </td>
       <td className="card-actions px-3 py-2">
-        <div className="flex flex-wrap items-center gap-1 md:justify-end">
+        <div className="flex flex-wrap items-center gap-1 md:flex-nowrap md:justify-end">
           {actions}
           <PresentLink playUrl={row.playUrl} />
         </div>
