@@ -1,10 +1,11 @@
 /* The small uppercase line over a content slide's headline or quote (the
-   mockup's .kicker), in canvas px: 20 px/1 with 22 px under it, 42 px in all.
-   SlideHeading's sizes, and so the server's fit check (SlideFit), assume it. */
+   mockup's .kicker), in canvas px: 32 px/1 (Kicker.tsx shrinks it to 20 px to
+   keep one row) with the rest of 42 px under it. SlideHeading's sizes, and so
+   the server's fit check (SlideFit), assume 42 px in all. */
 .kicker {
-  margin: 0 0 22px;
+  margin: 0 0 calc(42px - 1em);
   color: var(--sw-accent);
-  font: 700 20px/1 var(--sw-font-body);
+  font: 700 32px/1 var(--sw-font-body);
   letter-spacing: 0.18em;
   overflow-wrap: anywhere;
   text-transform: uppercase;
@@ -30,8 +31,8 @@
 /* The deep-dive pill on the kicker's line. The line grows to hold the pill and gives the height back in its
    margin, so it still takes 42 px in all, as SlideFit counts it, and the pill stays inside the content box. */
 .kicker:has(> :global(.sw-dd-pill)) {
-  margin-bottom: 11px;
-  line-height: 31px;
+  margin-bottom: 10px;
+  line-height: 32px;
 }
 
 .kicker > :global(.sw-dd-pill) {
