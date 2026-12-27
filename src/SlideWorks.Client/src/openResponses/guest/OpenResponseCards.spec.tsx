@@ -589,18 +589,79 @@ for (const [name, round] of [
   });
 }
 
-test('WordCard_WhenOthersSendAfterARefusedSend_ShouldKeepTheError', async ({ mount, page }) => {
-  const { hub, stub } = await following(page, mount, wordsView([]));
-  stub.reply(PROFANE);
-  await page.getByTestId(IDS.input).first().fill('rude');
-  await page.getByTestId(IDS.submit).click();
-  await expect(page.getByTestId(IDS.error)).toBeVisible();
+const WENT_WRONG = 'That didn’t go through. Try again.';
+const NOT_ALLOWED = 'That word isn’t allowed here. Try a different one.';
 
-  hub.pushWordCloud({ ...CLOUD, words: [{ text: 'Calm', count: 3, hidden: false }] });
+// Others' answers and a hide or restore raise the round's revision while it stays open.
+for (const [card, path, view] of [
+  ['WordCard', 'words', wordsView([])],
+  ['OpenAnswerCard', 'answer', textView('')],
+] as const)
+  for (const [failure, sentence] of [
+    ['ARefusedSend', NOT_ALLOWED],
+    ['ANetworkFailure', WENT_WRONG],
+  ] as const) {
+    test(`${card}_WhenOthersSendAfter${failure}_ShouldKeepTheError`, async ({ mount, page }) => {
+      const { hub, stub } = await following(page, mount, view);
+      if (failure === 'ARefusedSend') stub.reply(PROFANE);
+      else await page.route(joinRoute(`slides/3/${path}`), (route) => route.abort());
+      await page.getByTestId(IDS.input).first().fill('Ready');
+      await page.getByTestId(IDS.submit).click();
+      await expect(page.getByTestId(IDS.error)).toHaveText(sentence);
+      const push = (round: { phase?: 'closed'; revision: number }) =>
+        view.kind === 'word-cloud'
+          ? hub.pushWordCloud({
+              ...CLOUD,
+              ...round,
+              words: [{ text: 'Calm', count: 3, hidden: false }],
+            })
+          : hub.pushOpenText({
+              ...WALL,
+              ...round,
+              answers: [{ number: 1, text: 'Calm', hidden: false }],
+            });
 
-  await expect(page.getByTestId(IDS.roomEntry)).toHaveText(['Calm']);
-  await expect(page.getByTestId(IDS.error)).toBeVisible();
-});
+      push({ revision: 5 });
+
+      await expect(page.getByTestId(IDS.roomEntry)).toHaveText(['Calm']);
+      await expect(page.getByTestId(IDS.error)).toHaveText(sentence);
+
+      // The same error ends once the round has closed and opened again.
+      push({ phase: 'closed', revision: 6 });
+      await expect(page.getByTestId(IDS.input)).toHaveCount(0);
+      push({ revision: 7 });
+
+      await expect(page.getByTestId(IDS.input).first()).toBeEnabled();
+      await expect(page.getByTestId(IDS.error)).toHaveCount(0);
+    });
+  }
+
+// A reconnect reads the view again. A close and reopening missed meanwhile can't be told from others' answers.
+for (const [name, round, errors] of [
+  ['TheRoundIsStillOpen', { revision: 6 }, 1],
+  ['ANewRoundHasStarted', { number: 2, revision: 6, round: 'round_2' }, 0],
+] as const) {
+  test(`WordCard_WhenReconnectedAfterAFailedSendAnd${name}_Should${errors ? 'Keep' : 'Drop'}TheError`, async ({
+    mount,
+    page,
+  }) => {
+    await stubOpenResponses(page, { slide: 3, view: wordsView([]) });
+    await page.route(joinRoute('slides/3/words'), (route) => route.abort());
+    const card = await mount(<WordCard code="482913" slide={3} status="live" />);
+    await page.getByTestId(IDS.input).first().fill('Ready');
+    await page.getByTestId(IDS.submit).click();
+    await expect(page.getByTestId(IDS.error)).toHaveText(WENT_WRONG);
+
+    await card.update(<WordCard code="482913" slide={3} status="reconnecting" />);
+    await page.route(joinRoute('slides/3/response'), (route) =>
+      route.fulfill({ json: { ...wordsView([]), ...round, question: 'Read again?' } }),
+    );
+    await card.update(<WordCard code="482913" slide={3} status="live" />);
+
+    await expect(page.getByTestId(IDS.question)).toHaveText('Read again?');
+    await expect(page.getByTestId(IDS.error)).toHaveCount(errors);
+  });
+}
 
 for (const [kind, view] of [
   ['WordCard', wordsView([])],

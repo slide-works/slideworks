@@ -45,9 +45,13 @@ export type OpenResponse = {
 
 type Held<T> = { key: string; value: T };
 
-// A failed call, and the newest round the card had seen by then: a later opening of it, or a later round, ends a refused
-// send's error.
-type Failure = { code: string | undefined; seen?: { number: number; revision: number } };
+// A failed call. A send's failure stays until another send is answered, its round goes from closed to open, or a later
+// round starts. seen is the round the card showed with it, unset until the card next renders a view.
+type Failure = {
+  code: string | undefined;
+  send?: boolean;
+  seen?: { number: number; closed: boolean };
+};
 
 function failureOf(error: unknown): Failure {
   return { code: error instanceof ApiError ? error.code : undefined };
@@ -219,28 +223,23 @@ export function useOpenResponse(code: string, slide: number, status: AudienceSta
         held?.key === key && !newerRound(event, held.value) ? held : { key, value: event },
       );
       setView((held) => (held?.key === key ? { key, value: advance(held.value, event) } : held));
-      setError((held) => {
-        const seen = held?.key === key ? held.value?.seen : undefined;
-        const over =
-          seen &&
-          (event.number > seen.number ||
-            (event.phase !== 'closed' && event.revision > seen.revision));
-        return over ? { key, value: null } : held;
-      });
     };
     const stopWords = audience?.onWordCloud(take);
     const stopText = audience?.onOpenText(take);
+    // A read answers for an earlier read's failure, not for a send's: its answer may be lost for good.
+    const afterRead = (failure: Failure | null) =>
+      setError((held) => (held?.key === key && held.value?.send ? held : { key, value: failure }));
     api.get<GuestResponseView>(`${base}/response`).then(
       (reply) => {
         const value = receivedClock(reply);
         if (gone) return;
         accept(pending ? advance(value, pending) : value);
-        setError({ key, value: null });
+        afterRead(null);
       },
       (failure: unknown) => {
         if (gone) return;
         setView(null);
-        setError({ key, value: failureOf(failure) });
+        afterRead(failureOf(failure));
       },
     );
     return () => {
@@ -260,6 +259,17 @@ export function useOpenResponse(code: string, slide: number, status: AudienceSta
     lateRound?.key === key && lateRound.value.number === current?.number ? lateRound.value : null;
   // Once the round is seen open again, the late line is over for good.
   if (lateHere && current && reopened(current, lateHere.closesAt)) setLateRound(null);
+  // A revision alone says nothing: every guest's answer and every hide or restore raises it. A close and reopening that
+  // the card never showed keeps the error too.
+  const failure = error?.key === key ? error.value : null;
+  if (failure?.send && current) {
+    const { seen } = failure;
+    const closed = current.phase === 'closed';
+    if (seen && (current.number > seen.number || (seen.closed && current.phase === 'open')))
+      setError({ key, value: null });
+    else if (!seen || (closed && !seen.closed))
+      setError({ key, value: { ...failure, seen: { number: current.number, closed } } });
+  }
 
   // performance.now(), which the countdown is counted by, can stop while a phone sleeps, so a card that shows again with
   // a clock running reads its view once more (C1). A failed read leaves the view as it is and is tried again.
@@ -298,12 +308,7 @@ export function useOpenResponse(code: string, slide: number, status: AudienceSta
   const send = useCallback(
     async <T>(
       path: string,
-      {
-        round,
-        number,
-        revision,
-        clock,
-      }: { round: string; number: number; revision: number; clock?: RoundClock },
+      { round, number, clock }: { round: string; number: number; clock?: RoundClock },
       body: unknown,
       // Whether a view already holds what this send carries: a reply that was lost stored it.
       holds: (read: GuestResponseView) => boolean,
@@ -336,25 +341,16 @@ export function useOpenResponse(code: string, slide: number, status: AudienceSta
         const late = failure instanceof ApiError && failure.code === 'too_late';
         const sayLate = (closesAt = clock?.closesAt) =>
           setLateRound({ key, value: { number, closesAt, holds } });
-        setError({
-          key,
-          value: late ? null : { ...failureOf(failure), seen: { number, revision } },
-        });
+        setError({ key, value: late ? null : { ...failureOf(failure), send: true } });
         if (failure instanceof ApiError && OPEN_RESPONSE_REREAD.includes(failure.code ?? '')) {
           try {
             const reread = receivedClock(await api.get<GuestResponseView>(`${base}/response`));
             if (!ours()) return false;
             accept(reread);
-            // The error is about what this read shows, so only an opening after it ends it.
+            // The error is about what this read shows, so only a change after it ends it.
             setError((held) =>
               held?.key === key && held.value
-                ? {
-                    key,
-                    value: {
-                      ...held.value,
-                      seen: { number: reread.number, revision: reread.revision },
-                    },
-                  }
+                ? { key, value: { ...held.value, seen: undefined } }
                 : held,
             );
             if (late) {
@@ -373,7 +369,7 @@ export function useOpenResponse(code: string, slide: number, status: AudienceSta
             if (!ours()) return false;
             // The late line stands alone: a second message asking to try again would contradict it.
             if (late) sayLate();
-            else setError({ key, value: failureOf(reread) });
+            else setError({ key, value: { ...failureOf(reread), send: true } });
           }
         }
         return false;
@@ -430,7 +426,7 @@ export function useOpenResponse(code: string, slide: number, status: AudienceSta
   return {
     view: current,
     room: room?.key === key ? room.value : null,
-    error: error?.key === key ? error.value : null,
+    error: failure,
     sending,
     late: lateHere !== null && !!current && !lateHere.holds(current),
     wordsBefore:
