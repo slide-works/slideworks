@@ -6,6 +6,7 @@ import type { DeckPageView } from '../../api/types';
 import { usePhone } from '../../platform/usePhone';
 import { PhoneConnectDialog } from '../../presentation/PhoneConnectDialog';
 import { usePresenterTablet } from '../../presentation/presenter/presenterLayout';
+import { MIRRORED_NOTES_WARNING } from '../../presentation/presenter/mirrorWarning';
 
 const ITEM = 'flex items-start gap-2.5 rounded-panel px-2.5 py-2 text-ink hover:bg-panel-2';
 
@@ -216,7 +217,7 @@ export function PresentMenu({ view }: { view: DeckPageView }) {
                 <span className="text-xs text-ink-muted">
                   Notes, next slide and timer here.{' '}
                   {tablet
-                    ? 'A projector that mirrors this screen shows your notes too.'
+                    ? MIRRORED_NOTES_WARNING
                     : 'Opens the audience window to drag onto the projector.'}
                 </span>
               </span>

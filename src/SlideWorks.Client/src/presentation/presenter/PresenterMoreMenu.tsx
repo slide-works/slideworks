@@ -3,6 +3,7 @@ import type { PresenterView } from '../../api/types';
 import { formatClock, formatElapsed } from '../format';
 import { TalkLength } from '../TalkLength';
 import type { PresentationState, TimerCommand } from '../types';
+import { MIRRORED_NOTES_WARNING } from './mirrorWarning';
 import { usePresenterTablet } from './presenterLayout';
 import type { TopBarTablet } from './PresenterTopBar';
 
@@ -192,6 +193,8 @@ export function PresenterMoreMenu({
             </p>
           </div>
         )}
+        {/* This window can be up without the Present menu having said it: by P, or by unfolding the tablet. */}
+        <p className="text-[0.75rem] text-slate-400">{MIRRORED_NOTES_WARNING}</p>
         <ul className="grid grid-cols-1 gap-1 text-[0.75rem] text-slate-400">
           {!devices.some((c) => c.role === 'audience') && (
             <li data-testid="presenter-no-audience">No audience window</li>

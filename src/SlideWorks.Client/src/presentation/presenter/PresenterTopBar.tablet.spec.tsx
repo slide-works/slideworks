@@ -303,6 +303,19 @@ test('MorePanel_WhenOpened_ShouldOfferEveryControlLeftOutOfTheBar', async ({ mou
   await expectAllInReach(page, 'smallest at 200%');
 });
 
+test('MorePanel_WhenOpened_ShouldSayThatAMirroringProjectorShowsTheNotes', async ({
+  mount,
+  page,
+}) => {
+  await open(mount, page, { size: SIZES.smallest });
+  await more(page).tap();
+  const warning = panelOf(page).getByText(
+    'A projector that mirrors this screen shows your notes too.',
+  );
+  await warning.scrollIntoViewIfNeeded();
+  await expect(warning).toBeInViewport({ ratio: 1 });
+});
+
 test('MorePanel_WhenTextIsTwiceTheSize_ShouldSitUnderTheBar', async ({ mount, page }) => {
   await open(mount, page);
   await doubleText(page);
