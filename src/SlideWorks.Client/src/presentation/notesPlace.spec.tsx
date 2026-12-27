@@ -271,15 +271,18 @@ test.describe('on a tablet', () => {
     const { hub, state } = await openPresenterWindow(page, { view: viewWith(PROSE) });
     await mount(<AppRoutes />, routeOf('remote'));
     const box = await notesBox(page, 'remote');
-    const touch = await finger(page);
     const [x, y] = await middleOf(box);
-    await touch('touchStart', [x, y + 100]);
-    for (let step = 1; step <= 5; step++) await touch('touchMove', [x, y + 100 - step * 40]);
-    await touch('touchEnd');
-    const lifted = await scrollTop(box);
-    await page.waitForTimeout(60);
-    // Still running.
-    expect(await scrollTop(box)).toBeGreaterThan(lifted);
+    const session = await page.context().newCDPSession(page);
+    // The times are given, so that a busy machine still sees a fast finger.
+    const start = (performance.timeOrigin + performance.now()) / 1000;
+    for (let step = 0; step <= 6; step++)
+      await session.send('Input.dispatchTouchEvent', {
+        type: step === 0 ? 'touchStart' : step === 6 ? 'touchEnd' : 'touchMove',
+        touchPoints: step === 6 ? [] : [{ x, y: y + 100 - step * 40 }],
+        timestamp: start + step * 0.012,
+      });
+    // Further than the finger went, so it is still running on.
+    await expect.poll(() => scrollTop(box), { intervals: [10] }).toBeGreaterThan(200);
 
     hub.pushState(presentationState({ ...state, seq: state.seq + 10, slide: state.slide + 1 }));
 
