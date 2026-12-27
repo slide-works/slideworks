@@ -8,8 +8,19 @@ namespace SlideWorks.WebApi.Features.Quiz;
 public static class QuizCounting
 {
     // Each question's counting round, in the order played: its last opened round, when that one is closed. So a replay's old
-    // round counts while the new one is only scheduled. A stored pick is 0-based and Correct 1-based, so the correct option is
-    // given 0-based. An answer of a guest without a player row is left out.
+    // round counts while the new one is only scheduled.
+    public static IReadOnlyList<PollRound> CountingRounds(IEnumerable<PollRound> rounds)
+        =>
+        [
+            .. rounds.Where(round => round.OpenedAt != null)
+                .GroupBy(round => round.Question)
+                .Select(question => question.OrderByDescending(round => round.Number).First())
+                .Where(round => round.ClosedAt != null)
+                .OrderBy(round => round.OpenedAt),
+        ];
+
+    // The counting rounds as QuizStandings takes them, in CountingRounds' order. A stored pick is 0-based and Correct 1-based,
+    // so the correct option is given 0-based. An answer of a guest without a player row is left out.
     public static IReadOnlyList<QuizCountingRound> Rounds(
         IEnumerable<PollRound> rounds, IEnumerable<PollAnswer> answers, IEnumerable<QuizPlayer> players)
     {
@@ -17,11 +28,7 @@ public static class QuizCounting
         var answersOf = answers.ToLookup(answer => answer.RoundId);
         return
         [
-            .. rounds.Where(round => round.OpenedAt != null)
-                .GroupBy(round => round.Question)
-                .Select(question => question.OrderByDescending(round => round.Number).First())
-                .Where(round => round.ClosedAt != null)
-                .OrderBy(round => round.OpenedAt)
+            .. CountingRounds(rounds)
                 .Select(round => new QuizCountingRound(
                     round.Correct!.Value - 1,
                     round.LimitMs!.Value,
