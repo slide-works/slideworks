@@ -117,9 +117,10 @@ const NOW_FITS =
   'min-h-0 [container-type:size] *:mx-auto *:w-full *:max-w-[calc((100cqh-3.5rem)*16/9)]';
 const NEXT_SIZED =
   'min-h-0 [container-type:size] *:mx-auto *:w-full *:max-w-[calc((100cqh-4rem)*16/9)]';
-// A cell too low for a picture worth seeing keeps the heading and the note only. Half open, a smaller one still helps.
+// A cell too low for a picture worth seeing keeps the heading and the note only. Half open, a smaller one still helps:
+// in a low cell there only the picture gives up width, so that the heading and the note keep to one line each.
 const NEXT_FITS = `${NEXT_SIZED} [@container(max-height:9rem)]:*:max-w-full [@container(max-height:9rem)]:[&>section>div]:hidden`;
-const NEXT_FITS_HALF_OPEN = `${NEXT_SIZED} [@container(max-height:6rem)]:*:max-w-full [@container(max-height:6rem)]:[&>section>div]:hidden`;
+const NEXT_FITS_HALF_OPEN = `${NEXT_SIZED} [@container(max-height:9rem)]:*:max-w-full [@container(max-height:9rem)]:[&>section>div]:mx-auto [@container(max-height:9rem)]:[&>section>div]:w-full [@container(max-height:9rem)]:[&>section>div]:max-w-[calc((100cqh-4rem)*16/9)] [@container(max-height:6rem)]:[&>section>div]:hidden`;
 // With large text on a short screen an open panel would have next to no height: Now and Next keep their headings only.
 const HEADING_ONLY = '[@container_room_(max-height:14rem)]:[&>section>:not(h2)]:hidden';
 

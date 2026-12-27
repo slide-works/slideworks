@@ -291,16 +291,25 @@ test('Window_WhenHalfOpenOnALowScreen_ShouldKeepNextsPictureUntilTheTextIsLarge'
   mount,
   page,
 }) => {
-  await open(mount, page);
+  const { hub, state } = await open(mount, page);
   const fold = await foldHalfOpen(page, TABLET_SIZES.duoSideways);
-  const picture = page.getByTestId('presenter-next').locator(':scope > div');
-  await expect(picture).toBeVisible();
-  const shown = (await picture.boundingBox())!;
-  expect(shown.width).toBeGreaterThanOrEqual(78);
-  expect(shown.height).toBeGreaterThanOrEqual(44);
-  const note = await box(page, 'presenter-next-note');
-  expect(note.y).toBeGreaterThanOrEqual(shown.y + shown.height);
-  expect(await misplaced(page.getByTestId('presenter-next'), fold)).toEqual([]);
+  const next = page.getByTestId('presenter-next');
+  const picture = next.locator(':scope > div');
+  // A poll's panel takes half of Next's width.
+  for (const slide of [8, 9]) {
+    hub.pushState({ ...state, seq: undefined, slide });
+    await expect(page.getByTestId('poll-panel-state')).toHaveCount(slide === 9 ? 1 : 0);
+    await expect(picture).toBeVisible();
+    const shown = (await picture.boundingBox())!;
+    expect(shown.width).toBeGreaterThanOrEqual(78);
+    expect(shown.height).toBeGreaterThanOrEqual(44);
+    const note = await box(page, 'presenter-next-note');
+    expect(note.y).toBeGreaterThanOrEqual(shown.y + shown.height);
+    // Nothing of Next is cut off by its cell.
+    const cell = (await next.locator('xpath=..').boundingBox())!;
+    expect(note.y + note.height).toBeLessThanOrEqual(cell.y + cell.height + 0.5);
+    expect(await misplaced(next, fold)).toEqual([]);
+  }
 
   await page.evaluate(() => void (document.documentElement.style.fontSize = '200%'));
 
