@@ -228,9 +228,10 @@ for (const [size, phone, large] of SIZES) {
             ).length,
         ),
       ).toBe(0);
-      // The search box stays put while the list scrolls under it.
+      // The search box stays put while the list scrolls under it, except sideways, where it scrolls away with the rest.
       await dialog.evaluate((root) => (root.scrollTop = root.scrollHeight / 2));
-      await expectUncovered(search);
+      if (page.viewportSize()!.height > 480) await expectUncovered(search);
+      else await expect(search).not.toBeInViewport();
       await expectUncovered(add);
     });
 

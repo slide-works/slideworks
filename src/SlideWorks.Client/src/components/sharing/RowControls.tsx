@@ -42,7 +42,7 @@ export function RowControls({
         <select
           data-testid={`${testId}-access`}
           aria-label={`Access for ${name}`}
-          className="rounded-md border border-edge-strong bg-panel px-1.5 py-1 text-meta text-ink pointer-coarse:min-h-11 pointer-coarse:text-base @max-[27rem]:min-w-0 @max-[27rem]:flex-1 @max-[27rem]:basis-28"
+          className="rounded-md border border-edge-strong bg-panel px-1.5 py-1 text-meta text-ink pointer-coarse:min-h-11 pointer-coarse:text-[length:max(16px,var(--text-meta))] @max-[27rem]:min-w-0 @max-[27rem]:flex-1 @max-[27rem]:basis-28"
           value={access}
           onChange={(event) => onAccess(event.target.value === 'write' ? 'write' : 'read')}
         >

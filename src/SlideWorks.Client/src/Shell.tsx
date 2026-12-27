@@ -26,8 +26,14 @@ export function Shell({ me }: { me: MeView }) {
   return (
     <div data-testid="app-shell">
       <header data-app-header="" className="sticky top-0 z-10 border-b border-edge bg-panel">
-        <div className="@container/bar mx-auto flex w-full max-w-6xl flex-wrap items-center gap-4 px-4 py-3 sm:px-6">
-          <Link to="/decks" className="flex items-center gap-2 text-ink no-underline pointer-coarse:min-h-11 pointer-coarse:min-w-11">
+        {/* The wide bar wraps when large text leaves no room for it. The narrow one stays one line and cuts the name. */}
+        <div
+          className={`@container/bar mx-auto flex w-full max-w-6xl items-center gap-4 px-4 py-3 sm:px-6 ${narrow ? '' : 'flex-wrap'}`}
+        >
+          <Link
+            to="/decks"
+            className="flex items-center gap-2 text-ink no-underline pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+          >
             <Brand />
           </Link>
           {narrow ? (
