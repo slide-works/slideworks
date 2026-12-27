@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { roomFor, scrollerOf } from '../pad/screenRoom';
 
 // The pad's width in the design, which leaves room beside it for a thumb to scroll the card.
 const PAD_WIDTH = 240;
@@ -7,32 +8,31 @@ const PAD_LEAST = 176;
 // A focus ring reaches this far past what has it.
 const RING = 4;
 
-// What the card scrolls in, if anything.
-function scrollerOf(el: Element): Element | null {
-  for (let at = el.parentElement; at; at = at.parentElement)
-    if (/auto|scroll/.test(getComputedStyle(at).overflowY)) return at;
-  return null;
-}
-
-// The idea's words stick to the top of the card, where there is width for that. A short phone's card is no taller than
-// the pad, so the pad is then narrower by the words' height: both can be seen at once, and neither covers the other.
+// The idea's words stick to the top of what scrolls, where there is width for that. Where a short phone has little more
+// than the pad's height for them, the pad is then narrower by the words' height: both can be seen at once, and neither covers the other.
 // Returns the words' ref callback (stick), the pad's width and the room to leave above what is brought into view.
 export function useStuckWords() {
   const [size, setSize] = useState({ pad: PAD_WIDTH, above: 0 });
   const stick = useCallback((words: HTMLDivElement) => {
     const card = scrollerOf(words);
-    const observer = new ResizeObserver(() => {
+    const measure = () => {
       const stuck = getComputedStyle(words).position === 'sticky';
       const height = stuck ? Math.ceil(words.getBoundingClientRect().height) : 0;
-      const fits = stuck && card ? card.clientHeight - height : PAD_WIDTH;
+      const fits = stuck ? roomFor(words, card) - height : PAD_WIDTH;
       setSize({
         pad: Math.max(PAD_LEAST, Math.min(PAD_WIDTH, fits)),
         above: stuck ? height + RING : 0,
       });
-    });
+    };
+    const observer = new ResizeObserver(measure);
     observer.observe(words);
     if (card) observer.observe(card);
-    return () => observer.disconnect();
+    // The screen can change with no box changing: a phone turned, or a window resized.
+    window.addEventListener('resize', measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', measure);
+    };
   }, []);
   return { stick, ...size };
 }

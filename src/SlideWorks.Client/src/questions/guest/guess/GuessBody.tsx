@@ -3,6 +3,7 @@ import { useT } from '../../../i18n/useT';
 import { wholeNumber } from '../../slides/texts';
 import type { GuessAsk } from '../../types';
 import type { QuestionBodyProps } from '../inputs';
+import { scrollerOf } from '../pad/screenRoom';
 import type { QuestionDraft } from '../questionAnswerSession';
 import { guessFieldLabel, guessHint, guessShown, realNumberIs } from '../texts';
 import { readGuess } from './readGuess';
@@ -12,11 +13,20 @@ import { GUESS_INPUT_TEST_IDS as IDS } from './testIds';
 const fitting = (number: string, most: string) =>
   `min(${most}, ${Math.floor(130 / Math.max(number.length, 1))}cqw)`;
 
+// Between the field and the keyboard, for its focus ring.
+const CLEAR = 8;
+
 // Brings Send into view and then the field, so the field wins where large text leaves no room for both. The card's foot,
 // with Send, is the last thing in the card.
 function reveal(field: HTMLInputElement) {
   field.closest('article')?.lastElementChild?.scrollIntoView({ block: 'nearest' });
   field.scrollIntoView({ block: 'nearest' });
+  // Most phones draw the keyboard over the page, which scrollIntoView doesn't know. In two panes the card scrolls in its
+  // own box, and is left as it is.
+  const viewport = window.visualViewport;
+  if (!viewport || scrollerOf(field)) return;
+  const hidden = field.getBoundingClientRect().bottom - viewport.offsetTop - viewport.height;
+  if (hidden > 0) window.scrollBy(0, hidden + CLEAR);
 }
 
 // A guess on a guest's phone: one large number field over its range, and once the real number is shown, that number and
