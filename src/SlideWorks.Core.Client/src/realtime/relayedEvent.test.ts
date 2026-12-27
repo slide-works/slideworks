@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import samples from '../../../contracts/screens/audience-events.json';
 import questions from '../../../contracts/screens/questions.json';
+import quiz from '../../../contracts/screens/quiz.json';
 import clocks from '../../../contracts/screens/round-clock.json';
 import { parseRelayedEvent, RELAYED_EVENT_TYPES } from './relayedEvent';
 
@@ -48,6 +49,18 @@ describe('parseRelayedEvent', () => {
     for (const [name, event] of Object.entries(clocks.events)) {
       const wire: unknown = JSON.parse(JSON.stringify(event));
       expect(parseRelayedEvent(wire), name).toEqual(event);
+    }
+  });
+
+  // A quiz adds `quiz` to the activity and the presenter's view, and the apps in the stores take it with the same checks.
+  it('parseRelayedEvent_WhenEachQuizSample_ShouldAcceptIt', () => {
+    const states = Object.entries(quiz.states);
+    expect(states.length).toBeGreaterThan(30);
+    for (const [name, state] of states) {
+      for (const event of [state.audienceState, state.pollControl]) {
+        const wire: unknown = JSON.parse(JSON.stringify(event));
+        expect(parseRelayedEvent(wire), `${name} ${event.type}`).toEqual(event);
+      }
     }
   });
 

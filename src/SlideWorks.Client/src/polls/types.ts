@@ -4,6 +4,7 @@
 // round-trips each sample. Options are known by position: picks are 0-based, `correct` is 1-based.
 
 import type { QuestionAsk, QuestionResults, QuestionRoom } from '../questions/types';
+import type { QuizActivity, QuizControl, QuizGuest } from '../quiz/types';
 import type { RoundClock } from '../time/types';
 
 // How many options a guest picks: one (a tap sends it) or up to `max` (tap to select, then Send).
@@ -62,6 +63,8 @@ export type PollActivity = {
   answer?: number;
   // There only while a round with a time limit is open.
   clock?: RoundClock;
+  // There only on a quiz (SW-11).
+  quiz?: QuizActivity;
 };
 
 // How many have answered and, when the receiver may see them, one count per option (null while hidden). A tally with
@@ -78,7 +81,13 @@ export type PollTally = {
 // A guest's own answer: 0-based picks, ascending, and its revision (1 for a first answer). Also the 200 body of PUT
 // /api/join/{code}/poll/answer.
 // A question's answer has `values` and empty picks.
-export type MyAnswer = { picks: number[]; revision: number; values?: number[] };
+export type MyAnswer = {
+  picks: number[];
+  revision: number;
+  values?: number[];
+  // A quiz's answer only: from the opening to its arrival.
+  elapsedMs?: number;
+};
 
 // GET /api/join/{code}/poll. joinedLate is true only when the round is closed, this guest has no answer in it and joined
 // the session after it closed ("You joined after this poll closed"); false otherwise.
@@ -89,6 +98,8 @@ export type GuestPollView = {
   joinedLate: boolean;
   // Once a guess's real number is shown: how many others answered, and how many of them were further off.
   guess?: { others: number; further: number };
+  // There only on a quiz (SW-11): this guest's own part.
+  quiz?: QuizGuest;
 };
 
 // The body of PUT /api/join/{code}/poll/answer. `revision` is the answer the guest holds (0 for a first answer).
@@ -130,6 +141,8 @@ export type PollControlView = {
   results?: QuestionResults;
   // There only while a round with a time limit is open.
   clock?: RoundClock;
+  // There only on a quiz (SW-11).
+  quiz?: QuizControl;
 };
 
 // Sent only to the presenter's screens (audience-watch group).
