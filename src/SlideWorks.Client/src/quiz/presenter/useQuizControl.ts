@@ -79,6 +79,15 @@ export function useQuizControl(deckId: string): QuizControlValue {
   // The same, read synchronously, so two presses before a render send one call.
   const sending = useRef<Sent | null>(null);
   const [asked, setAsked] = useState<Asked | null>(null);
+  // Counts what the presenter has done: the calls they sent and their moves in the talk. Its going away counts too, as
+  // when they leave the quiz's slide.
+  const acted = useRef(0);
+  useLayoutEffect(
+    () => () => {
+      acted.current += 1;
+    },
+    [show.slide, show.step],
+  );
 
   const quiz = view?.quiz ?? null;
   const actions = quiz === null ? null : quizActions(quiz, show.steps);
@@ -111,12 +120,12 @@ export function useQuizControl(deckId: string): QuizControlValue {
   }, [moved, guard]);
 
   // One call at a time; false when another is on its way or this one failed. A call the quiz has moved on from fails
-  // without a word. Its answer, if one comes, is still taken: views are ordered, so it can't take the quiz back, and
-  // playing again moves to the start even when the new run's view arrived first.
+  // without a word. Its answer, if one comes, is still taken: views are ordered, so it can't take the quiz back.
   const request = async (at: number, action: QuizCallId, call: () => Promise<PollControlView>) => {
     if (sending.current !== null) return false;
     const mine: Sent = { action, from: moved, left: false };
     sending.current = mine;
+    acted.current += 1;
     setSent(mine);
     const free = () => {
       if (sending.current !== mine) return;
@@ -168,10 +177,12 @@ export function useQuizControl(deckId: string): QuizControlValue {
       if (question === null) return;
       call = () => ON_QUESTION[action](deckId, at, { run: quiz.run, question });
     }
-    const answered = await request(at, action, call);
-    // The new run starts on the start screen. A presenter who has left the slide stays where they are.
-    if (answered && action === 'again' && latestShow.current.slide === at)
-      latestShow.current.toStep(0);
+    const answer = request(at, action, call);
+    const since = acted.current;
+    const answered = await answer;
+    // The new run starts on the start screen, even when its view arrived before the answer. A presenter who has sent
+    // or moved anything since stays where they are.
+    if (answered && action === 'again' && acted.current === since) latestShow.current.toStep(0);
   };
 
   return {

@@ -1,18 +1,23 @@
-import { QuizButtons } from '../QuizButtons';
 import type { QuizStripStageProps } from '../stageProps';
-import { QUIZ_STRIP_TEST_IDS } from '../testIds';
+import { StripStage } from './StripStage';
 import { QUIZ_STRIP_STAGE_TEST_IDS as IDS } from './testIds';
 
 // Before the first question: how many are ready, and the way on.
-// TODO: the phone remote's task draws this stage as the design has it.
-export function StartStrip({ quiz, buttons, busy, onPress }: QuizStripStageProps) {
+export function StartStrip(stage: QuizStripStageProps) {
+  const { quiz } = stage;
   return (
-    <>
-      <p>
-        <span data-testid={IDS.ready}>{quiz.ready} ready</span>{' '}
-        <span data-testid={IDS.joined}>of {quiz.joined} joined</span>
-      </p>
-      <QuizButtons buttons={buttons} testIds={QUIZ_STRIP_TEST_IDS} busy={busy} onPress={onPress} />
-    </>
+    <StripStage
+      stage={stage}
+      head={
+        <p>
+          <span data-testid={IDS.ready} className="font-semibold">
+            {quiz.ready} ready
+          </span>{' '}
+          <span data-testid={IDS.joined} className="text-slate-400">
+            of {quiz.joined} joined
+          </span>
+        </p>
+      }
+    />
   );
 }

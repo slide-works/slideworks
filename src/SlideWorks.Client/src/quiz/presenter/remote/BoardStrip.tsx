@@ -1,13 +1,32 @@
-import { QuizButtons } from '../QuizButtons';
+import { LeadSentence } from '../panel/LeadSentence';
+import { questionsLeft } from '../panel/standingsWords';
 import type { QuizStripStageProps } from '../stageProps';
-import { QUIZ_STRIP_TEST_IDS } from '../testIds';
+import { StripStage } from './StripStage';
+import { QUIZ_STRIP_STAGE_TEST_IDS as IDS } from './testIds';
 
-// A leaderboard.
-// TODO: the phone remote's task draws this stage as the design has it.
-export function BoardStrip({ buttons, busy, onPress }: QuizStripStageProps) {
+// A leaderboard: the way on, and under it who leads and what is left.
+export function BoardStrip(stage: QuizStripStageProps) {
+  const { quiz } = stage;
+  const { board } = quiz;
   return (
-    <>
-      <QuizButtons buttons={buttons} testIds={QUIZ_STRIP_TEST_IDS} busy={busy} onPress={onPress} />
-    </>
+    <StripStage
+      stage={stage}
+      head={
+        board !== null && (
+          <p className="font-semibold">
+            After question {board.after} of {quiz.of}
+          </p>
+        )
+      }
+    >
+      {board !== null && (
+        <p className="min-w-0 wrap-anywhere">
+          <span data-testid={IDS.summary}>
+            <LeadSentence board={board} lead={quiz.lead} />
+          </span>{' '}
+          {questionsLeft(quiz.of - board.after)}
+        </p>
+      )}
+    </StripStage>
   );
 }
