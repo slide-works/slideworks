@@ -136,6 +136,25 @@ public class QuizStandingsTests
         QuizStandings.Climber(rows).ShouldNotBeNull().Player.ShouldBe(_sam);
     }
 
+    private static QuizStanding Row(Guid player, int place, int moved) => new(player, 0, 0, 0, place, moved, 0);
+
+    [Test]
+    public void Climber_WhenTwoClimbed_ShouldBeTheOneWhoGainedMore()
+    {
+        QuizStanding[] rows = [Row(_ploy, 4, 1), Row(_noor, 5, 3), Row(_aiko, 6, 2)];
+
+        QuizStandings.Climber(rows).ShouldNotBeNull().Player.ShouldBe(_noor);
+    }
+
+    [Test]
+    public void Climber_WhenTwoGainedTheSame_ShouldBeTheHigherPlace()
+    {
+        // The lower place is listed first, so the order of the list cannot decide it.
+        QuizStanding[] rows = [Row(_noor, 6, 2), Row(_ploy, 4, 2)];
+
+        QuizStandings.Climber(rows).ShouldNotBeNull().Player.ShouldBe(_ploy);
+    }
+
     [Test]
     public void Climber_AfterTheFirstQuestion_ShouldBeNull()
     {

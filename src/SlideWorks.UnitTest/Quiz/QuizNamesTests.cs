@@ -35,6 +35,51 @@ public class QuizNamesTests
         QuizNames.Check(typed).ShouldBe(new QuizNameCheck.Accepted(name, key));
     }
 
+    // Unicode's Default_Ignorable_Code_Point list, by range.
+    [Test]
+    public void Check_WhenDefaultIgnorable_ShouldRemoveIt()
+    {
+        (int From, int To)[] ranges =
+        [
+            (0x00AD, 0x00AD), (0x034F, 0x034F), (0x061C, 0x061C), (0x115F, 0x1160), (0x17B4, 0x17B5), (0x180B, 0x180F),
+            (0x200B, 0x200F), (0x202A, 0x202E), (0x2060, 0x206F), (0x3164, 0x3164), (0xFE00, 0xFE0F), (0xFEFF, 0xFEFF),
+            (0xFFA0, 0xFFA0), (0xFFF0, 0xFFF8), (0x1BCA0, 0x1BCA3), (0x1D173, 0x1D17A), (0xE0000, 0xE0FFF),
+        ];
+        var characters = ranges.SelectMany(range => Enumerable.Range(range.From, range.To - range.From + 1))
+            .Select(char.ConvertFromUtf32)
+            .ToList();
+
+        characters.Count.ShouldBe(4174);
+        characters.Where(c => QuizNames.Check(c) != new QuizNameCheck.Refused("name_required")).ShouldBeEmpty();
+        characters.Where(c => QuizNames.KeyOf("Ploy" + c) != "ploy").ShouldBeEmpty();
+    }
+
+    [TestCase("\uFE0F\u200DPloy", "Ploy", TestName = "Check_WhenAJoinerFollowsADroppedSelector_ShouldDropIt(at the start)")]
+    [TestCase("P \uFE0F\u200Dloy", "P loy", TestName = "Check_WhenAJoinerFollowsADroppedSelector_ShouldDropIt(after a space)")]
+    public void Check_WhenAJoinerFollowsADroppedSelector_ShouldDropIt(string typed, string name)
+    {
+        QuizNames.Check(typed).ShouldBeOfType<QuizNameCheck.Accepted>().Name.ToCharArray().ShouldBe(name.ToCharArray());
+    }
+
+    [Test]
+    public void Check_WhenAJoinerFollowsAKeptSelector_ShouldKeepBoth()
+    {
+        // A white flag with a selector, joined to a rainbow.
+        const string flag = "\U0001F3F3\uFE0F\u200D\U0001F308";
+
+        QuizNames.Check(flag).ShouldBeOfType<QuizNameCheck.Accepted>().Name.Length.ShouldBe(flag.Length);
+    }
+
+    [TestCase("abcdefghijklm cockle", "abcdefghijklm coc 2")]
+    [TestCase("abcdefghijklm pissed", "abcdefghijklm pis 2")]
+    public void NextFree_WhenTheCutLeavesAListedWord_ShouldCutFurther(string name, string expected)
+    {
+        var next = QuizNames.NextFree(name, Keys(name));
+
+        next.ShouldBe(expected);
+        QuizNames.Check(next).ShouldBeOfType<QuizNameCheck.Accepted>();
+    }
+
     [TestCase("\uFF30\uFF2C\uFF2F\uFF39")]
     [TestCase("ploy ")]
     [TestCase("Ploy")]
@@ -75,6 +120,18 @@ public class QuizNamesTests
     [TestCase("$h!7")]
     [TestCase("s1ut")]
     [TestCase("@rse")]
+    [TestCase("sh1t!")]
+    [TestCase("$hit!")]
+    [TestCase("5hit!")]
+    [TestCase("b1tch!!")]
+    [TestCase("(sh1t!)")]
+    [TestCase("sh1t|")]
+    [TestCase("pis$!")]
+    [TestCase("bullshiit")]
+    [TestCase("asshoole")]
+    [TestCase("piiss")]
+    [TestCase("shittyy")]
+    [TestCase("bullsh11t")]
     public void Check_WhenAListedWord_ShouldBeRefused(string name)
     {
         QuizNames.Check(name).ShouldBe(new QuizNameCheck.Refused("name_refused"));
@@ -84,6 +141,14 @@ public class QuizNamesTests
     [TestCase("Cook")]
     [TestCase("Class 4")]
     [TestCase("Table 4 Steve")]
+    [TestCase("Shiite")]
+    [TestCase("Pis")]
+    [TestCase("Ashole")]
+    [TestCase("Shity")]
+    [TestCase("Coocoo")]
+    [TestCase("Annabelle")]
+    [TestCase("Yay!")]
+    [TestCase("Matt!!")]
     public void Check_WhenOnlyLikeAListedWord_ShouldBeAccepted(string name)
     {
         QuizNames.Check(name).ShouldBeOfType<QuizNameCheck.Accepted>();

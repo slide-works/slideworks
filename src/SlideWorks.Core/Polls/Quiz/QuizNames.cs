@@ -49,8 +49,8 @@ public static class QuizNames
     public static string KeyOf(string name) =>
         OpenTextRules.Collapse(Visible(Visible(name).Normalize(NormalizationForm.FormKC))).ToLowerInvariant();
 
-    // The name with the first number from 2 that makes its key free, cut so that the result still fits. name is one that
-    // Check accepted.
+    // The name with the first number from 2 that makes its key free, cut so that the result still passes Check. name is
+    // one that Check accepted.
     public static string NextFree(string name, IReadOnlySet<string> takenKeys)
     {
         var number = 2;
@@ -68,7 +68,8 @@ public static class QuizNames
         var number = value.ToString(CultureInfo.InvariantCulture);
         var stem = name;
         var candidate = $"{stem} {number}";
-        while (stem.Length > 0 && !Fits(candidate))
+        // A cut can leave a listed word, so cut on. Each turn shortens the stem, and the number alone always passes.
+        while (stem.Length > 0 && (!Fits(candidate) || IsRude(KeyOf(candidate))))
         {
             var starts = StringInfo.ParseCombiningCharacters(stem);
             stem = stem[..starts[^1]].TrimEnd();
@@ -88,24 +89,36 @@ public static class QuizNames
         var runes = Legible(name).ToList();
         var clean = new StringBuilder(name.Length);
         var afterVisible = false;
+        var afterKeptSelector = false;
         for (var index = 0; index < runes.Count; index++)
         {
             var rune = runes[index];
-            if (IsSelector(rune) || IsJoiner(rune))
+            if (IsSelector(rune))
             {
-                var acts = afterVisible || (IsJoiner(rune) && index > 0 && IsSelector(runes[index - 1]));
-                var joins = !IsJoiner(rune) || (index + 1 < runes.Count && IsSolid(runes[index + 1]));
-                if (acts && joins)
+                afterKeptSelector = afterVisible;
+                if (afterVisible)
                 {
                     clean.Append(rune.ToString());
                 }
 
                 afterVisible = false;
-                continue;
             }
+            else if (IsJoiner(rune))
+            {
+                if ((afterVisible || afterKeptSelector) && index + 1 < runes.Count && IsSolid(runes[index + 1]))
+                {
+                    clean.Append(rune.ToString());
+                }
 
-            clean.Append(rune.ToString());
-            afterVisible = IsSolid(rune);
+                afterVisible = false;
+                afterKeptSelector = false;
+            }
+            else
+            {
+                clean.Append(rune.ToString());
+                afterVisible = IsSolid(rune);
+                afterKeptSelector = false;
+            }
         }
 
         return OpenTextRules.Collapse(clean.ToString());
@@ -126,13 +139,15 @@ public static class QuizNames
 
     private static bool IsSelector(Rune rune) => rune.Value is TEXT_SELECTOR or EMOJI_SELECTOR;
 
-    // Control, format and private-use characters, the letters, marks and symbols that are blank, noncharacters, and
-    // U+FFFD, which is also what an unpaired surrogate reads as.
+    // Control, format and private-use characters, the rest of Unicode's Default_Ignorable_Code_Point list (some of it
+    // unassigned), the blank Braille pattern, noncharacters, and U+FFFD, which is also what an unpaired surrogate reads
+    // as.
     private static bool IsInvisible(Rune rune)
     {
         var category = Rune.GetUnicodeCategory(rune);
         return category is UnicodeCategory.Control or UnicodeCategory.Format or UnicodeCategory.PrivateUse
-            || rune.Value is 0x034F or 0x115F or 0x1160 or 0x17B4 or 0x17B5 or 0x2800 or 0x3164 or 0xFFA0 or 0xFFFD
+            || rune.Value is 0x034F or 0x115F or 0x1160 or 0x17B4 or 0x17B5 or 0x2065 or 0x2800 or 0x3164 or 0xFFA0 or 0xFFFD
+            || rune.Value is >= 0xFFF0 and <= 0xFFF8
             || rune.Value is >= 0x180B and <= 0x180F
             || rune.Value is >= 0xFE00 and <= 0xFE0F
             || rune.Value is >= 0xFDD0 and <= 0xFDEF
@@ -147,11 +162,23 @@ public static class QuizNames
         var breaks = key.Where(c => c == ' ' || char.GetUnicodeCategory(c)
             is UnicodeCategory.OpenPunctuation or UnicodeCategory.ClosePunctuation).Distinct().ToArray();
         return key.Split(breaks, StringSplitOptions.RemoveEmptyEntries)
+            .SelectMany(Endings)
             .SelectMany(word => new[] { word, AsLetters(word, 'i'), AsLetters(word, 'l') })
             .Select(Trimmed)
-            .Any(word => ProfanityList.Contains(word)
-                || ProfanityList.Contains(Squeezed(word, 1))
-                || ProfanityList.Contains(Squeezed(word, 2)));
+            .SelectMany(Shortened)
+            .Any(ProfanityList.Contains);
+    }
+
+    // The word, and the word with its last signs dropped one at a time: the "!" of "sh1t!" ends it and is not a letter,
+    // while the "$" of "pis$" is one. A sign at the start is kept, as in "$hit".
+    private static IEnumerable<string> Endings(string word)
+    {
+        var length = word.Length;
+        yield return word;
+        while (length > 0 && !char.IsLetterOrDigit(word[length - 1]))
+        {
+            yield return word[..--length];
+        }
     }
 
     private static string Trimmed(string word) => word.Trim([.. word.Where(c => !char.IsLetterOrDigit(c)).Distinct()]);
@@ -169,20 +196,37 @@ public static class QuizNames
             _ => c,
         }));
 
-    // Each run of one character that is longer than keep is cut to keep. A double letter stays with keep at 2.
-    private static string Squeezed(string word, int keep)
+    // The word as it is, and every way to read it as a shorter one: each run of a letter cut to one, except at most two
+    // runs that keep a double. A listed word has no run longer than two and no more than two such runs, so this finds
+    // it however far its letters are drawn out, and never by taking away one of its own double letters.
+    private static IEnumerable<string> Shortened(string word)
     {
-        var squeezed = new StringBuilder(word.Length);
-        var run = 0;
-        for (var index = 0; index < word.Length; index++)
+        var runs = new List<(char Letter, int Length)>();
+        foreach (var letter in word)
         {
-            run = index > 0 && word[index] == word[index - 1] ? run + 1 : 1;
-            if (run <= keep)
+            if (runs.Count > 0 && runs[^1].Letter == letter)
             {
-                squeezed.Append(word[index]);
+                runs[^1] = (letter, runs[^1].Length + 1);
+            }
+            else
+            {
+                runs.Add((letter, 1));
             }
         }
 
-        return squeezed.ToString();
+        var doubles = Enumerable.Range(0, runs.Count).Where(run => runs[run].Length > 1).ToList();
+        yield return word;
+        yield return Spelled(runs, -1, -1);
+        foreach (var first in doubles)
+        {
+            foreach (var second in doubles.Where(second => second >= first))
+            {
+                yield return Spelled(runs, first, second);
+            }
+        }
     }
+
+    // One letter for each run, two for the runs at first and second.
+    private static string Spelled(List<(char Letter, int Length)> runs, int first, int second) =>
+        string.Concat(runs.Select((run, index) => new string(run.Letter, index == first || index == second ? 2 : 1)));
 }
