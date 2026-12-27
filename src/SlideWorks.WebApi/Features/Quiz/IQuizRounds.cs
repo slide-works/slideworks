@@ -17,8 +17,8 @@ namespace SlideWorks.WebApi.Features.Quiz;
 // The presenter's actions check, in order: the slide is a quiz (else NotFoundException, 404), the deck is live (else
 // ConflictException not_live), then run and question against the current run's step and the action's phase (else
 // ConflictException wrong_phase). Both codes are PollRefusals'. A refusal writes nothing, records nothing, publishes
-// nothing and wakes no deadline. Each returns IQuizViews.ControlAsync's view after the commit. Who may call is checked by
-// the route, not here.
+// nothing and wakes no deadline. Each returns IQuizViews.ControlAsync's view after the commit; if that is null by then
+// (CloseAsync apart) it is NotFoundException, and the change stands. Who may call is checked by the route, not here.
 //
 // Closing, leaving and ending never need IQuizSlides.FindAsync to give a quiz, because a slide's settings can become
 // unreadable while its round runs: they work from the session's unclosed quiz round and its own LimitMs and Correct, and

@@ -9,9 +9,9 @@ namespace SlideWorks.WebApi.Features.Quiz;
 // IQuizGuestViews and PollAnswers (EnsureAsync). No caller holds a lock, and this takes neither the deck lock nor a round
 // lock: the unique indexes decide races. Never called from inside the answer writer's transaction.
 //
-// A change the room can see raises QuizRun.Revision ("Revision = Revision + 1" in the database, never a tracked save) and
-// calls IQuizChanges.Changed for the quiz slide. It never publishes. A refusal writes nothing, raises nothing and marks
-// nothing.
+// A change the room can see (a new row, a new name) raises the Revision of the session's current runs ("Revision =
+// Revision + 1" in the database, never a tracked save) and calls IQuizChanges.Changed for their quiz slides, found from the
+// session where a method isn't given them. It never publishes. A refusal writes nothing, raises nothing and marks nothing.
 public interface IQuizPlayers
 {
     // Sets the guest's name. Accepted with the stored name (setting one's own name again included), or Taken with a free
