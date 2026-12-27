@@ -1,8 +1,11 @@
 import { test, expect } from '@playwright/experimental-ct-react';
+import type { Page } from 'playwright/test';
 import { AppRoutes } from '../AppRoutes';
 import { LocationProbe } from '../test-support/LocationProbe';
 import { flatLibrary, me } from '../test-support/fixtures/screens';
+import { PHONE } from '../test-support/phone';
 import { stubApi } from '../test-support/stubApi';
+import { SignOutHarness } from './unsaved/testing/SignOutHarness';
 
 test('user menu signs out and goes to sign-in', async ({ mount, page }) => {
   await stubApi(page, {
@@ -211,4 +214,88 @@ test('screenshot: the menu open on a phone', async ({ mount, page }) => {
   await expect(page.getByTestId('user-menu-signout')).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   await expect(page).toHaveScreenshot('user-menu-phone.png');
+});
+
+type Mount = (component: React.ReactElement, options: object) => Promise<unknown>;
+
+test.describe('signing out with unsaved text', () => {
+  test.use(PHONE);
+
+  async function typeThenSignOut(mount: Mount, page: Page, status: number, held?: Promise<void>) {
+    await stubApi(page, {
+      '/api/me': { json: me },
+      '/api/signin/options': { json: { google: true } },
+    });
+    const signOuts: string[] = [];
+    await page.route('**/api/signout', async (route) => {
+      signOuts.push(route.request().method());
+      await held;
+      await route.fulfill({ status, json: {} });
+    });
+    await mount(<SignOutHarness />, { hooksConfig: { route: '/edit' } });
+    await page.getByLabel('Name').pressSequentially('Quarterly');
+    await page.getByTestId('user-menu-button').click();
+    await page.getByTestId('user-menu-signout').click();
+    return signOuts;
+  }
+
+  test('SignOut_WithUnsavedText_ShouldAskBeforeSigningOut', async ({ mount, page }) => {
+    const signOuts = await typeThenSignOut(mount, page, 204);
+
+    await expect(page.getByRole('dialog', { name: 'Leave without saving?' })).toBeVisible();
+    expect(signOuts).toEqual([]);
+
+    await page.getByTestId('leave-go').click();
+
+    await expect(page.getByTestId('location')).toHaveText('/signin');
+    expect(signOuts).toEqual(['POST']);
+  });
+
+  test('SignOut_WhenStaying_ShouldKeepTheSession', async ({ mount, page }) => {
+    const signOuts = await typeThenSignOut(mount, page, 204);
+
+    await page.getByTestId('leave-stay').click();
+
+    await expect(page.getByTestId('leave-dialog')).toHaveCount(0);
+    await expect(page.getByTestId('user-menu-panel')).toHaveCount(0);
+    await expect(page.getByTestId('user-menu-button')).toBeFocused();
+    await expect(page.getByTestId('location')).toHaveText('/edit');
+    await expect(page.getByLabel('Name')).toHaveValue('Quarterly');
+    expect(signOuts).toEqual([]);
+  });
+
+  test('SignOut_WhenTheCallFails_ShouldAskAgain', async ({ mount, page }) => {
+    await typeThenSignOut(mount, page, 500);
+
+    await page.getByTestId('leave-go').click();
+
+    await expect(page.getByTestId('user-menu-error')).toHaveText('Couldn’t sign out. Try again.');
+    await expect(page.getByTestId('user-menu-error')).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTestId('user-menu-signout')).toBeFocused();
+    const asked = page.waitForEvent('dialog');
+    // A page that stays takes no notice, so this is not waited for.
+    void page.evaluate(() => window.location.reload()).catch(() => {});
+    const dialog = await asked;
+    expect(dialog.type()).toBe('beforeunload');
+    await dialog.dismiss();
+  });
+
+  test('SignOut_WhenAlreadySigningOut_ShouldIgnoreASecondTap', async ({ mount, page }) => {
+    let answer = () => {};
+    const held = new Promise<void>((done) => (answer = done));
+    const signOuts = await typeThenSignOut(mount, page, 500, held);
+    await page.getByTestId('leave-go').click();
+    await expect(page.getByTestId('user-menu-button')).toBeFocused();
+
+    await page.getByTestId('user-menu-button').click();
+    const signOut = page.getByTestId('user-menu-signout');
+    await expect(signOut).toHaveAttribute('aria-busy', 'true');
+    // Playwright waits out aria-disabled, so the tap is sent past that wait.
+    await signOut.click({ force: true });
+
+    await expect(page.getByTestId('leave-dialog')).toHaveCount(0);
+    expect(signOuts).toEqual(['POST']);
+    answer();
+    await expect(page.getByTestId('user-menu-error')).toBeVisible();
+  });
 });

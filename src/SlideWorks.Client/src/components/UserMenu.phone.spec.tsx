@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/experimental-ct-react';
-import { PHONE } from '../test-support/phone';
+import { PHONE, SIDEWAYS, fontsLoaded } from '../test-support/phone';
 import { inside, openRoute } from '../test-support/phoneRoutes';
 
 test.describe('on a phone', () => {
@@ -13,7 +13,7 @@ test.describe('on a phone', () => {
     const button = page.getByRole('button', { name: 'Menu, 12 pending requests' });
     const panel = page.getByTestId('user-menu-panel');
     await expect(page.getByTestId('shell-section')).toHaveText('Decks');
-    await expect(page.getByRole('navigation')).toHaveCount(0);
+    await expect(page.getByRole('banner').getByRole('navigation')).toHaveCount(0);
 
     await button.click();
     await expect(panel.getByRole('link', { name: 'Decks' })).toBeFocused();
@@ -71,4 +71,66 @@ test('the wide top bar shows the logo, and the user menu says who is signed in',
   await expect(page.getByTestId('user-menu-header-avatar')).toBeVisible();
   await expect(page.getByTestId('user-menu-profile')).toBeFocused();
   await expect(page.getByTestId('user-menu-profile')).toHaveCSS('text-align', 'left');
+});
+
+test.describe('with large text', () => {
+  test.use(PHONE);
+
+  for (const [width, size] of [
+    [320, '200%'],
+    [360, '200%'],
+    [320, '150%'],
+    [360, '150%'],
+  ] as const) {
+    test(`PhoneMenu_At200PercentText_ShouldBeWhollyOnScreen (${width} px, ${size})`, async ({
+      mount,
+      page,
+    }) => {
+      await openRoute(mount, page, '/decks', width);
+      await page.evaluate((size) => (document.documentElement.style.fontSize = size), size);
+      await fontsLoaded(page);
+
+      await page.getByTestId('user-menu-button').click();
+
+      const panel = page.getByTestId('user-menu-panel');
+      const rem = (16 * parseInt(size)) / 100;
+      const box = (await panel.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(rem - 0.5);
+      expect(box.x + box.width).toBeLessThanOrEqual(width - rem + 0.5);
+      // The words wrap: nothing in the menu is cut off or scrolls sideways.
+      const cut = await panel.evaluate((el) =>
+        [el, ...el.querySelectorAll('*')].map((part) => part.scrollWidth - part.clientWidth),
+      );
+      expect(Math.max(...cut)).toBeLessThanOrEqual(1);
+    });
+  }
+});
+
+test.describe('on a sideways phone', () => {
+  test.use(SIDEWAYS);
+
+  test('PhoneMenu_OnASidewaysPhone_ShouldShowThereIsMore', async ({ mount, page }) => {
+    await openRoute(mount, page, '/decks', 740);
+    await page.setViewportSize(SIDEWAYS.viewport);
+
+    await page.getByTestId('user-menu-button').click();
+
+    const panel = page.getByTestId('user-menu-panel');
+    const fade = panel.locator('[data-fade]');
+    await expect(fade).toBeVisible();
+    const foot = (await panel.boundingBox())!;
+    const faded = (await fade.boundingBox())!;
+    expect(Math.abs(faded.y + faded.height - (foot.y + foot.height))).toBeLessThanOrEqual(2);
+    const rows = await panel
+      .locator('a, button')
+      .evaluateAll((all) => all.map((row) => row.getBoundingClientRect().toJSON() as DOMRect));
+    for (const row of rows) expect(row.height).toBeGreaterThanOrEqual(43.9);
+    // The account's name and four rows fit before anything is scrolled.
+    expect(rows.filter((row) => row.bottom <= foot.y + foot.height).length).toBeGreaterThanOrEqual(
+      4,
+    );
+
+    await panel.evaluate((el) => (el.scrollTop = el.scrollHeight));
+    await expect(fade).toHaveCount(0);
+  });
 });
