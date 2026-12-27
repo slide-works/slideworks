@@ -21,7 +21,8 @@ export type ToolBarProps = {
   phoneRef?: Ref<HTMLButtonElement>;
   questionsRef?: Ref<HTMLButtonElement>;
   // Given on a tablet: one 64 px row that never wraps, with the tools on the left half, Previous and Next on the right
-  // half, and no Notes or Phone tool (the top bar's More panel has them).
+  // half, and no Notes or Phone tool (the top bar's More panel has them). Where large text leaves a half too narrow for
+  // four words in a row, the tools go two by two without their icons and the bar grows.
   tablet?: {
     // The accessible names of the move buttons, naming where each goes.
     nextName: string;
@@ -108,7 +109,7 @@ export function ToolBar({
       {questionsCount !== undefined && questionsCount > 0 && (
         <span
           data-testid={QUESTIONS_TOOL_COUNT_TEST_ID}
-          className="rounded-full bg-[#8ea5ff] px-1.5 text-[10.5px] font-semibold text-[#0a0e16]"
+          className={`rounded-full bg-[#8ea5ff] px-1.5 font-semibold text-[#0a0e16] ${compact ? 'text-[0.65625rem]' : 'text-[10.5px]'}`}
         >
           <span className="sr-only">, </span>
           {questionsCount}
@@ -119,24 +120,29 @@ export function ToolBar({
   );
 
   if (tablet) {
+    // The bar's own sizes are px, so that larger text takes no room from the buttons. The 16 px between the halves
+    // keeps every button 8 px from a foldable's fold.
     return (
       <nav
         aria-label="Presenter tools"
-        className="grid h-16 shrink-0 grid-cols-2 gap-3 border-t border-[#1f2937] px-3 py-1.5"
+        className="grid min-h-[64px] shrink-0 grid-cols-2 gap-x-[16px] border-t border-[#1f2937] px-[12px] py-[7.5px]"
       >
-        <div className="flex min-w-0 gap-1">
-          {overview}
-          {skip}
-          {blackout}
-          {questions}
+        <div className="@container min-w-0">
+          {/* The rem of a container query follows the text size: four words need 16 of them. */}
+          <div className="grid h-full auto-cols-fr grid-flow-col gap-[4px] @max-[16rem]:grid-flow-row @max-[16rem]:grid-cols-2 @max-[16rem]:[&_svg]:hidden">
+            {overview}
+            {skip}
+            {blackout}
+            {questions}
+          </div>
         </div>
-        <div className="flex min-w-0 gap-2">
+        <div className="flex min-w-0 gap-[8px]">
           <button
             type="button"
             data-testid="presenter-previous"
             aria-label={tablet.previousName}
             title={tablet.previousName}
-            className={`${MOVE} w-18 shrink-0`}
+            className={`${MOVE} w-[72px] shrink-0 bg-white/10 hover:bg-white/15`}
             onClick={tablet.onPrevious}
           >
             <Icon className="size-6">{ICONS.previous}</Icon>
@@ -146,7 +152,7 @@ export function ToolBar({
             data-testid="presenter-next-button"
             aria-label={tablet.nextName}
             title={tablet.nextName}
-            className={`${MOVE} flex-1`}
+            className={`${MOVE} flex-1 bg-[#3b5bdb] text-white hover:bg-[#4a69e2]`}
             onClick={tablet.onNext}
           >
             <Icon className="size-6">{ICONS.next}</Icon>
@@ -193,7 +199,7 @@ export function ToolBar({
 }
 
 const MOVE =
-  'grid place-items-center rounded-md bg-white/10 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-[#8ea5ff]';
+  'grid min-h-[48px] place-items-center rounded-md focus-visible:outline-2 focus-visible:outline-[#8ea5ff]';
 
 // The phone remote's icons for the same things, so one tool looks the same on both.
 const ICONS = {
@@ -251,7 +257,7 @@ type ToolProps = {
 const TOOL =
   'rounded-md bg-white/5 font-medium hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-[#8ea5ff] aria-pressed:bg-[#8ea5ff]/20 aria-pressed:ring-1 aria-pressed:ring-[#8ea5ff]/60';
 const WIDE_TOOL = `inline-flex items-center gap-2 px-3 py-1.5 text-[12.5px] ${TOOL}`;
-const COMPACT_TOOL = `flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-0.5 text-center text-[11px] leading-tight ${TOOL}`;
+const COMPACT_TOOL = `flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 px-px text-center text-[0.6875rem] leading-tight ${TOOL}`;
 
 function Tool({
   testId,
