@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+import { usePresenterTablet } from '../../../presentation/presenter/presenterLayout';
 import { QUIZ_NAMES_FAILED } from '../quizMessages';
 import { GUARD_MS } from '../useQuizControl';
 import { useQuizNames } from '../useQuizNames';
@@ -27,6 +28,7 @@ export function NamesList({
   onRename(player: string): Promise<boolean>;
   testIds: Readonly<NamesTestIds>;
 }) {
+  const tablet = usePresenterTablet() !== null;
   const { list, failed, reread } = useQuizNames(deckId, slide, count, wall.join('\n'));
   const root = useRef<HTMLDivElement>(null);
   const focused = useRef<string | null>(null);
@@ -78,7 +80,8 @@ export function NamesList({
         onBlur={(event) => {
           if (!event.currentTarget.contains(event.relatedTarget)) setFocusIn(false);
         }}
-        className="max-h-56 min-w-0 overflow-y-auto p-1 outline-none focus-visible:outline-2 focus-visible:outline-indigo-300"
+        // On a tablet the panel's own box scrolls, so the list doesn't scroll inside it.
+        className={`min-w-0 p-1 outline-none focus-visible:outline-2 focus-visible:outline-indigo-300 ${tablet ? '' : 'max-h-56 overflow-y-auto'}`}
       >
         {list !== null && list.players.length === 0 && (
           <p className="text-xs text-[#94a3b8] italic">Nobody has a name yet.</p>
@@ -90,7 +93,11 @@ export function NamesList({
               data-testid={testIds.player}
               className="flex max-w-full min-w-0 items-center gap-1 rounded-full bg-white/10 py-0.5 pr-0.5 pl-2.5 text-xs forced-colors:border forced-colors:border-[CanvasText]"
             >
-              <span dir="auto" className="min-w-0 truncate" title={name}>
+              <span
+                dir="auto"
+                className={`min-w-0 ${tablet ? 'wrap-anywhere' : 'truncate'}`}
+                title={name}
+              >
                 {name}
               </span>
               <button

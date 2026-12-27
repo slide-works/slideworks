@@ -1,3 +1,4 @@
+import { usePresenterTablet } from '../../../presentation/presenter/presenterLayout';
 import { QuizButtons } from '../QuizButtons';
 import type { QuizPanelStageProps } from '../stageProps';
 import { QUIZ_PANEL_TEST_IDS } from '../testIds';
@@ -19,13 +20,19 @@ export function QuestionPanel({
   onPress,
   keyHint,
 }: QuizPanelStageProps) {
+  // On a tablet no title can be read: a long question wraps.
+  const tablet = usePresenterTablet() !== null;
   // A true-false question's options are two empty strings: each reader has their own words for them.
   const options =
     quiz.kind === 'true-false' && view.options.length > 0 ? ['True', 'False'] : view.options;
   const most = Math.max(1, ...view.counts);
   return (
     <>
-      <p data-testid={IDS.question} className="truncate font-semibold" title={view.question}>
+      <p
+        data-testid={IDS.question}
+        className={`font-semibold ${tablet ? 'wrap-anywhere' : 'truncate'}`}
+        title={view.question}
+      >
         {view.question}
       </p>
       <p className="flex flex-wrap items-baseline gap-x-2">

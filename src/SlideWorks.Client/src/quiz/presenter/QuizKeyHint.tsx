@@ -1,3 +1,4 @@
+import { usePresenterTablet } from '../../presentation/presenter/presenterLayout';
 import type { QuizActions } from './quizActions';
 import { QUIZ_PANEL_TEST_IDS as IDS } from './testIds';
 
@@ -12,6 +13,9 @@ export function QuizKeyHint({
   // The question waits for its start: P starts it, where on Get ready it starts the clock.
   waiting: boolean;
 }) {
+  // A tablet is used by touch: no key is named.
+  const tablet = usePresenterTablet() !== null;
+  if (tablet) return null;
   const toggle =
     keys.togglePoll === 'close'
       ? 'closes the question'

@@ -1,5 +1,7 @@
 import { useContext } from 'react';
+import { createPortal } from 'react-dom';
 import type { QuizActionId, QuizButton } from './quizActions';
+import { QuizFootContext } from './QuizFootContext';
 import { QuizHeldContext } from './QuizHeldContext';
 import { QUIZ_PENDING, type QuizCallId } from './quizMessages';
 
@@ -29,8 +31,9 @@ export function QuizButtons({
   onPress(button: QuizButton): void;
 }) {
   const held = useContext(QuizHeldContext);
-  return (
-    <div className="flex flex-wrap gap-1.5">
+  const foot = useContext(QuizFootContext);
+  const row = (
+    <div className={`flex flex-wrap ${foot === undefined ? 'gap-1.5' : 'gap-2'}`}>
       {buttons.map((button) => (
         <button
           // The label too, so a button that takes another's place is a new one and never takes its tap's focus.
@@ -51,4 +54,6 @@ export function QuizButtons({
       ))}
     </div>
   );
+  if (foot === undefined) return row;
+  return foot === null ? null : createPortal(row, foot);
 }
