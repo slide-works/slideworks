@@ -62,10 +62,6 @@ export function PrivacySheet({ onClose }: { onClose: () => void }) {
       text: t('No ads, no trackers, no third-party scripts.'),
       icon: icon(<path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z" />),
     },
-    {
-      text: t('Your answers are kept with this session and deleted with it.'),
-      icon: icon(<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" />),
-    },
   ];
   useEffect(() => close.current?.focus(), []);
 

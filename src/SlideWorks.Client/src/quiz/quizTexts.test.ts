@@ -200,7 +200,7 @@ describe('quiz texts', () => {
 
   test.each([
     ['en', 'You got it. +1,240 points. You’re 21st of 1,039.'],
-    ['de', 'Richtig. +1.240 Punkte. Sie sind auf Platz 21. von 1.039.'],
+    ['de', 'Richtig. +1.240 Punkte. Sie sind auf Platz 21 von 1.039.'],
     ['ja', '正解です！+1,240点。1,039人中21位です。'],
     ['th', 'ตอบถูก +1,240 คะแนน คุณอยู่อันดับที่ 21 จาก 1,039 คน'],
   ] as const)('YouGotIt_WhenLanguageIs_%s_ShouldWritePointsAndPlace', (language, expected) => {
@@ -232,7 +232,41 @@ describe('quiz texts', () => {
       'Your browser isn’t keeping this site’s cookie. Allow cookies for this site, then reload the page.',
     ],
   ] as const)('QuizRefusal_When_%s_Refused_%s_ShouldSayWhy', (on, code, expected) => {
-    expect(guest.quizRefusal(createI18n('en').t, on, code)).toBe(expected);
+    const { t } = createI18n('en');
+    const taken = { name: N, suggestion: 'Ploy 2' };
+    expect(
+      on === 'name' ? guest.quizRefusal(t, on, code, taken) : guest.quizRefusal(t, on, code),
+    ).toBe(expected);
+  });
+
+  test('QuizRefusal_WhenNameRefusedWithoutTheName_ShouldNotTypeCheck', () => {
+    const forgot = (t: TFunction) =>
+      // @ts-expect-error name_taken can't be said without the name and the suggestion.
+      guest.quizRefusal(t, 'name', 'name_taken');
+    expect(forgot).toBeTypeOf('function');
+  });
+
+  test('GermanPlace_WhenInASentence_ShouldHaveNoDotAfterTheNumber', () => {
+    const { t } = createI18n('de');
+    expect(guest.notThisTime(t, 2, 39)).toBe('Diesmal nicht. Sie sind auf Platz 2 von 39.');
+    expect(guest.noAnswerNoPoints(t, 3, 39)).toBe(
+      'Keine Antwort, also keine Punkte. Sie sind auf Platz 3 von 39.',
+    );
+    expect(slides.podiumEmpty(t, 1)).toBe('Platz 1: niemand');
+    expect(slides.podiumHidden(t, 1)).toBe('Platz 1, noch nicht aufgedeckt');
+    expect(guest.ordinalPlace(t, 1)).toBe('1.');
+  });
+
+  test.each([
+    ['es', '1 correcta en 4,0 s', 'Aciertos: 1 de 3', 'Puesto 1: nadie'],
+    ['fr', '1 juste en 4,0 s', 'Bonnes réponses : 1 sur 3', '1re place : personne'],
+    ['it', '1 giusta in 4,0 s', 'Risposte giuste: 1 su 3', '1º posto: nessuno'],
+    ['pt', '1 certa em 4,0 s', 'Acertos: 1 de 3', '1º lugar: ninguém'],
+  ] as const)('RightAnswers_WhenOneIn_%s_ShouldBeSingular', (language, timed, ofThree, place) => {
+    const { t } = createI18n(language);
+    expect(slides.rightInTime(t, 1, 4)).toBe(timed);
+    expect(guest.rightOf(t, 1, 3)).toBe(ofThree);
+    expect(slides.podiumEmpty(t, 1)).toBe(place);
   });
 
   const count = (language: UiLanguage, Count: ComponentType<{ count: number }>, n: number) =>

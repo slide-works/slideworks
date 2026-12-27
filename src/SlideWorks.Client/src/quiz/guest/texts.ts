@@ -135,7 +135,14 @@ export const unreachable = (t: TFunction) =>
   t('Your phone couldn’t reach the talk. Check your connection, then try again.');
 
 // `code` is the server's `error` for PUT quiz/name ('name') or PUT poll/answer ('answer'). A late answer is `lateAnswer`,
-// not a code. `taken` is the refused name and the server's suggestion, which only `name_taken` reads.
+// not a code. A name's refusal needs `taken`, the name sent and the server's suggestion, which only `name_taken` reads.
+export function quizRefusal(t: TFunction, on: 'answer', code: string): string;
+export function quizRefusal(
+  t: TFunction,
+  on: 'name',
+  code: string,
+  taken: { name: string; suggestion: string },
+): string;
 export function quizRefusal(
   t: TFunction,
   on: 'name' | 'answer',

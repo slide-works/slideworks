@@ -73,7 +73,6 @@
     "You're a guest": "Heading of the privacy sheet. One line, about 20 characters.",
     "You're in": "Heading of the joined screen. One line, about 14 characters.",
     "You're in early. This page moves on by itself when {presenter} starts. You can lock your phone.": "Body of the lobby card; {presenter} is the presenter's name. About 4 lines.",
-    "Your answers are kept with this session and deleted with it.": "Privacy sheet, last line, next to a bin icon. Up to 2 lines.",
     "Your quiz name and answers are kept with this session.": "Privacy sheet, next to a bookmark icon. Up to 3 lines.",
     "with {presenter}": "Grey line under the deck title on the joined screen; {presenter} is the presenter's name. One line.",
     "{deck} has ended.": "First line of the ended screen body; {deck} is the deck's title, a line break follows. One or two lines."

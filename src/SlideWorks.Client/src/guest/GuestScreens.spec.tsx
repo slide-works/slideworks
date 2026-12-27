@@ -187,7 +187,6 @@ test('privacy sheet → says what a quiz shares, and focus returns to the footer
     'Your quiz name and answers are kept with this session.',
     'Outside a quiz, the presenter sees totals, not who answered what.',
     'No ads, no trackers, no third-party scripts.',
-    'Your answers are kept with this session and deleted with it.',
   ]);
   await expect(page.getByTestId(GUEST_TEST_IDS.privacyClose)).toBeFocused();
   await page.getByTestId(GUEST_TEST_IDS.privacyClose).click();
