@@ -173,9 +173,9 @@ export function PublishChecklist({
     <section
       data-testid={TEMPLATES_TEST_IDS.checklist}
       aria-label={`Publish checklist of ${draft.name}`}
-      className="panel grid gap-3 p-4"
+      className="panel grid min-w-0 grid-cols-1 gap-3 p-4 wrap-anywhere"
     >
-      <div className="flex items-baseline justify-between gap-2">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-sm font-semibold text-ink">Publish checklist</h2>
         <span
           data-testid="checklist-count"
@@ -216,7 +216,7 @@ export function PublishChecklist({
                 <Link
                   to={tabLink(row.tab)}
                   onClick={(event) => fix(event, row.tab)}
-                  className="text-accent underline"
+                  className="tap text-accent underline"
                   aria-label={`Fix ${row.label}`}
                 >
                   Fix

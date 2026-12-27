@@ -2,7 +2,13 @@ import { test, expect } from '@playwright/experimental-ct-react';
 import { AppRoutes } from '../../AppRoutes';
 import { me } from '../../test-support/fixtures/screens';
 import { editorTabProps, templateEditor } from '../../test-support/fixtures/templates';
-import { PHONE } from '../../test-support/phone';
+import {
+  PHONE,
+  SMALL_PHONE,
+  expectNoSidewaysScroll,
+  expectTouchSize,
+  fontsLoaded,
+} from '../../test-support/phone';
 import { stubApi } from '../../test-support/stubApi';
 import { stubTemplatesApi } from '../../test-support/stubTemplatesApi';
 import { TEMPLATES_TEST_IDS, editorTabButtonTestId } from '../testIds';
@@ -211,5 +217,47 @@ test.describe('on a phone', () => {
     await page.getByRole('button', { name: `Publish version ${NEXT}` }).tap();
     await page.getByRole('link', { name: 'Go to the Fonts tab' }).tap();
     await expect(page.getByTestId(TEMPLATES_TEST_IDS.editorPanel)).toBeFocused();
+  });
+});
+
+test.describe('on the narrowest phone at 200% text', () => {
+  test.use(SMALL_PHONE);
+
+  test('PublishChecklist_WhenTheTextIsTwiceAsLarge_ShouldNotScrollSideways', async ({
+    mount,
+    page,
+  }) => {
+    await stubApi(page, { '/api/me': { json: me } });
+    await stubTemplatesApi(page);
+    await mount(<AppRoutes />, { hooksConfig: { route: `/templates/${templateEditor.id}/edit` } });
+    await page.addStyleTag({ content: 'html { font-size: 200% }' });
+    const panel = page.getByTestId(TEMPLATES_TEST_IDS.checklist);
+    await expect(panel).toBeVisible();
+    await fontsLoaded(page);
+
+    const box = (await panel.boundingBox())!;
+    expect(box.x + box.width).toBeLessThanOrEqual(320);
+    await expectNoSidewaysScroll(page);
+  });
+});
+
+test.describe('on a phone, the Fix links', () => {
+  test.use(PHONE);
+
+  test('PublishChecklist_WhenTwoRowsNeedFixing_ShouldGiveEachFixItsOwn44Px', async ({
+    mount,
+    page,
+  }) => {
+    await mount(<PublishChecklist {...editorTabProps()} />);
+    const links = page.getByRole('link', { name: /^Fix / });
+    await expect(links).toHaveCount(2);
+    await fontsLoaded(page);
+
+    for (const link of await links.all()) await expectTouchSize(link);
+    const [first, second] = [
+      (await links.nth(0).boundingBox())!,
+      (await links.nth(1).boundingBox())!,
+    ];
+    expect(first.y + first.height).toBeLessThanOrEqual(second.y);
   });
 });
