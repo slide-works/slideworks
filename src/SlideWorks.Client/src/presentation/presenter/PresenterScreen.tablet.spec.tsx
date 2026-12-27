@@ -300,6 +300,8 @@ test('Screen_WhenAPanelOpens_ShouldKeepTheNotesOnScreen', async ({ mount, page }
   // A panel opening and closing moves the notes and draws nothing anew.
   await page.getByTestId('presenter-tool-questions').tap();
   await expect(page.getByTestId('qa-panel')).toHaveCount(0);
+  // The notes box has its new size a frame later; a scroll before that is taken for the resize's own.
+  await resize(page, TABLET_SIZES.ipad11Upright);
   const kept = (await body.elementHandle())!;
   await kept.evaluate((el) => el.scrollTo(0, 150));
   await page.getByTestId('presenter-tool-questions').tap();
