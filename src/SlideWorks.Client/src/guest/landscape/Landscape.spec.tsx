@@ -5,6 +5,7 @@ import { LISTEN_TEST_IDS } from '../listen/testIds';
 import { GUEST_TEST_IDS } from '../testIds';
 import { LandscapeLayer } from './LandscapeLayer';
 import { PortraitHint } from './PortraitHint';
+import { expectTouchSize, PHONE } from '../../test-support/phone';
 
 const LANDSCAPE = { width: 844, height: 390 };
 const PORTRAIT = { width: 390, height: 844 };
@@ -355,4 +356,15 @@ test('Landscape_WhenOverlayShows_ShouldMoveTheNoticeOutOfTheWay', async ({ mount
   await expect(notice).toHaveCount(0);
   await page.clock.runFor(3100);
   await expect(notice).toBeVisible();
+});
+
+test.describe('on a touch screen', () => {
+  test.use(PHONE);
+
+  test('PortraitHint_OnATouchScreen_ShouldGiveCloseAFingersRoom', async ({ mount, page }) => {
+    await page.evaluate(() => window.localStorage.clear());
+    await mount(<PortraitHint />);
+
+    await expectTouchSize(page.getByTestId(GUEST_TEST_IDS.portraitHintClose));
+  });
 });

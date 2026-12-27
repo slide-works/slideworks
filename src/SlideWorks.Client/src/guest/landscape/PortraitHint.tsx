@@ -91,7 +91,7 @@ export function PortraitHint({ putOff = false }: { putOff?: boolean }): ReactNod
           remember();
           setDismissed(true);
         }}
-        className="rounded-full px-2 py-1"
+        className="tap rounded-full px-2 py-1"
       >
         <span aria-hidden>×</span>
       </button>
