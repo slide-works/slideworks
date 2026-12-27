@@ -49,7 +49,7 @@ export function SlidesSheet({ view, current, skipDeepDives, onJump, onClose }: P
           data-testid="slides-sheet-done"
           aria-label="Close slides"
           onClick={onClose}
-          className="rounded px-1.5 py-1 text-[12px] text-[#6ea0ff] focus-visible:outline-2 focus-visible:outline-[#6ea0ff]"
+          className="tap rounded px-1.5 py-1 text-[12px] text-[#6ea0ff] focus-visible:outline-2 focus-visible:outline-[#6ea0ff]"
         >
           Done
         </button>

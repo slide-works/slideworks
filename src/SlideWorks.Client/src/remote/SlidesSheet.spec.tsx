@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import { presenterView } from '../test-support/fixtures/presenting';
+import { expectTouchSize } from '../test-support/phone';
 import { SlidesSheet } from './SlidesSheet';
 
 test('a row per slide jumps to that slide', async ({ mount, page }) => {
@@ -197,4 +198,22 @@ test('the sheet at phone width, screenshot', async ({ mount, page }) => {
     />,
   );
   await expect(page).toHaveScreenshot('slides-sheet-390.png');
+});
+
+test.describe('on a phone', () => {
+  test.use({ hasTouch: true });
+
+  test('SlidesSheet_OnTouch_ShouldGiveDoneATouchSize', async ({ mount, page }) => {
+    await mount(
+      <SlidesSheet
+        view={presenterView()}
+        current={1}
+        skipDeepDives={false}
+        onJump={() => {}}
+        onClose={() => {}}
+      />,
+    );
+
+    await expectTouchSize(page.getByTestId('slides-sheet-done'));
+  });
 });

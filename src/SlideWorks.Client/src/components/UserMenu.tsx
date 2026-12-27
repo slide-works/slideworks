@@ -193,7 +193,7 @@ export function UserMenu({ me: loaded, narrow = false }: { me: MeView; narrow?: 
         className={
           narrow
             ? 'relative flex size-11 items-center justify-center rounded-panel border border-edge-strong text-ink'
-            : 'rounded-full'
+            : 'tap rounded-full'
         }
       >
         {narrow ? (

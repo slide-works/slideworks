@@ -180,7 +180,7 @@ export function PlayerControls({
       </button>
       <span
         data-testid="player-count"
-        className="min-w-16 text-center font-mono max-md:min-w-10 max-[26.9375rem]:min-w-9 max-[24.375rem]:-mx-1 max-[24.375rem]:flex-1"
+        className="min-w-16 text-center font-mono whitespace-nowrap max-md:min-w-10 max-[26.9375rem]:min-w-9 max-[24.375rem]:-mx-1 max-[24.375rem]:flex-1"
         aria-live="polite"
       >
         {position.slide} / {total}

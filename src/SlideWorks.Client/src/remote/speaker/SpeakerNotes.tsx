@@ -17,7 +17,7 @@ export function SpeakerNotes({ view, slide, step, lastKnown }: Props) {
       data-slide={slide}
       aria-label={`Notes for slide ${slide}`}
       tabIndex={0}
-      className="mx-4 min-h-0 flex-1 overflow-auto rounded-xl border border-slate-700 bg-slate-900 px-3 py-2.5 text-[15px] leading-relaxed [&_b]:text-white [&_p]:mb-1.5 [&_ul]:grid [&_ul]:gap-1"
+      className="mx-4 min-h-0 flex-1 overflow-auto rounded-xl border border-slate-700 bg-slate-900 px-3 py-2.5 text-[15px] leading-relaxed wrap-anywhere [&_b]:text-white [&_p]:mb-1.5 [&_ul]:grid [&_ul]:gap-1"
     >
       <div className="mb-1.5 flex gap-1.5 text-[10px] font-medium tracking-widest text-slate-500 uppercase">
         <span>{lastKnown ? `Notes for slide ${slide} (last known)` : 'Notes'}</span>

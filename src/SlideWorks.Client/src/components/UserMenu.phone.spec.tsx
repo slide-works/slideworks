@@ -142,10 +142,13 @@ for (const { pointer, hasTouch } of [
   test.describe(`the wide menu with ${pointer}`, () => {
     test.use({ hasTouch, viewport: { width: 844, height: 390 } });
 
-    test('UserMenu_OnAWideScreen_ShouldSizeItsRowsForThePointer', async ({ mount, page }) => {
+    test('UserMenu_OnAWideScreen_ShouldSizeItsButtonAndRowsForThePointer', async ({ mount, page }) => {
       await openRoute(mount, page, '/decks', 844, false);
       await page.setViewportSize({ width: 844, height: 390 });
-      await page.getByTestId('user-menu-button').click();
+      const button = page.getByTestId('user-menu-button');
+      if (hasTouch) await expectTouchSize(button);
+      else expect((await button.boundingBox())!.height).toBeLessThan(40);
+      await button.click();
       await fontsLoaded(page);
 
       for (const id of ['user-menu-profile', 'user-menu-people', 'user-menu-signout']) {

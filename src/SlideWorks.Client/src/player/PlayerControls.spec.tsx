@@ -224,7 +224,7 @@ test('player bar keeps every control inside a phone viewport', async ({ mount, p
 });
 
 // The owner's player with its live chip, live or not, in the longest captions language.
-async function mountOwner(page: Page, mount: Mount, live: boolean) {
+async function mountOwner(page: Page, mount: Mount, live: boolean, slides = deckPlay.slides) {
   const join = { ...deckPlay.join, live };
   await page.route(`**/api/decks/${deckPlay.id}/live`, (request) =>
     request.fulfill({
@@ -254,7 +254,7 @@ async function mountOwner(page: Page, mount: Mount, live: boolean) {
   });
   await mount(
     <JoinProvider deckId={deckPlay.id} join={join} owner>
-      <Player deck={{ ...deckPlay, isOwner: true }} />
+      <Player deck={{ ...deckPlay, slides, isOwner: true }} />
     </JoinProvider>,
   );
 }
@@ -418,3 +418,41 @@ test('player bar live controls are at least 8 px apart at 360 px', async ({ moun
 
   expect(captions.x - (bar.x + bar.width)).toBeGreaterThanOrEqual(8);
 });
+
+for (const width of [320, 360]) {
+  for (const who of ['owner', 'viewer'] as const) {
+    test(`PlayerControls_WithAThreeDigitCountFor${who === 'owner' ? 'TheOwner' : 'AViewer'}At${width}_ShouldKeepTheCountOnOneLine`, async ({
+      mount,
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 640 });
+      await page.evaluate(() => window.history.replaceState(null, '', '#118'));
+      const slides = Array.from(
+        { length: 120 },
+        (_, index) => deckPlay.slides[index % deckPlay.slides.length],
+      );
+      if (who === 'owner') {
+        await mountOwner(page, mount, false, slides);
+        await expect(page.getByTestId('live-chip-go-live')).toBeVisible();
+      } else {
+        await mountPlayer(
+          mount,
+          page,
+          <Player deck={{ ...sampleDeck, slides, sharedWithMe: true }} />,
+        );
+      }
+      const count = page.getByTestId('player-count');
+      await expect(count).toHaveText('118 / 120');
+      await page.evaluate(() => document.fonts.ready);
+
+      const lines = await count.evaluate((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+      });
+      expect(lines).toBe(1);
+      await expectBarInsideViewport(page);
+      expect(await barRows(page)).toBe(1);
+    });
+  }
+}
