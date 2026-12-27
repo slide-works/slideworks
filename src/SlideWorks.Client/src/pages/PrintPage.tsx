@@ -5,11 +5,13 @@ import { drawingsSettled } from '../drawings/settled';
 import { deepDivesOf } from '../look/deepDivesOf';
 import { fontsSettled } from '../look/fontsSettled';
 import { OpenResponseScreenStatic } from '../openResponses/OpenResponseScreenLive';
+import { QuizPrint } from '../quiz/slides/QuizPrint';
+import { StillQuizContext } from '../quiz/slides/StillQuizContext';
 import { QaScreenProvider, type QaScreenState } from '../qa/screen/QaScreenContext';
 import { JoinProvider } from '../slides/JoinContext';
 import { PollScreenProvider, type PollScreenSource } from '../slides/PollContext';
 import { PrintingProvider } from '../slides/printing';
-import { SlideRenderer } from '../slides/SlideRenderer';
+import { SlideRenderer, type RenderableSlide } from '../slides/SlideRenderer';
 import type { SlideDeck } from '../slides/slots';
 import styles from './PrintPage.module.css';
 
@@ -130,6 +132,14 @@ function pollSourceOf(view: DeckPrintView, number: number): PollScreenSource {
   return { slide, screen };
 }
 
+// A played quiz's final leaderboard, which SlideRenderer draws in place of the still start screen; else null.
+function quizPrintOf(view: DeckPrintView, slide: RenderableSlide) {
+  const quiz = view.quizzes.find((entry) => entry.slide === slide.number);
+  return slide.layout === 'quiz' && quiz !== undefined ? (
+    <QuizPrint title={slide.slots.title} quiz={quiz} />
+  ) : null;
+}
+
 // /print/:id: every slide of the deck stacked, 1920×1080 each with every step revealed, for the PDF engine. Outside the
 // sign-in gate, with no realtime subscription. The render token comes only from the fragment (#token=…) and is removed
 // from the address bar at once. data-ready="true" is set once fonts, images and word clouds have settled; a failure sets
@@ -236,13 +246,15 @@ export function PrintPage() {
                     className={styles.slide}
                   >
                     <PollScreenProvider source={pollSourceOf(view, slide.number)}>
-                      <SlideRenderer
-                        slide={slide}
-                        deck={slideDeck}
-                        total={deck.slides.length}
-                        step={slide.steps}
-                        still
-                      />
+                      <StillQuizContext value={quizPrintOf(view, slide)}>
+                        <SlideRenderer
+                          slide={slide}
+                          deck={slideDeck}
+                          total={deck.slides.length}
+                          step={slide.steps}
+                          still
+                        />
+                      </StillQuizContext>
                     </PollScreenProvider>
                   </section>
                 ))}

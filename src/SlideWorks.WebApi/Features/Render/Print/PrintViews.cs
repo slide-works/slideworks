@@ -7,7 +7,7 @@ namespace SlideWorks.WebApi.Features.Render.Print;
 
 // What the print page reads (P1): the deck and the last talk's results. PrintAsync checks the Print token; ViewAsync is
 // the whole view without one, for the PDF cache, and is the same for unchanged data. The results come only from the
-// three seams, one after another, and only when the deck has a session.
+// four seams, one after another, and only when the deck has a session.
 [RegisterPerRequest]
 public class PrintViews(
     DeckReader reader,
@@ -15,7 +15,8 @@ public class PrintViews(
     PrintSessions sessions,
     IPrintPollResults polls,
     IPrintOpenResponseResults openResponses,
-    IPrintQaResults qa)
+    IPrintQaResults qa,
+    IPrintQuizResults quizzes)
 {
     public Task<DeckPrintView> PrintAsync(string deckId, string? token, CancellationToken ct)
     {
@@ -32,12 +33,13 @@ public class PrintViews(
         var deck = (await reader.ReadForRenderAsync(deckId)).Play;
         if (await sessions.NewestAsync(deckId, ct) is not { } session)
         {
-            return new DeckPrintView(deck, [], [], [], null);
+            return new DeckPrintView(deck, [], [], [], null, []);
         }
 
         var pollResults = await polls.ReadAsync(deckId, session, ct);
         var open = await openResponses.ReadAsync(deckId, session, ct);
         var questions = await qa.ReadAsync(deckId, session, ct);
-        return new DeckPrintView(deck, pollResults, open.WordClouds, open.OpenTexts, questions);
+        var played = await quizzes.ReadAsync(deckId, session, ct);
+        return new DeckPrintView(deck, pollResults, open.WordClouds, open.OpenTexts, questions, played);
     }
 }

@@ -723,7 +723,14 @@ describe('screen JSON examples', () => {
   });
 
   it('deck-print.json matches DeckPrintView: the play view and a non-empty example at every array path', () => {
-    expect(sorted(deckPrint)).toEqual(['deck', 'openTexts', 'polls', 'qa', 'wordClouds']);
+    expect(sorted(deckPrint)).toEqual([
+      'deck',
+      'openTexts',
+      'polls',
+      'qa',
+      'quizzes',
+      'wordClouds',
+    ]);
     expect(sorted(deckPrint.deck)).toEqual(DECK_PLAY);
     expect(deckPrint.deck.id).toMatch(DECK_ID);
     expect(deckPrint.deck.slides.map((slide) => slide.layout)).toEqual([
@@ -738,6 +745,7 @@ describe('screen JSON examples', () => {
     expect(deckPrint.wordClouds.length).toBeGreaterThan(0);
     expect(deckPrint.openTexts.length).toBeGreaterThan(0);
     expect(deckPrint.qa?.top.length).toBeGreaterThan(0);
+    expect(deckPrint.quizzes[0]?.rows.length).toBeGreaterThan(0);
     expect(deckPrint.polls.map((poll) => poll.slide)).toEqual([2]);
     expect(deckPrint.wordClouds.map((cloud) => cloud.slide)).toEqual([3]);
     expect(deckPrint.openTexts.map((text) => text.slide)).toEqual([4]);

@@ -317,5 +317,20 @@
         "votes": 8
       }
     ]
-  }
+  },
+  "quizzes": [
+    {
+      "slide": 6,
+      "scoring": "accuracy",
+      "rows": [
+        {
+          "place": 1,
+          "name": "Ploy",
+          "points": 2000,
+          "timeMs": 9400
+        }
+      ],
+      "more": 3
+    }
+  ]
 }

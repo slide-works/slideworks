@@ -708,6 +708,14 @@ export type DeckPrintQaQuestion = { number: number; text: string; votes: number 
 // The newest Q&A round: phase is closed once the round has been closed, else open; top is the five with most votes.
 export type DeckPrintQa = { phase: 'open' | 'closed'; total: number; top: DeckPrintQaQuestion[] };
 
+// One quiz slide's final leaderboard in the last talk: the first ten rows, best first, and `more` players after them.
+export type DeckPrintQuiz = {
+  slide: number;
+  scoring: 'speed' | 'accuracy';
+  rows: { place: number; name: string; points: number; timeMs: number }[];
+  more: number;
+};
+
 // GET /api/render/{id}/print (a Print render token): the play view and the last talk's results.
 export type DeckPrintView = {
   deck: DeckPlayView;
@@ -715,4 +723,5 @@ export type DeckPrintView = {
   wordClouds: WordCloudEvent[];
   openTexts: OpenTextEvent[];
   qa: DeckPrintQa | null;
+  quizzes: DeckPrintQuiz[];
 };
