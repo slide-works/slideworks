@@ -7,6 +7,9 @@ import { deckPage, flatLibrary, looks, me } from '../test-support/fixtures/scree
 import { gate, settle } from '../test-support/gate';
 import { stubApi } from '../test-support/stubApi';
 import { stubDeckHub } from '../test-support/stubDeckHub';
+import { callProp } from '../test-support/slotProbe';
+import { DECK, changedLibrary, stubLibrary } from '../test-support/stubLibrary';
+import { DecksPage } from './DecksPage';
 
 const deckPath = `/api/decks/${deckPage.id}`;
 const otherId = 'OtherDeck02';
@@ -250,4 +253,117 @@ test('DeckPage_WhenTheDeleteDialogClosesUnread_ShouldShowALaterFailedRead', asyn
   hub.push({ type: 'deckChanged', deckId: deckPage.id });
 
   await expect(page.getByTestId('deck-error')).toHaveText('The deck can’t be read.');
+});
+
+test('DeckPage_WhenADeckArrivesInTheList_ShouldTakeANewPressToDeleteIt', async ({
+  mount,
+  page,
+}) => {
+  const hub = await stubDeckHub(page);
+  const bodies: unknown[] = [];
+  let titles = ['First', 'Second'];
+  await stubApi(page, {
+    '/api/me': { json: me },
+    '/api/looks': { json: looks },
+    '/api/decks': { json: flatLibrary },
+  });
+  await page.route(`**${deckPath}`, async (route) => {
+    if (route.request().method() === 'DELETE') {
+      bodies.push(route.request().postDataJSON());
+      return route.fulfill({ status: 204 });
+    }
+    const decksInside = titles.map((title) => ({ id: title, title, mine: true }));
+    return route.fulfill({ json: { ...deckPage, decksInside } });
+  });
+  await page.clock.install({ time: 0 });
+  await mount(<AppRoutes />, { hooksConfig: { route: `/decks/${deckPage.id}` } });
+  await expect.poll(() => hub.joined).toContain(deckPage.id);
+  await page.getByTestId('deck-delete').click();
+  const dialog = page.getByTestId('deck-delete-dialog');
+  const confirm = page.getByTestId('deck-delete-confirm');
+  await expect(dialog.getByRole('listitem')).toHaveText(['First', 'Second']);
+
+  // A new order alone is no change.
+  titles = ['Second', 'First'];
+  hub.push({ type: 'deckChanged', deckId: deckPage.id });
+  await expect(dialog.getByRole('listitem')).toHaveText(['Second', 'First']);
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+  await expect(confirm).toBeEnabled();
+
+  await confirm.focus();
+  await page.clock.pauseAt(60_000);
+  titles = ['Arrived', 'Second', 'First'];
+  hub.push({ type: 'deckChanged', deckId: deckPage.id });
+  // The clock is stopped, so it is stepped until the push has been read, far short of the delay.
+  await expect(async () => {
+    await page.clock.runFor(10);
+    await expect(dialog.getByRole('listitem')).toHaveText(['Arrived', 'Second', 'First'], {
+      timeout: 100,
+    });
+  }).toPass();
+  await page.keyboard.press('Enter');
+
+  const words = dialog.getByRole('alert');
+  await expect(words).toHaveText(
+    'This deck holds 3 decks, and they go to Trash with it. Look at the list and confirm again.',
+  );
+  await expect(words).toBeFocused();
+  await expect(confirm).toBeDisabled();
+  await confirm.dispatchEvent('click');
+  await page.clock.runFor(800);
+  await expect(confirm).toBeDisabled();
+  await page.clock.runFor(300);
+  await expect(confirm).toBeEnabled();
+  await expect(words).toBeFocused();
+  await page.keyboard.press('Enter');
+  expect(bodies).toEqual([]);
+
+  await page.clock.resume();
+  await confirm.click();
+  await expect(page.getByTestId('decks-page')).toBeVisible();
+  expect(bodies).toEqual([{ confirmed: true, inside: ['Arrived', 'Second', 'First'] }]);
+});
+
+test('Library_WhenTheListChangesUnderTheDialog_ShouldTakeANewPressToDelete', async ({
+  mount,
+  page,
+}) => {
+  const library = await stubLibrary(page);
+  const bodies: unknown[] = [];
+  await page.route(`**/api/decks/${DECK.review}`, (route) => {
+    bodies.push(route.request().postDataJSON());
+    return route.fulfill({ status: 204 });
+  });
+  await mount(<DecksPage />, { hooksConfig: { route: '/decks' } });
+  await page.locator(`tr[data-deck-id="${DECK.review}"]`).getByTestId('row-menu-toggle').click();
+  await page.getByTestId('row-delete').getByRole('button').click();
+  const dialog = page.getByTestId('deck-delete-dialog');
+  const confirm = page.getByTestId('deck-delete-confirm');
+  await expect(dialog.getByRole('listitem')).toHaveText(['Q4 appendix']);
+  await confirm.focus();
+
+  // The appendix comes out of the deck: a deck that leaves the list is a change too.
+  library.view = changedLibrary({ [DECK.appendix]: { parentId: null } });
+  await callProp(page, { name: 'DeleteHost' }, 'reload');
+  await expect(dialog.getByRole('listitem')).toHaveCount(0);
+  await page.keyboard.press('Enter');
+
+  await expect(dialog.getByRole('alert')).toHaveText(
+    'None of your decks are inside this one any more. Look again and confirm.',
+  );
+  await expect(dialog.getByRole('alert')).toBeFocused();
+  expect(bodies).toEqual([]);
+
+  library.view = changedLibrary({});
+  await callProp(page, { name: 'DeleteHost' }, 'reload');
+  await expect(dialog.getByRole('listitem')).toHaveText(['Q4 appendix']);
+  await page.keyboard.press('Enter');
+  await expect(dialog.getByRole('alert')).toHaveText(
+    'This deck holds 1 deck, and it goes to Trash with it. Look at the list and confirm again.',
+  );
+  expect(bodies).toEqual([]);
+
+  await confirm.click();
+  await expect(dialog).toHaveCount(0);
+  expect(bodies).toEqual([{ confirmed: true, inside: [DECK.appendix] }]);
 });

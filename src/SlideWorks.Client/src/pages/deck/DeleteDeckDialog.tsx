@@ -19,6 +19,15 @@ type DeleteDeckDialogProps = {
   onClose(): void;
 };
 
+// How long Delete stays off after the list changes, so that a press already on its way doesn't count.
+const ARM_DELAY_MS = 1000;
+
+// The server's words for a list it refuses.
+const changedWords = (count: number) =>
+  count === 0
+    ? 'None of your decks are inside this one any more. Look again and confirm.'
+    : `This deck holds ${count === 1 ? '1 deck, and it goes' : `${count} decks, and they go`} to Trash with it. Look at the list and confirm again.`;
+
 // The titles of the decks that go together, scrolling so that the dialog's buttons stay in view.
 export function DeckTitleList({ label, titles }: { label: string; titles: readonly string[] }) {
   return (
@@ -53,6 +62,12 @@ export function DeleteDeckDialog({
   // The list the server refused, and whether it is being read again.
   const [refused, setRefused] = useState<{ source: object; reading: boolean } | null>(null);
   const retry = useRef<HTMLButtonElement>(null);
+  // The list on screen, by its ids: a new order alone isn't a change. Delete is off for a moment after one.
+  const listed = inside
+    .map((deck) => deck.id)
+    .sort()
+    .join();
+  const [seen, setSeen] = useState({ listed, changes: 0, armed: true });
   const errorMessage = useRef<HTMLParagraphElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
@@ -71,6 +86,21 @@ export function DeleteDeckDialog({
   useLayoutEffect(() => {
     cancel.current?.focus();
   }, []);
+
+  // Once a delete is out the server judges what was sent, so a change is looked for when it has answered.
+  if (!pending && seen.listed !== listed) {
+    setSeen({ listed, changes: seen.changes + 1, armed: false });
+    setError(changedWords(inside.length));
+  }
+  const arming = !seen.armed || seen.listed !== listed;
+
+  // Focus leaves Delete, so that the new list takes a new, deliberate press.
+  useEffect(() => {
+    if (seen.changes === 0) return;
+    errorMessage.current?.focus();
+    const timer = setTimeout(() => setSeen((was) => ({ ...was, armed: true })), ARM_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [seen.changes]);
 
   // A delete that is out takes the deck from the list itself.
   const missing = gone && !pending;
@@ -211,7 +241,7 @@ export function DeleteDeckDialog({
                 ? `Delete deck "${title}"`
                 : `${confirmText}: "${title}" and the decks inside it`
             }
-            disabled={pending || stale || missing}
+            disabled={pending || stale || missing || arming}
             onClick={remove}
           >
             {pending ? 'Deleting…' : confirmText}
