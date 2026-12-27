@@ -514,6 +514,18 @@ test.describe('on a tablet', () => {
     await waitUntilLive(page);
     expect(hub.presentationJoins.map((join) => join.role)).toEqual(['presenter']);
   });
+
+  // The phone is judged once, as the page opens.
+  test('PresenterPage_WhenATabletIsMadeNarrow_ShouldStay', async ({ mount, page }) => {
+    const hub = await openPresenter(page, mount);
+    await waitUntilLive(page);
+
+    await page.setViewportSize({ width: 420, height: 1180 });
+    await settle(page, 300);
+
+    await expect(page.getByTestId('presenter-now')).toBeVisible();
+    expect(hub.presentationJoins.map((join) => join.role)).toEqual(['presenter']);
+  });
 });
 
 test.describe('in a small window on a computer', () => {

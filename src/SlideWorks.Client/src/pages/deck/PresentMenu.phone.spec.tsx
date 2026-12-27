@@ -1,5 +1,9 @@
 import { test, expect } from '@playwright/experimental-ct-react';
-import { deckPage } from '../../test-support/fixtures/screens';
+import { AppRoutes } from '../../AppRoutes';
+import { presentationState, presenterView } from '../../test-support/fixtures/presenting';
+import { deckPage, me } from '../../test-support/fixtures/screens';
+import { stubApi } from '../../test-support/stubApi';
+import { stubDeckHub } from '../../test-support/stubDeckHub';
 import { LocationProbe } from '../../test-support/LocationProbe';
 import { expectTouchSize, PHONE } from '../../test-support/phone';
 import { inside, openRoute } from '../../test-support/phoneRoutes';
@@ -46,4 +50,29 @@ test('PresentMenu_OnAPhone_ShouldOfferTheRemoteAndNoQrCodeOrPresenterView', asyn
 
   await item('this-phone').click();
   await expect(page.getByTestId('location')).toHaveText(`/remote/${deckPage.id}`);
+});
+
+// The state is what makes the remote offer the presenter window.
+test('PresentMenu_WhenThisPhoneIsUsedAsTheRemote_ShouldShowThePresenterWindowNote', async ({
+  mount,
+  page,
+}) => {
+  const view = presenterView();
+  await stubDeckHub(page, { presentation: { state: presentationState() } });
+  await stubApi(page, {
+    '/api/me': { json: me },
+    [`/api/decks/${view.id}/presenter`]: { json: view },
+  });
+  await mount(
+    <>
+      <PresentMenu view={{ ...deckPage, id: view.id, isOwner: true }} />
+      <AppRoutes />
+    </>,
+    { hooksConfig: { route: '/nowhere' } },
+  );
+  await page.getByTestId('present-menu').click();
+
+  await page.getByTestId('present-menu-this-phone').click();
+
+  await expect(page.getByTestId('presenter-window-note')).toBeVisible();
 });
