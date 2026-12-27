@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/experimental-ct-react';
 import { AppRoutes } from '../../AppRoutes';
 import { me } from '../../test-support/fixtures/screens';
 import { editorTabProps, templateEditor } from '../../test-support/fixtures/templates';
+import { PHONE } from '../../test-support/phone';
 import { stubApi } from '../../test-support/stubApi';
 import { stubTemplatesApi } from '../../test-support/stubTemplatesApi';
 import { TEMPLATES_TEST_IDS, editorTabButtonTestId } from '../testIds';
@@ -159,4 +160,56 @@ test('screenshot: checklist with two to fix', async ({ mount, page }) => {
   await expect(page.getByTestId(TEMPLATES_TEST_IDS.checklist)).toHaveScreenshot(
     'checklist-two-to-fix.png',
   );
+});
+
+test.describe('on a phone', () => {
+  test.use(PHONE);
+
+  test('PublishChecklist_WhenFixIsTapped_ShouldBringTheTabIntoViewAndFocusIt', async ({
+    mount,
+    page,
+  }) => {
+    await stubApi(page, { '/api/me': { json: me } });
+    await stubTemplatesApi(page);
+    await mount(<AppRoutes />, { hooksConfig: { route: `/templates/${templateEditor.id}/edit` } });
+    const panel = page.getByTestId(TEMPLATES_TEST_IDS.editorPanel);
+    const link = page.getByRole('link', { name: 'Fix Font rights confirmed' });
+    const expectShown = async () => {
+      await expect(page.getByTestId(editorTabButtonTestId('fonts'))).toHaveAttribute(
+        'aria-selected',
+        'true',
+      );
+      await expect(panel).toBeFocused();
+      const header = (await page.locator('[data-app-header]').boundingBox())!;
+      const under = header.y + header.height;
+      await expect
+        .poll(async () => (await panel.boundingBox())!.y)
+        .toBeGreaterThanOrEqual(under - 0.5);
+      expect((await panel.boundingBox())!.y).toBeLessThan(under + 60);
+    };
+
+    // From another tab.
+    await link.tap();
+    await expectShown();
+    // With the tab already open, by keyboard.
+    await link.focus();
+    await expect(panel).not.toBeInViewport({ ratio: 0.5 });
+    await page.keyboard.press('Enter');
+    await expectShown();
+  });
+
+  test('the link to the Fonts tab after a refusal goes there too', async ({ mount, page }) => {
+    await stubApi(page, { '/api/me': { json: me } });
+    await stubTemplatesApi(page, {
+      get: { json: READY },
+      publish: {
+        status: 400,
+        json: { error: 'rights_not_confirmed', message: 'Confirm you can serve these fonts.' },
+      },
+    });
+    await mount(<AppRoutes />, { hooksConfig: { route: `/templates/${templateEditor.id}/edit` } });
+    await page.getByRole('button', { name: `Publish version ${NEXT}` }).tap();
+    await page.getByRole('link', { name: 'Go to the Fonts tab' }).tap();
+    await expect(page.getByTestId(TEMPLATES_TEST_IDS.editorPanel)).toBeFocused();
+  });
 });

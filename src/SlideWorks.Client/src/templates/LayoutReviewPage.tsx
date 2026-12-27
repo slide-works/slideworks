@@ -340,6 +340,9 @@ function Review({
       aria-labelledby="layout-review-name"
       className="grid grid-cols-1 gap-4"
     >
+      <p className="text-meta text-ink-muted lg:hidden">
+        This page is easier to use on a computer.
+      </p>
       <header className="grid gap-2">
         <Link
           to={`/templates/${encodeURIComponent(id)}/edit?tab=layouts`}
@@ -487,26 +490,41 @@ function Reasons({ found }: { found: Measured }) {
     ['Contrast not passed on light', found.light],
     ['Contrast not passed on dark', found.dark],
   ];
+  const sentence = `${reasons.join('. ')}. Approve is off until they are fixed.`;
+  const full = lists.map(([title, items]) =>
+    items.length === 0 ? null : (
+      <div key={title}>
+        <h3 className="text-meta font-semibold text-ink-muted">{title}</h3>
+        <ul className="grid gap-0.5">
+          {items.map((item, index) => (
+            <li key={index} className="text-meta wrap-anywhere text-ink">
+              {cssText(item)}
+            </li>
+          ))}
+        </ul>
+      </div>
+    ),
+  );
+  const things = lists.reduce((sum, [, items]) => sum + items.length, 0);
+  // A long list would push the slides off the screen: one line that opens it.
+  if (things <= 3)
+    return (
+      <div className="grid gap-1">
+        <p className="text-meta text-bad">{sentence}</p>
+        {full}
+      </div>
+    );
   return (
-    <div className="grid gap-1">
-      <p className="text-meta text-bad">
-        {reasons.join('. ')}. Approve is off until they are fixed.
-      </p>
-      {lists.map(([title, items]) =>
-        items.length === 0 ? null : (
-          <div key={title}>
-            <h3 className="text-meta font-semibold text-ink-muted">{title}</h3>
-            <ul className="grid gap-0.5">
-              {items.map((item, index) => (
-                <li key={index} className="text-meta text-ink">
-                  {cssText(item)}
-                </li>
-              ))}
-            </ul>
-          </div>
-        ),
-      )}
-    </div>
+    <>
+      {/* Approve is described by this whole block, and a closed list is not read. */}
+      <p className="sr-only">{sentence}</p>
+      <details>
+        <summary className="cursor-pointer text-meta text-bad pointer-coarse:min-h-11 pointer-coarse:py-3">
+          {things} things to fix before you can approve
+        </summary>
+        <div className="grid gap-1">{full}</div>
+      </details>
+    </>
   );
 }
 

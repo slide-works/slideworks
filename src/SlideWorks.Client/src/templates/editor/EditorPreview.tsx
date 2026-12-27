@@ -56,7 +56,7 @@ export function EditorPreview({
     <section
       data-testid={TEMPLATES_TEST_IDS.preview}
       aria-labelledby="template-editor-preview-heading"
-      className="grid gap-2"
+      className="grid grid-cols-1 gap-2"
     >
       <h2 id="template-editor-preview-heading" className="text-sm font-semibold text-ink">
         Preview
@@ -66,7 +66,10 @@ export function EditorPreview({
           ? 'Preview of three sample slides in this template'
           : 'Preview of sample slides in this template, then its custom layouts'}
       </p>
-      <LookPreview look={look} slides={slides} deck={sampleDeck} lead />
+      {/* Below 1024 px one row that scrolls sideways: however many layouts there are, the form stays close. */}
+      <div className="min-w-0 max-lg:*:flex max-lg:*:overflow-x-auto max-lg:*:*:w-56 max-lg:*:*:max-w-4/5 max-lg:*:*:shrink-0">
+        <LookPreview look={look} slides={slides} deck={sampleDeck} lead />
+      </div>
     </section>
   );
 }

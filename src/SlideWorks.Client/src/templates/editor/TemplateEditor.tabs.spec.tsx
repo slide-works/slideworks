@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import { editorTabProps, templateEditor } from '../../test-support/fixtures/templates';
+import { openRoute } from '../../test-support/phoneRoutes';
+import { TEMPLATES_TEST_IDS } from '../testIds';
 import { BasicsTab } from './tabs/BasicsTab';
 import { LogoArtTab } from './tabs/LogoArtTab';
 
@@ -70,3 +72,21 @@ for (const width of [320, 360]) {
     }
   });
 }
+
+test('TemplateEditor_OnAComputer_ShouldKeepThreeColumns', async ({ mount, page }) => {
+  await openRoute(mount, page, `/templates/${templateEditor.id}/edit`, 1280);
+  const box = async (id: string) => (await page.getByTestId(id).boundingBox())!;
+  const tabs = await box(TEMPLATES_TEST_IDS.editorTabs);
+  const panel = await box(TEMPLATES_TEST_IDS.editorPanel);
+  const preview = await box(TEMPLATES_TEST_IDS.preview);
+  const checklist = await box(TEMPLATES_TEST_IDS.checklist);
+
+  expect(tabs.x + tabs.width).toBeLessThan(panel.x);
+  expect(panel.x + panel.width).toBeLessThan(preview.x);
+  expect(panel.y).toBe(tabs.y);
+  expect(preview.y).toBe(tabs.y);
+  expect(checklist.x).toBe(preview.x);
+  // Right under the preview, however tall the tab's panel is.
+  expect(checklist.y - preview.y - preview.height).toBeCloseTo(20, 0);
+  await expect(page.getByText('This editor is easier to use on a computer.')).toBeHidden();
+});
