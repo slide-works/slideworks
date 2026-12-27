@@ -54,7 +54,7 @@ public class DeckGroupMigrationTests
             """INSERT INTO "Users" ("Id", "Email", "Name", "NameSetByPerson", "GoogleSubject", "CreatedAt", "Access", "IsAdmin", "CreatedByDirectory", "InactiveByDirectory") VALUES ({0}, 'sam@team.example', 'Sam Rivera', {1}, 'sub-1', {2}, 'Approved', {1}, {1}, {1})""",
             owner, false, time);
         await db.Database.ExecuteSqlRawAsync(
-            """INSERT INTO "Decks" ("Id", "OwnerId", "Title", "Slug", "PartsJson", "Sharing", "Revision", "Template", "Palette", "Draft", "CreatedAt", "UpdatedAt") VALUES ({0}, {1}, 'Talk', 'talk', '[]', 'Private', 4, 'talk', 'cobalt', {2}, {3}, {3})""",
+            """INSERT INTO "Decks" ("Id", "OwnerId", "Title", "Slug", "PartsJson", "Sharing", "Revision", "Template", "Palette", "Draft", "JoinCode", "CreatedAt", "UpdatedAt") VALUES ({0}, {1}, 'Talk', 'talk', '[]', 'Private', 4, 'talk', 'cobalt', {2}, '482913', {3}, {3})""",
             DECK, owner, false, time);
 
         await migrator.MigrateAsync();
