@@ -4,6 +4,7 @@ import { pollControlView } from '../../test-support/fixtures/pollStates';
 import type { PollControlView } from '../types';
 import { PRESENTER_CLOCK_TEST_IDS } from '../../time/testIds';
 import { POLL_STRIP_TEST_IDS as IDS } from '../testIds';
+import { POLL_READ_FAILED, POLL_WATCH_FAILED } from './pollMessages';
 import { StripRow } from '../../remote/speaker/StripFold';
 import { PollControlFixture } from './PollControlFixture';
 import { PollStrip } from './PollStrip';
@@ -475,7 +476,7 @@ test('PollStrip_WhenTheRoundHasATimeLimit_ShouldEndTheLineWithTheTimeLeft', asyn
   await mount(
     <StripRow disabled={false}>
       {strip({ ...pollControlView('open', { answered: 12 }), clock })}
-      <div className="strip-fold min-w-0 grow basis-[8.5rem]" />
+      <div data-testid="other-strip" className="strip-fold min-w-0 grow basis-[8.5rem]" />
     </StripRow>,
   );
   const fold = page.getByTestId(IDS.fold);
@@ -485,6 +486,69 @@ test('PollStrip_WhenTheRoundHasATimeLimit_ShouldEndTheLineWithTheTimeLeft', asyn
   await expect(page.getByTestId(PRESENTER_CLOCK_TEST_IDS.left)).toHaveCount(1);
   await page.evaluate(() => document.fonts.ready);
   await oneLine(page);
+  // It shares the row with the other strip: a row of its own takes the speaker's notes away.
+  const strips = (await page.getByTestId(IDS.strip).boundingBox())!;
+  expect((await page.getByTestId('other-strip').boundingBox())!.y).toBe(strips.y);
+});
+
+for (const [name, error] of [
+  ['Read', POLL_READ_FAILED],
+  ['Watch', POLL_WATCH_FAILED],
+] as const) {
+  test(`PollStrip_WhenThe${name}Fails_ShouldStayFoldedAndShowTheMessage`, async ({
+    mount,
+    page,
+  }) => {
+    const component = await mount(room(strip(pollControlView('open'))));
+    await expectControls(page, []);
+
+    await component.update(room(strip(pollControlView('open'), { error })));
+
+    await expect(page.getByTestId(IDS.error)).toHaveText(error);
+    await expect(page.getByTestId(IDS.fold)).toHaveAttribute('aria-expanded', 'false');
+    await expectControls(page, []);
+  });
+}
+
+test('PollStrip_WhenAnotherPhoneHasControl_ShouldLookOff', async ({ mount, page }) => {
+  const row = (disabled: boolean) => (
+    <StripRow disabled={disabled}>
+      {strip(pollControlView('open', { roomSeesCounts: false }), {
+        error: 'The poll had already moved on.',
+      })}
+    </StripRow>
+  );
+  const view = await mount(row(false));
+  const controls = [page.getByTestId(IDS.close), page.getByTestId(IDS.reveal)];
+  const dismiss = page.getByRole('button', { name: 'Dismiss this message' });
+  const fold = page.getByTestId(IDS.fold);
+  const look = (locator: typeof fold) =>
+    locator.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return [style.borderTopStyle, style.backgroundColor, style.opacity, style.color];
+    });
+  const line = () =>
+    fold.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return [style.outlineStyle, style.color];
+    });
+  const enabled = await line();
+  expect(enabled[0]).not.toBe('dashed');
+  for (const control of [...controls, dismiss]) expect((await look(control))[0]).toBe('solid');
+
+  await view.update(row(true));
+
+  // Dashed and unfilled with grey text, and not the faded look of a call in flight.
+  for (const control of [...controls, dismiss]) {
+    await expect(control).toBeDisabled();
+    const [border, fill, opacity, color] = await look(control);
+    expect([border, fill, opacity]).toEqual(['dashed', 'rgba(0, 0, 0, 0)', '1']);
+    expect(color).toBe((await line())[1]);
+  }
+  await expect(fold).toBeDisabled();
+  expect((await line())[0]).toBe('dashed');
+  expect((await line())[1]).not.toBe(enabled[1]);
+  expect((await fold.boundingBox())!.height).toBe(44);
 });
 
 test('PollStrip_WhenUnfolded_ShouldShowCloseAndRevealUnderTheLine', async ({ mount, page }) => {

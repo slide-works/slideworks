@@ -239,7 +239,14 @@ test('SpeakerPage_WhenTheQuestionsListIsOpenAsTheSlidesSheetReturns_ShouldLeaveT
   mount,
   page,
 }) => {
-  const hub = await open(page, { state: paused(), holdJoin: true });
+  await stubApi(page, {
+    '/api/me': { json: me },
+    [presenterPath]: { json: view },
+  });
+  const hub = await stubDeckHub(page, {
+    presentation: { state: paused(), holdJoin: true },
+    audience: { state: guestView('live').state },
+  });
   await stubPollControlApi(page, deckId, { polls: [] });
   await stubQaControlApi(page, deckId);
   await mount(<AppRoutes />, route);
@@ -250,8 +257,9 @@ test('SpeakerPage_WhenTheQuestionsListIsOpenAsTheSlidesSheetReturns_ShouldLeaveT
   await expect(page.getByTestId('slides-sheet')).toBeVisible();
   hub.drop();
   await expect(page.getByTestId('slides-sheet')).toHaveCount(0);
-  // The lost connection is a failure of the questions feed, which opens the folded strip by itself.
-  await expect(page.getByTestId(QA_STRIP_TEST_IDS.fold)).toHaveAttribute('aria-expanded', 'true');
+  // The questions list is opened while the connection is lost.
+  await expect(page.getByTestId(QA_STRIP_TEST_IDS.fold)).toHaveAttribute('aria-expanded', 'false');
+  await page.getByTestId(QA_STRIP_TEST_IDS.fold).click();
   await page.getByTestId(QA_STRIP_TEST_IDS.all).click();
   await expect(page.getByTestId(QA_STRIP_TEST_IDS.sheet)).toBeVisible();
 

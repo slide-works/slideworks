@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { StripFoldButton, useStripFold } from '../../remote/speaker/StripFold';
+import { OFF_LOOK, StripFoldButton, useStripFold } from '../../remote/speaker/StripFold';
 import { TimeLeft } from '../../time/presenter/TimeLeft';
 import { PRESENTER_CLOCK_TEST_IDS } from '../../time/testIds';
 import type { RoundClock } from '../../time/types';
@@ -7,7 +7,7 @@ import { useCountdown } from '../../time/useCountdown';
 import type { PollPhase } from '../types';
 import { useCalmAnnouncement } from '../guest/useCalmAnnouncement';
 import { POLL_STRIP_TEST_IDS } from '../testIds';
-import { inQuestionWords } from './pollMessages';
+import { inQuestionWords, POLL_READ_FAILED, POLL_WATCH_FAILED } from './pollMessages';
 import { availablePollActions } from './PollPanelButtons';
 import { usePollControl } from './usePollControl';
 import { QUESTION_ACTIONS } from '../../questions/presenter/questionWords';
@@ -15,7 +15,8 @@ import { QUESTION_ACTIONS } from '../../questions/presenter/questionWords';
 const PHASE_LABEL: Record<PollPhase, string> = { draft: 'Draft', open: 'Open', closed: 'Closed' };
 
 const BUTTON =
-  'grid min-h-12 min-w-11 place-items-center [@media(max-height:600px)]:min-h-11 rounded-[9px] border px-1 text-center text-xs leading-tight font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-300 aria-busy:opacity-60 forced-colors:border-2';
+  'grid min-h-12 min-w-11 place-items-center [@media(max-height:600px)]:min-h-11 rounded-[9px] border px-1 text-center text-xs leading-tight font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-300 aria-busy:opacity-60 forced-colors:border-2 ' +
+  OFF_LOOK;
 const PLAIN = `${BUTTON} border-white/10 bg-white/10 text-slate-100`;
 const PRIMARY = `${BUTTON} border-transparent bg-[#3b5bdb] text-white`;
 const STOP = `${BUTTON} border-red-300/40 bg-red-600/25 text-red-200`;
@@ -59,11 +60,6 @@ export function StripLine({
   );
 }
 
-// A folded line with the time left needs more than half of a 320 px remote to stay 44 px high, so there it takes a row
-// of its own.
-export const timedStripClass = (timed: boolean, open: boolean) =>
-  timed && !open ? ' basis-[11rem]!' : '';
-
 // The poll strip on the presenter's phone remote (SW-6 V8), between the slide and the notes. It folds to one line with
 // the state and the answer count; open, it adds the rate and the controls the phase allows. Nothing at all, and no
 // space, on a slide with no poll.
@@ -93,7 +89,9 @@ export function PollStrip({ deckId }: { deckId: string }) {
     toggle,
     rootClass,
   } = useStripFold({
-    forceOpen: error !== null && !dismissed,
+    // Only a refused or failed action opens it: a failed read or watch shows its message over the preview as it is.
+    forceOpen:
+      error !== null && error !== POLL_READ_FAILED && error !== POLL_WATCH_FAILED && !dismissed,
   });
   const phase = control?.phase;
   const announced = useCalmAnnouncement(
@@ -195,7 +193,7 @@ export function PollStrip({ deckId }: { deckId: string }) {
         )
           focusInside.current = false;
       }}
-      className={`${rootClass}${timedStripClass(!!control.clock, unfolded)} relative grid grid-cols-1 content-start rounded-xl border border-gray-800 bg-[#111827] outline-none`}
+      className={`${rootClass} relative grid grid-cols-1 content-start rounded-xl border border-gray-800 bg-[#111827] outline-none`}
     >
       <StripLine
         testId={POLL_STRIP_TEST_IDS.fold}
@@ -322,7 +320,7 @@ export function PollStrip({ deckId }: { deckId: string }) {
           <button
             type="button"
             aria-label="Dismiss this message"
-            className="grid size-11 shrink-0 place-items-center rounded-lg border border-white/25 text-lg leading-none text-red-100 focus-visible:outline-2 focus-visible:outline-indigo-300 forced-colors:border-2"
+            className="grid size-11 shrink-0 place-items-center rounded-lg border border-white/25 text-lg leading-none text-red-100 focus-visible:outline-2 focus-visible:outline-indigo-300 forced-colors:border-2 disabled:border-dashed disabled:border-white/30 disabled:text-slate-400"
             onClick={() => {
               setDismissed(true);
               // The button is going away: focus goes to the strip, not to the page.

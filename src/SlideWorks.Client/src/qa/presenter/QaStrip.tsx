@@ -69,9 +69,11 @@ export function QaStrip({ deckId }: Props) {
     control === null ? '' : `${control.counts.open} open, ${control.counts.waiting} to review`,
   );
 
-  // What the phone shows for a failure: this strip's own last call, else a failed read or watch.
-  const failure = outcome ?? (error !== null && FEED_FAILURE.test(error) ? error : null);
-  const { open, toggle, rootClass } = useStripFold({ forceOpen: !hidden && failure !== null });
+  // What the phone shows for a failure: this strip's own last call, else a failed read or watch. Only the first opens
+  // the strip; the folded line says when the list is not updating.
+  const stale = error !== null && FEED_FAILURE.test(error);
+  const failure = outcome ?? (stale ? error : null);
+  const { open, toggle, rootClass } = useStripFold({ forceOpen: !hidden && outcome !== null });
 
   // The strip draws nothing now: the sheet and the last message must not come back with the deck.
   useEffect(() => {
@@ -137,10 +139,11 @@ export function QaStrip({ deckId }: Props) {
   };
 
   const { counts } = control;
-  const summary =
+  const counted =
     counts.open === 0 && counts.waiting === 0
       ? 'No open questions'
       : `Questions · ${counts.open} open${counts.waiting > 0 ? ` · ${counts.waiting} to review` : ''}`;
+  const summary = stale ? `${counted} · not updating` : counted;
   const question = featured(control.questions, control.onScreen);
   const total = counts.open + counts.waiting;
   const up = question !== null && question.onScreen;
@@ -164,9 +167,7 @@ export function QaStrip({ deckId }: Props) {
       tabIndex={-1}
       data-testid={IDS.strip}
       aria-label="Questions"
-      // A folded line with something to review needs more than half of a 320 px remote to stay short of three lines, so
-      // there it takes a row of its own.
-      className={`${rootClass}${!open && counts.waiting > 0 ? ' basis-[11rem]!' : ''} relative grid grid-cols-1 content-start rounded-xl border border-gray-800 bg-[#111827] outline-none`}
+      className={`${rootClass} relative grid grid-cols-1 content-start rounded-xl border border-gray-800 bg-[#111827] outline-none`}
     >
       <StripFoldButton testId={IDS.fold} label={summary} open={open} onToggle={toggleFold}>
         {summary}

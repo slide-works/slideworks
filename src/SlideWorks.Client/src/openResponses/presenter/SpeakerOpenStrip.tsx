@@ -1,6 +1,7 @@
+import { useState } from 'react';
 import type { OpenResponsePhase } from '../types';
-import { StripLine, timedStripClass } from '../../polls/presenter/PollStrip';
-import { useStripFold } from '../../remote/speaker/StripFold';
+import { StripLine } from '../../polls/presenter/PollStrip';
+import { OFF_LOOK, useStripFold } from '../../remote/speaker/StripFold';
 import { PRESENTER_CLOCK_TEST_IDS } from '../../time/testIds';
 import { OPEN_PRESENTER_IDS as IDS } from './testIds';
 import { useKeptFocus } from './useKeptFocus';
@@ -13,7 +14,8 @@ const PHASE: Readonly<Record<OpenResponsePhase, string>> = {
 };
 
 const BUTTON =
-  'grid min-h-12 min-w-11 place-items-center rounded-[9px] border px-2 text-center text-xs leading-tight font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-300 aria-disabled:opacity-60 forced-colors:border-2';
+  'grid min-h-12 min-w-11 place-items-center rounded-[9px] border px-2 text-center text-xs leading-tight font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-300 aria-disabled:opacity-60 forced-colors:border-2 ' +
+  OFF_LOOK;
 
 // The open-response strip on the presenter's phone, beside the poll strip. It folds to one line with the state and the
 // guest count; open, it has the same controls as the panel, with no keys.
@@ -22,7 +24,15 @@ export function SpeakerOpenStrip({ deckId }: { deckId: string }) {
   const value = useOpenResponsePanel(deckId);
   const { control, error } = value;
   const { root, busy, run } = useKeptFocus(control?.phase);
-  const { open, toggle, rootClass } = useStripFold({ forceOpen: error !== null });
+  // Only a refused action opens the strip, not a failed read or watch. The provider has one message for all of them, so
+  // the strip remembers that the speaker did something until that has settled with no message left.
+  const [acted, setActed] = useState(false);
+  if (acted && !busy && error === null) setActed(false);
+  const { open, toggle, rootClass } = useStripFold({ forceOpen: acted && error !== null });
+  const act = (action: () => Promise<void>, used: HTMLElement) => {
+    setActed(true);
+    void run(action, used);
+  };
 
   if (control === null && error === null) return null;
 
@@ -41,7 +51,7 @@ export function SpeakerOpenStrip({ deckId }: { deckId: string }) {
       tabIndex={-1}
       data-testid={IDS.strip}
       aria-label={control ? `${name}, ${control.phase}` : name}
-      className={`${rootClass}${timedStripClass(!!control?.clock, open)} grid grid-cols-1 content-start rounded-xl border border-white/10 bg-white/5 outline-none`}
+      className={`${rootClass} grid grid-cols-1 content-start rounded-xl border border-white/10 bg-white/5 outline-none`}
     >
       {control !== null && (
         <StripLine
@@ -74,7 +84,7 @@ export function SpeakerOpenStrip({ deckId }: { deckId: string }) {
                   aria-disabled={busy || undefined}
                   className={`${BUTTON} border-white/10 bg-white/10 text-slate-100`}
                   onClick={(event) =>
-                    void run(
+                    act(
                       () => (entry.hidden ? value.restore(entry.number) : value.hide(entry.number)),
                       event.currentTarget,
                     )
@@ -93,7 +103,7 @@ export function SpeakerOpenStrip({ deckId }: { deckId: string }) {
                 aria-label={`Open ${name}`}
                 aria-disabled={busy || undefined}
                 className={`${BUTTON} border-transparent bg-[#3b5bdb] text-white`}
-                onClick={(event) => void run(() => value.open(), event.currentTarget)}
+                onClick={(event) => act(() => value.open(), event.currentTarget)}
               >
                 Open
               </button>
@@ -105,7 +115,7 @@ export function SpeakerOpenStrip({ deckId }: { deckId: string }) {
                 aria-label={`Close ${name}`}
                 aria-disabled={busy || undefined}
                 className={`${BUTTON} border-red-300/40 bg-red-600/25 text-red-200`}
-                onClick={(event) => void run(() => value.close(), event.currentTarget)}
+                onClick={(event) => act(() => value.close(), event.currentTarget)}
               >
                 Close
               </button>
@@ -117,7 +127,7 @@ export function SpeakerOpenStrip({ deckId }: { deckId: string }) {
                 aria-label={`Add 10 seconds: ${name}`}
                 aria-disabled={busy || undefined}
                 className={`${BUTTON} border-white/10 bg-white/10 text-slate-100`}
-                onClick={(event) => void run(() => value.addTime(), event.currentTarget)}
+                onClick={(event) => act(() => value.addTime(), event.currentTarget)}
               >
                 Add 10 seconds
               </button>
@@ -129,7 +139,7 @@ export function SpeakerOpenStrip({ deckId }: { deckId: string }) {
                 aria-label={`New round: ${name}`}
                 aria-disabled={busy || undefined}
                 className={`${BUTTON} border-white/10 bg-white/10 text-slate-100`}
-                onClick={(event) => void run(() => value.newRound(), event.currentTarget)}
+                onClick={(event) => act(() => value.newRound(), event.currentTarget)}
               >
                 New round
               </button>

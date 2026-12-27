@@ -717,8 +717,10 @@ test('QaStrip_WhenTheQuestionsCannotBeReadOrWatched_ShouldShowThatFailure', asyn
   const watch =
     "Live question updates aren't reaching this window, so this list may be out of date. It keeps trying, and tries again when you change slides.";
   const view = await mount(scripted(live(), () => Promise.resolve(null), watch));
-  // A failure that is there from the start opens the strip by itself.
-  await expect(page.getByTestId(IDS.fold)).toHaveAttribute('aria-expanded', 'true');
+  // A failure that is there from the start leaves the strip folded; the message is inside it.
+  await expect(page.getByTestId(IDS.fold)).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByTestId(IDS.fold)).toContainText('not updating');
+  await unfold(page);
   await expect(page.getByTestId(IDS.error)).toHaveText(watch);
   const read =
     "Couldn't load the questions. Check your connection; they load again when you move or reconnect.";
@@ -845,7 +847,7 @@ test('QaStrip_WhenQuestionsWait_ShouldStartAsOneLineWithTheCounts', async ({ mou
   await expect(fold).toHaveAccessibleName('No open questions');
 });
 
-test('QaStrip_WhenSomethingIsToReviewAt320Px_ShouldTakeARowOfItsOwn', async ({ mount, page }) => {
+test('QaStrip_WhenSomethingIsToReviewAt320Px_ShouldShareTheRow', async ({ mount, page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   // The remote's row with a second strip, as with a poll open.
   await mount(
@@ -853,11 +855,15 @@ test('QaStrip_WhenSomethingIsToReviewAt320Px_ShouldTakeARowOfItsOwn', async ({ m
       <div data-testid="other-strip" className="strip-fold min-w-0 grow basis-[8.5rem]">
         Poll
       </div>
-      {strip(live())}
+      <QaControlFixture deckId={DECK} control={live()}>
+        <QaStrip deckId={DECK} />
+      </QaControlFixture>
     </StripRow>,
   );
   await page.evaluate(() => document.fonts.ready);
   expect(await height(page, IDS.fold)).toBe(44);
+  const questions = (await page.getByTestId(IDS.strip).boundingBox())!;
+  expect((await page.getByTestId('other-strip').boundingBox())!.y).toBe(questions.y);
 });
 
 test('QaStrip_WhenUnfolded_ShouldShowTheTopQuestionAndItsButtons', async ({ mount, page }) => {
@@ -898,14 +904,47 @@ test('QaStrip_WhenACallIsRefused_ShouldOpenAndSayWhy', async ({ mount, page }) =
   await expect(page.getByTestId(IDS.error)).toHaveText('That question had already changed.');
 });
 
-test('QaStrip_WhenTheFeedFails_ShouldOpenAndSayWhy', async ({ mount, page }) => {
+test('QaStrip_WhenTheFeedFails_ShouldStayFoldedAndSayItIsNotUpdating', async ({ mount, page }) => {
   const view = await mount(strip(live()));
-  await expect(page.getByTestId(IDS.fold)).toHaveAttribute('aria-expanded', 'false');
+  const fold = page.getByTestId(IDS.fold);
 
   await view.update(strip(live(), { error: "Couldn't load the questions." }));
 
-  await expect(page.getByTestId(IDS.fold)).toHaveAttribute('aria-expanded', 'true');
-  await expect(page.getByTestId(IDS.error)).toHaveText("Couldn't load the questions.");
+  const line = 'Questions · 3 open · 1 to review · not updating';
+  await expect(fold).toHaveText(line);
+  await expect(fold).toHaveAccessibleName(line);
+  await expect(fold).toHaveAttribute('aria-expanded', 'false');
+  const none = live();
+  none.counts = { ...none.counts, waiting: 0 };
+  await view.update(strip(none, { error: "Couldn't load the questions." }));
+  await expect(fold).toHaveText('Questions · 3 open · not updating');
+  await view.update(strip(none));
+  await expect(fold).toHaveText('Questions · 3 open');
+});
+
+test('QaStrip_WhenARefusalArrivesAfterAnotherPhoneTookControl_ShouldStayFolded', async ({
+  mount,
+  page,
+}) => {
+  const release: Array<(message: string | null) => void> = [];
+  const provided = scripted(offScreen(), () => new Promise((resolve) => release.push(resolve)));
+  const row = (disabled: boolean) => <StripRow disabled={disabled}>{provided}</StripRow>;
+  const view = await mount(row(false));
+  const fold = page.getByTestId(IDS.fold);
+  await unfold(page);
+  await page.getByTestId(IDS.show).click();
+  await fold.click();
+  await view.update(row(true));
+  await expect.poll(() => release.length).toBe(1);
+
+  release[0]('That question had already changed.');
+
+  await expect(page.getByTestId(IDS.strip)).toBeVisible();
+  await expect(fold).toBeDisabled();
+  // The answer has been drawn: a second look after it still finds the line folded.
+  await view.update(row(false));
+  await expect(fold).toBeEnabled();
+  await expect(fold).toHaveAttribute('aria-expanded', 'false');
 });
 
 test('QaStrip_WhenTheSheetClosesOverAFoldedStrip_ShouldFocusTheFoldButton', async ({
@@ -940,6 +979,14 @@ test('QaStrip_WhenAnotherPhoneHasControl_ShouldLookOff', async ({ mount, page })
     qaStripSheetActionTestId('approve', 4),
     qaStripSheetActionTestId('hide', 4),
   ];
+  const fold = page.getByTestId(IDS.fold);
+  const line = () =>
+    fold.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return [style.outlineStyle, style.color];
+    });
+  const enabled = await line();
+  expect(enabled[0]).not.toBe('dashed');
   const looks = () =>
     Promise.all(
       ids.map((id) =>
@@ -956,4 +1003,10 @@ test('QaStrip_WhenAnotherPhoneHasControl_ShouldLookOff', async ({ mount, page })
   for (const id of ids) await expect(page.getByTestId(id)).toBeDisabled();
   // Dashed and unfilled, and not the faded look of a call in flight.
   for (const look of await looks()) expect(look).toEqual(['dashed', 'rgba(0, 0, 0, 0)', '1']);
+  // The line draws no box of its own, so its dashes are an outline inside it: no taller than before.
+  await expect(fold).toBeDisabled();
+  expect((await line())[0]).toBe('dashed');
+  expect((await line())[1]).not.toBe(enabled[1]);
+  await page.evaluate(() => document.fonts.ready);
+  expect(await height(page, IDS.fold)).toBe(44);
 });
