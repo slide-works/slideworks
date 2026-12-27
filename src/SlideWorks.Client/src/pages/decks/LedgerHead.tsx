@@ -8,7 +8,10 @@ export const OPTIONAL_CELL = 'list:max-lg:hidden';
 
 // A word too long for a column would widen its table past the screen: the cell holding one may break inside words.
 // Only that cell, since allowing it changes how the browser shares out the columns.
-const LONG_WORD = /[^\s-]{24}/;
+// Thai, Chinese, Japanese and the like are written without spaces but the browser breaks them by itself, so their
+// characters are not counted.
+const LONG_WORD =
+  /[^\s\-\p{scx=Thai}\p{scx=Lao}\p{scx=Khmer}\p{scx=Myanmar}\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}]{24}/u;
 export const hasLongWord = (...texts: (string | null)[]) =>
   texts.some((text) => text !== null && LONG_WORD.test(text));
 export const breaksLongWords = (...texts: (string | null)[]) =>
