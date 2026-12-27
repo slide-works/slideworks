@@ -135,19 +135,20 @@ export const unreachable = (t: TFunction) =>
   t('Your phone couldn’t reach the talk. Check your connection, then try again.');
 
 // `code` is the server's `error` for PUT quiz/name ('name') or PUT poll/answer ('answer'). A late answer is `lateAnswer`,
-// not a code. A name's refusal needs `taken`, the name sent and the server's suggestion, which only `name_taken` reads.
+// not a code. A name's refusal is given `taken`, the name sent and the server's suggestion, or null when the response has
+// no suggestion. Only `name_taken` has one.
 export function quizRefusal(t: TFunction, on: 'answer', code: string): string;
 export function quizRefusal(
   t: TFunction,
   on: 'name',
   code: string,
-  taken: { name: string; suggestion: string },
+  taken: { name: string; suggestion: string } | null,
 ): string;
 export function quizRefusal(
   t: TFunction,
   on: 'name' | 'answer',
   code: string,
-  taken?: { name: string; suggestion: string },
+  taken?: { name: string; suggestion: string } | null,
 ): string {
   if (code === 'no_session') return t('This talk isn’t live any more.');
   if (code === 'no_guest')
@@ -155,6 +156,7 @@ export function quizRefusal(
       'Your browser isn’t keeping this site’s cookie. Allow cookies for this site, then reload the page.',
     );
   if (on === 'answer') return tapAgain(t);
+  if (code === 'name_taken' && taken) return t('{name} is taken. How about {suggestion}?', taken);
   switch (code) {
     case 'name_required':
       return t('Type a name first.');
@@ -162,8 +164,6 @@ export function quizRefusal(
       return t('A name can be at most 20 characters.');
     case 'name_refused':
       return t('Please pick another name. This one can’t go on the big screen.');
-    case 'name_taken':
-      return t('{name} is taken. How about {suggestion}?', taken!);
     case 'too_many_attempts':
       return t('You’re sending too fast. Wait a moment and try again.');
     default:

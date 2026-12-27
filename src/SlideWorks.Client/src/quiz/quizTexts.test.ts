@@ -233,9 +233,8 @@ describe('quiz texts', () => {
     ],
   ] as const)('QuizRefusal_When_%s_Refused_%s_ShouldSayWhy', (on, code, expected) => {
     const { t } = createI18n('en');
-    const taken = { name: N, suggestion: 'Ploy 2' };
     expect(
-      on === 'name' ? guest.quizRefusal(t, on, code, taken) : guest.quizRefusal(t, on, code),
+      on === 'name' ? guest.quizRefusal(t, on, code, null) : guest.quizRefusal(t, on, code),
     ).toBe(expected);
   });
 
