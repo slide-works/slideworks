@@ -10,6 +10,8 @@ export type QuizNameProps = {
   // What is in the box, or null while nothing has been typed or filled in. Held outside, so it survives a new state and a
   // language change. Report a suggestion filled into the box too: it is taken if the quiz starts with it there.
   draft: string | null;
+  // False while the connection is away: a name being saved waits, and is sent again.
+  online: boolean;
   onDraft(draft: string): void;
   onSuggest(): Promise<string>;
   onSave(name: string): Promise<QuizNameResult>;

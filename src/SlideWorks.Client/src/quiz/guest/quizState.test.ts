@@ -62,6 +62,12 @@ describe('quizStateOf, one row of C11 at a time', () => {
     expect(of('closedNotAnswered').row).toBe('closedNotAnswered');
     expect(of('closedNotAnswered', { tap: tap('failed') }).row).toBe('closedNotAnswered');
   });
+  it('closed, before the phone knows whether an answer counts', () => {
+    expect(of('closedNotAnswered', { guest: null }).row).toBe('unknown');
+    expect(of('closedNotAnswered', { guest: null, tap: tap('failed') }).row).toBe('unknown');
+    const unsure = { ...tap('failed'), unsure: true };
+    expect(of('closedNotAnswered', { tap: unsure }).row).toBe('unknown');
+  });
   it('closed, late', () => {
     expect(of('closedNotAnswered', { tap: tap('late') }).row).toBe('late');
   });
@@ -87,7 +93,16 @@ describe('quizStateOf, one row of C11 at a time', () => {
   it('a renamed or assigned notice takes the whole card where there is no question', () => {
     expect(of('startRenamed').notice).toEqual({ kind: 'renamed', whole: true });
     expect(of('waitingAssigned').notice).toEqual({ kind: 'assigned', whole: true });
-    expect(of('boardAssigned').notice).toEqual({ kind: 'assigned', whole: true });
+    const renamed = { ...quizGuestView('boardUp').quiz!, renamed: true };
+    expect(of('boardUp', { guest: renamed }).notice).toEqual({ kind: 'renamed', whole: true });
+  });
+  it('leaves the place in view under an assigned name', () => {
+    expect(of('boardAssigned').notice).toEqual({ kind: 'assigned', whole: false });
+    const assigned = { ...quizGuestView('winnersDone').quiz!, assigned: true };
+    expect(of('winnersDone', { guest: assigned }).notice).toEqual({
+      kind: 'assigned',
+      whole: false,
+    });
   });
   it('is one line above a question that is ready, open, closed or shown', () => {
     expect(of('openRenamed').notice).toEqual({ kind: 'renamed', whole: false });

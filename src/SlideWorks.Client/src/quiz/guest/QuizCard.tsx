@@ -55,6 +55,7 @@ export function QuizCard({ code, activity, status, presenter, onPicked }: QuizCa
       presenter={presenter}
       name={guest!.name!}
       fromQuestion={guest!.fromQuestion}
+      refusal={view.nameRefusal}
       onChange={session.changeName}
     />
   );
@@ -69,6 +70,7 @@ export function QuizCard({ code, activity, status, presenter, onPicked }: QuizCa
           name={guest?.name ?? null}
           editing={editing}
           draft={view.nameDraft}
+          online={view.online}
           onDraft={session.typeName}
           onSuggest={session.suggestName}
           onSave={session.saveName}
@@ -95,13 +97,16 @@ export function QuizCard({ code, activity, status, presenter, onPicked }: QuizCa
       case 'revealing':
       case 'final':
         return (
-          <QuizPlace
-            row={row}
-            quiz={quiz}
-            presenter={presenter}
-            standing={standing}
-            onChangeName={session.changeName}
-          />
+          <>
+            {noticeFor}
+            <QuizPlace
+              row={row}
+              quiz={quiz}
+              presenter={presenter}
+              standing={standing}
+              onChangeName={session.changeName}
+            />
+          </>
         );
       default:
         return (

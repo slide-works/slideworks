@@ -13,6 +13,8 @@ export type QuizTap = {
   send: QuizTapSend;
   // From the opening to its arrival, once the server holds it.
   elapsedMs: number | null;
+  // A 'failed' tap the server may hold all the same (a 5xx): nothing says so until a read does.
+  unsure?: boolean;
 };
 
 export type QuizQuestionRow =
@@ -26,6 +28,8 @@ export type QuizQuestionRow =
   | 'closedAnswered'
   | 'closedNotAnswered'
   | 'late'
+  // Closed, and the phone doesn't know yet whether an answer of this guest's counts.
+  | 'unknown'
   | 'shown';
 
 export type QuizPlaceRow = 'board' | 'revealing' | 'final';
@@ -47,7 +51,7 @@ export type QuizStateInput = {
 
 export type QuizState = { row: QuizRowName; notice: QuizNoticeState | null };
 
-function questionRow({ quiz, tap, online }: QuizStateInput): QuizQuestionRow {
+function questionRow({ quiz, guest, tap, online }: QuizStateInput): QuizQuestionRow {
   const { phase } = quiz;
   if (phase === null) throw new Error('C10: a quiz on a question always has a phase');
   if (phase === 'waiting' || phase === 'ready' || phase === 'shown') return phase;
@@ -56,7 +60,7 @@ function questionRow({ quiz, tap, online }: QuizStateInput): QuizQuestionRow {
     if (phase === 'closed' && tap.send === 'sent') return 'closedAnswered';
     return tap.send;
   }
-  if (phase === 'closed') return 'closedNotAnswered';
+  if (phase === 'closed') return guest === null || tap?.unsure ? 'unknown' : 'closedNotAnswered';
   if (!online) return 'offline';
   return tap === null ? 'open' : 'failed';
 }
@@ -76,13 +80,15 @@ function rowOf(input: QuizStateInput): QuizRowName {
   }
 }
 
-// A renamed guest is told that before anything about an assigned name. The notice takes the whole card where there is no
-// question to answer (start, waiting, board and winners), and is one line above the question otherwise.
+// A renamed guest is told that before anything about an assigned name. A rename's notice takes the whole card where there
+// is no question to answer (start, waiting, board and winners). An assigned name's takes it on start and waiting only, so
+// the guest sees their place. Everywhere else it is one line above what the card shows.
 function noticeOf({ quiz, guest }: QuizStateInput): QuizNoticeState | null {
   if (guest === null || guest.name === null) return null;
   const kind = guest.renamed ? 'renamed' : guest.assigned ? 'assigned' : null;
   if (kind === null) return null;
-  return { kind, whole: quiz.stage !== 'question' || quiz.phase === 'waiting' };
+  const early = quiz.stage === 'start' || quiz.phase === 'waiting';
+  return { kind, whole: early || (kind === 'renamed' && quiz.stage !== 'question') };
 }
 
 export function quizStateOf(input: QuizStateInput): QuizState {

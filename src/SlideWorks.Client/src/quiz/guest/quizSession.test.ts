@@ -55,6 +55,7 @@ function harness(sample: QuizSample, status: AudienceStatus = 'live', random = 0
     calls,
     answers,
     disconnect,
+    settle,
     view: () => session.snapshot(),
     waiting: () => waits.filter((wait) => !wait.off),
     async runWaits() {
@@ -133,8 +134,6 @@ describe('QuizSession', () => {
 
     quiz.session.follow(activity('open'), 'live');
     expect(quiz.view().tap?.send).toBe('sending');
-    // The connection flaps while that one is on its way.
-    quiz.session.follow(activity('open'), 'reconnecting');
     quiz.session.follow(activity('open'), 'live');
     await quiz.runWaits();
     expect(quiz.calls.answer).toHaveBeenCalledTimes(1);
@@ -263,8 +262,176 @@ describe('QuizSession', () => {
     await quiz.landRead(quizGuestView('startNoName'));
     quiz.session.typeName(' Noor ');
     quiz.session.follow(activity('ready'), 'live');
-    await new Promise((done) => setTimeout(done, 0));
+    await quiz.runWaits();
     expect(quiz.calls.saveName).toHaveBeenCalledWith(CODE, 'Noor', null);
     expect(quiz.view().guest?.name).toBe('Noor');
+  });
+
+  it('reads again when a read sent before joining is refused after it', async () => {
+    const quiz = harness('startNamed', 'connecting');
+    quiz.session.follow(activity('startNamed'), 'live');
+    await quiz.failRead(new ApiError('no_session', 404));
+    expect(quiz.view().readRefusal).toBeNull();
+    await quiz.runWaits();
+    expect(quiz.calls.read).toHaveBeenCalledTimes(2);
+  });
+
+  it('sends an answer again that hangs over a reconnect, and shows the wait meanwhile', async () => {
+    const quiz = harness('open');
+    quiz.session.choose(1);
+    quiz.session.follow(activity('open'), 'reconnecting');
+    expect(quiz.view().tap?.send).toBe('offline');
+    quiz.session.follow(activity('open'), 'live');
+    expect(quiz.calls.answer).toHaveBeenCalledTimes(2);
+    // The one that hung fails late, and says nothing.
+    quiz.answers[0]!.reject(new TypeError('Failed to fetch'));
+    await quiz.settle();
+    expect(quiz.view().tap?.send).toBe('sending');
+    await quiz.answered(accepted(1));
+    expect(quiz.view().tap?.send).toBe('sent');
+  });
+
+  it.each([502, 503])('reads when a question closes on a tap that got a %i', async (status) => {
+    const quiz = harness('open');
+    await quiz.landRead(quizGuestView('open'));
+    quiz.session.choose(1);
+    await quiz.unanswered(new ApiError('Request failed', status));
+    quiz.session.follow(activity('closedAnswered'), 'live');
+    expect(quiz.view().tap).toMatchObject({ send: 'failed', unsure: true });
+    expect(quiz.waiting()).toHaveLength(1);
+    await quiz.runWaits();
+    await quiz.landRead(quizGuestView('closedAnswered'));
+    expect(quiz.view().tap).toMatchObject({ send: 'sent', pick: 1 });
+  });
+
+  it('reads when the failure arrives after the question closed', async () => {
+    const quiz = harness('open');
+    await quiz.landRead(quizGuestView('open'));
+    quiz.session.choose(1);
+    quiz.session.follow(activity('closedNotAnswered'), 'live');
+    expect(quiz.waiting()).toHaveLength(0);
+    await quiz.unanswered(new ApiError('Request failed', 502));
+    await quiz.runWaits();
+    await quiz.landRead(quizGuestView('closedNotAnswered'));
+    expect(quiz.view().tap).toMatchObject({ send: 'failed', unsure: false });
+  });
+
+  it('reads when a question closes on a tap still waiting for a response', async () => {
+    const quiz = harness('open');
+    await quiz.landRead(quizGuestView('open'));
+    quiz.session.choose(1);
+    await quiz.unanswered(new TypeError('Failed to fetch'));
+    quiz.session.follow(activity('closedAnswered'), 'live');
+    await quiz.runWaits();
+    expect(quiz.calls.read).toHaveBeenCalledTimes(2);
+  });
+
+  it('saves the typed name inside the spread wait, then reads', async () => {
+    const quiz = harness('startNoName', 'live', 0.5);
+    await quiz.landRead(quizGuestView('startNoName'));
+    quiz.session.typeName('Noor');
+    quiz.session.follow(activity('ready'), 'live');
+    quiz.session.follow(activity('open'), 'live');
+    await quiz.settle();
+    // Nothing goes out in the instant the whole room hears the quiz has started.
+    expect(quiz.calls.saveName).not.toHaveBeenCalled();
+    expect(quiz.calls.read).toHaveBeenCalledTimes(1);
+    expect(quiz.waiting().map((wait) => wait.ms)).toEqual([0.5 * SPREAD_MS]);
+
+    await quiz.runWaits();
+    expect(quiz.calls.saveName).toHaveBeenCalledTimes(1);
+    expect(quiz.calls.read).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps why the typed name was refused', async () => {
+    const quiz = harness('startNoName');
+    quiz.calls.saveName.mockRejectedValueOnce(new ApiError('name_refused', 400));
+    await quiz.landRead(quizGuestView('startNoName'));
+    quiz.session.typeName('Noor');
+    quiz.session.follow(activity('ready'), 'live');
+    await quiz.runWaits();
+    expect(quiz.view().nameRefusal).toBe('name_refused');
+    expect(quiz.calls.read).toHaveBeenCalledTimes(2);
+  });
+
+  it('sends a name again that hangs over a reconnect', async () => {
+    const quiz = harness('startNoName');
+    quiz.calls.saveName.mockReturnValueOnce(new Promise(() => undefined));
+    const saved = quiz.session.saveName('Noor');
+    quiz.session.follow(activity('startNoName'), 'reconnecting');
+    expect(quiz.view().online).toBe(false);
+    quiz.session.follow(activity('startNoName'), 'live');
+    await expect(saved).resolves.toEqual({ type: 'saved' });
+    expect(quiz.calls.saveName).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps a half-typed name through a language change, and saves it in the new one', async () => {
+    const quiz = harness('startNoName');
+    await quiz.landRead(quizGuestView('startNoName'));
+    quiz.session.typeName('No');
+    quiz.session.readIn('de');
+    const german = activity('startNoName');
+    quiz.session.follow({ ...german, question: 'Frage' }, 'live');
+    expect(quiz.view().nameDraft).toBe('No');
+    await quiz.session.saveName('Noor');
+    expect(quiz.calls.saveName).toHaveBeenCalledWith(CODE, 'Noor', 'de');
+  });
+
+  it.each([
+    ['a waiting question', 'startNamed', 'waiting'],
+    ['the winners', 'shownLast', 'winnersRevealingNone'],
+  ] as const)('reads, spread, on %s', async (_, from, to) => {
+    const quiz = harness(from);
+    await quiz.landRead(quizGuestView(from));
+    quiz.session.follow(activity(to), 'live');
+    expect(quiz.waiting().map((wait) => wait.ms)).toEqual([0.5 * SPREAD_MS]);
+  });
+
+  it('reads, spread, for a new run', async () => {
+    const quiz = harness('open');
+    await quiz.landRead(quizGuestView('open'));
+    const open = activity('open');
+    quiz.session.follow({ ...open, quiz: { ...open.quiz!, run: 'the-next-run' } }, 'live');
+    expect(quiz.waiting().map((wait) => wait.ms)).toEqual([0.5 * SPREAD_MS]);
+  });
+
+  it('reads, spread, after a reconnect', async () => {
+    const quiz = harness('open');
+    await quiz.landRead(quizGuestView('open'));
+    quiz.session.follow(activity('open'), 'reconnecting');
+    quiz.session.follow(activity('open'), 'live');
+    expect(quiz.waiting().map((wait) => wait.ms)).toEqual([0.5 * SPREAD_MS]);
+  });
+
+  it('clears the old points and reads again when the answer key is corrected', async () => {
+    const quiz = harness('shownRight');
+    await quiz.landRead(quizGuestView('shownRight'));
+    expect(quiz.view().standing).toMatchObject({ points: 850 });
+    quiz.session.follow({ ...activity('shownRight'), correct: 3 }, 'live');
+    expect(quiz.view().standing).toBeNull();
+    expect(quiz.waiting().map((wait) => wait.ms)).toEqual([0.5 * SPREAD_MS]);
+  });
+
+  it('tells of a rename it never heard, until the next question opens', async () => {
+    const quiz = harness('startNamed');
+    await quiz.landRead(quizGuestView('startNamed'));
+    // Renamed on the start screen; the question opened, which cleared the server's flag, before the phone read again.
+    quiz.session.follow(activity('open'), 'live');
+    quiz.session.follow(activity('shownRight'), 'live');
+    await quiz.runWaits();
+    const view = quizGuestView('shownRight');
+    await quiz.landRead({ ...view, quiz: { ...view.quiz!, name: 'Calm Badger' } });
+    expect(quiz.view().guest).toMatchObject({ name: 'Calm Badger', renamed: true });
+    quiz.session.follow(activity('openAssignedLate'), 'live');
+    expect(quiz.view().guest).toMatchObject({ name: 'Calm Badger', renamed: false });
+  });
+
+  it('does not call a name this phone chose a rename', async () => {
+    const quiz = harness('startNamed');
+    await quiz.landRead(quizGuestView('startNamed'));
+    await quiz.session.saveName('  Noor  ');
+    const view = quizGuestView('startNamed');
+    await quiz.landRead({ ...view, quiz: { ...view.quiz!, name: 'Noor' } });
+    expect(quiz.view().guest).toMatchObject({ name: 'Noor', renamed: false });
   });
 });

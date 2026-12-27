@@ -6,6 +6,8 @@ export type QuizNoticeProps = QuizNoticeState & {
   name: string;
   // The question they joined during, or null.
   fromQuestion: number | null;
+  // Why the name they had typed was not taken when the quiz started (the server's code), or null.
+  refusal: string | null;
   onChange(): void;
 };
 

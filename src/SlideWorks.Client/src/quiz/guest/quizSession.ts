@@ -5,9 +5,12 @@
 // run, while the guest has no name after the start screen, and after a reconnect. A view of another place in the quiz
 // (an earlier question, the run before) is dropped and read again.
 //
-// Taps: one locks at once and is kept until the server answers. A tap made offline, or whose call never arrived, waits
-// and is sent again: the server keeps the first answer that arrives, so a repeat changes nothing. Nothing crosses a
-// round.
+// Taps: one locks at once and is kept until the server answers. A tap made offline, out when the connection dropped, or
+// whose call never arrived, waits and is sent again: the server keeps the first answer that arrives, so a repeat changes
+// nothing. Nothing crosses a round.
+//
+// Names: one out when the connection dropped is sent again. A name left in the box when the quiz starts is sent within
+// 0 to 3 s, and read after, so a room doesn't save and read in the same instant.
 import { ApiError } from '../../api/client';
 import { NO_SESSION, TOO_MANY_ATTEMPTS } from '../../guest/guestView';
 import { SLOW_JITTER_MS, THROTTLED_RETRY_MS, type AudienceStatus } from '../../guest/useAudience';
@@ -44,6 +47,8 @@ export type QuizSessionView = {
   tapRefusal: string | null;
   // no_session or no_guest from a read: the card can't know who this guest is.
   readRefusal: string | null;
+  // Why the name in the box was not taken when the quiz started (the server's code), so the guest can be told.
+  nameRefusal: string | null;
 };
 
 // `code` is the server's error for a refusal, or null when the phone couldn't reach it. `suggestion` is a free name,
@@ -80,11 +85,16 @@ function withQuiz(activity: PollActivity): PollActivity & { quiz: QuizActivity }
   return activity as PollActivity & { quiz: QuizActivity };
 }
 
+// A name as the server keeps it (C8): trimmed, its spaces collapsed.
+const tidy = (name: string) => name.trim().replace(/\s+/g, ' ');
+
 // Where the quiz is. A read only speaks for the guest's standing at the place it was made.
 function placeOf(activity: PollActivity & { quiz: QuizActivity }): string {
   const { run, stage, question, phase, revealed } = activity.quiz;
   // `number` tells one board from the next: a draft's is the number its round will get.
-  return [run, stage, question, phase, activity.round, activity.number, revealed >= 3].join('|');
+  // A corrected answer key counts everyone's points again (C6), so `correct` is part of the place.
+  const { round, number, correct } = activity;
+  return [run, stage, question, phase, round, number, correct, revealed >= 3].join('|');
 }
 
 // Whether the room's new place asks for a read, for a guest with this part.
@@ -114,10 +124,20 @@ export class QuizSession {
   // The last read was refused because the server doesn't know this talk or this guest.
   private refused = false;
   private cancelRead: (() => void) | null = null;
-  // The round of the PUT that is out: a reply for another is from a forgotten one.
-  private out: string | null = null;
+  // The answer PUT that counts, by number: a reply to another is from one forgotten or sent again.
+  private out: number | null = null;
+  private puts = 0;
   private failures = 0;
   private cancelRetry: (() => void) | null = null;
+  // The name PUT that is out, and who waits for it.
+  private naming: { name: string; done: (result: QuizNameResult) => void } | null = null;
+  private nameSends = 0;
+  private cancelTypedName: (() => void) | null = null;
+  private nameRefusal: string | null = null;
+  // The name last read or saved, the names this phone sent, and the one the guest was renamed to unheard.
+  private knownName: string | null = null;
+  private readonly sentNames = new Set<string>();
+  private renamedTo: string | null = null;
 
   constructor(
     readonly code: string,
@@ -159,6 +179,7 @@ export class QuizSession {
       this.reads += 1;
       this.dropRead();
       this.dropRetry();
+      this.dropTypedName();
       this.out = null;
     };
   };
@@ -177,23 +198,48 @@ export class QuizSession {
     if (this.tap !== null && next.round !== this.tap.round) this.forgetTap();
     // A question about to open takes the card back from the name box; what was typed is kept.
     if (moved && (quiz.phase === 'ready' || quiz.phase === 'open')) this.editing = false;
+    if (quiz.run !== before.quiz.run) this.nameRefusal = null;
     // A rename's notice lasts until the next question opens (C8).
-    if (quiz.phase === 'open' && before.quiz.phase !== 'open' && this.guest?.renamed)
-      this.guest = { ...this.guest, renamed: false };
+    if (quiz.phase === 'open' && before.quiz.phase !== 'open') {
+      this.renamedTo = null;
+      if (this.guest?.renamed) this.guest = { ...this.guest, renamed: false };
+    }
     this.publish();
     if (!this.active) return;
 
     // The quiz started while a name was in the box: it is taken as typed, if the server allows it.
-    if (before.quiz.stage === 'start' && quiz.stage !== 'start' && this.guest?.name === null) {
-      const typed = this.nameDraft?.trim();
-      if (typed) void this.saveName(typed);
+    const started = before.quiz.stage === 'start' && quiz.stage !== 'start';
+    if (started && this.guest?.name === null && this.nameDraft?.trim()) {
+      this.dropRead();
+      this.reads += 1;
+      this.cancelTypedName = this.later(
+        () => {
+          this.cancelTypedName = null;
+          void this.sendTypedName();
+        },
+        Math.floor(this.random() * SPREAD_MS),
+      );
+    }
+
+    // An answer out when the connection drops may never come back: it waits, and goes again.
+    if (!isOnline(status) && this.tap?.send === 'sending') {
+      this.tap = { ...this.tap, send: 'offline' };
+      this.publish();
     }
 
     const back = isOnline(status) && !isOnline(was);
     // A phone that wasn't known yet may be now that it has joined.
     const joined = status === 'live' && was !== 'live' && this.refused;
-    if (back) this.sendWaiting();
-    if ((moved && wantsRead(quiz, before.quiz, this.guest)) || back || joined) {
+    if (back) {
+      this.sendWaiting();
+      if (this.naming !== null) this.sendName();
+    }
+    // The question closed on a tap the server may or may not hold: a read says which.
+    const closing = moved && quiz.phase === 'closed' && before.quiz.phase !== 'closed';
+    const doubted = closing && (this.tap?.send === 'offline' || this.tap?.unsure === true);
+    // While a typed name waits, the read after its save is the read.
+    if (this.cancelTypedName !== null) return;
+    if ((moved && wantsRead(quiz, before.quiz, this.guest)) || doubted || back || joined) {
       this.misses = 0;
       this.readLater(Math.floor(this.random() * SPREAD_MS));
     }
@@ -234,24 +280,81 @@ export class QuizSession {
 
   readonly suggestName = () => this.calls.suggest(this.code, this.language);
 
-  readonly saveName = async (name: string): Promise<QuizNameResult> => {
-    try {
-      const outcome = await this.calls.saveName(this.code, name, this.language);
-      if (outcome.type === 'taken')
-        return { type: 'refused', code: 'name_taken', suggestion: outcome.suggestion };
-      this.editing = false;
-      this.nameDraft = null;
-      if (this.guest !== null)
-        this.guest = { ...this.guest, name: outcome.name, assigned: false, renamed: false };
-      this.publish();
-      // A read still out may be from before the name: only one made now counts.
-      if (this.active) this.read();
-      return { type: 'saved' };
-    } catch (error) {
-      const code = error instanceof ApiError ? error.message : null;
-      return { type: 'refused', code, suggestion: null };
-    }
+  // Saves the name. It resolves with the server's word, however many times the PUT had to be sent.
+  readonly saveName = (name: string): Promise<QuizNameResult> => {
+    this.dropTypedName();
+    this.sentNames.add(tidy(name));
+    return new Promise((resolve) => {
+      const earlier = this.naming?.done;
+      const done = (result: QuizNameResult) => {
+        earlier?.(result);
+        resolve(result);
+      };
+      this.naming = { name, done };
+      this.sendName();
+    });
   };
+
+  private sendName() {
+    const { name, done } = this.naming!;
+    const send = ++this.nameSends;
+    this.calls.saveName(this.code, name, this.language).then(
+      (outcome) => {
+        if (send !== this.nameSends) return;
+        this.naming = null;
+        if (outcome.type === 'taken') {
+          done({ type: 'refused', code: 'name_taken', suggestion: outcome.suggestion });
+          return;
+        }
+        this.saved(outcome.name);
+        done({ type: 'saved' });
+      },
+      (error: unknown) => {
+        if (send !== this.nameSends) return;
+        this.naming = null;
+        const code = error instanceof ApiError ? error.message : null;
+        done({ type: 'refused', code, suggestion: null });
+      },
+    );
+  }
+
+  private saved(name: string) {
+    this.editing = false;
+    this.nameDraft = null;
+    this.nameRefusal = null;
+    this.knownName = name;
+    this.renamedTo = null;
+    if (this.guest !== null) this.guest = { ...this.guest, name, assigned: false, renamed: false };
+    this.publish();
+    // A read still out may be from before the name: only one made now counts.
+    if (this.active) this.read();
+  }
+
+  private async sendTypedName() {
+    const typed = this.nameDraft?.trim();
+    const result = typed ? await this.saveName(typed) : null;
+    // A save reads by itself. Otherwise the read brings the name the server assigns.
+    if (result?.type === 'saved' || !this.active) return;
+    if (result) this.nameRefusal = result.code;
+    this.publish();
+    this.read();
+  }
+
+  private dropTypedName() {
+    this.cancelTypedName?.();
+    this.cancelTypedName = null;
+  }
+
+  // The guest's part as read, told of a rename this phone never heard: opening a question clears the server's `renamed`
+  // (C8), so another name than the last one, which this phone didn't choose, is one.
+  private heard(guest: QuizGuest): QuizGuest {
+    const { name } = guest;
+    if (name === null) return guest;
+    if (this.knownName !== null && name !== this.knownName && !this.sentNames.has(name))
+      this.renamedTo = name;
+    this.knownName = name;
+    return name === this.renamedTo ? { ...guest, renamed: true } : guest;
+  }
 
   private view(): QuizSessionView {
     const { activity, guest } = this;
@@ -265,6 +368,7 @@ export class QuizSession {
       nameDraft: this.nameDraft,
       tapRefusal: this.tapRefusal,
       readRefusal: this.readRefusal,
+      nameRefusal: this.nameRefusal,
     };
   }
 
@@ -281,12 +385,13 @@ export class QuizSession {
     this.owed = true;
     this.refused = false;
     const read = ++this.reads;
+    const early = this.status !== 'live';
     this.calls.read(this.code, this.language).then(
       (view) => {
         if (this.active && read === this.reads) this.landed(view);
       },
       (error: unknown) => {
-        if (this.active && read === this.reads) this.readFailed(error);
+        if (this.active && read === this.reads) this.readFailed(error, early);
       },
     );
   }
@@ -317,8 +422,13 @@ export class QuizSession {
     );
   }
 
-  private readFailed(error: unknown) {
+  private readFailed(error: unknown, early: boolean) {
     const code = error instanceof ApiError ? error.message : null;
+    // Sent before the phone had joined, answered after: it says nothing about now.
+    if (early && code === NO_SESSION && this.status === 'live') {
+      this.readLater(Math.floor(this.random() * SPREAD_MS));
+      return;
+    }
     // The server counts each no_session against everyone on the network: only a reconnect or a new place reads again.
     if (code === NO_SESSION || code === NO_GUEST) {
       this.refused = true;
@@ -348,7 +458,9 @@ export class QuizSession {
     }
     this.owed = false;
     this.misses = 0;
-    this.guest = view.quiz;
+    // The read has spoken for a tap the phone wasn't sure of.
+    if (this.tap?.unsure) this.tap = { ...this.tap, unsure: false };
+    this.guest = this.heard(view.quiz);
     this.guestAt = here;
     this.publish();
   }
@@ -378,15 +490,16 @@ export class QuizSession {
 
   private put() {
     // While it says 'sending', nothing sends it a second time.
-    const tap: QuizTap = { ...this.tap!, send: 'sending' };
+    const tap: QuizTap = { ...this.tap!, send: 'sending', unsure: false };
     const { round, pick } = tap;
     this.tap = tap;
     this.publish();
     this.dropRetry();
-    this.out = round;
+    const token = ++this.puts;
+    this.out = token;
     this.calls.answer(this.code, { round, picks: [pick], revision: 0 }, this.language).then(
       (outcome) => {
-        if (!this.active || this.out !== round) return;
+        if (!this.active || this.out !== token) return;
         this.out = null;
         if (outcome.type === 'accepted') {
           const { picks, elapsedMs } = outcome.answer;
@@ -402,11 +515,14 @@ export class QuizSession {
         this.publish();
       },
       (error: unknown) => {
-        if (!this.active || this.out !== round) return;
+        if (!this.active || this.out !== token) return;
         this.out = null;
         if (error instanceof ApiError) {
-          this.tap = { ...tap, send: 'failed' };
+          const unsure = error.status >= 500;
+          this.tap = { ...tap, send: 'failed', unsure };
           this.tapRefusal = error.message;
+          if (unsure && this.activity.quiz.phase === 'closed')
+            this.readLater(Math.floor(this.random() * SPREAD_MS));
         } else {
           // The call never reached the server, or its answer never reached the phone.
           this.tap = { ...tap, send: 'offline' };

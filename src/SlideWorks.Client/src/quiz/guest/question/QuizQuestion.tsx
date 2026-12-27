@@ -18,7 +18,8 @@ export type QuizQuestionProps = {
   onChangeName(): void;
 };
 
-// TODO: the question's rows of the table, from waiting to shown, replace this.
+// TODO: the question's rows of the table, from waiting to shown, replace this. 'unknown' is a closed question before the
+// phone knows whether an answer counts: it says the question is closed, and nothing about an answer.
 export function QuizQuestion({ row }: QuizQuestionProps) {
   return <div data-testid={IDS.root} data-state={row} />;
 }
