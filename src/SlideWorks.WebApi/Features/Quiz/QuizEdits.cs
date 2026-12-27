@@ -140,7 +140,7 @@ public class QuizEdits(AppDbContext db, PollReader reader, PollRows rows, QuizRo
         var opened = await db.PollRounds.Where(r => r.QuizRunId == run.Id && r.OpenedAt != null).ToListAsync();
         var wrong = opened.GroupBy(r => r.Question!.Value)
             .Select(question => question.OrderByDescending(r => r.Number).First())
-            .Where(round => round.ClosedAt != null && round.Correct != correct[round.Question!.Value - 1])
+            .Where(round => round.ClosedAt != null && round.Question <= correct.Count && round.Correct != correct[round.Question!.Value - 1])
             .ToList();
         if (wrong.Count == 0)
         {
