@@ -183,7 +183,7 @@ export function GuestTabs({ tab, onTab, activity, room, presenter, children }: G
         <div
           className={`empty:hidden [@media(orientation:landscape)_and_(max-height:500px)]:hidden ${two ? `${styles.react} mb-3` : 'order-3 shrink-0'} ${
             pinned
-              ? `z-10 -mx-4 bg-(--sw-night) px-4 [@media(min-height:31rem)]:sticky ${on ? '[@media(min-height:31rem)]:bottom-[4.5rem]' : '[@media(min-height:31rem)]:bottom-2'}`
+              ? `z-10 bg-(--sw-night) shadow-[-1rem_0_0_var(--sw-night),1rem_0_0_var(--sw-night)] [@media(min-height:31rem)]:sticky ${on ? '[@media(min-height:31rem)]:bottom-[4.5rem]' : '[@media(min-height:31rem)]:bottom-2'}`
               : ''
           }`}
         >
@@ -216,13 +216,13 @@ export function GuestTabs({ tab, onTab, activity, room, presenter, children }: G
         </div>
       )}
       {on && (
-        // While pinned, a square box behind the bar hides the card sliding under it, round the bar's corners too. It runs to
-        // the page's edges, as the reactions' does, so the two look like one bar and not a box on the page. It is a box of
-        // its own, so the bar is no taller than its tabs; otherwise it is display: contents.
+        // While pinned, a square box behind the bar hides the card sliding under it, round the bar's corners too. Its shadow
+        // fills the page's side padding, as the reactions' does, so the two look like one bar and not a box on the page. It
+        // is a box of its own, so the bar is no taller than its tabs; otherwise it is display: contents.
         <div
           className={
             pinned
-              ? 'z-10 -mx-4 -mt-3 -mb-2 shrink-0 bg-(--sw-night) px-4 pt-3 pb-2 [@media(min-height:31rem)]:sticky [@media(min-height:31rem)]:bottom-0 [@media(orientation:landscape)_and_(max-height:500px)]:hidden'
+              ? 'z-10 -mt-3 -mb-2 shrink-0 bg-(--sw-night) pt-3 pb-2 shadow-[-1rem_0_0_var(--sw-night),1rem_0_0_var(--sw-night)] [@media(min-height:31rem)]:sticky [@media(min-height:31rem)]:bottom-0 [@media(orientation:landscape)_and_(max-height:500px)]:hidden'
               : 'contents'
           }
         >
