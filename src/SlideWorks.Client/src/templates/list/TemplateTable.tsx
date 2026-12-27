@@ -28,8 +28,12 @@ export function TemplateTable({
   onStartFrom(row: TemplateRow): void;
 }) {
   return (
-    <div className="panel overflow-x-auto">
-      <table aria-label="Templates" className="cards w-full border-collapse text-meta">
+    // No scroll box: it would cut off a row's menu. The head's outer corners follow the panel's instead.
+    <div className="panel [&_thead_th:first-child]:rounded-tl-panel [&_thead_th:last-child]:rounded-tr-panel">
+      <table
+        aria-label="Templates"
+        className="cards w-full border-collapse text-meta md:max-xl:[&_:is(th,td)]:px-2"
+      >
         <LedgerHead columns={COLUMNS} />
         {groups
           .filter((group) => group.rows.length > 0)

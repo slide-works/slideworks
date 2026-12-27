@@ -43,7 +43,7 @@ export function TemplatesPage() {
   useEffect(() => {
     if (archiving === null && archivedClosed.current) {
       archivedClosed.current = false;
-      // ModalDialog gave focus back to the Archive button if it is still there; else the heading.
+      // ModalDialog gave focus back to the row's ⋯ button if it is still there; else the heading.
       if (document.activeElement === null || document.activeElement === document.body) {
         heading.current?.focus();
       }

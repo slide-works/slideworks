@@ -6,15 +6,28 @@ export type MoreMenuItem = {
   // A destruction, drawn in the bad colour.
   danger?: boolean;
   disabled?: boolean;
-  onSelect(): void;
+  // With `href` the item is a download link, not a button.
+  href?: string;
+  ariaLabel?: string;
+  onSelect?(): void;
 };
 
 const ITEM =
   'flex min-h-11 w-full cursor-pointer items-center rounded-md px-2.5 text-left text-meta hover:bg-panel-2 focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-default disabled:opacity-50';
 
-// The ⋯ button and its menu. Opening focuses the first item; Up, Down, Home and End move between them; Esc goes back to
+// The ⋯ button and its menu, both named `label`. Opening focuses the first item; Up, Down, Home and End move between them; Esc goes back to
 // the button, and a click or Tab outside closes it.
-export function MoreMenu({ testId, items }: { testId: string; items: MoreMenuItem[] }) {
+export function MoreMenu({
+  testId,
+  items,
+  label = 'More',
+  toggleClassName = '',
+}: {
+  testId: string;
+  items: MoreMenuItem[];
+  label?: string;
+  toggleClassName?: string;
+}) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
@@ -37,7 +50,7 @@ export function MoreMenu({ testId, items }: { testId: string; items: MoreMenuIte
 
   useEffect(() => {
     if (!open) return;
-    menuRef.current?.querySelector('button')?.focus();
+    menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
     const closeOnOutsidePointer = (event: PointerEvent) => {
       if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
     };
@@ -53,8 +66,14 @@ export function MoreMenu({ testId, items }: { testId: string; items: MoreMenuIte
       toggleRef.current?.focus();
       return;
     }
+    // A link follows Enter by itself; a menu item takes Space too.
+    if (event.key === ' ' && document.activeElement instanceof HTMLAnchorElement) {
+      event.preventDefault();
+      document.activeElement.click();
+      return;
+    }
     const buttons = [
-      ...(menuRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled)') ?? []),
+      ...(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? []),
     ];
     const at = buttons.indexOf(document.activeElement as HTMLElement);
     const to = {
@@ -81,8 +100,8 @@ export function MoreMenu({ testId, items }: { testId: string; items: MoreMenuIte
       <button
         ref={toggleRef}
         type="button"
-        className="btn-ghost"
-        aria-label="More"
+        className={`btn-ghost ${toggleClassName}`}
+        aria-label={label}
         data-testid={testId}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -94,26 +113,31 @@ export function MoreMenu({ testId, items }: { testId: string; items: MoreMenuIte
         <div
           ref={menuRef}
           role="menu"
-          aria-label="More"
+          aria-label={label}
           className="absolute right-0 z-20 mt-1 grid w-44 max-w-[calc(100vw-1rem)] gap-0.5 rounded-panel border border-edge bg-panel p-1.5 shadow-lg"
         >
-          {items.map((item) => (
-            <button
-              key={item.testId}
-              type="button"
-              role="menuitem"
-              data-testid={item.testId}
-              className={`${ITEM} ${item.danger ? 'text-bad' : 'text-ink'}`}
-              disabled={item.disabled}
-              onClick={() => {
-                setOpen(false);
-                toggleRef.current?.focus();
-                item.onSelect();
-              }}
-            >
-              {item.label}
-            </button>
-          ))}
+          {items.map((item) => {
+            const Item = item.href === undefined ? 'button' : 'a';
+            return (
+              <Item
+                key={item.testId}
+                {...(item.href === undefined
+                  ? { type: 'button' as const, disabled: item.disabled }
+                  : { href: item.href, download: true })}
+                role="menuitem"
+                aria-label={item.ariaLabel}
+                data-testid={item.testId}
+                className={`${ITEM} no-underline ${item.danger ? 'text-bad' : 'text-ink'}`}
+                onClick={() => {
+                  setOpen(false);
+                  toggleRef.current?.focus();
+                  item.onSelect?.();
+                }}
+              >
+                {item.label}
+              </Item>
+            );
+          })}
         </div>
       )}
     </div>
