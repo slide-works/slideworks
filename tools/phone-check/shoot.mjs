@@ -105,7 +105,11 @@ for (const size of sizes) {
         const stem = `${folder}/${scene.name}${suffix ? `-${suffix}` : ''}`;
         const path = `${stem}.png`;
         await settle(of);
-        const spill = await of.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+        // innerWidth grows with whatever spills out on a phone, so compare with the screen's own width.
+        const spill = await of.evaluate(
+          (width) => document.documentElement.scrollWidth - width,
+          of.viewportSize().width,
+        );
         if (spill > 0)
           wide.push(`${area}/${scene.name}${suffix ? `-${suffix}` : ''} ${size.label}: ${spill}px`);
         await of.screenshot({ path, fullPage: full, animations: 'disabled', timeout: 20000 });
