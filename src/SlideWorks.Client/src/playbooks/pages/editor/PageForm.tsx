@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation } from 'react-router-dom';
+import { UnsavedBar } from '../../../components/unsaved/UnsavedBar';
 import { keepChanged } from '../../editor/keepTyped';
 import { useHandedOver, type HandedOver } from '../../editor/useHandedOver';
 import { PageFilesSection } from '../files/PageFilesSection';
@@ -31,6 +32,10 @@ export type PageFormProps = {
   actionsSlot?: HTMLElement | null;
   // Told whether the form holds changes that aren't saved.
   onDirty?(dirty: boolean): void;
+  // Told whether a save or an upload is running.
+  onBusy?(busy: boolean): void;
+  // The leave guard's way past its question, for the move after a create. Left out, the screen has no guard.
+  leave?(go: () => void): void;
 };
 
 const LABEL = 'text-xs font-semibold tracking-wider text-ink-muted uppercase';
@@ -50,7 +55,7 @@ type TextField = (typeof TEXT_FIELDS)[number];
 // while something is missing and then says which fields; the server refuses a text over the limit. The draft follows the page only when a different page or revision
 // arrives (a save, or "Load their version"): a visibility change doesn't bump the revision and leaves the draft alone.
 export function PageForm(props: PageFormProps) {
-  const { view, isNew, onSaved, nameRef, actionsSlot, onDirty } = props;
+  const { view, isNew, onSaved, nameRef, actionsSlot, onDirty, onBusy, leave } = props;
   const readOnly = !view.canEdit;
   const formId = useId();
   const state: unknown = useLocation().state;
@@ -89,6 +94,7 @@ export function PageForm(props: PageFormProps) {
     isNew,
     onSaved,
     carried: () => latest.current,
+    leave,
   });
 
   const change = (patch: Partial<PageWrite>) => setDraft((current) => ({ ...current, ...patch }));
@@ -96,9 +102,16 @@ export function PageForm(props: PageFormProps) {
   const empty = (field: TextField) => draft[field].trim() === '';
   const missing = (field: TextField) => tried && !readOnly && empty(field);
   const blankText = empty('text');
+  // A new page is compared with the empty one, so a prefilled one is unsaved from the start. A file that was picked and
+  // has not landed counts too.
   const unsaved =
-    !isNew && (files.changed || TEXT_FIELDS.some((field) => draft[field] !== view[field]));
-  useEffect(() => onDirty?.(unsaved && !readOnly), [unsaved, readOnly, onDirty]);
+    !readOnly &&
+    (files.changed ||
+      files.uploads.length > 0 ||
+      TEXT_FIELDS.some((field) => draft[field] !== view[field]));
+  useEffect(() => onDirty?.(unsaved), [unsaved, onDirty]);
+  const busy = saving || files.busy;
+  useEffect(() => onBusy?.(busy), [busy, onBusy]);
 
   // Over the limit the save still goes to the server, which refuses with its own sentence (shown under the counter).
   // The files go only when they differ from what `against` holds: left out, the page keeps its own.
@@ -150,6 +163,18 @@ export function PageForm(props: PageFormProps) {
     box.focus();
   };
 
+  // The title row's Save, and the same one in the bar below 1024 px.
+  const saveButton = (className: string, testId?: string) => (
+    <button
+      type="submit"
+      form={formId}
+      data-testid={testId}
+      className={className}
+      disabled={saving || files.busy}
+    >
+      {saving ? 'Saving…' : 'Save'}
+    </button>
+  );
   const actions = (
     <>
       <button
@@ -167,17 +192,11 @@ export function PageForm(props: PageFormProps) {
           Waiting for the upload to finish
         </span>
       )}
-      {!readOnly && (
-        <button
-          type="submit"
-          form={formId}
-          data-testid={PAGE_EDITOR_TEST_IDS.save}
-          className={`${isNew || unsaved ? 'btn-primary' : 'btn-ghost'} py-1.5`}
-          disabled={saving || files.busy}
-        >
-          {saving ? 'Saving…' : 'Save'}
-        </button>
-      )}
+      {!readOnly &&
+        saveButton(
+          `${isNew || unsaved ? 'btn-primary' : 'btn-ghost'} py-1.5`,
+          PAGE_EDITOR_TEST_IDS.save,
+        )}
     </>
   );
 
@@ -185,7 +204,7 @@ export function PageForm(props: PageFormProps) {
     <>
       {actionsSlot === undefined ? (
         <div className="mb-3 flex flex-wrap items-center justify-end gap-3">
-          {!readOnly && !files.busy && unsaved && (
+          {!files.busy && unsaved && (
             <span className="text-meta text-ink-muted">Unsaved changes</span>
           )}
           {actions}
@@ -326,16 +345,25 @@ export function PageForm(props: PageFormProps) {
             The prompt an agent follows in a playbook, or when you try the page. Name inputs in
             bold, like **sprint**.
           </span>
-          <textarea
-            ref={textRef}
-            aria-label="Text"
-            {...invalid('text')}
-            data-testid={PAGE_EDITOR_TEST_IDS.text}
-            className="field min-h-64 font-mono"
-            value={draft.text}
-            readOnly={readOnly}
-            onChange={(event) => change({ text: event.target.value })}
-          />
+          {/* The box is as high as its text: a hidden copy of the text in the same cell sets the height, from 12rem to 70%
+              of the screen's, and past that the box scrolls. CSS only, so the page never shrinks under the caret. */}
+          <span className="grid grid-cols-1">
+            <span
+              aria-hidden
+              data-value={`${draft.text} `}
+              className="field invisible block max-h-[70svh] min-h-48 overflow-hidden font-mono wrap-break-word whitespace-pre-wrap [grid-area:1/1] after:content-[attr(data-value)]"
+            />
+            <textarea
+              ref={textRef}
+              aria-label="Text"
+              {...invalid('text')}
+              data-testid={PAGE_EDITOR_TEST_IDS.text}
+              className="field h-0 min-h-full resize-none font-mono [grid-area:1/1]"
+              value={draft.text}
+              readOnly={readOnly}
+              onChange={(event) => change({ text: event.target.value })}
+            />
+          </span>
           <span
             data-testid={PAGE_EDITOR_TEST_IDS.counter}
             className={`text-meta ${over > 0 ? 'text-bad' : 'text-ink-muted'}`}
@@ -353,6 +381,9 @@ export function PageForm(props: PageFormProps) {
           error={failure?.field === 'files' ? failure.message : null}
         />
       </form>
+      <UnsavedBar show={unsaved} text="Unsaved changes">
+        {saveButton('btn-primary')}
+      </UnsavedBar>
       {previewing && (
         <PreviewDialog
           page={isNew ? null : { id: view.id, shortName: view.shortName }}

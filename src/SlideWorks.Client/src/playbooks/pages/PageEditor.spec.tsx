@@ -1,8 +1,17 @@
 import { test, expect } from '@playwright/experimental-ct-react';
+import type { Page } from 'playwright/test';
+import { AppRoutes } from '../../AppRoutes';
+import { GoTo } from '../../test-support/GoTo';
+import { HistoryButtons } from '../../test-support/HistoryButtons';
+import { LocationProbe } from '../../test-support/LocationProbe';
 import { pageEditor } from '../../test-support/fixtures/pages';
+import { me } from '../../test-support/fixtures/screens';
+import { stubApi } from '../../test-support/stubApi';
+import { stubPageFilesApi } from '../../test-support/stubPageFilesApi';
 import { stubPagesApi } from '../../test-support/stubPagesApi';
 import { PageEditorHarness } from './editor/testing/PageEditorHarness';
 import { PAGE_EDITOR_TEST_IDS } from './editor/testIds';
+import { PAGE_FILES_TEST_IDS } from './files/testIds';
 import { PAGE_SHARE_TEST_IDS } from './sharing/testIds';
 import type { PageEditorView } from './types';
 
@@ -149,4 +158,187 @@ test('a new page has a title and a way back', async ({ mount, page }) => {
   await mount(<PageEditorHarness />, { hooksConfig: { route: '/playbooks/pages/new' } });
   await expect(page.getByRole('heading', { name: 'New page' })).toBeVisible();
   await expect(page.getByRole('link', { name: '← Pages' })).toBeVisible();
+});
+
+// The whole app, for its top bar, with history to go back through.
+const app = (
+  <GoTo>
+    <HistoryButtons />
+    <LocationProbe>
+      <AppRoutes />
+    </LocationProbe>
+  </GoTo>
+);
+const inApp = { hooksConfig: { route: '/playbooks/pages' } };
+
+async function open(page: Page, id: string) {
+  await page.getByTestId('goto-path').fill(`/playbooks/pages/${id}`);
+  await page.getByTestId('goto').click();
+  await expect(page.getByTestId(PAGE_EDITOR_TEST_IDS.form)).toBeVisible();
+}
+
+async function stubApp(page: Page, responses: Parameters<typeof stubPagesApi>[1] = {}) {
+  await stubApi(page, { '/api/me': { json: me } });
+  return stubPagesApi(page, { get: { json: own }, ...responses });
+}
+
+const location = (page: Page) => page.getByTestId('location');
+const question = (page: Page) => page.getByRole('dialog', { name: 'Leave without saving?' });
+const backLink = (page: Page) => page.getByRole('link', { name: '← Pages' });
+const section = (page: Page) => page.getByRole('link', { name: 'Templates', exact: true });
+
+test.describe('PageEditor leaving', () => {
+  const ways = [
+    { name: 'the back link', go: backLink },
+    { name: 'a top-bar section', go: section },
+    { name: 'Back', go: (page: Page) => page.getByTestId('history-back') },
+  ];
+
+  test('PageEditor_WhenLeavingWithUnsavedText_ShouldAsk', async ({ mount, page }) => {
+    await stubApp(page);
+    await mount(app, inApp);
+    await open(page, own.id);
+    const purpose = page.getByLabel('What it is for');
+    await purpose.fill('Half a sentence');
+
+    for (const way of ways) {
+      await way.go(page).click();
+      await expect(question(page), way.name).toHaveAccessibleDescription(
+        "Your changes to this page aren't saved.",
+      );
+      await expect(location(page)).toHaveText(`/playbooks/pages/${own.id}`);
+      await page.getByTestId('leave-stay').click();
+      await expect(question(page)).toBeHidden();
+    }
+    await expect(purpose).toHaveValue('Half a sentence');
+    await page.getByTestId('history-back').click();
+    await page.getByTestId('leave-go').click();
+    await expect(location(page)).toHaveText('/playbooks/pages');
+  });
+
+  test('PageEditor_AfterASave_ShouldLetYouLeaveWithoutAsking', async ({ mount, page }) => {
+    await stubApp(page, {
+      save: { json: { ...own, purpose: 'Saved words', revision: own.revision + 1 } },
+    });
+    await mount(app, inApp);
+    await open(page, own.id);
+    await page.getByLabel('What it is for').fill('Saved words');
+    await page.getByTestId(PAGE_EDITOR_TEST_IDS.save).click();
+    await expect(page.getByText(/^Saved · edited/)).toBeVisible();
+
+    await backLink(page).click();
+    await expect(location(page)).toHaveText('/playbooks/pages');
+    await expect(question(page)).toHaveCount(0);
+  });
+
+  test('NewPage_WhenNothingIsTyped_ShouldLetYouLeave', async ({ mount, page }) => {
+    await stubApp(page);
+    await mount(app, inApp);
+    await open(page, 'new');
+
+    await backLink(page).click();
+
+    await expect(location(page)).toHaveText('/playbooks/pages');
+    await expect(question(page)).toHaveCount(0);
+  });
+
+  test('NewPage_WhenItCameWithPrefilledText_ShouldAsk', async ({ mount, page }) => {
+    await stubPagesApi(page);
+    const prefill = { name: 'Release notes', shortName: 'notes', purpose: '', text: 'Write it.' };
+    await mount(<PageEditorHarness state={{ prefill }} />, {
+      hooksConfig: { route: '/arrive' },
+    });
+    await expect(page.getByTestId(PAGE_EDITOR_TEST_IDS.name)).toHaveValue(prefill.name);
+
+    await backLink(page).click();
+
+    await expect(question(page)).toBeVisible();
+  });
+
+  test('PageEditor_WhenAFileIsChanged_ShouldAsk', async ({ mount, page }) => {
+    await stubApp(page);
+    await stubPageFilesApi(page, { uploads: [{ held: new Promise<void>(() => {}) }] });
+    await mount(app, inApp);
+    await open(page, own.id);
+
+    await page.getByRole('button', { name: `Remove ${own.files[0].name}`, exact: true }).click();
+    await backLink(page).click();
+    await expect(question(page)).toBeVisible();
+    await page.getByTestId('leave-stay').click();
+    await page.getByRole('button', { name: `Undo ${own.files[0].name}`, exact: true }).click();
+
+    // A picked file that is still uploading counts too.
+    await page
+      .getByTestId(PAGE_FILES_TEST_IDS.input)
+      .setInputFiles({ name: 'services.csv', mimeType: 'text/csv', buffer: Buffer.from('a,b') });
+    await section(page).click();
+    await expect(question(page)).toBeVisible();
+    await expect(location(page)).toHaveText(`/playbooks/pages/${own.id}`);
+  });
+
+  test('PageEditor_WhenANewOneIsCreated_ShouldOpenItWithoutAsking', async ({ mount, page }) => {
+    await stubApp(page, { create: { status: 201, json: own } });
+    await mount(app, inApp);
+    await open(page, 'new');
+    await page.getByLabel('Name', { exact: true }).fill(own.name);
+    await page.getByLabel('What it is for').fill(own.purpose);
+    await page.getByLabel('Text', { exact: true }).fill(own.text);
+    await page.getByTestId(PAGE_EDITOR_TEST_IDS.save).click();
+
+    await expect(location(page)).toHaveText(`/playbooks/pages/${own.id}`);
+    await expect(question(page)).toHaveCount(0);
+    await backLink(page).click();
+    await expect(location(page)).toHaveText('/playbooks/pages');
+  });
+
+  test('PageEditor_WhenTextWasTypedDuringTheCreate_ShouldStillGuardIt', async ({ mount, page }) => {
+    await stubApp(page);
+    // The create is answered, and the saved page read, only when the test says.
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    let arrive = () => {};
+    const loading = new Promise<void>((resolve) => (arrive = resolve));
+    await page.route(/\/api\/pages(\/[^/]+)?$/, async (request) => {
+      const method = request.request().method();
+      if (method === 'POST') {
+        await held;
+        return request.fulfill({ status: 201, json: own });
+      }
+      if (request.request().url().endsWith(own.id)) await loading;
+      return request.fallback();
+    });
+    await mount(app, inApp);
+    await open(page, 'new');
+    const purpose = page.getByLabel('What it is for');
+    await page.getByLabel('Name', { exact: true }).fill(own.name);
+    await purpose.fill(own.purpose);
+    await page.getByLabel('Text', { exact: true }).fill(own.text);
+    await page.getByTestId(PAGE_EDITOR_TEST_IDS.save).click();
+    await purpose.fill('Typed while it was being created');
+    answer();
+    await expect(location(page)).toHaveText(`/playbooks/pages/${own.id}`);
+
+    // Asked about while the saved page is still on its way, and again once it is there.
+    await section(page).click();
+    await expect(question(page)).toBeVisible();
+    await page.getByTestId('leave-stay').click();
+    await expect(location(page)).toHaveText(`/playbooks/pages/${own.id}`);
+    arrive();
+    await expect(purpose).toHaveValue('Typed while it was being created');
+    await backLink(page).click();
+    await expect(question(page)).toBeVisible();
+  });
+
+  test('PageEditor_WhenDeleted_ShouldLeaveWithoutAsking', async ({ mount, page }) => {
+    await stubApp(page);
+    await mount(app, inApp);
+    await open(page, own.id);
+    await page.getByLabel('What it is for').fill('Not wanted any more');
+    await page.getByTestId(PAGE_EDITOR_TEST_IDS.more).click();
+    await page.getByTestId(PAGE_EDITOR_TEST_IDS.deleteItem).click();
+    await page.getByTestId('page-visibility-confirm').click();
+
+    await expect(location(page)).toHaveText('/playbooks/pages');
+    await expect(question(page)).toHaveCount(0);
+  });
 });

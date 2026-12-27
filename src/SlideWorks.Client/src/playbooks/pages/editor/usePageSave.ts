@@ -11,6 +11,8 @@ export type PageSaveOptions = {
   onSaved(next: PageEditorView): void;
   // The router state the saved new page is opened with.
   carried?(): unknown;
+  // The leave guard's way past its question, for the move after a create. Left out, the screen has no guard.
+  leave?(go: () => void): void;
 };
 
 // The page as it is on the server now, with the sentence the server gave for the 409.
@@ -58,7 +60,8 @@ export async function runPageSave(
 
 // Saves the form: POST for a new page (then opens /playbooks/pages/{id}), PUT with the loaded revision otherwise, and the
 // 409 conflict flow (re-GET without replacing the form, "Load their version", "Save mine over it").
-export function usePageSave({ view, isNew, onSaved, carried }: PageSaveOptions): PageSave {
+export function usePageSave(options: PageSaveOptions): PageSave {
+  const { view, isNew, onSaved, carried, leave } = options;
   const navigate = useNavigate();
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<PageFailure | null>(null);
@@ -75,7 +78,9 @@ export function usePageSave({ view, isNew, onSaved, carried }: PageSaveOptions):
         onSaved(outcome.view);
         if (isNew) {
           const path = `/playbooks/pages/${encodeURIComponent(outcome.view.id)}`;
-          void navigate(path, { state: carried?.() });
+          const open = () => void navigate(path, { state: carried?.() });
+          if (leave) leave(open);
+          else open();
         }
       } else if (outcome.kind === 'conflict') {
         setConflict(outcome.conflict);
@@ -83,7 +88,7 @@ export function usePageSave({ view, isNew, onSaved, carried }: PageSaveOptions):
         setFailure(outcome.failure);
       }
     },
-    [isNew, view.id, onSaved, navigate, carried],
+    [isNew, view.id, onSaved, navigate, carried, leave],
   );
 
   return {

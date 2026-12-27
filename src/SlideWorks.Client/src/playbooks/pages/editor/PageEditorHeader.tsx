@@ -19,19 +19,16 @@ export type PageEditorHeaderProps = {
   dirty?: boolean;
   // What ends the row: the form's Preview and Save.
   actions?: ReactNode;
+  // The leave guard's way past its question, for the move after a delete. Left out, the screen has no guard.
+  leave?(go: () => void): void;
 };
 
 // The editor's title row: back link, the name, when it was last saved and by whom, who can open it, and the ⋯ menu (Rename,
 // Duplicate, Delete…). The menu is for those who can edit, and Delete for the owner; someone with Can view has Duplicate on
 // the banner instead.
-export function PageEditorHeader({
-  view,
-  onShared,
-  onUsedInChanged,
-  onRename,
-  dirty,
-  actions,
-}: PageEditorHeaderProps) {
+export function PageEditorHeader(props: PageEditorHeaderProps) {
+  const { view, onShared, onUsedInChanged, onRename, dirty, actions } = props;
+  const { leave = (go) => go() } = props;
   const navigate = useNavigate();
   const [deleting, setDeleting] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -62,7 +59,7 @@ export function PageEditorHeader({
   return (
     <div data-testid={PAGE_EDITOR_TEST_IDS.header}>
       <div className="flex flex-wrap items-center gap-3">
-        <Link to="/playbooks/pages" className="text-meta text-ink-muted">
+        <Link to="/playbooks/pages" className="tap text-meta text-ink-muted">
           ← Pages
         </Link>
         <h1 className="min-w-0 text-lg font-bold wrap-anywhere text-ink">{view.name}</h1>
@@ -107,7 +104,7 @@ export function PageEditorHeader({
         onClose={({ deleted, error: refused }) => {
           setDeleting(false);
           setError(refused);
-          if (deleted) void navigate('/playbooks/pages');
+          if (deleted) leave(() => void navigate('/playbooks/pages'));
         }}
       />
     </div>

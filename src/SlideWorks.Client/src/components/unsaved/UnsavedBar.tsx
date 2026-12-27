@@ -1,8 +1,9 @@
-import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 
 // The bar with Save that stays at the foot of a phone or tablet screen while there are changes. `children` are its
 // buttons. The page gets as much room under it as the bar is high, wherever in the page it is rendered, so it never
-// covers the last field. It is over the page and under the app's header, whose open menu reaches down to it.
+// covers the last field. It is over the page and under the app's header, whose open menu reaches down to it. A field
+// being typed in where the bar comes up is moved clear of it.
 export function UnsavedBar({
   show,
   text,
@@ -34,6 +35,28 @@ export function UnsavedBar({
       document.body.style.paddingBottom = '';
       document.documentElement.style.scrollPaddingBottom = '';
     };
+  }, [show]);
+
+  // The first change brings the bar, which can land on the field being typed in: the page moves it clear, by no more
+  // than the bar's own height, so a long box doesn't jump. Two frames later: the rest of the screen changes too (a
+  // title row that now says the changes aren't saved), and the browser moves the page for that only as it draws.
+  useEffect(() => {
+    if (!show) return;
+    const clear = () => {
+      const field = document.activeElement;
+      // What the bar takes, 0 while it isn't shown.
+      const room = ref.current?.offsetHeight ?? 0;
+      if (!field?.matches('input, textarea, select') && !field?.closest('form')) return;
+      if (ref.current?.contains(field)) return;
+      // The scrolling element's height is the screen's, with or without a doctype.
+      const screen = (document.scrollingElement ?? document.documentElement).clientHeight;
+      const covered = field.getBoundingClientRect().bottom - (screen - room);
+      if (covered > 0) window.scrollBy(0, Math.min(covered, room));
+    };
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(clear);
+    });
+    return () => cancelAnimationFrame(frame);
   }, [show]);
 
   if (!show) return null;

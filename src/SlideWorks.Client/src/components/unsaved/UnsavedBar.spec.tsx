@@ -27,6 +27,25 @@ test.describe('on a phone', () => {
     expect(focused.y + focused.height).toBeLessThanOrEqual((await bar.boundingBox())!.y);
   });
 
+  test('UnsavedBar_WhenItComesUpOnTheFieldInUse_ShouldMoveItClear', async ({ mount, page }) => {
+    const component = await mount(<BarHarness show={false} />);
+    // A field at the very foot of the screen, where the bar comes up.
+    const field = page.getByLabel('Field 25');
+    await field.evaluate((element) => {
+      element.scrollIntoView({ block: 'end' });
+      (element as HTMLElement).focus({ preventScroll: true });
+    });
+
+    await component.update(<BarHarness />);
+
+    await expect(async () => {
+      const { y, height } = (await field.boundingBox())!;
+      const bar = (await page.getByTestId('unsaved-bar').boundingBox())!;
+      expect(y + height).toBeLessThanOrEqual(bar.y + 0.5);
+    }).toPass();
+    await expect(field).toBeInViewport({ ratio: 1 });
+  });
+
   test('UnsavedBar_WhenTheToneIsBad_ShouldBeAnAlert', async ({ mount, page }) => {
     await mount(<BarHarness tone="bad" />);
 

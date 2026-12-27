@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Link, useLocation, useParams } from 'react-router-dom';
+import { useLeaveGuard } from '../../components/unsaved/useLeaveGuard';
+import type { HandedOver } from '../editor/useHandedOver';
 import { EditorLayout, NewTitleRow } from '../editor/EditorLayout';
 import { getPage } from './api';
 import { PageAboutCard } from './editor/PageAboutCard';
@@ -9,7 +11,7 @@ import { PageReadOnlyBanner } from './editor/PageReadOnlyBanner';
 import { PageUsedInCard } from './editor/PageUsedInCard';
 import type { PageShared } from './sharing/PageShare';
 import { PAGES_TEST_IDS } from './testIds';
-import type { PageEditorView, PageUsedIn } from './types';
+import type { PageEditorView, PageUsedIn, PageWrite } from './types';
 
 // What `new` starts from: an empty, private page the person can edit.
 const EMPTY: PageEditorView = {
@@ -49,9 +51,21 @@ function LoadedEditor({ id }: { id: string | null }) {
   const isNew = id === null;
   const [view, setView] = useState<PageEditorView>(EMPTY);
   const nameRef = useRef<HTMLInputElement>(null);
-  // The title row's place for the form's buttons, and whether there is anything to save.
+  // The title row's place for the form's buttons, whether there is anything to save, and whether a save or an upload is
+  // running.
   const [slot, setSlot] = useState<HTMLElement | null>(null);
-  const [dirty, setDirty] = useState(false);
+  // Text typed while this page was being created arrives in the router's state, and is unsaved from the start: the form
+  // that shows it only mounts once the page has loaded.
+  const handed = useLocation().state as HandedOver<PageWrite> | null;
+  const [dirty, setDirty] = useState(() => {
+    const sent = handed?.sent;
+    if (!sent) return false;
+    return (Object.keys(sent) as (keyof PageWrite)[]).some(
+      (key) => handed.typed[key] !== sent[key],
+    );
+  });
+  const [busy, setBusy] = useState(false);
+  const { dialog, leave } = useLeaveGuard({ unsaved: dirty, busy, what: 'page' });
   const [load, setLoad] = useState<Load>(isNew ? { kind: 'loaded' } : { kind: 'loading' });
 
   useEffect(() => {
@@ -78,23 +92,31 @@ function LoadedEditor({ id }: { id: string | null }) {
 
   const refreshUsedIn = (usedIn: PageUsedIn) => setView((current) => ({ ...current, usedIn }));
 
+  // The question can be asked in every state: typed text is already unsaved while the page loads.
+  const withDialog = (content: ReactNode) => (
+    <>
+      {content}
+      {dialog}
+    </>
+  );
+
   if (load.kind === 'loading')
-    return <div data-testid={PAGES_TEST_IDS.editorPage} aria-busy="true" />;
+    return withDialog(<div data-testid={PAGES_TEST_IDS.editorPage} aria-busy="true" />);
   if (load.kind === 'failed') {
-    return (
+    return withDialog(
       <div data-testid={PAGES_TEST_IDS.editorPage}>
         <p role="alert">That page could not be opened.</p>
-      </div>
+      </div>,
     );
   }
 
   const actions = <span ref={setSlot} className="contents" />;
-  return (
+  return withDialog(
     <div data-testid={PAGES_TEST_IDS.editorPage} className="grid grid-cols-1 gap-4">
       {isNew ? (
         <NewTitleRow
           back={
-            <Link to="/playbooks/pages" className="text-meta text-ink-muted">
+            <Link to="/playbooks/pages" className="tap text-meta text-ink-muted">
               ← Pages
             </Link>
           }
@@ -108,6 +130,7 @@ function LoadedEditor({ id }: { id: string | null }) {
           actions={actions}
           onShared={refreshShared}
           onUsedInChanged={refreshUsedIn}
+          leave={leave}
           onRename={() => {
             nameRef.current?.focus();
             nameRef.current?.select();
@@ -132,8 +155,10 @@ function LoadedEditor({ id }: { id: string | null }) {
           nameRef={nameRef}
           actionsSlot={slot}
           onDirty={setDirty}
+          onBusy={setBusy}
+          leave={leave}
         />
       </EditorLayout>
-    </div>
+    </div>,
   );
 }

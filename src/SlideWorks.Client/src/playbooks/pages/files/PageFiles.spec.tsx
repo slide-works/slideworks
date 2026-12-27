@@ -131,8 +131,9 @@ test.describe('page files', () => {
     const requests = await stubPagesApi(page, { get: { json: own } });
     await mount(<PageEditorHarness />, at(own));
     await button(page, `Remove ${sheet.name}`).click();
-    await expect(page.getByText('Unsaved changes')).toBeVisible();
+    await expect(page.getByTestId(EDITOR.header).getByText('Unsaved changes')).toBeVisible();
     await page.getByRole('link', { name: '← Pages' }).click();
+    await page.getByTestId('leave-go').click();
     await expect(page.getByText('elsewhere')).toBeVisible();
     expect(saves(requests)).toHaveLength(0);
   });

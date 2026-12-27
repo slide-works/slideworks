@@ -80,19 +80,6 @@ function LoadedEditor({ id }: { id: string }) {
   );
   const [saving, setSaving] = useState(false);
   const { dialog, leave } = useLeaveGuard({ unsaved: dirty, busy: saving, what: 'playbook' });
-  // The first change brings the save bar, which can land on the field being typed in: the page moves it clear, by no
-  // more than the bar's own height, so a long box doesn't jump. Here, so that the title row has changed too.
-  useEffect(() => {
-    const field = document.activeElement;
-    if (!dirty || !field?.closest('form')) return;
-    // What the bar takes, 0 while it isn't shown.
-    const room = parseFloat(document.body.style.paddingBottom) || 0;
-    // The scrolling element's height is the screen's, with or without a doctype.
-    const screen = (document.scrollingElement ?? document.documentElement).clientHeight;
-    const covered = field.getBoundingClientRect().bottom - (screen - room);
-    if (covered > 0) window.scrollBy(0, Math.min(covered, room));
-  }, [dirty]);
-
   useEffect(() => {
     if (isNew) return;
     let live = true;

@@ -48,7 +48,7 @@ test.describe('PageForm', () => {
     await expect(page.getByText('Unsaved changes')).toHaveCount(0);
 
     await purpose.fill('');
-    await expect(page.getByText('Unsaved changes')).toBeVisible();
+    await expect(page.getByTestId(IDS.header).getByText('Unsaved changes')).toBeVisible();
     await expect(hint).toHaveCount(0);
     await page.getByTestId(IDS.save).click();
     await expect(hint).toHaveCount(1);
@@ -154,7 +154,7 @@ test.describe('PageForm', () => {
       await expect(save).toBeEnabled();
       await expect(page.getByTestId('location')).toHaveText(`/playbooks/pages/${own.id}`);
       await expect(purpose).toHaveValue('First and second');
-      await expect(page.getByText('Unsaved changes')).toBeVisible();
+      await expect(page.getByTestId(IDS.header).getByText('Unsaved changes')).toBeVisible();
 
       await purpose.fill('Final words');
       await save.click();
