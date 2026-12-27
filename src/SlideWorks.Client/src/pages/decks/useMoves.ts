@@ -44,26 +44,30 @@ export function useMoves({ reload, titleOf, openFamily }: Page): Moves {
   // State is a render behind a second call in the same event.
   const out = useRef(false);
 
-  async function run(change: () => Promise<void>): Promise<boolean> {
+  // What a change returns is done once the list has been read again, as the controls come back: a notice that showed
+  // any sooner would offer an Undo that does nothing yet.
+  async function run(change: () => Promise<(() => void) | void>): Promise<boolean> {
     if (out.current) return false;
     out.current = true;
     setBusy(true);
     setError(null);
     let made = true;
+    let then: (() => void) | void;
     try {
-      await change();
+      then = await change();
     } catch (failed) {
       made = false;
       setError(failureWords(failed));
     }
     await reload();
+    then?.();
     out.current = false;
     setBusy(false);
     return made;
   }
 
   // A move: the next one puts the last one's notice away.
-  const move = (change: () => Promise<void>) =>
+  const move = (change: () => Promise<(() => void) | void>) =>
     run(() => {
       setMoved(null);
       return change();
@@ -78,20 +82,20 @@ export function useMoves({ reload, titleOf, openFamily }: Page): Moves {
           fromParentId: parentOf(deck),
         });
         openFamily(parentId);
-        if (result.newAccess === null) return;
-        setMoved({
-          notice: {
-            deckId: deck.id,
-            deckTitle: deck.title,
-            parentTitle: titleOf(parentId),
-            newAccess: result.newAccess,
-          },
-          back: {
-            parentId: result.previousParentId,
-            folderId: result.previousFolderId,
-            fromParentId: result.parentId,
-          },
-        });
+        const { newAccess } = result;
+        if (newAccess === null) return;
+        const notice = {
+          deckId: deck.id,
+          deckTitle: deck.title,
+          parentTitle: titleOf(parentId),
+          newAccess,
+        };
+        const back = {
+          parentId: result.previousParentId,
+          folderId: result.previousFolderId,
+          fromParentId: result.parentId,
+        };
+        return () => setMoved({ notice, back });
       }),
     takeOut: (deck, folderId) =>
       move(async () => {
@@ -105,7 +109,7 @@ export function useMoves({ reload, titleOf, openFamily }: Page): Moves {
         : run(async () => {
             await moveDeck(moved.notice.deckId, moved.back);
             if (moved.back.parentId !== null) openFamily(moved.back.parentId);
-            setMoved(null);
+            return () => setMoved(null);
           }),
     dismiss: () => {
       setMoved(null);
