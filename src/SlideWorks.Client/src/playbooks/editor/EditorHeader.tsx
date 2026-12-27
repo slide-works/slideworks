@@ -6,6 +6,7 @@ import { shareLabel } from '../../components/sharing/shareLabel';
 import { askAgain, askToLeave } from '../../components/unsaved/askToLeave';
 import { duplicatePlaybook, playbookFailure } from '../api';
 import { PlaybookShareDialog } from '../sharing/PlaybookShareDialog';
+import { useStillHere } from '../useStillHere';
 import { PLAYBOOK_EDITOR_TEST_IDS } from './testIds';
 import type { PlaybookEditorView } from '../types';
 import { DeleteDialog } from './DeleteDialog';
@@ -26,6 +27,7 @@ export type EditorHeaderProps = {
 export function EditorHeader(props: EditorHeaderProps) {
   const { view, onSharingSaved, dirty, actions, leave = (go) => go() } = props;
   const navigate = useNavigate();
+  const here = useStillHere();
   const [deleting, setDeleting] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -37,7 +39,7 @@ export function EditorHeader(props: EditorHeaderProps) {
     setError(null);
     try {
       const copy = await duplicatePlaybook(view.id);
-      void navigate(`/playbooks/${copy.id}`);
+      if (here.current) void navigate(`/playbooks/${copy.id}`);
     } catch (failure) {
       setError(playbookFailure(failure).message);
       askAgain();

@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { MoreMenu } from '../../../components/MoreMenu';
 import { askAgain, askToLeave } from '../../../components/unsaved/askToLeave';
+import { useStillHere } from '../../useStillHere';
 import { duplicatePage, getPage, pageFailure } from '../api';
 import { PageShare, type PageShared } from '../sharing/PageShare';
 import type { PageEditorView, PageUsedIn } from '../types';
@@ -31,6 +32,7 @@ export function PageEditorHeader(props: PageEditorHeaderProps) {
   const { view, onShared, onUsedInChanged, onRename, dirty, actions } = props;
   const { leave = (go) => go() } = props;
   const navigate = useNavigate();
+  const here = useStillHere();
   const [deleting, setDeleting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -41,7 +43,7 @@ export function PageEditorHeader(props: PageEditorHeaderProps) {
     setError(null);
     try {
       const copy = await duplicatePage(view.id);
-      void navigate(`/playbooks/pages/${encodeURIComponent(copy.id)}`);
+      if (here.current) void navigate(`/playbooks/pages/${encodeURIComponent(copy.id)}`);
     } catch (failure) {
       setError(pageFailure(failure).message);
       askAgain();

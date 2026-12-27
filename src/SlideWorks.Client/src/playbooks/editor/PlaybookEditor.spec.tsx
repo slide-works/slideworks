@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
 import { AppRoutes } from '../../AppRoutes';
+import { settle } from '../../test-support/gate';
 import { GoTo } from '../../test-support/GoTo';
 import { HistoryButtons } from '../../test-support/HistoryButtons';
 import { LocationProbe } from '../../test-support/LocationProbe';
@@ -673,6 +674,31 @@ test.describe('PlaybookEditor leaving', () => {
     await expect(location(page)).toHaveText(`/playbooks/${copy.id}`);
     await expect(question(page)).toHaveCount(0);
     expect(made).toBe(2);
+  });
+
+  test('PlaybookEditor_WhenLeftWhileDuplicating_ShouldNotOpenTheCopy', async ({ mount, page }) => {
+    await stubApp(page);
+    let arrive = () => {};
+    const held = new Promise<void>((resolve) => (arrive = resolve));
+    let asked = false;
+    await page.route(/\/api\/playbooks\/[^/]+\/duplicate$/, async (request) => {
+      asked = true;
+      await held;
+      await request.fulfill({ status: 201, json: { ...own, id: 'pb_copy' } });
+    });
+    await mount(app, inApp);
+    await open(page, own.id);
+    await page.getByRole('button', { name: 'More' }).click();
+    await page.getByRole('menuitem', { name: 'Duplicate' }).click();
+    await expect.poll(() => asked).toBe(true);
+    await page.getByRole('link', { name: '← Playbooks' }).click();
+    await expect(location(page)).toHaveText('/playbooks');
+
+    const answered = page.waitForResponse(/\/api\/playbooks\/[^/]+\/duplicate$/);
+    arrive();
+    await answered;
+    await settle(page);
+    await expect(location(page)).toHaveText('/playbooks');
   });
 
   test('PlaybookEditor_WhenDeleted_ShouldLeaveWithoutAsking', async ({ mount, page }) => {
