@@ -187,12 +187,18 @@ test('when the folder is made and filing fails, the folder stays and the message
 
   await expect(page.getByTestId('decks-move-error')).toHaveText('Deck not found');
   await expect(page.getByTestId('folder-rail')).toContainText('Talks0');
+  await expect(page.getByTestId('row-menu')).toHaveCount(0);
+  await expect(toggleOf(page, DECK.shipSmaller)).toBeFocused();
+  await open(page, DECK.shipSmaller);
   await expect(selectOf(page).locator('option')).toContainText(['Talks']);
   await expect(selectOf(page)).toHaveValue('');
-  await expect(fieldOf(page)).toHaveValue('');
 });
 
-test('a filing that fails leaves the focus on the select', async ({ mount, page }) => {
+test('a filing that fails closes the popover, so the message is in view on a phone', async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 640 });
   const server = await stubFiling(page);
   server.refuseFiling = 'Folder not found';
   await mount(<DecksPage />, route);
@@ -200,9 +206,10 @@ test('a filing that fails leaves the focus on the select', async ({ mount, page 
 
   await moveTo(page, FOLDER.onboarding);
 
+  await expect(page.getByTestId('row-menu')).toHaveCount(0);
   await expect(page.getByTestId('decks-move-error')).toHaveText('Folder not found');
-  await expect(selectOf(page)).toBeFocused();
-  await expect(selectOf(page)).toHaveValue('');
+  await expect(page.getByTestId('decks-move-error')).toBeInViewport({ ratio: 1 });
+  await expect(toggleOf(page, DECK.shipSmaller)).toBeFocused();
 });
 
 test('a deck inside another says which folder it follows', async ({ mount, page }) => {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, type FunctionComponent } from 'react';
+import type { FunctionComponent } from 'react';
 import { createFolder } from '../../../api/deckGroups';
 import type { DecksLibraryView, LibraryRow } from '../../../api/types';
 import type { Moves } from '../useMoves';
@@ -23,15 +23,6 @@ export const FolderSection: FunctionComponent<FolderSectionProps> = ({
   reload,
 }) => {
   const rows = [...library.decks, ...library.sharedWithMe];
-  const select = useRef<HTMLSelectElement>(null);
-  // The select loses the focus while it is disabled: after a filing that failed it takes it back.
-  const refocus = useRef(false);
-  useEffect(() => {
-    if (!refocus.current || moves.busy) return;
-    refocus.current = false;
-    select.current?.focus();
-  });
-
   if (deck.parentId !== null) {
     // Own and shared rows are read apart, so a change between the reads can leave the parent out.
     const parent = rows.find((row) => row.id === deck.parentId);
@@ -50,7 +41,8 @@ export const FolderSection: FunctionComponent<FolderSectionProps> = ({
   const inside = rows.filter((row) => row.parentId === deck.id).length;
   const file = async (folderId: string | null) => {
     const filed = await moves.moveToFolder(deck, folderId);
-    if (filed) close();
+    // A failure's message is under the row, where the popover would cover it.
+    close();
     return filed;
   };
 
@@ -65,7 +57,6 @@ export const FolderSection: FunctionComponent<FolderSectionProps> = ({
         )}
       </p>
       <MoveSelect
-        ref={select}
         aria-label={`Folder for ${deck.title}`}
         current={deck.folderId ?? ''}
         busy={moves.busy}
@@ -74,11 +65,7 @@ export const FolderSection: FunctionComponent<FolderSectionProps> = ({
             ? `Move ${deck.title} out of its folder`
             : `Move ${deck.title} to the folder`
         }
-        move={(chosen) => {
-          const filed = file(chosen || null);
-          refocus.current = true;
-          return filed;
-        }}
+        move={(chosen) => file(chosen || null)}
       >
         <option value="">No folder</option>
         {library.folders.map((folder) => (
