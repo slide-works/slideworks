@@ -46,6 +46,7 @@ export function FolderActions({ folder, count, onRename, onDeleted }: FolderActi
     <>
       <MoreMenu
         testId="folder-actions"
+        toggleClassName="max-md:min-h-11 max-md:min-w-11"
         label={`Actions for folder ${folder.name}`}
         items={[
           { label: 'Rename', testId: 'folder-rename', onSelect: onRename },

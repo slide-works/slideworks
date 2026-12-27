@@ -2,6 +2,7 @@ import { useEffect, useRef, type FunctionComponent } from 'react';
 import { createFolder } from '../../../api/deckGroups';
 import type { DecksLibraryView, LibraryRow } from '../../../api/types';
 import type { Moves } from '../useMoves';
+import { MoveSelect } from '../menu/MoveSelect';
 import { FolderNameField } from './FolderNameField';
 
 export type FolderSectionProps = {
@@ -62,15 +63,20 @@ export const FolderSection: FunctionComponent<FolderSectionProps> = ({
           </small>
         )}
       </p>
-      <select
+      <MoveSelect
         ref={select}
-        className="field w-full min-w-0 max-md:min-h-11"
         aria-label={`Folder for ${deck.title}`}
-        value={deck.folderId ?? ''}
-        disabled={moves.busy}
-        onChange={(event) => {
-          void file(event.target.value || null);
+        current={deck.folderId ?? ''}
+        busy={moves.busy}
+        moveName={(chosen) =>
+          chosen === ''
+            ? `Move ${deck.title} out of its folder`
+            : `Move ${deck.title} to the folder`
+        }
+        move={(chosen) => {
+          const filed = file(chosen || null);
           refocus.current = true;
+          return filed;
         }}
       >
         <option value="">No folder</option>
@@ -79,7 +85,7 @@ export const FolderSection: FunctionComponent<FolderSectionProps> = ({
             {folder.name}
           </option>
         ))}
-      </select>
+      </MoveSelect>
       <FolderNameField
         label={`New folder for ${deck.title}, then Enter`}
         placeholder="New folder, then Enter"

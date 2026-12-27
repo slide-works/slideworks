@@ -388,3 +388,53 @@ test('screenshot: the folder select on a phone', async ({ mount, page }) => {
   await expect(page.getByTestId('folder-actions')).toBeVisible();
   await expect(rail(page)).toHaveScreenshot('folder-select-phone.png');
 });
+
+// Asked without scrolling: a click would first bring a clipped item into view and hide the fault.
+async function expectUnclipped(page: Page) {
+  const item = page.getByRole('menuitem', { name: 'Delete folder' });
+  await expect(item).toBeInViewport({ ratio: 1 });
+  const hit = await item.evaluate((element) => {
+    const { left, right, top, bottom } = element.getBoundingClientRect();
+    return [
+      [left + 8, top + 8],
+      [right - 8, bottom - 8],
+    ].map(([x, y]) => element.contains(document.elementFromPoint(x!, y!)));
+  });
+  expect(hit).toEqual([true, true]);
+}
+
+test('with 2 folders the whole ⋯ menu shows outside the rail', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await stubFolders(page);
+  await mount(app, at(`/decks?folder=${FOLDER.onboarding}`));
+
+  await rail(page).getByTestId('folder-actions').click();
+
+  await expectUnclipped(page);
+});
+
+test('the ⋯ menu of the last of 60 folders opens above its button', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await stubFolders(page, many);
+  await mount(app, at(`/decks?folder=${many.folders.at(-1)!.id}`));
+  const actions = rail(page).getByTestId('folder-actions');
+  // Down to the foot of the screen, where there is no room under the button.
+  await actions.evaluate((element) => element.scrollIntoView({ block: 'end' }));
+
+  await actions.click();
+
+  await expectUnclipped(page);
+  const menu = (await page.getByRole('menu').boundingBox())!;
+  expect(menu.y + menu.height).toBeLessThanOrEqual((await actions.boundingBox())!.y);
+});
+
+test('the folder’s ⋯ is 44 px on a phone', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await stubFolders(page);
+  await mount(app, at(`/decks?folder=${FOLDER.leadership}`));
+
+  const box = (await page.getByTestId('folder-actions').boundingBox())!;
+
+  expect(box.width).toBeGreaterThanOrEqual(44);
+  expect(box.height).toBeGreaterThanOrEqual(44);
+});

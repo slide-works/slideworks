@@ -18,29 +18,41 @@ export function MoreMenu({
   testId,
   items,
   label = 'More',
+  toggleClassName = '',
 }: {
   testId: string;
   items: MoreMenuItem[];
   label?: string;
+  toggleClassName?: string;
 }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
-  // The menu hangs from the button's right edge, and is moved back in when the button sits too close to a side.
+  // Drawn in the top layer, so no scroll box around it can cut it off: from the button's right edge, under it, or over
+  // it when there is no room below, and always inside the screen.
   useLayoutEffect(() => {
     const menu = menuRef.current;
     if (!open || !menu) return;
-    const keepOnScreen = () => {
-      menu.style.translate = '';
-      const { left, right } = menu.getBoundingClientRect();
-      const fromRight = Math.min(0, document.documentElement.clientWidth - 8 - right);
-      menu.style.translate = `${Math.max(8 - left, fromRight)}px`;
+    menu.showPopover();
+    const place = () => {
+      const button = toggleRef.current!.getBoundingClientRect();
+      const { offsetWidth: width, offsetHeight: height } = menu;
+      const right = document.documentElement.clientWidth - 8;
+      const bottom = window.innerHeight - 8;
+      const below = button.bottom + 4;
+      const top = below + height <= bottom ? below : Math.min(button.top - 4, bottom) - height;
+      menu.style.left = `${Math.max(8, Math.min(button.right, right) - width)}px`;
+      menu.style.top = `${Math.max(8, top)}px`;
     };
-    keepOnScreen();
-    window.addEventListener('resize', keepOnScreen);
-    return () => window.removeEventListener('resize', keepOnScreen);
+    place();
+    window.addEventListener('resize', place);
+    document.addEventListener('scroll', place, true);
+    return () => {
+      window.removeEventListener('resize', place);
+      document.removeEventListener('scroll', place, true);
+    };
   }, [open]);
 
   useEffect(() => {
@@ -79,7 +91,6 @@ export function MoreMenu({
   return (
     <div
       ref={rootRef}
-      className="relative"
       onKeyDown={onKeyDown}
       onBlur={(event) => {
         const next = event.relatedTarget;
@@ -89,7 +100,7 @@ export function MoreMenu({
       <button
         ref={toggleRef}
         type="button"
-        className="btn-ghost"
+        className={`btn-ghost ${toggleClassName}`}
         aria-label={label}
         data-testid={testId}
         aria-haspopup="menu"
@@ -101,9 +112,10 @@ export function MoreMenu({
       {open && (
         <div
           ref={menuRef}
+          popover="manual"
           role="menu"
           aria-label={label}
-          className="absolute right-0 z-20 mt-1 grid w-44 max-w-[calc(100vw-1rem)] gap-0.5 rounded-panel border border-edge bg-panel p-1.5 shadow-lg"
+          className="fixed inset-auto m-0 grid w-44 max-w-[calc(100vw-1rem)] gap-0.5 rounded-panel border border-edge bg-panel p-1.5 shadow-lg"
         >
           {items.map((item) => (
             <button

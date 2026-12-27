@@ -15,6 +15,12 @@ const toggleOf = (page: Page, id: string) =>
 const section = (page: Page) => page.getByTestId('row-folder');
 const selectOf = (page: Page) => section(page).getByRole('combobox');
 const fieldOf = (page: Page) => section(page).getByTestId('folder-name');
+const moveButton = (page: Page) => section(page).getByRole('button', { name: /^Move / });
+// Chooses in the select, then presses Move.
+const moveTo = async (page: Page, value: string) => {
+  await selectOf(page).selectOption(value);
+  await moveButton(page).click();
+};
 
 type Sent = { method: string; path: string; body: unknown };
 
@@ -75,7 +81,7 @@ test('filing a deck into a folder closes the popover and returns to its ⋯', as
     'Onboarding',
   ]);
 
-  await selectOf(page).selectOption(FOLDER.onboarding);
+  await moveTo(page, FOLDER.onboarding);
 
   await expect(page.getByTestId('row-menu')).toHaveCount(0);
   await expect(toggleOf(page, DECK.shipSmaller)).toBeFocused();
@@ -88,8 +94,29 @@ test('filing a deck into a folder closes the popover and returns to its ⋯', as
   ]);
   await open(page, DECK.shipSmaller);
   await expect(selectOf(page)).toHaveValue(FOLDER.onboarding);
-  await selectOf(page).selectOption('');
+  await moveTo(page, '');
   await expect.poll(() => server.sent.at(-1)?.body).toEqual({ folderId: null });
+});
+
+test('arrow keys in the select file nothing until Move', async ({ mount, page }) => {
+  const server = await stubFiling(page);
+  await mount(<DecksPage />, route);
+  await open(page, DECK.shipSmaller);
+  await expect(moveButton(page)).toHaveCount(0);
+
+  await selectOf(page).press('ArrowDown');
+  await selectOf(page).press('ArrowDown');
+
+  await expect(selectOf(page)).toHaveValue(FOLDER.onboarding);
+  await expect(moveButton(page)).toHaveAccessibleName('Move Ship smaller to the folder');
+  await settle(page);
+  expect(server.sent).toEqual([]);
+  await expect(page.getByTestId('row-menu')).toBeVisible();
+
+  await moveButton(page).click();
+
+  await expect(page.getByTestId('row-menu')).toHaveCount(0);
+  expect(server.sent.map((each) => each.body)).toEqual([{ folderId: FOLDER.onboarding }]);
 });
 
 test('filing a deck into a new folder makes it first', async ({ mount, page }) => {
@@ -169,7 +196,7 @@ test('a filing that fails leaves the focus on the select', async ({ mount, page 
   await mount(<DecksPage />, route);
   await open(page, DECK.shipSmaller);
 
-  await selectOf(page).selectOption(FOLDER.onboarding);
+  await moveTo(page, FOLDER.onboarding);
 
   await expect(page.getByTestId('decks-move-error')).toHaveText('Folder not found');
   await expect(selectOf(page)).toBeFocused();
