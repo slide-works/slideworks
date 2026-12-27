@@ -1,4 +1,5 @@
 import { languageOf } from '../../../../translations/languages';
+import { PinnedTable } from '../../../PinnedTable';
 import { TRANSLATION_LOG_TALK_TEST_IDS as IDS } from './testIds';
 import type { TranslationLogDelivery, TranslationLogLine, TranslationLogTalkView } from './types';
 
@@ -12,10 +13,10 @@ type TalkTableProps = {
 };
 
 // One talk's lines side by side (C6): #, Time, Slide, Heard, Cleaned, then a column per language in the view's order.
-// Every text is plain text. Long lines wrap; the panel scrolls sideways.
+// Every text is plain text. Long lines wrap; the panel scrolls sideways under a pinned #.
 export function TalkTable({ view, showModels }: TalkTableProps) {
   return (
-    <div className="panel overflow-x-auto">
+    <PinnedTable label="Talk lines" className="panel">
       <table data-testid={IDS.table} className="w-full border-collapse text-meta">
         <thead>
           <tr className="text-left text-ink-muted">
@@ -52,7 +53,7 @@ export function TalkTable({ view, showModels }: TalkTableProps) {
           ))}
         </tbody>
       </table>
-    </div>
+    </PinnedTable>
   );
 }
 
