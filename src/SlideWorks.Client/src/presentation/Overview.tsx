@@ -42,7 +42,8 @@ function verticalNeighbour(tiles: HTMLElement[], from: HTMLElement, direction: 1
 }
 
 // The presenter window's overview grid (O): every slide of the deck, grouped by part, the current one marked; a click
-// or Enter jumps there. Esc or its Close button closes it, and closing twice is harmless.
+// or Enter jumps there. Esc or its Close button closes it, and closing twice is harmless. On a touch screen the page
+// scrolls to the current slide as it opens, so Close stays at the top of the screen.
 export function Overview({ view, current, skipDeepDives, onJump, onClose }: Props) {
   const groups = useMemo(() => groupByPart(view), [view]);
   const root = useRef<HTMLDivElement>(null);
@@ -95,7 +96,7 @@ export function Overview({ view, current, skipDeepDives, onJump, onClose }: Prop
       onKeyDown={moveFocus}
       className="h-full overflow-auto bg-[#0b0f19] p-4 text-[#e6e9f2]"
     >
-      <div className="mb-3 flex flex-wrap items-center gap-2.5 text-[12.5px] text-[#9aa3b8]">
+      <div className="mb-3 flex flex-wrap items-center gap-2.5 text-[12.5px] text-[#9aa3b8] pointer-coarse:min-h-11 pointer-coarse:pr-18">
         <b className="text-sm font-semibold text-[#e6e9f2]">Overview</b>
         <span>
           {[
@@ -112,7 +113,7 @@ export function Overview({ view, current, skipDeepDives, onJump, onClose }: Prop
         <button
           type="button"
           aria-label="Close the overview"
-          className="tap -my-0.5 ml-auto rounded-md bg-white/10 px-2 py-0.5 text-[#e6e9f2] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-[#6ea0ff]"
+          className="tap -my-0.5 ml-auto rounded-md bg-white/10 px-2 py-0.5 text-[#e6e9f2] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-[#6ea0ff] pointer-coarse:fixed pointer-coarse:top-3 pointer-coarse:right-3 pointer-coarse:z-20 pointer-coarse:bg-[#232a3d]"
           onClick={onClose}
         >
           Close

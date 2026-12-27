@@ -29,7 +29,7 @@ export function PollPanelBars({ control }: { control: PollControlView }) {
           <li
             key={position}
             data-testid={pollPanelRowTestId(position)}
-            className="grid grid-cols-[minmax(0,1fr)_minmax(4rem,8rem)_2.5rem] items-center gap-3"
+            className="grid grid-cols-[minmax(0,1fr)_4rem_2.5rem] items-center gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(4rem,8rem)_2.5rem]"
           >
             <span className="min-w-0 wrap-anywhere sm:truncate" title={option}>
               {option}

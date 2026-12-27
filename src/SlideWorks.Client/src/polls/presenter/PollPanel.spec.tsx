@@ -478,6 +478,33 @@ test.describe('on a phone', () => {
     }
     await expectNoSidewaysScroll(page);
   });
+
+  test('PollPanel_OnAPhone_ShouldNotBreakAWordInTwo', async ({ mount, page }) => {
+    const options = [
+      'Kubernetes configuration',
+      'Documentation and onboarding',
+      'Internationalisation',
+      'Observability improvements',
+    ];
+    await mount(panel(hidden({ options })));
+    await fontsLoaded(page);
+
+    for (const option of options) {
+      const broken = await page.getByTitle(option, { exact: true }).evaluate((element) => {
+        const text = element.firstChild as Text;
+        return [...text.data.matchAll(/\S+/g)]
+          .filter((word) => {
+            const range = document.createRange();
+            range.setStart(text, word.index);
+            range.setEnd(text, word.index + word[0].length);
+            return range.getClientRects().length > 1;
+          })
+          .map((word) => word[0]);
+      });
+      expect(broken).toEqual([]);
+    }
+    await expectNoSidewaysScroll(page);
+  });
 });
 
 for (const width of [640, 1280]) {

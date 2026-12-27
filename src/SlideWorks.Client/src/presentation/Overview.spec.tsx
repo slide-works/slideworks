@@ -225,34 +225,55 @@ test('Overview_WhenNoDeepDives_ShouldLeaveTheCountOut', async ({ mount, page }) 
 test.describe('on a touch screen', () => {
   test.use(PHONE);
 
-  // In the presenter window itself, which is what gives the focus back.
-  test('Overview_WhenCloseIsTapped_ShouldCloseAndReturnTheFocus', async ({ mount, page }) => {
-    const view = presenterView();
-    await stubDeckHub(page, {
-      presentation: {
-        state: presentationState({ timer: { state: 'paused', elapsedMs: 760000 } }),
-      },
-    });
-    await stubApi(page, {
-      '/api/me': { json: me },
-      [`/api/decks/${view.id}/presenter`]: { json: view },
-    });
-    await mount(<AppRoutes />, {
-      hooksConfig: { route: `/decks/${view.id}/present?window=1` },
-    });
-    const tool = page.getByTestId('presenter-tool-overview');
-    await tool.tap();
-    await expect(page.getByTestId('overview')).toBeVisible();
-    await expect(page.getByText('Esc or O to close')).toBeHidden();
-    const close = page.getByRole('button', { name: 'Close the overview' });
-    await expectTouchSize(close);
-    await expectNoSidewaysScroll(page);
+  // In the presenter window itself, which is what gives the focus back. A tap scrolls to what it taps, so the test
+  // looks first at what is on screen as the overview opens.
+  for (const [width, height, slide] of [
+    [360, 740, 2],
+    [740, 360, 15],
+    [820, 1180, 2],
+  ]) {
+    test(`Overview_WhenCloseIsTapped_ShouldCloseAndReturnTheFocus at ${width}x${height}`, async ({
+      mount,
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      const view = presenterView();
+      await stubDeckHub(page, {
+        presentation: {
+          state: presentationState({ slide, timer: { state: 'paused', elapsedMs: 760000 } }),
+        },
+      });
+      await stubApi(page, {
+        '/api/me': { json: me },
+        [`/api/decks/${view.id}/presenter`]: { json: view },
+      });
+      await mount(<AppRoutes />, {
+        hooksConfig: { route: `/decks/${view.id}/present?window=1` },
+      });
+      const tool = page.getByTestId('presenter-tool-overview');
+      await tool.tap();
+      await expect(page.getByTestId(`overview-slide-${slide}`)).toBeFocused();
+      await expect(page.getByText('Esc or O to close')).toBeHidden();
+      const close = page.getByRole('button', { name: 'Close the overview' });
+      await expect(close).toBeInViewport({ ratio: 1 });
+      // Nothing is drawn over it.
+      expect(
+        await close.evaluate((button) => {
+          const box = button.getBoundingClientRect();
+          return button.contains(
+            document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2),
+          );
+        }),
+      ).toBe(true);
+      await expectTouchSize(close);
+      await expectNoSidewaysScroll(page);
 
-    await close.tap();
+      await close.tap();
 
-    await expect(page.getByTestId('overview')).toHaveCount(0);
-    await expect(tool).toBeFocused();
-  });
+      await expect(page.getByTestId('overview')).toHaveCount(0);
+      await expect(tool).toBeFocused();
+    });
+  }
 });
 
 test('Overview_WithAMouse_ShouldShowTheKeyHintBesideClose', async ({ mount, page }) => {
