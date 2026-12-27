@@ -16,6 +16,7 @@ import { SubtitleCorrections } from './deck/corrections/SubtitleCorrections';
 import { SlideDialog } from './deck/SlideDialog';
 import { SlideGrid } from './deck/SlideGrid';
 import { useSlideChecks, type Measure } from './deck/useSlideChecks';
+import { QuizResultsLink } from './quizResults/QuizResultsLink';
 import { measureSlide } from '../checks/measureSlide';
 
 type Load =
@@ -209,6 +210,7 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
         onDeleted={onDeleted}
         onTalkLengthSaved={() => void read()}
       />
+      {view.canEdit && <QuizResultsLink key={view.id} deckId={view.id} />}
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_18rem]">
         <SlideGrid
           view={view}
