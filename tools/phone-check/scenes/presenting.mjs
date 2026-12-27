@@ -37,11 +37,15 @@ export default [
   {
     name: 'remote-pick',
     async run(t) {
-      // A talk shows here once a presenter's screen or a remote has joined it.
-      await t.live.remote();
+      // A talk is listed only while a presenter window of it is connected: a remote or a guest's phone does not count.
+      await t.live.start();
+      const laptop = await t.open(PEOPLE.presenter);
+      await laptop.goto(`${t.base}/decks/${t.data.live}/present?window=1`);
+      await laptop.getByTestId('presenter-page').waitFor();
       await t.go('/remote');
-      await t.id('remote-pick').waitFor();
+      await t.id('remote-live-card').first().waitFor();
       await t.shot('', { full: true });
+      await laptop.context().close();
     },
   },
   {

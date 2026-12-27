@@ -52,7 +52,10 @@ export default [
       await t.id('present-menu').click();
       await t.page.getByRole('menu').waitFor();
       await t.shot('');
-      await t.id('present-menu-phone').click();
+      // A computer's menu offers the QR code; once phones are told apart, a phone's menu has no such item.
+      const qr = t.id('present-menu-phone');
+      if (!(await qr.count())) return;
+      await qr.click();
       await t.page.getByRole('dialog').waitFor();
       await t.shot('phone');
     },
