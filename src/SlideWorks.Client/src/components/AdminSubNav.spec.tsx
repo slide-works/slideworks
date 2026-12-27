@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import { me } from '../test-support/fixtures/screens';
+import { PHONE, expectNoSidewaysScroll, fontsLoaded } from '../test-support/phone';
 import { stubApi } from '../test-support/stubApi';
 import { AdminSubNav } from './AdminSubNav';
 
@@ -47,4 +48,33 @@ test('AdminSubNav_WhenOnTheTeamDirectory_ShouldMarkItsLinkOnly', async ({ mount,
   await expect(directory).toHaveAttribute('href', '/admin/directory');
   await expect(directory).toHaveAttribute('aria-current', 'page');
   await expect(nav(page).locator('[aria-current]')).toHaveCount(1);
+});
+
+test.describe('on a phone', () => {
+  test.use(PHONE);
+
+  test('AdminLinks_OnAPhone_ShouldStayOnOneRow', async ({ mount, page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await stubApi(page, { '/api/me': { json: { ...me, isAdmin: true, pendingRequests: 12 } } });
+    // Padded, as on the admin pages.
+    await mount(
+      <div className="p-4">
+        <AdminSubNav />
+      </div>,
+      { hooksConfig: { route: '/admin/directory' } },
+    );
+    await expect(nav(page).getByRole('link', { name: 'People (12 waiting)' })).toBeAttached();
+    await fontsLoaded(page);
+
+    const tops = await nav(page)
+      .getByRole('link')
+      .evaluateAll((links) => links.map((link) => Math.round(link.getBoundingClientRect().top)));
+    expect(new Set(tops).size).toBe(1);
+    const sideways = await nav(page).evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(sideways).toBeGreaterThan(0);
+    await expect(nav(page).getByRole('link', { name: 'Team directory' })).toBeInViewport({
+      ratio: 1,
+    });
+    await expectNoSidewaysScroll(page);
+  });
 });

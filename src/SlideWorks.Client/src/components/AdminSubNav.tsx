@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react';
-import { NavLink } from 'react-router-dom';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { NavLink, useLocation } from 'react-router-dom';
 import { api } from '../api/client';
 import type { MeView } from '../api/types';
 
 const LINK =
-  'rounded-md border px-2.5 py-1 text-meta font-medium no-underline aria-[current=page]:border-edge aria-[current=page]:bg-panel aria-[current=page]:font-semibold aria-[current=page]:text-ink';
+  'shrink-0 whitespace-nowrap rounded-md border px-2.5 py-1 text-meta font-medium no-underline aria-[current=page]:border-edge aria-[current=page]:bg-panel aria-[current=page]:font-semibold aria-[current=page]:text-ink';
 
 // The row at the top of every admin page (SW-943 D7): People · Translations · Team directory, the current one marked. People carries
 // the count of waiting requests from GET /api/me, as the top bar's Admin link does.
@@ -23,8 +23,25 @@ export function AdminSubNav() {
     };
   }, []);
 
+  const rowRef = useRef<HTMLElement>(null);
+  const { pathname } = useLocation();
+  // On a phone the row scrolls sideways: bring the current link into it, without moving the page.
+  useLayoutEffect(() => {
+    const row = rowRef.current!;
+    const link = row.querySelector('[aria-current="page"]');
+    if (link === null) return;
+    const seen = row.getBoundingClientRect();
+    const box = link.getBoundingClientRect();
+    if (box.right > seen.right) row.scrollLeft += box.right - seen.right + 2;
+    else if (box.left < seen.left) row.scrollLeft -= seen.left - box.left + 2;
+  }, [pathname, waiting]);
+
   return (
-    <nav aria-label="Admin" className="flex flex-wrap items-center gap-1">
+    <nav
+      ref={rowRef}
+      aria-label="Admin"
+      className="flex min-w-0 flex-wrap items-center gap-1 max-sm:-m-0.5 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:p-0.5 pointer-coarse:-m-0.5 pointer-coarse:flex-nowrap pointer-coarse:overflow-x-auto pointer-coarse:p-0.5"
+    >
       <span className="mr-1.5 text-[11px] font-semibold tracking-widest text-ink-faint uppercase">
         Admin
       </span>
