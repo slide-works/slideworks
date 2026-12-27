@@ -96,6 +96,17 @@ public class QuizEditTests : PollTestFixture
                 new { correct = new[] { 1, 2, 1 } }, $"{PLAYED}the kind of quiz.questions[1]{STILL_ALLOWED}"),
             (Slots(root => Questions(root)[1]!["leaderboard"] = false), null, $"{PLAYED}the leaderboard of quiz.questions[1]{STILL_ALLOWED}"),
             (Slots(), new { scoring = "accuracy" }, $"{PLAYED}quiz.scoring{STILL_ALLOWED}"),
+            // Answers are stored by position, so a new order is refused even with the key moved to match.
+            (Slots(root => Swap(Questions(root), 0, 1)), new { correct = new[] { 2, 1, 1 } },
+                $"{PLAYED}the order of the questions (quiz.questions[0] now holds what quiz.questions[1] had){STILL_ALLOWED}"),
+            (Slots(root => Swap(Questions(root)[0]!["options"]!.AsArray(), 0, 1)), new { correct = new[] { 2, 2, 1 } },
+                $"{PLAYED}the order of the options of quiz.questions[0] (options[0] now holds what options[1] had){STILL_ALLOWED}"),
+            (Slots(root =>
+            {
+                Swap(Questions(root), 0, 2);
+                Questions(root)[2]!["options"]![0] = "The lead";
+            }), new { correct = new[] { 1, 2, 1 } },
+                $"{PLAYED}the order of the questions (quiz.questions[0] now holds what quiz.questions[2] had){STILL_ALLOWED}"),
         };
 
         foreach (var (slots, settings, error) in refused)
@@ -119,7 +130,7 @@ public class QuizEditTests : PollTestFixture
         var quiz = await CreateAsync();
         var run = await Quiz.RunAsync(quiz.SlideId, quiz.SessionId);
         var round = open ? await Quiz.OpenAsync(run, 1) : await Quiz.ScheduledAsync(run, 1, Clock.GetUtcNow().AddSeconds(3));
-        const string Refusal = "poll_open: the quiz is being played, so nothing on the slide can change while question 1 is on; try again when the presenter has closed it";
+        const string Refusal = "poll_open: the quiz is being played, so nothing on the slide can change while question 1 is on; try again when the presenter has closed it; set_notes and move_slide still work";
 
         (await quiz.EditAsync(Slots(root => root["title"] = TITLE))).ShouldBe(Refusal);
         await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
@@ -130,6 +141,57 @@ public class QuizEditTests : PollTestFixture
         await Quiz.CloseAsync(round.Id);
         (await quiz.EditAsync(Slots(root => root["title"] = TITLE))).ShouldBeNull();
         await SlideCalls.OkAsync(agent, "delete_slide", new { deck = quiz.Deck, slide = LiveQuestion.SLIDE });
+    }
+
+    // Two questions with one text are told apart by their options.
+    [Test]
+    public async Task Update_WhenPlayedQuestionsShareAText_ShouldStillRefuseASwap()
+    {
+        const string Twins = """
+            {"title":"Twins","questions":[
+              {"question":"Which is right?","options":["North","South"]},
+              {"question":"Which is right?","options":["East","West"]},
+              {"question":"Who is paged first?","options":["The primary","The manager"]}]}
+            """;
+        var quiz = await CreateAsync();
+        await Quiz.QuizAsync(quiz.SlideId, slotsJson: Twins);
+        await PlayAsync(quiz);
+        var slots = JsonNode.Parse(Twins)!;
+        Swap(Questions(slots), 0, 1);
+
+        (await EditAsync(quiz, slots.ToJsonString(), new { correct = new[] { 1, 2, 1 } }))
+            .ShouldBe($"{PLAYED}the order of the questions (quiz.questions[0] now holds what quiz.questions[1] had){STILL_ALLOWED}");
+        var reworded = JsonNode.Parse(Twins)!;
+        Questions(reworded)[1]!["question"] = "Which one is right?";
+        (await EditAsync(quiz, reworded.ToJsonString(), new { correct = new[] { 1, 2, 1 } })).ShouldBeNull();
+    }
+
+    // A translation is keyed by position, so it stays allowed while a question is on, as with a poll.
+    [Test]
+    public async Task TranslateSlides_WhenAQuestionIsOn_ShouldKeepEveryOptionInItsPlace()
+    {
+        var quiz = await CreateAsync();
+        await Quiz.OpenAsync(await Quiz.RunAsync(quiz.SlideId, quiz.SessionId), 1);
+        await new TranslationRowSeed(Factory.Services).SettingsAsync(quiz.Deck, true, "en", "th");
+        await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
+        var before = (await SlideCalls.SlidesAsync(agent, quiz.Deck))[LiveQuestion.SLIDE - 1];
+        object Call(long revision, string path) => new
+        {
+            deck = quiz.Deck,
+            language = "th",
+            slides = new[] { new { slide = LiveQuestion.SLIDE, revision, lines = new Dictionary<string, string> { [path] = "ผู้จัดการ" } } },
+        };
+
+        (await SlideCalls.ErrorAsync(agent, "translate_slides", Call(before.GetProperty("revision").GetInt64(), "/questions/0/options/3")))
+            .ShouldContain("/questions/0/options/3 is not a line on this slide");
+        await SlideCalls.OkAsync(agent, "translate_slides", Call(before.GetProperty("revision").GetInt64(), "/questions/0/options/0"));
+
+        var after = (await SlideCalls.SlidesAsync(agent, quiz.Deck))[LiveQuestion.SLIDE - 1];
+        after.GetProperty("slots").GetRawText().ShouldBe(before.GetProperty("slots").GetRawText());
+        var lines = (await SlideCalls.OkAsync(agent, "get_deck", new { deck = quiz.Deck, language = "th" }))
+            .GetProperty("slides")[LiveQuestion.SLIDE - 1].GetRawText();
+        lines.ShouldContain("/questions/0/options/2");
+        lines.ShouldNotContain("/questions/0/options/3");
     }
 
     [Test]
@@ -227,6 +289,13 @@ public class QuizEditTests : PollTestFixture
         var root = JsonNode.Parse(QuizRowSeed.SLOTS)!;
         change?.Invoke(root);
         return root.ToJsonString();
+    }
+
+    private static void Swap(JsonArray list, int first, int second)
+    {
+        var (one, two) = (list[first]!.DeepClone(), list[second]!.DeepClone());
+        list[first] = two;
+        list[second] = one;
     }
 
     private static JsonArray Questions(JsonNode root) => root["questions"]!.AsArray();

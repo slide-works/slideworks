@@ -3,6 +3,7 @@ using Agoda.IoC.Core;
 using Microsoft.EntityFrameworkCore;
 using SlideWorks.Core.Polls;
 using SlideWorks.Core.Polls.Quiz;
+using SlideWorks.Core.Slides;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Polls;
 using SlideWorks.WebApi.Features.Polls.Data;
@@ -14,7 +15,7 @@ namespace SlideWorks.WebApi.Features.Quiz;
 
 // What a slide write must keep true of a quiz (C6), and where its settings are stored: the Quiz column of the slide's Poll
 // row, never its slots. While a round of the quiz is scheduled or open in the deck's live session nothing on the slide can
-// change; once a round of it has opened, an edit may only reword. Every check throws before the caller writes anything and
+// change; once a round of it has opened, an edit may only reword, leaving every question and option in its place. Every check throws before the caller writes anything and
 // runs under poll:<id>, which every write of a round holds, after the caller's deck:<id>. Per request, because it uses the
 // database.
 [RegisterPerRequest]
@@ -89,7 +90,8 @@ public class QuizEdits(AppDbContext db, PollReader reader, PollRows rows, QuizRo
 
         var slots = SlideJson.ForStorage(newSlots);
         var content = QuizContent.Of(slots);
-        var given = QuizDrafts.Read(quiz);
+        var errors = new SlotValidation();
+        var given = QuizDrafts.Read(quiz, errors);
         // A slide without settings was never this quiz, so it has no old questions to keep.
         var old = current is null ? null : QuizContent.Of(slide.SlotsJson);
         if (played && old is not null)
@@ -97,12 +99,7 @@ public class QuizEdits(AppDbContext db, PollReader reader, PollRows rows, QuizRo
             RefuseMoreThanRewording(old, content, current!.Scoring, given.Scoring ?? current.Scoring);
         }
 
-        if (old is not null && given.Correct is null && QuestionsChanged(old, content))
-        {
-            throw new BadRequestException(QuizDrafts.CORRECT_AGAIN);
-        }
-
-        var settings = QuizDrafts.Merge(current, given, content);
+        var settings = QuizDrafts.Merge(current, given, content, old is not null && QuestionsChanged(old, content), errors);
         var changed = !was || slots != slide.SlotsJson || settings.ToJson() != current?.ToJson();
         return new QuizSlideEdit(settings, Leaves: false, Announce: changed && live is not null);
     }
@@ -163,7 +160,7 @@ public class QuizEdits(AppDbContext db, PollReader reader, PollRows rows, QuizRo
         if (await quizRounds.UnclosedAsync(session) is { } round && round.SlideId == slideId)
         {
             throw new ConflictException(
-                $"{PollEdits.POLL_OPEN}: the quiz is being played, so {what} while question {round.Question} is on; try again when the presenter has closed it");
+                $"{PollEdits.POLL_OPEN}: the quiz is being played, so {what} while question {round.Question} is on; try again when the presenter has closed it; set_notes and move_slide still work");
         }
     }
 
@@ -174,6 +171,7 @@ public class QuizEdits(AppDbContext db, PollReader reader, PollRows rows, QuizRo
             throw Played($"the number of questions (it has {was.Questions.Count})");
         }
 
+        RefuseANewOrder(was, now);
         for (var index = 0; index < was.Questions.Count; index++)
         {
             var (before, after) = (was.Questions[index], now.Questions[index]);
@@ -199,6 +197,33 @@ public class QuizEdits(AppDbContext db, PollReader reader, PollRows rows, QuizRo
             throw Played("quiz.scoring");
         }
     }
+
+    // Answers are stored by question and option position, so neither can take a place another had, by the rule polls use
+    // (TextPlaces). A question is compared with its options, since two may share a text, and by its text alone when no
+    // other question has it, so that rewording an option doesn't hide a move.
+    private static void RefuseANewOrder(QuizContent was, QuizContent now)
+    {
+        var texts = was.Questions.Select(q => q.Question).ToList();
+        var shared = texts.GroupBy(t => t.Trim(), StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1)
+            .Select(g => g.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var own = now.Questions.Select((q, index) => shared.Contains(q.Question.Trim()) ? texts[index] : q.Question).ToList();
+        if ((TextPlaces.FirstMoved(was.Questions.Select(Whole).ToList(), now.Questions.Select(Whole).ToList())
+            ?? TextPlaces.FirstMoved(texts, own)) is var (question, from))
+        {
+            throw Played($"the order of the questions (quiz.questions[{question}] now holds what quiz.questions[{from}] had)");
+        }
+
+        for (var index = 0; index < was.Questions.Count; index++)
+        {
+            if (TextPlaces.FirstMoved(was.Questions[index].Options, now.Questions[index].Options) is var (option, taken))
+            {
+                throw Played($"the order of the options of quiz.questions[{index}] (options[{option}] now holds what options[{taken}] had)");
+            }
+        }
+    }
+
+    private static string Whole(QuizQuestion question)
+        => string.Join('\u001f', question.Options.Prepend(question.Question).Select(text => text.Trim()));
 
     private static ConflictException Played(string what)
         => new($"{PollEdits.POLL_OPEN}: the quiz is being played, so {what} can't change; you can still reword, and change quiz.correct, quiz.limit and quiz.opens");

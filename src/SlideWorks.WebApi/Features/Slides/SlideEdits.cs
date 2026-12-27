@@ -81,7 +81,11 @@ public class SlideEdits(
                 && slide.Surface == SlideChecks.SurfaceToStore(template, slide.Layout, null);
             var kept = autoFilled ? null : slide.Surface;
             var surface = request.Surface is { } given ? given.Value : kept;
-            var definition = await SlideChecks.ValidateAsync(drafts.Over(images), deck.Id, template, layout, slots, surface);
+            var (definition, report) = await SlideChecks.ReportAsync(drafts.Over(images), deck.Id, template, layout, slots, surface);
+            if (!report.IsValid)
+            {
+                throw new BadRequestException(QuizDrafts.WithSlotErrors(slide.Layout, layout, slots, request.Quiz, report.Errors));
+            }
             SlideChecks.CheckPart(request.Part, DeckParts.Read(deck).Count);
             // After every check of the slide itself. A layout an open round already refuses is turned away before anything is
             // copied. The round's full check comes after the copy, because it takes the lock that answers wait for; a refusal

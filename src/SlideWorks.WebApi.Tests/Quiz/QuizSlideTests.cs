@@ -65,6 +65,65 @@ public class QuizSlideTests : ApiTestFixture
         (await SlideCalls.SlidesAsync(agent, deck)).ShouldBeEmpty();
     }
 
+    [Test]
+    public async Task Add_WhenTheQuizObjectHasSeveralMistakes_ShouldListThemAll()
+    {
+        await using var agent = await AgentAsync();
+        var deck = await DeckSeed.CreateDeckAsync(agent);
+        using var slots = JsonDocument.Parse(QuizRowSeed.SLOTS);
+
+        var error = await SlideCalls.ErrorAsync(agent, "add_slide", new
+        {
+            deck,
+            layout = "quiz",
+            slots = slots.RootElement,
+            quiz = new { scoring = "fast", limit = 1, opens = "later", correct = new[] { 4, 3, 1 } },
+        });
+
+        error.ShouldBe("quiz.scoring: must be one of 'speed', 'accuracy'; quiz.limit: must be 5 to 600 seconds; "
+            + "quiz.opens: must be one of 'onArrival', 'manual'; quiz.correct[0]: must be 1 to 3; quiz.correct[1]: must be 1 to 2");
+    }
+
+    [Test]
+    public async Task Write_WhenTheSlotsAndTheQuizObjectAreWrong_ShouldListBoth()
+    {
+        await using var agent = await AgentAsync();
+        var deck = await DeckSeed.CreateDeckAsync(agent);
+        var slots = new { questions = new object[] { new { question = "Ready?", options = new[] { "Yes", "No" }, correct = 1 } } };
+        const string Expected = "quiz.questions[0].correct: unknown field; correct answers never go in slots: send them in the quiz argument, as quiz.correct; "
+            + "quiz.title: required; quiz.limit: must be 5 to 600 seconds; quiz.correct[0]: must be 1 to 2";
+        var quiz = new { limit = 1, correct = new[] { 3 } };
+
+        var added = await SlideCalls.ErrorAsync(agent, "add_slide", new { deck, layout = "quiz", slots, quiz });
+        var batch = await SlideCalls.OkAsync(agent, "add_slides", new { deck, slides = new[] { new { layout = "quiz", slots, quiz } } });
+        await AddQuizAsync(agent, deck, new { correct = CORRECT });
+        var revision = (await SlideCalls.SlidesAsync(agent, deck))[0].GetProperty("revision").GetInt64();
+        var updated = await SlideCalls.ErrorAsync(agent, "update_slide", new { deck, slide = 1, revision, slots, quiz });
+
+        foreach (var error in new[] { added, batch.GetProperty("slides")[0].GetProperty("error").GetString()!, updated })
+        {
+            error.Split("; ").Order(StringComparer.Ordinal).ShouldBe(Expected.Split("; ").Order(StringComparer.Ordinal));
+        }
+    }
+
+    [Test]
+    public async Task Add_WhenThereAreMoreThanTwentyMistakes_ShouldSayHowManyMore()
+    {
+        await using var agent = await AgentAsync();
+        var deck = await DeckSeed.CreateDeckAsync(agent);
+        var slots = new
+        {
+            title = "On-call basics",
+            questions = Enumerable.Range(1, 20).Select(n => new { question = $"Question {n}?", options = new[] { "Yes", "No" } }),
+        };
+
+        var error = await SlideCalls.ErrorAsync(agent, "add_slide",
+            new { deck, layout = "quiz", slots, quiz = new { limit = 1, correct = Enumerable.Repeat(3, 20) } });
+
+        error.Split("; ").Length.ShouldBe(21);
+        error.ShouldEndWith("…and 1 more");
+    }
+
     [TestCase("speed", 20)]
     [TestCase("accuracy", 60)]
     public async Task Add_WhenAccuracy_ShouldGetSixtySeconds(string scoring, int limit)

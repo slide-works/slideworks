@@ -1,6 +1,7 @@
 using System.Text.Json;
 using SlideWorks.Core.Slides;
 using SlideWorks.WebApi.Features.Images;
+using SlideWorks.WebApi.Features.Quiz;
 using SlideWorks.WebApi.Features.Templates;
 using SlideWorks.WebApi.Infrastructure;
 
@@ -59,7 +60,7 @@ public static class SlideChecks
         var result = SlideValidator.Validate(definition, slots, template.FitWidths, surface);
         if (!result.IsValid)
         {
-            return (definition, result);
+            return (definition, result with { Errors = QuizDrafts.SayWhereCorrectGoes(result.Errors) });
         }
 
         var missing = new List<string>();

@@ -70,7 +70,11 @@ public class SlideCommands(
 
                 // Checked inside the transaction, against the template the deck has now. A refusal rolls the revision back.
                 template = await templates.ForDeckAsync(deck, CancellationToken.None);
-                var definition = await SlideChecks.ValidateAsync(drafts.Over(images), deck.Id, template, request.Layout, slots, request.Surface);
+                var (definition, report) = await SlideChecks.ReportAsync(drafts.Over(images), deck.Id, template, request.Layout, slots, request.Surface);
+                if (!report.IsValid)
+                {
+                    throw new BadRequestException(QuizDrafts.WithSlotErrors(null, request.Layout, slots, request.Quiz, report.Errors));
+                }
                 var pollSettings = ResolvePoll(request.Layout, slots, request.Poll);
                 quiz = QuizDrafts.ForNewSlide(request.Layout, slots, request.Quiz);
                 if (request.Notes is { Length: > SlideChecks.NOTES_MAX_LENGTH })
@@ -239,7 +243,7 @@ public class SlideCommands(
             var (definition, result) = await SlideChecks.ReportAsync(drafts.Over(images), deckId, template, draft.Layout, draft.Slots, draft.Surface);
             if (!result.IsValid)
             {
-                return new PreparedSlide(index, draft, 0, result.Regions, result.Error);
+                return new PreparedSlide(index, draft, 0, result.Regions, QuizDrafts.WithSlotErrors(null, draft.Layout, draft.Slots, draft.Quiz, result.Errors));
             }
 
             var pollSettings = ResolvePoll(draft.Layout, draft.Slots, draft.Poll);
