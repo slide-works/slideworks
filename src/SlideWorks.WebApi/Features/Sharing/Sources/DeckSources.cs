@@ -58,6 +58,10 @@ public class DeckSources(AppDbContext db, IGroupMembership membership) : IDeckSo
         return Giving(Of(deckId), normalized).AnyAsync(_ => !db.Decks.Any(d => d.Id == deckId && mine.Contains(d.OwnerId)));
     }
 
+    public async Task<bool> IsInLibraryAsync(string deckId, Guid userId, string? email)
+        => await db.Decks.AnyAsync(d => d.Id == deckId && d.OwnerId == userId)
+            || (!string.IsNullOrWhiteSpace(email) && await IsNamedToAsync(deckId, email));
+
     public async Task<DeckReach?> ThroughParentAsync(string deckId)
     {
         var family = (await FamiliesAsync([deckId])).SingleOrDefault();

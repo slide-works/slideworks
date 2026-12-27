@@ -377,15 +377,19 @@ public class TemplateAssets(
     private async Task<bool> MayViewADeckOnAsync(string templateId, string? email, string? guestId)
     {
         var onTemplate = db.Decks.AsNoTracking().Where(d => d.Template == templateId);
-        if (await sources.AnyOpenToAsync(onTemplate, email))
+        var presenterId = currentActor.PresenterId;
+        if ((presenterId != null && await onTemplate.AnyAsync(d => d.OwnerId == presenterId))
+            || await sources.AnyOpenToAsync(onTemplate, email))
         {
             return true;
         }
-        var decks = await onTemplate.Select(d => new { d.Id, d.OwnerId }).ToListAsync();
-        var deckIds = decks.Select(d => d.Id).ToList();
-        return decks.Exists(d => d.OwnerId == currentActor.PresenterId)
-            || deckIds.Exists(renderSessions.AllowsImagesOf)
-            || (guestId is not null && await audienceSessions.AnyLiveAsync(deckIds));
+        // Only these two ask about each deck, so the ids are read only for a request that could pass one of them.
+        if (!renderSessions.CarriesToken && guestId is null)
+        {
+            return false;
+        }
+        var deckIds = await onTemplate.Select(d => d.Id).ToListAsync();
+        return deckIds.Exists(renderSessions.AllowsImagesOf) || (guestId is not null && await audienceSessions.AnyLiveAsync(deckIds));
     }
 
     private static StoredAsset ViewOf(TemplateAsset asset)

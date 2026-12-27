@@ -480,7 +480,7 @@ public class SharingService(
         {
             return null;
         }
-        var told = parent.OwnerId == deck.OwnerId || await sources.IsNamedToAsync(parent.Id, ownerEmail);
+        var told = await sources.IsInLibraryAsync(parent.Id, deck.OwnerId, ownerEmail);
         return new SharingInsideView(told ? parent.Title : null, through.ToSummary());
     }
 

@@ -138,6 +138,8 @@ public class MoveDeckRaceTests : ApiTestFixture
 
         public Task<bool> IsNamedToAsync(string deckId, string email) => inner.IsNamedToAsync(deckId, email);
 
+        public Task<bool> IsInLibraryAsync(string deckId, Guid userId, string? email) => inner.IsInLibraryAsync(deckId, userId, email);
+
         public Task<DeckReach?> ThroughParentAsync(string deckId) => inner.ThroughParentAsync(deckId);
     }
 }

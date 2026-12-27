@@ -137,6 +137,24 @@ public class FamilySourceQueryTests : ApiTestFixture
         toAStranger.ShouldBe(level == DeckSharing.Link);
     }
 
+    [TestCase(null)]
+    [TestCase("")]
+    [TestCase("   ")]
+    public async Task IsInLibrary_WhenTheEmailIsBlank_ShouldCountOnlyTheOwner(string? email)
+    {
+        var (deck, _, _) = await ListedDeckAsync(TestUser.Sam, DeckSharing.Named);
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var sources = scope.ServiceProvider.GetRequiredService<IDeckSources>();
+        var owner = await db.Decks.Where(d => d.Id == deck).Select(d => d.OwnerId).SingleAsync();
+
+        var owners = await sources.IsInLibraryAsync(deck, owner, email);
+        var anyoneElses = await sources.IsInLibraryAsync(deck, Guid.NewGuid(), email);
+
+        owners.ShouldBeTrue();
+        anyoneElses.ShouldBeFalse();
+    }
+
     // A deck of Sam's, inside a parent of Sam's or of another person's when a parent level is given. Each of the two lists
     // one person and one team of its own.
     private async Task<Family> SeedAsync(DeckSharing level, DeckSharing? parentLevel, bool foreign, Trash trash)

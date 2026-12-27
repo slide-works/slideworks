@@ -106,8 +106,7 @@ public class DeckQueries(
         var reach = (await sources.ReachAsync([deck.Id])).GetValueOrDefault(deck.Id) ?? throw new NotFoundException(DeckReader.NOT_FOUND);
         // A parent in Trash isn't read, so the deck inside it stands as top level.
         var parent = await db.Decks.AsNoTracking().Where(d => d.Id == deck.ParentId).Select(d => new { d.Id, d.OwnerId }).SingleOrDefaultAsync();
-        var hasParent = parent != null
-            && (parent.OwnerId == presenterId || (!string.IsNullOrWhiteSpace(actor.Email) && await sources.IsNamedToAsync(parent.Id, actor.Email)));
+        var hasParent = parent != null && await sources.IsInLibraryAsync(parent.Id, presenterId, actor.Email);
         var isOwner = deck.OwnerId == presenterId;
         var viewerCount = await db.DeckViewers.AsNoTracking().CountAsync(v => v.DeckId == deck.Id);
         var teamCount = await ListedTeams().CountAsync(g => g.DeckId == deck.Id);

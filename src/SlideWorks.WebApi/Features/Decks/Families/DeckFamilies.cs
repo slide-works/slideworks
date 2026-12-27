@@ -95,7 +95,7 @@ public class DeckFamilies(AppDbContext db, ICurrentActor actor, IDeckAccess acce
             }
 
             // set_parent's "none" for a deck in no parent writes nothing.
-            if (target is null && (current != null || !followFamily) && await InLibraryAsync(deck, me))
+            if (target is null && (current != null || !followFamily) && await sources.IsInLibraryAsync(deck.Id, me, actor.Email))
             {
                 var folder = followFamily ? await FamilyFolderAsync(current!, me, previousFolderId) : folderId;
                 await PlaceAsync(me, deckId, folder);
@@ -132,19 +132,14 @@ public class DeckFamilies(AppDbContext db, ICurrentActor actor, IDeckAccess acce
         var above = target.ParentId is null ? null : await db.Decks.AsNoTracking().SingleOrDefaultAsync(d => d.Id == target.ParentId);
         if (above != null)
         {
-            var told = target.OwnerId == me || await InLibraryAsync(above, me);
+            var told = target.OwnerId == me || await sources.IsInLibraryAsync(above.Id, me, actor.Email);
             throw new ConflictException(told ? AlreadyInside(target.Title) : CantPutInside(target.Title));
         }
     }
 
-    // In the caller's library (C2): they own it, or it is shared with them by name.
-    private async Task<bool> InLibraryAsync(Deck deck, Guid me)
-        => deck.OwnerId == me
-            || (!string.IsNullOrWhiteSpace(actor.Email) && await sources.IsNamedToAsync(deck.Id, actor.Email));
-
     // The folder the family was in for the caller; out of a parent hidden from them, the deck's own stored one.
     private async Task<string?> FamilyFolderAsync(Deck parent, Guid me, string? ownFolderId)
-        => await InLibraryAsync(parent, me) ? await StoredFolderAsync(me, parent.Id) : ownFolderId;
+        => await sources.IsInLibraryAsync(parent.Id, me, actor.Email) ? await StoredFolderAsync(me, parent.Id) : ownFolderId;
 
     // The caller's stored folder for a deck while it is live, else null.
     private Task<string?> StoredFolderAsync(Guid me, string deckId)

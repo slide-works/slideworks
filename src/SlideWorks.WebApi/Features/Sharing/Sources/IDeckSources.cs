@@ -27,6 +27,10 @@ public interface IDeckSources
     // Whether NamedToAsync would answer this deck, asked of its sources alone.
     Task<bool> IsNamedToAsync(string deckId, string email);
 
+    // Whether the deck is in this person's library (C2): a live deck they own, or one NamedToAsync would answer for their
+    // email. A blank email is named nowhere, and holding a link isn't enough.
+    Task<bool> IsInLibraryAsync(string deckId, Guid userId, string? email);
+
     // The live parent's part of the reach alone, or null when there is no live parent or that part gives nobody anything.
     Task<DeckReach?> ThroughParentAsync(string deckId);
 }

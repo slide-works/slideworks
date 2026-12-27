@@ -14,7 +14,7 @@ namespace SlideWorks.WebApi.Features.Decks.Folders;
 // reads to what it writes, so two requests at once can't take the same name, pass the limit or add the same placement
 // twice. Nobody else sees any of it, so there is no activity entry and no event.
 [RegisterPerRequest(For = typeof(IDeckFolders))]
-public class DeckFolders(AppDbContext db, ICurrentActor actor, IDeckAccess access, IDeckSources sources, TimeProvider clock) : IDeckFolders
+public class DeckFolders(AppDbContext db, ICurrentActor actor, IDeckSources sources, TimeProvider clock) : IDeckFolders
 {
     public const int MAX_FOLDERS = 100;
 
@@ -101,14 +101,9 @@ public class DeckFolders(AppDbContext db, ICurrentActor actor, IDeckAccess acces
 
     private Task LockAsync(Guid userId) => db.LockAsync($"folders:{userId}");
 
-    // In the caller's library (C2): their own, or shared with them by name, a team or a parent of theirs. A link isn't enough.
-    private async Task<bool> InLibraryAsync(string deckId)
-        => await access.IsOwnerAsync(deckId, actor)
-            || (actor.Email is { } email && await sources.IsNamedToAsync(deckId, email));
-
     private async Task RequireInLibraryAsync(string deckId)
     {
-        if (!await InLibraryAsync(deckId))
+        if (!await sources.IsInLibraryAsync(deckId, UserId(), actor.Email))
         {
             throw new NotFoundException(DeckReader.NOT_FOUND);
         }
@@ -118,7 +113,7 @@ public class DeckFolders(AppDbContext db, ICurrentActor actor, IDeckAccess acces
     private async Task RequireNotFollowingAsync(string deckId)
     {
         var parentId = await db.Decks.Where(d => d.Id == deckId).Select(d => d.ParentId).SingleOrDefaultAsync();
-        if (parentId is not null && await InLibraryAsync(parentId))
+        if (parentId is not null && await sources.IsInLibraryAsync(parentId, UserId(), actor.Email))
         {
             throw new ConflictException(FOLLOWS);
         }
