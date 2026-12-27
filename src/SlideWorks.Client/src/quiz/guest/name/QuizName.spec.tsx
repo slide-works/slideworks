@@ -14,6 +14,7 @@ import { stubApi } from '../../../test-support/stubApi';
 import { stubDeckHub } from '../../../test-support/stubDeckHub';
 import { stubPollApi } from '../../../test-support/stubPollApi';
 import { stubQuizApi } from '../../../test-support/stubQuizApi';
+import { QUIZ_PLACE_TEST_IDS } from '../place/testIds';
 import { QUIZ_QUESTION_TEST_IDS } from '../question/testIds';
 import { QUIZ_CARD_TEST_IDS } from '../testIds';
 import { QUIZ_NAME_TEST_IDS as IDS } from './testIds';
@@ -312,6 +313,7 @@ test('holds an assigned name until the guest has answered, so no answer moves', 
 
   await expect(at(page, IDS.noticeLine)).toHaveAttribute('data-notice', 'assigned');
   await expect(at(page, IDS.noticeText)).toHaveText('You’re playing as Swift Heron');
+  await expect(at(page, IDS.noticeChange)).toHaveText('Change my name');
 });
 
 test('shows the held name when the question closes', async ({ mount, page }) => {
@@ -330,6 +332,18 @@ test('shows the held name when the question closes', async ({ mount, page }) => 
     timeout: 10_000,
   });
 });
+
+for (const sample of ['boardAssigned', 'winnersDone'] as const) {
+  test(`leaves the change of name to the place card on ${sample}`, async ({ mount, page }) => {
+    await phone(page, mount, sample, {
+      view: viewOf(sample, { name: 'Swift Heron', assigned: true }),
+    });
+
+    await expect(at(page, IDS.noticeLine)).toHaveAttribute('data-notice', 'assigned');
+    await expect(at(page, QUIZ_PLACE_TEST_IDS.change)).toBeVisible();
+    await expect(at(page, IDS.noticeChange)).toHaveCount(0);
+  });
+}
 
 test('fits at 320 px with the keyboard up and 200% text in German', async ({ mount, page }) => {
   // What is left above a keyboard on a short phone, still taller than wide.

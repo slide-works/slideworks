@@ -26,6 +26,8 @@ export type QuizNoticeProps = QuizNoticeState & {
   fromQuestion: number | null;
   // Why the name they had typed was not taken when the quiz started (the server's code), or null.
   refusal: string | null;
+  // The card under a notice offers "Change my name" itself: a board and the winners do.
+  changeBelow: boolean;
   onChange(): void;
 };
 
@@ -37,6 +39,7 @@ export function QuizNotice({
   name,
   fromQuestion,
   refusal,
+  changeBelow,
   onChange,
 }: QuizNoticeProps) {
   const t = useT();
@@ -99,7 +102,7 @@ export function QuizNotice({
           </span>
         )}
         {refused}
-        {action}
+        {!changeBelow && action}
         {announce}
       </div>
     );

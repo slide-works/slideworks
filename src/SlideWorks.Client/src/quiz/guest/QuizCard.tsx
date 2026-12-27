@@ -65,6 +65,7 @@ export function QuizCard({ code, activity, status, presenter, onPicked }: QuizCa
       name={guest!.name!}
       fromQuestion={guest!.fromQuestion}
       refusal={view.nameRefusal}
+      changeBelow={quiz.stage === 'board' || quiz.stage === 'winners'}
       onChange={session.changeName}
     />
   );
