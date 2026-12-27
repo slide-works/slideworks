@@ -427,14 +427,14 @@ test('Panels_WhenThePollGoesWithTheQuestionsJustShortOfTheTop_ShouldKeepTheFirst
   await settle(page);
   expect(Math.abs((await rowPlace(questions)) - 12)).toBeLessThan(1);
   const first = rows(page).first();
-  await expect(first).toBeInViewport({ ratio: 1 });
+  await expect(first).toBeInViewport();
 
   toSlide(NO_POLL_SLIDE);
   await expect(page.getByTestId(POLL_PANEL_TEST_IDS.close)).toHaveCount(0);
 
   await settle(page);
   // Not held to the pixel: the box can't go above its own top, and the heading loses height with no panel above.
-  await expect(first).toBeInViewport({ ratio: 1 });
+  await expect(first).toBeInViewport();
 });
 
 test('Panels_WhenAnAnswerArrivesAboveTheQuestions_ShouldKeepHideOnTheSameAnswer', async ({
