@@ -29,12 +29,18 @@
   font: 800 50px/1.1 var(--sw-font-head);
 }
 
+/* As tall as a full wall from the first name on, and for the text before it, so the rules and the names never move as
+   rows fill: six rows of 52 px with 10 px between. */
+.seats {
+  height: 362px;
+}
+
 /* Cells of one size, so a name that arrives takes a free cell and no other name moves. */
 .wall {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  grid-auto-rows: 58px;
-  gap: 14px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: 52px;
+  gap: 10px 14px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -46,7 +52,7 @@
   justify-self: start;
   max-width: 100%;
   margin: 0;
-  padding: 10px 28px;
+  padding: 7px 28px;
   overflow: hidden;
   border-radius: var(--sw-radius-pill);
   background: var(--sw-chip);
@@ -57,7 +63,7 @@
 }
 
 .empty {
-  align-self: flex-start;
+  display: inline-block;
 }
 
 @media (prefers-reduced-motion: no-preference) {

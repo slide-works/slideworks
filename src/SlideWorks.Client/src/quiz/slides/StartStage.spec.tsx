@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import { stubApi } from '../../test-support/stubApi';
-import { HARD_NAMES, names, SLOTS, startView, view } from './stageSpec.data';
+import { HARD_NAMES, HARD_QUESTION, names, SLOTS, startView, view } from './stageSpec.data';
 import { QuizAt } from './stageSpec.helpers';
 import { QUIZ_SLIDE_TEST_IDS as IDS } from './testIds';
 
@@ -43,7 +43,7 @@ test('says when nobody is named, and how accuracy scores', async ({ mount, page 
   await expect(page.getByTestId(IDS.wallMore)).toHaveCount(0);
 });
 
-// Where each name stands, by name.
+// Where each name and each rule stands, by its text.
 const places = (items: Element[]) =>
   Object.fromEntries(
     items.map((item) => {
@@ -52,33 +52,78 @@ const places = (items: Element[]) =>
     }),
   );
 
-test('seats new names without moving the others', async ({ mount, page }) => {
-  // The view's names are newest first.
-  const first = names(8).reverse();
-  const component = await mount(<QuizAt control={startView(first, 8)} slots={SLOTS} />);
+test('moves no name and no rule as the wall fills and turns over', async ({ mount, page }) => {
+  // The view's names are newest first, 21 at most.
+  const wallOf = (count: number) => names(count).reverse().slice(0, 21);
+  const component = await mount(<QuizAt control={startView([], 0)} slots={SLOTS} />);
   const drawn = page.getByTestId(IDS.wallName);
-  await expect(drawn).toHaveText(names(8));
-  const before = await drawn.evaluateAll(places);
-
-  await component.update(<QuizAt control={startView(['Newcomer', ...first], 9)} slots={SLOTS} />);
-  await expect(drawn).toHaveText([...names(8), 'Newcomer']);
-  expect(await drawn.evaluateAll(places)).toMatchObject(before);
-
-  // A full wall: the oldest leaves, and the newest takes its cell.
-  const full = names(21).reverse();
-  await component.update(<QuizAt control={startView(full, 21)} slots={SLOTS} />);
-  await expect(drawn).toHaveCount(21);
-  const seated = await drawn.evaluateAll(places);
-  await component.update(
-    <QuizAt control={startView(['Latecomer', ...full.slice(0, 20)], 22)} slots={SLOTS} />,
+  const rules = page.locator(
+    [IDS.questionCount, IDS.limit, IDS.scoring].map((id) => `[data-testid="${id}"]`).join(', '),
   );
-  await expect(drawn).toHaveCount(21);
-  await expect(drawn.first()).toHaveText('Latecomer');
-  await expect(page.getByTestId(IDS.wallMore)).toHaveText('and 1 more');
-  const after = await drawn.evaluateAll(places);
-  expect(after['Latecomer']).toBe(seated['Guest 1']);
-  for (const name of names(21).slice(1)) expect(after[name]).toBe(seated[name]);
+  await expect(page.getByTestId(IDS.wallEmpty)).toBeVisible();
+  await expect(rules).toHaveCount(3);
+  const ruled = await rules.evaluateAll(places);
+  let seats: Record<string, string> = {};
+  for (let count = 1; count <= 26; count += 1) {
+    await component.update(<QuizAt control={startView(wallOf(count), count)} slots={SLOTS} />);
+    const newest = `Guest ${count}`;
+    await expect(drawn.filter({ hasText: new RegExp(`^${newest}$`) })).toHaveCount(1);
+    await expect(drawn).toHaveCount(Math.min(count, 21));
+    const now = await drawn.evaluateAll(places);
+    for (const [name, place] of Object.entries(now)) {
+      if (name !== newest) expect(place, `${name} with ${count} names`).toBe(seats[name]);
+    }
+    // Past a full wall the newest takes the cell of the one that left.
+    if (count > 21) expect(now[newest]).toBe(seats[`Guest ${count - 21}`]);
+    expect(await rules.evaluateAll(places), `the rules with ${count} names`).toEqual(ruled);
+    seats = now;
+  }
+  await expect(page.getByTestId(IDS.wallMore)).toHaveText('and 5 more');
 });
+
+// The hardest title: 120 characters in capitals, on three lines at the headline's smallest size.
+const LONG_TITLE = HARD_QUESTION;
+// Names the server assigns, among its widest.
+const ASSIGNED = [
+  ...['Curious Chameleon', 'Cheerful Chameleon', 'Graceful Chameleon', 'Friendly Salamander'],
+  ...['Cheerful Kingfisher', 'Graceful Salamander', 'Friendly Kingfisher', 'Careful Hedgehog'],
+  ...['Friendly Flamingo', 'Graceful Squirrel', 'Cheerful Stingray', 'Daring Salamander'],
+  ...['Mellow Chameleon', 'Modest Kingfisher', 'Hopeful Chameleon', 'Helpful Hedgehog'],
+  ...['Humble Salamander', 'Patient Chameleon', 'Upbeat Kingfisher', 'Gleeful Chameleon'],
+  'Graceful Kingfisher',
+];
+
+for (const palette of ['cobalt', 'midnight']) {
+  test(`fits a full wall under the longest title, ${palette}`, async ({ mount, page }) => {
+    const slots = { ...SLOTS, title: LONG_TITLE };
+    await mount(<QuizAt control={startView(ASSIGNED, 1000)} slots={slots} palette={palette} />);
+    const drawn = page.getByTestId(IDS.wallName);
+    await expect(drawn).toHaveText([...ASSIGNED].reverse());
+    await expect(page.getByTestId(IDS.wallMore)).toHaveText('and 979 more');
+    await page.evaluate(() => document.fonts.ready);
+    const cut = await drawn.evaluateAll((items) =>
+      items.filter((item) => item.scrollWidth > item.clientWidth).map((item) => item.textContent),
+    );
+    expect(cut).toEqual([]);
+    const box = async (testId: string) => (await page.getByTestId(testId).boundingBox())!;
+    const headline = await box(IDS.headline);
+    const count = await box(IDS.questionCount);
+    const more = await box(IDS.wallMore);
+    const people = await box(IDS.people);
+    const frame = await box('slide-frame');
+    expect(headline.y + headline.height).toBeLessThanOrEqual(count.y);
+    expect(more.y + more.height).toBeLessThanOrEqual(people.y);
+    expect(people.y + people.height).toBeLessThanOrEqual(frame.y + (frame.height * 996) / 1080);
+  });
+
+  test(`screenshot: a full wall under the longest title, ${palette}`, async ({ mount, page }) => {
+    const slots = { ...SLOTS, title: LONG_TITLE };
+    await mount(<QuizAt control={startView(ASSIGNED, 1000)} slots={slots} palette={palette} />);
+    await expect(page.getByTestId(IDS.wallName)).toHaveCount(21);
+    await page.evaluate(() => document.fonts.ready);
+    await expect(page).toHaveScreenshot(`start-longest-${palette}.png`);
+  });
+}
 
 test('keeps each name on one line and the wall on the slide', async ({ mount, page }) => {
   const wall = [...HARD_NAMES, ...names(16)];
@@ -90,7 +135,7 @@ test('keeps each name on one line and the wall on the slide', async ({ mount, pa
   const heights = await drawn.evaluateAll((items) =>
     items.map((item) => (item as HTMLElement).offsetHeight),
   );
-  expect(new Set(heights)).toEqual(new Set([58]));
+  expect(new Set(heights)).toEqual(new Set([52]));
   const wide = page.getByText(HARD_NAMES[0]!);
   expect(await wide.evaluate((item) => item.scrollWidth > item.clientWidth)).toBe(true);
   const frame = (await page.getByTestId('slide-frame').boundingBox())!;

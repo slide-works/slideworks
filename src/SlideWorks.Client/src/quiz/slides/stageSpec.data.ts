@@ -18,7 +18,7 @@ export const SLOTS: QuizSlots = {
 };
 
 // 120 characters and four of 60, in wide letters.
-const HARD_QUESTION =
+export const HARD_QUESTION =
   'WHEN A DEPLOY MOVES MONEY AND WAKES MANY PEOPLE AT MIDNIGHT, WHICH OF THE MANY THINGS WOULD YOU WANT TO DO FIRST OF ALL?';
 export const HARD_SLOTS: QuizSlots = {
   title: 'On-call basics: what did you learn?',

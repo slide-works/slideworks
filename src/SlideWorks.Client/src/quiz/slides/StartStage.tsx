@@ -51,13 +51,7 @@ export function StartStage({ slots, live }: StartStageProps) {
           </p>
           {live === null ? null : <Rules live={live} />}
         </div>
-        {live === null ? (
-          <p data-testid={IDS.wallEmpty} className={styles.empty}>
-            {namesShowHere(t)}
-          </p>
-        ) : (
-          <Wall live={live} />
-        )}
+        <div className={styles.seats}>{live === null ? <Empty /> : <Wall live={live} />}</div>
       </div>
       {live === null ? null : (
         <div className={styles.foot}>
@@ -88,6 +82,15 @@ function Rules({ live }: { live: QuizLive }) {
   );
 }
 
+function Empty() {
+  const t = useT();
+  return (
+    <p data-testid={IDS.wallEmpty} className={styles.empty}>
+      {namesShowHere(t)}
+    </p>
+  );
+}
+
 // The newest names the view carries, and how many others are ready.
 function Wall({ live }: { live: QuizLive }) {
   const t = useT();
@@ -95,13 +98,7 @@ function Wall({ live }: { live: QuizLive }) {
   const [seated, setSeated] = useState(() => ({ wall, cells: seat([], wall) }));
   if (seated.wall !== wall) setSeated({ wall, cells: seat(seated.cells, wall) });
   const more = ready - wall.length;
-  if (wall.length === 0) {
-    return (
-      <p data-testid={IDS.wallEmpty} className={styles.empty}>
-        {namesShowHere(t)}
-      </p>
-    );
-  }
+  if (wall.length === 0) return <Empty />;
   return (
     <ul data-testid={IDS.wall} className={styles.wall}>
       {seated.cells.map((name, cell) =>
