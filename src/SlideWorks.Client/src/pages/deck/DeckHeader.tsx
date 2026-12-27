@@ -1,3 +1,4 @@
+import { Fragment, useEffect, useState } from 'react';
 import type { DeckPageView } from '../../api/types';
 import { Avatar } from '../../components/Avatar';
 import { TalkLength } from '../../presentation/TalkLength';
@@ -14,10 +15,74 @@ type DeckHeaderProps = {
   onTalkLengthSaved(): void;
 };
 
+// Below Tailwind's sm: the buttons are in another order.
+const STACKED = '(width < 40rem)';
+
+// Follows the screen's width, but waits while a dialog is open: moving its button would move the dialog with it, which
+// takes it out of the top layer.
+function useStacked() {
+  const [stacked, setStacked] = useState(() => window.matchMedia(STACKED).matches);
+  useEffect(() => {
+    const query = window.matchMedia(STACKED);
+    const apply = () => {
+      const dialog = document.querySelector('dialog:modal');
+      if (dialog) dialog.addEventListener('close', apply, { once: true });
+      else setStacked(query.matches);
+    };
+    apply();
+    query.addEventListener('change', apply);
+    return () => query.removeEventListener('change', apply);
+  }, []);
+  return stacked;
+}
+
 // The deck's title row: slide count, who can open it, the controls later
 // Features bring, Share and Present.
 export function DeckHeader({ view, onShare, onDeleted, onTalkLengthSaved }: DeckHeaderProps) {
   const count = view.slides.length;
+  const stacked = useStacked();
+  const share = view.isOwner && (
+    <button
+      key="share"
+      type="button"
+      data-testid="deck-share"
+      className="btn-ghost"
+      onClick={onShare}
+    >
+      Share
+    </button>
+  );
+  // Apart from Share when stacked, so a finger aiming for one can't hit the other.
+  const remove = view.isOwner && (
+    <div key="delete" className="flex max-sm:ml-auto">
+      <DeleteDeckButton key={view.id} id={view.id} title={view.title} onDeleted={onDeleted} />
+    </div>
+  );
+  const talk = view.canEdit && (
+    <Fragment key="talk">
+      <TalkLength
+        deckId={view.id}
+        minutes={view.talkMinutes}
+        text={view.talkMinutes === null ? 'Set talk length' : `${view.talkMinutes} min talk`}
+        name={
+          view.talkMinutes === null
+            ? 'Set talk length'
+            : `Change the length of the ${view.talkMinutes} min talk`
+        }
+        className="btn-ghost"
+        onSaved={onTalkLengthSaved}
+      />
+    </Fragment>
+  );
+  // Across the whole row when stacked. The link is inside PresentMenu's own boxes when there is a menu.
+  const present = (
+    <div
+      key="present"
+      className="flex max-sm:w-full max-sm:*:flex-1 max-sm:[&_[data-testid=deck-present]]:flex-1"
+    >
+      <PresentMenu view={view} />
+    </div>
+  );
   return (
     <div className="flex flex-wrap items-center gap-3">
       <h2
@@ -50,30 +115,8 @@ export function DeckHeader({ view, onShare, onDeleted, onTalkLengthSaved }: Deck
           {view.ownerName}'s deck
         </span>
       )}
-      <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
-        {view.isOwner && (
-          <button type="button" data-testid="deck-share" className="btn-ghost" onClick={onShare}>
-            Share
-          </button>
-        )}
-        {view.isOwner && (
-          <DeleteDeckButton key={view.id} id={view.id} title={view.title} onDeleted={onDeleted} />
-        )}
-        {view.canEdit && (
-          <TalkLength
-            deckId={view.id}
-            minutes={view.talkMinutes}
-            text={view.talkMinutes === null ? 'Set talk length' : `${view.talkMinutes} min talk`}
-            name={
-              view.talkMinutes === null
-                ? 'Set talk length'
-                : `Change the length of the ${view.talkMinutes} min talk`
-            }
-            className="btn-ghost"
-            onSaved={onTalkLengthSaved}
-          />
-        )}
-        <PresentMenu view={view} />
+      <div className="flex flex-wrap items-center gap-2 max-sm:w-full sm:ml-auto">
+        {stacked ? [present, share, talk, remove] : [share, remove, talk, present]}
       </div>
     </div>
   );

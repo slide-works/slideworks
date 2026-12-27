@@ -161,7 +161,10 @@ export function LookPanel({ deck, onSaved }: LookPanelProps) {
           onChange={(palette) => change({ palette })}
         />
       </div>
-      <div className={SECTION}>
+      {/* On a touch screen each of the chrome's checkbox rows is 44 px, its box and words in the middle. */}
+      <div
+        className={`${SECTION} pointer-coarse:[&_label:has([type=checkbox])]:min-h-11 pointer-coarse:[&_label:has([type=checkbox])]:content-center`}
+      >
         <ChromeRow
           chrome={look.template.chrome}
           topBar={look.topBar}
@@ -174,7 +177,7 @@ export function LookPanel({ deck, onSaved }: LookPanelProps) {
       </div>
       <div className={`${SECTION} grid gap-1 text-meta`}>
         <span className={SECTION_LABEL}>Draft</span>
-        <label className="flex items-center gap-2">
+        <label className="flex items-center gap-2 pointer-coarse:min-h-11">
           <input
             data-testid="look-draft"
             type="checkbox"

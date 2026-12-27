@@ -139,12 +139,16 @@ export function TranslationsCard({ deckId, revision }: { deckId: string; revisio
             aria-checked={view.enabled}
             disabled={saving}
             onClick={(event) => void change({ enabled: !view.enabled }, event.currentTarget)}
-            className={`relative h-5 w-9 shrink-0 rounded-full transition-colors disabled:opacity-50 ${view.enabled ? 'bg-accent' : 'bg-edge-strong'}`}
+            className="tap shrink-0 rounded-full disabled:opacity-50"
           >
             <span
               aria-hidden
-              className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white transition-transform ${view.enabled ? 'translate-x-4' : ''}`}
-            />
+              className={`relative block h-5 w-9 rounded-full transition-colors ${view.enabled ? 'bg-accent' : 'bg-edge-strong'}`}
+            >
+              <span
+                className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white transition-transform ${view.enabled ? 'translate-x-4' : ''}`}
+              />
+            </span>
           </button>
         )}
       </div>

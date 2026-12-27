@@ -14,6 +14,7 @@ import { ActivityFeed } from './deck/ActivityFeed';
 import { DeckHeader } from './deck/DeckHeader';
 import { SubtitleCorrections } from './deck/corrections/SubtitleCorrections';
 import { SlideDialog } from './deck/SlideDialog';
+import { SideCard } from './deck/SideCard';
 import { SlideGrid } from './deck/SlideGrid';
 import { useSlideChecks, type Measure } from './deck/useSlideChecks';
 import { measureSlide } from '../checks/measureSlide';
@@ -220,15 +221,27 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
         {/* min-w-0 on each card: nothing in one may make the column wider than its track. */}
         <div className="grid grid-cols-1 gap-4 *:min-w-0">
           <ActivityFeed key={view.id} rows={view.activity} />
-          {view.canEdit && <LookPanel deck={view} onSaved={showLook} />}
+          {view.canEdit && (
+            <SideCard anchor="look" name="Look">
+              <LookPanel deck={view} onSaved={showLook} />
+            </SideCard>
+          )}
           {view.canEdit && (
             <>
-              <QaSettingsCard deckId={view.id} />
+              <SideCard anchor="audience-questions" name="Q&A and reactions">
+                <QaSettingsCard deckId={view.id} />
+              </SideCard>
               {/* Keyed by deck: another deck gets a fresh card, so a save still running for the old deck can't reach it. */}
-              <TranslationsCard key={view.id} deckId={view.id} revision={view.revision} />
+              <SideCard key={view.id} anchor="translations" name="Translations">
+                <TranslationsCard deckId={view.id} revision={view.revision} />
+              </SideCard>
             </>
           )}
-          {view.isOwner && <SubtitleCorrections deckId={view.id} />}
+          {view.isOwner && (
+            <SideCard anchor="subtitle-corrections" name="Subtitle corrections">
+              <SubtitleCorrections deckId={view.id} />
+            </SideCard>
+          )}
         </div>
       </div>
       {open && (

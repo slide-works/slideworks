@@ -48,7 +48,10 @@ export function QaSettingsCard({ deckId }: { deckId: string }) {
             <span className="font-semibold text-ink-muted">Questions</span>
             <span className="flex gap-3">
               {QUESTIONS.map(({ value, label, id }) => (
-                <label key={value} className="inline-flex items-center gap-1.5">
+                <label
+                  key={value}
+                  className="inline-flex items-center gap-1.5 pointer-coarse:min-h-11"
+                >
                   <input
                     data-testid={id}
                     type="radio"
@@ -61,7 +64,7 @@ export function QaSettingsCard({ deckId }: { deckId: string }) {
               ))}
             </span>
           </div>
-          <label className="inline-flex items-center gap-1.5">
+          <label className="inline-flex items-center gap-1.5 pointer-coarse:min-h-11">
             <input
               data-testid={IDS.review}
               type="checkbox"
@@ -70,7 +73,7 @@ export function QaSettingsCard({ deckId }: { deckId: string }) {
             />
             Review questions first
           </label>
-          <label className="inline-flex items-center gap-1.5">
+          <label className="inline-flex items-center gap-1.5 pointer-coarse:min-h-11">
             <input
               data-testid={IDS.names}
               type="checkbox"
@@ -79,7 +82,7 @@ export function QaSettingsCard({ deckId }: { deckId: string }) {
             />
             Names allowed
           </label>
-          <label className="inline-flex items-center gap-1.5">
+          <label className="inline-flex items-center gap-1.5 pointer-coarse:min-h-11">
             <input
               data-testid={IDS.reactions}
               type="checkbox"
@@ -97,7 +100,10 @@ export function QaSettingsCard({ deckId }: { deckId: string }) {
             <span className="font-semibold text-ink-muted">Shown questions appear</span>
             <span className="flex flex-wrap gap-x-3">
               {SHOW_ON.map(({ value, label, id }) => (
-                <label key={value} className="inline-flex items-center gap-1.5">
+                <label
+                  key={value}
+                  className="inline-flex items-center gap-1.5 pointer-coarse:min-h-11"
+                >
                   <input
                     data-testid={id}
                     type="radio"
