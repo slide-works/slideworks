@@ -1,4 +1,4 @@
-import { useRef, useState, type DragEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type DragEvent } from 'react';
 import type { PageEditorView } from '../types';
 import { FILES_MAX } from './fileWords';
 import { FileRow, GoneRow, UploadRow } from './FileRows';
@@ -16,6 +16,8 @@ export type PageFilesSectionProps = {
   onAddToText(name: string): void;
   // The server's refusal of a save that was about the files.
   error: string | null;
+  // A save is running: the files stay as they were sent. The caller turns the controls off; a drop is ignored here.
+  locked: boolean;
 };
 
 const HEADING = 'text-xs font-semibold tracking-wider text-ink-muted uppercase';
@@ -30,12 +32,49 @@ export function PageFilesSection(props: PageFilesSectionProps) {
   );
 }
 
-function EditableFiles({ view, draft, text, onAddToText, error }: PageFilesSectionProps) {
+function EditableFiles({ view, draft, text, onAddToText, error, locked }: PageFilesSectionProps) {
   const opening = useFileOpening(view.owner);
   const [over, setOver] = useState(false);
   const addInput = useRef<HTMLInputElement>(null);
   const replaceInput = useRef<HTMLInputElement>(null);
   const replacing = useRef<FileSlot | null>(null);
+  const section = useRef<HTMLElement>(null);
+  // The control that last had the focus here. A save turns it off, which drops the focus: it gets it back afterwards.
+  // Listened to on the element, as React drops the events its own changes to the page cause.
+  const focused = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const element = section.current!;
+    const entered = (event: FocusEvent) => {
+      focused.current = event.target as HTMLElement;
+    };
+    const left = (event: FocusEvent) => {
+      // The person moved away; a control that was turned off did not.
+      if (!(event.target as HTMLElement).matches(':disabled')) focused.current = null;
+    };
+    element.addEventListener('focusin', entered);
+    element.addEventListener('focusout', left);
+    return () => {
+      element.removeEventListener('focusin', entered);
+      element.removeEventListener('focusout', left);
+    };
+  }, []);
+  const turnedOff = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (locked) {
+      turnedOff.current = focused.current?.isConnected ? focused.current : null;
+      return;
+    }
+    const was = turnedOff.current;
+    turnedOff.current = null;
+    // Not when the person has moved on meanwhile.
+    const active = document.activeElement;
+    if (was === null || (active !== document.body && active !== was)) return;
+    // A file that was new has a new row once saved: then the first control still on.
+    const back = was.isConnected
+      ? was
+      : section.current?.querySelector<HTMLElement>('button:enabled');
+    back?.focus({ preventScroll: true });
+  }, [locked]);
 
   const hasRows = draft.slots.length > 0 || draft.uploads.some((upload) => upload.refusal === null);
 
@@ -47,19 +86,20 @@ function EditableFiles({ view, draft, text, onAddToText, error }: PageFilesSecti
   const dragOver = (event: DragEvent) => {
     if (!event.dataTransfer.types.includes('Files')) return;
     event.preventDefault();
-    setOver(true);
+    setOver(!locked);
   };
 
   const dropFiles = (event: DragEvent) => {
     event.preventDefault();
     setOver(false);
-    draft.add([...event.dataTransfer.files]);
+    if (!locked) draft.add([...event.dataTransfer.files]);
   };
 
   const named = (name: string) => text.includes(`\`${name}\``);
 
   return (
     <section
+      ref={section}
       aria-label="Files"
       data-testid={PAGE_FILES_TEST_IDS.section}
       className={`grid gap-2 ${over ? 'rounded outline-2 outline-offset-4 outline-accent outline-dashed' : ''}`}

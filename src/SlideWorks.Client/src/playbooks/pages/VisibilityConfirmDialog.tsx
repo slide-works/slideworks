@@ -50,11 +50,11 @@ function OpenDialog({
         if (!busy) onCancel();
       }}
     >
-      <div className="grid gap-4 p-5">
+      <div className="grid grid-cols-1 gap-4 p-5 wrap-anywhere">
         <h2 id={titleId} className="text-base font-bold text-ink">
           {title}
         </h2>
-        <div id={bodyId} className="grid gap-2">
+        <div id={bodyId} className="grid grid-cols-1 gap-2">
           {lines.map((line) => (
             <p key={line} className="text-meta text-ink-muted">
               {line}
@@ -62,7 +62,7 @@ function OpenDialog({
           ))}
           {note}
         </div>
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
           <button
             ref={cancelRef}
             type="button"

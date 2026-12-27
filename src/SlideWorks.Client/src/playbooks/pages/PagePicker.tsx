@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ModalDialog } from '../../components/sharing/ModalDialog';
 import { usePhone } from '../../platform/usePhone';
 import { pinFoot } from '../sharing/pinFoot';
@@ -69,6 +69,14 @@ function OpenPicker({ playbookName, inPlaybook, onPick, onClose }: Omit<PagePick
     opening.reset();
     setSelected(row);
   };
+
+  // On a phone the last page's text goes away on the tap, from above the row just chosen: keep that row in view.
+  const list = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!phone || selected === null) return;
+    const row = list.current?.querySelector('input:checked')?.closest('label');
+    row?.scrollIntoView({ block: 'nearest' });
+  }, [phone, selected]);
 
   useEffect(() => {
     const timer = setTimeout(() => setQ(typed.trim()), SEARCH_DELAY_MS);
@@ -258,6 +266,7 @@ function OpenPicker({ playbookName, inPlaybook, onPick, onClose }: Omit<PagePick
           }
         >
           <div
+            ref={list}
             data-testid={PICKER_TEST_IDS.list}
             className={
               phone
