@@ -1,7 +1,9 @@
 import { useEffect, useId, useRef } from 'react';
 import { ModalDialog } from '../../components/sharing/ModalDialog';
+import { usePresenterTablet } from '../../presentation/presenter/presenterLayout';
 import type { QuizButton } from './quizActions';
 import { QUIZ_CONFIRM_TEST_IDS as IDS } from './testIds';
+import { GUARD_MS } from './useQuizControl';
 
 // Asks before a replay or playing again. Focus starts on Cancel; the window's keys do nothing while it is open.
 export function QuizConfirm({
@@ -19,6 +21,15 @@ export function QuizConfirm({
   useEffect(() => {
     cancel.current?.focus();
   }, []);
+  // On a tablet the question opens under the finger: the second tap of a double tap answers nothing.
+  const tablet = usePresenterTablet() !== null;
+  const settled = useRef(false);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      settled.current = true;
+    }, GUARD_MS);
+    return () => clearTimeout(timer);
+  }, []);
   return (
     <ModalDialog
       labelledBy={titleId}
@@ -27,7 +38,13 @@ export function QuizConfirm({
       widthClassName="max-w-md"
       onClose={onCancel}
     >
-      <div className="grid gap-4 p-5">
+      <div
+        className="grid gap-4 p-5"
+        // detail is 0 from a keyboard, which has no second tap to stray.
+        onClickCapture={(event) => {
+          if (tablet && !settled.current && event.detail > 0) event.stopPropagation();
+        }}
+      >
         <h2 id={titleId} className="text-base font-bold text-ink">
           {asking.label}
         </h2>
