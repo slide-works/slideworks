@@ -136,6 +136,27 @@ test('usePresentation update sends UpdatePresentation and shows the state it get
   expect(hub.updates).toEqual([{ slide: 9, step: 0, black: false, skipDeepDives: false }]);
 });
 
+test('usePresentation lands on the step the server answers with and goes on from there', async ({
+  mount,
+  page,
+}) => {
+  const hub = await stubDeckHub(page, {
+    presentation: { state: presentationState(), quizLeftAt: { slide: 9, step: 4 } },
+  });
+  await mount(<PresentationHarness deckId={deckId} />);
+  await expect(status(page)).toHaveText('live');
+
+  await page.getByTestId('next').click();
+  await expect(position(page)).toHaveText('9.4');
+  await page.getByTestId('forward').click();
+
+  await expect(position(page)).toHaveText('9.5');
+  expect(hub.updates.map((update) => [update.slide, update.step])).toEqual([
+    [9, 0],
+    [9, 5],
+  ]);
+});
+
 test('usePresentation update does nothing until it is live', async ({ mount, page }) => {
   const hub = await stubDeckHub(page, {
     presentation: { state: presentationState(), holdJoin: true },

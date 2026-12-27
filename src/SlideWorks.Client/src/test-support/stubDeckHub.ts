@@ -39,6 +39,9 @@ export interface StubPresentationOptions {
   holdJoin?: boolean;
   // Leave each UpdatePresentation unanswered (recorded, not applied) until releaseUpdates(), as a slow round trip would be.
   holdUpdates?: boolean;
+  // Where a quiz on this slide was left: an UpdatePresentation that moves onto it from another slide lands on this step,
+  // whatever step it sent, as the server does.
+  quizLeftAt?: { slide: number; step: number };
 }
 
 // The hub's transports (SW-5 D7), in the order the real server's negotiate answer lists them.
@@ -220,9 +223,11 @@ export async function stubDeckHub(
       answer: (args, reply) => {
         const update = args[1] as PresentationUpdate;
         const apply = () => {
+          const left = presentation?.quizLeftAt;
+          const entering = left?.slide === update.slide && current!.slide !== update.slide;
           const state = change({
             slide: update.slide,
-            step: update.step,
+            step: entering ? left.step : update.step,
             black: update.black,
             skipDeepDives: update.skipDeepDives,
           });
