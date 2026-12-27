@@ -106,6 +106,9 @@ for (const type of ['grid', 'points', 'scales'] as const) {
       expect(await innerScrollers(page)).toBe(0);
       expect(await pageOverflow(page)).toBeGreaterThan(0);
       await expectNoSidewaysScroll(page);
+      // Pinned from the start, over the card.
+      await expect(id(page, QA_REACTION_ROW_TEST_IDS.row)).toBeInViewport({ ratio: 1 });
+      await expect(id(page, QA_TABS_TEST_IDS.bar)).toBeInViewport({ ratio: 1 });
       await toBottom(page);
       await expect(id(page, CARD.send)).toBeInViewport({ ratio: 1 });
       expect(await uncovered(id(page, CARD.send))).toBe(true);

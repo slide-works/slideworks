@@ -72,12 +72,6 @@ export function QuestionCard({
       >
         {/* No overflow of its own: an input may stick to the top of what scrolls. */}
         <article
-          // A control under the pinned bars still counts as on screen, so the browser leaves it there: the keyboard's
-          // focus moves it clear.
-          onFocus={({ target }) => {
-            if (page && target.matches(':focus-visible'))
-              target.scrollIntoView({ block: 'nearest' });
-          }}
           data-testid={IDS.card}
           aria-labelledby={questionId}
           // Scrolled by the page, what gets the focus or is scrolled to stops above the pinned reactions and tabs.
