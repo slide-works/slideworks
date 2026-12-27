@@ -1,8 +1,10 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
-import { templatePublic } from '../test-support/fixtures/templates';
+import { layoutReview, templatePublic } from '../test-support/fixtures/templates';
 import { stubApi } from '../test-support/stubApi';
 import { stubTemplatesApi } from '../test-support/stubTemplatesApi';
+import { allowedLayouts } from './slideTypes/allowedLayouts';
+import { SLIDE_TYPES_TEST_IDS } from './slideTypes/testIds';
 import { TemplatePublicPageHarness } from './testing/TemplatePublicPageHarness';
 
 const id = templatePublic.id;
@@ -26,6 +28,30 @@ test('offers Use this template and goes to the new deck dialog', async ({ mount,
   await expect(location(page)).toHaveText(`/decks?template=${id}`);
   expect(requests.map((request) => request.call)).toContain('useTemplate');
   expect(requests.find((request) => request.call === 'useTemplate')?.id).toBe(id);
+});
+
+test('shows every layout the template allows, custom ones by name', async ({ mount, page }) => {
+  await stubApi(page, { '/api/me': me });
+  const { look } = templatePublic;
+  const view = {
+    ...templatePublic,
+    look: {
+      ...look,
+      template: { ...look.template, layouts: ['title', 'bullets'] },
+      customLayouts: [layoutReview.layout],
+    },
+  };
+  await stubTemplatesApi(page, { publicPage: { json: view } });
+  await mount(<TemplatePublicPageHarness />, route);
+
+  const names = [...allowedLayouts(['title', 'bullets']), layoutReview.name];
+  const items = page.getByTestId(SLIDE_TYPES_TEST_IDS.item);
+  await expect(items).toHaveCount(names.length);
+  expect(
+    await items.evaluateAll((all) => all.map((item) => item.getAttribute('data-layout-name'))),
+  ).toEqual(names);
+  // The public view carries no sample for a custom layout.
+  await expect(items.last()).toContainText('No sample to show');
 });
 
 test('shows a template as text only', async ({ mount, page }) => {

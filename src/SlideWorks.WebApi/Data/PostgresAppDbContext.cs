@@ -66,6 +66,8 @@ public class PostgresAppDbContext(DbContextOptions<PostgresAppDbContext> options
 
     protected override string BoolSql(bool value) => value ? "TRUE" : "FALSE";
 
+    protected override string FoldCaseSql => "lower";
+
     private sealed class UtcDateTimeOffsetConverter : ValueConverter<DateTimeOffset, DateTimeOffset>
     {
         public UtcDateTimeOffsetConverter()

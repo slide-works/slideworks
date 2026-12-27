@@ -98,7 +98,14 @@ const ME = keys<MeView>({
   pendingRequests: true,
   adminMissing: true,
 });
-const ADMIN_USERS = keys<AdminUsersView>({ users: true, pendingCount: true, adminCount: true });
+const ADMIN_USERS = keys<AdminUsersView>({
+  users: true,
+  pendingCount: true,
+  adminCount: true,
+  total: true,
+  page: true,
+  pageSize: true,
+});
 const ADMIN_USER_ROW = keys<AdminUserRow>({
   id: true,
   name: true,

@@ -1,13 +1,12 @@
-import palettesJson from '@contracts/palettes.json' with { type: 'json' };
 import sampleDeckJson from '@contracts/sample-deck.json' with { type: 'json' };
-import { useEffect, useMemo, useState } from 'react';
-import type { DeckPlayView, LookPalette } from '../../api/types';
+import { useMemo } from 'react';
+import type { DeckPlayView } from '../../api/types';
 import { LookPreview } from '../../look/LookPreview';
 import type { RenderableSlide } from '../../slides/SlideRenderer';
-import { templatesApi } from '../api';
 import { TEMPLATES_TEST_IDS } from '../testIds';
-import type { LayoutReviewView, TemplateEditorView, TemplateManifest } from '../types';
-import { lookFromManifest } from './preview/lookFromManifest';
+import type { TemplateEditorView } from '../types';
+import { BASE_PALETTE } from './basePalette';
+import { useDraftLook } from './useDraftLook';
 
 const sampleDeck = sampleDeckJson as DeckPlayView;
 
@@ -22,41 +21,7 @@ export const PREVIEW_SLIDES = PREVIEW_NUMBERS.map((number): RenderableSlide => {
   return { ...slide, slots: { ...slide.slots, stamp: undefined } };
 });
 
-// The palette a template that brings none draws in: the catalogue's default.
-export const BASE_PALETTE: LookPalette = (() => {
-  const palette = palettesJson.palettes.find((candidate) => candidate.isDefault);
-  if (!palette) throw new Error('No default palette in palettes.json');
-  return {
-    name: palette.name,
-    label: palette.label,
-    tokens: palette.tokens as LookPalette['tokens'],
-  };
-})();
-
-// The draft's custom layouts as compiled by the server, each with its sample slide. One that
-// cannot be read is left out: the checklist says what is wrong with it.
-function useDraftLayouts(
-  id: string,
-  entries: TemplateManifest['customLayouts'],
-): LayoutReviewView[] {
-  const [layouts, setLayouts] = useState<LayoutReviewView[]>([]);
-  const wanted = JSON.stringify(entries.map(({ name, file }) => [name, file]));
-  useEffect(() => {
-    let active = true;
-    const names = (JSON.parse(wanted) as [string, string][]).map(([name]) => name);
-    void Promise.allSettled(names.map((name) => templatesApi.layoutReview(id, name))).then(
-      (results) =>
-        active &&
-        setLayouts(
-          results.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : [])),
-        ),
-    );
-    return () => {
-      active = false;
-    };
-  }, [id, wanted]);
-  return layouts;
-}
+export { BASE_PALETTE };
 
 // The editor's live preview: sample slides drawn by the real slide renderer in the look the
 // draft's manifest describes, then one for each of its custom layouts. `draft` is what is on
@@ -69,14 +34,7 @@ export function EditorPreview({
   // The draft as the server holds it: it compiles the custom layouts, so they are read for this.
   saved?: TemplateEditorView;
 }) {
-  const layouts = useDraftLayouts(draft.id, saved.manifest.customLayouts);
-  const look = useMemo(
-    () => ({
-      ...lookFromManifest(draft.manifest, draft.assets, BASE_PALETTE),
-      customLayouts: layouts.map((review) => review.layout),
-    }),
-    [draft.manifest, draft.assets, layouts],
-  );
+  const { look, layouts } = useDraftLook(draft, saved);
   const slides = useMemo(
     () => [
       ...PREVIEW_SLIDES,

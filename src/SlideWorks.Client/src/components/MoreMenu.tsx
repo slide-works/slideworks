@@ -7,7 +7,10 @@ export type MoreMenuItem = {
   // A destruction, drawn in the bad colour.
   danger?: boolean;
   disabled?: boolean;
-  onSelect(): void;
+  // With `href` the item is a download link, not a button.
+  href?: string;
+  ariaLabel?: string;
+  onSelect?(): void;
 };
 
 const ITEM =
@@ -35,7 +38,7 @@ export function MoreMenu({
 
   useEffect(() => {
     if (!open) return;
-    menuRef.current?.querySelector('button')?.focus();
+    menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
     const closeOnOutsidePointer = (event: PointerEvent) => {
       if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
     };
@@ -51,8 +54,14 @@ export function MoreMenu({
       toggleRef.current?.focus();
       return;
     }
+    // A link follows Enter by itself; a menu item takes Space too.
+    if (event.key === ' ' && document.activeElement instanceof HTMLAnchorElement) {
+      event.preventDefault();
+      document.activeElement.click();
+      return;
+    }
     const buttons = [
-      ...(menuRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled)') ?? []),
+      ...(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? []),
     ];
     const at = buttons.indexOf(document.activeElement as HTMLElement);
     const to = {
@@ -95,23 +104,28 @@ export function MoreMenu({
           aria-label={label}
           className="fixed inset-auto m-0 grid w-44 max-w-[calc(100vw-1rem)] gap-0.5 rounded-panel border border-edge bg-panel p-1.5 shadow-lg"
         >
-          {items.map((item) => (
-            <button
-              key={item.testId}
-              type="button"
-              role="menuitem"
-              data-testid={item.testId}
-              className={`${ITEM} ${item.danger ? 'text-bad' : 'text-ink'}`}
-              disabled={item.disabled}
-              onClick={() => {
-                setOpen(false);
-                toggleRef.current?.focus();
-                item.onSelect();
-              }}
-            >
-              {item.label}
-            </button>
-          ))}
+          {items.map((item) => {
+            const Item = item.href === undefined ? 'button' : 'a';
+            return (
+              <Item
+                key={item.testId}
+                {...(item.href === undefined
+                  ? { type: 'button' as const, disabled: item.disabled }
+                  : { href: item.href, download: true })}
+                role="menuitem"
+                aria-label={item.ariaLabel}
+                data-testid={item.testId}
+                className={`${ITEM} no-underline ${item.danger ? 'text-bad' : 'text-ink'}`}
+                onClick={() => {
+                  setOpen(false);
+                  toggleRef.current?.focus();
+                  item.onSelect?.();
+                }}
+              >
+                {item.label}
+              </Item>
+            );
+          })}
         </div>
       )}
     </div>

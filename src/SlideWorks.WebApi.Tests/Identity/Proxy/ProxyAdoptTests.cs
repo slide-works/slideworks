@@ -23,7 +23,7 @@ public class ProxyAdoptTests : ApiTestFixture
         account.User.Access.ShouldBe(UserAccess.Approved);
         account.User.GoogleSubject.ShouldBeNull();
         account.User.PictureUrl.ShouldBeNull();
-        account.User.Name.ShouldBe("proxy.new");
+        account.User.Name.ShouldBe("Proxy New");
     }
 
     // A header can't carry NUL, but the token-based proxy identity can: the name is stored without it, not a 500 on Postgres.
