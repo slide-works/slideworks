@@ -432,6 +432,74 @@ test('WordCard_WhenAnEarlierPutAnswersAfterANewerSendOnTheSameRound_ShouldKeepTh
   ]);
 });
 
+test('OpenAnswerCard_WhenTheGuestTypesDuringASend_ShouldKeepTheNewTextAndNotSayItIsSent', async ({
+  mount,
+  page,
+}) => {
+  await stubOpenResponses(page, { slide: 3, view: textView('') });
+  const put = await hold(page, 'slides/3/answer', 1);
+  await mount(<OpenAnswerCard code="482913" slide={3} status="live" />);
+  const box = page.getByTestId(IDS.input);
+  await box.fill('Ship it');
+  await page.getByTestId(IDS.submit).click();
+  await put.reached;
+
+  await box.fill('Ship it on Friday');
+  put.release();
+
+  await expect(page.getByTestId(IDS.mine)).toHaveText('Ship it');
+  await expect(page.getByTestId(IDS.submit)).toBeEnabled();
+  await expect(box).toHaveValue('Ship it on Friday');
+  await expect(page.getByText('Answer sent')).toBeHidden();
+});
+
+test('WordCard_WhenTheGuestTypesDuringASend_ShouldKeepTheNewWordsAndTheirPlace', async ({
+  mount,
+  page,
+}) => {
+  await stubOpenResponses(page, { slide: 3, view: wordsView([]) });
+  const put = await hold(page, 'slides/3/words', 1);
+  await mount(<WordCard code="482913" slide={3} status="live" />);
+  const boxes = page.getByTestId(IDS.input);
+  await boxes.nth(0).fill('Calm');
+  await page.getByTestId(IDS.submit).click();
+  await put.reached;
+
+  await boxes.nth(1).fill('Ready');
+  put.release();
+
+  await expect(page.getByTestId(IDS.mineEntry)).toHaveText(['Calm']);
+  await expect(page.getByTestId(IDS.submit)).toBeEnabled();
+  await expect(boxes.nth(0)).toHaveValue('Calm');
+  await expect(boxes.nth(1)).toHaveValue('Ready');
+  await expect(boxes.nth(1)).toBeFocused();
+  await expect(page.getByText('Answer sent')).toBeHidden();
+});
+
+for (const [name, view, card] of [
+  ['OpenAnswerCard', textView('x '.repeat(90)), 'text'],
+  ['WordCard', wordsView(['Calm', 'Ready', 'Tired']), 'words'],
+] as const) {
+  test(`${name}_WhenANewAnswerIsRefused_ShouldSayWhyAboveTheStoredOne`, async ({ mount, page }) => {
+    const stub = await stubOpenResponses(page, { slide: 3, view });
+    stub.reply(PROFANE);
+    await mount(
+      card === 'text' ? (
+        <OpenAnswerCard code="482913" slide={3} status="live" />
+      ) : (
+        <WordCard code="482913" slide={3} status="live" />
+      ),
+    );
+    await page.getByTestId(IDS.input).first().fill('rude');
+    await page.getByTestId(IDS.submit).click();
+
+    await expect(page.getByTestId(IDS.error)).toBeVisible();
+    const error = (await page.getByTestId(IDS.error).boundingBox())!;
+    const mine = (await page.getByTestId(IDS.mine).boundingBox())!;
+    expect(error.y + error.height).toBeLessThanOrEqual(mine.y);
+  });
+}
+
 // The guest page on a word-cloud or open-text slide, with the hub that opens and closes its round.
 async function following(page: Page, mount: Mount, view: GuestResponseView) {
   await page.setViewportSize({ width: 390, height: 844 });

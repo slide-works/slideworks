@@ -56,6 +56,8 @@ export function WordCard({
   const offline = !!view?.clock && status !== 'live';
   // The round the last send got through for, until the guest types again.
   const [sentFor, setSentFor] = useState<string | null>(null);
+  // Counts the changes to what is typed, so a Send can tell whether its reply came after another one.
+  const edits = useRef(0);
   const focus = useClosedFocus(closed);
 
   const open = view?.phase === 'open';
@@ -72,12 +74,16 @@ export function WordCard({
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const round = view && view.phase !== 'draft' ? view.round : null;
+    const typedAt = edits.current;
     setSentFor(null);
     const sent = await response.sendWords(drafts.filter((word) => word.trim() !== ''));
+    if (!sent) setRefused(drafts);
+    // Typed on while they were on their way: the newer words stay, unsent, with the cursor where it is.
+    if (edits.current !== typedAt) return;
     if (sent) {
       setDrafts(['', '', '']);
       setSentFor(round);
-    } else setRefused(drafts);
+    }
     first.current?.focus();
   };
 
@@ -135,6 +141,7 @@ export function WordCard({
                   value={drafts[slot]}
                   disabled={view.phase !== 'open'}
                   onChange={(change) => {
+                    edits.current += 1;
                     setSentFor(null);
                     setDrafts(drafts.map((word, at) => (at === slot ? change.target.value : word)));
                   }}
@@ -155,19 +162,7 @@ export function WordCard({
           )}
         </form>
       )}
-      {view && view.mineWords.length > 0 && (
-        <ul data-testid={IDS.mine} aria-label={t('Your words')} className="flex flex-wrap gap-1.5">
-          {view.mineWords.map((word) => (
-            <li
-              key={word}
-              data-testid={IDS.mineEntry}
-              className="rounded-full bg-[#eef2ff] px-2.5 py-0.5"
-            >
-              {word}
-            </li>
-          ))}
-        </ul>
-      )}
+      {/* Right under Send, above what is stored already, so a long answer doesn't push them off the screen. */}
       {offline && <p data-testid={GUEST_CLOCK_TEST_IDS.offline}>{offlineWithLimit(t)}</p>}
       {response.late && (
         <div role="alert">
@@ -182,6 +177,19 @@ export function WordCard({
         >
           {closed ? notSent(t) : openResponseErrorSentence(response.error!.code, t)}
         </p>
+      )}
+      {view && view.mineWords.length > 0 && (
+        <ul data-testid={IDS.mine} aria-label={t('Your words')} className="flex flex-wrap gap-1.5">
+          {view.mineWords.map((word) => (
+            <li
+              key={word}
+              data-testid={IDS.mineEntry}
+              className="rounded-full bg-[#eef2ff] px-2.5 py-0.5"
+            >
+              {word}
+            </li>
+          ))}
+        </ul>
       )}
       {room && room.words.length > 0 && (
         <ul

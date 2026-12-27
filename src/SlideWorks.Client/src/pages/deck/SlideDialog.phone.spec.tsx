@@ -109,6 +109,23 @@ test.describe('sideways phone', () => {
       expect(slide.x + slide.width / 2).toBeCloseTo(frame.x + frame.width / 2, 0);
     });
   }
+
+  for (const live of [false, true]) {
+    test(`SlideDialog_WhenTheTextIsTwiceAsLargeSideways_ShouldKeepTheSlideReadable${live ? ' while a talk is live' : ''}`, async ({
+      mount,
+      page,
+    }) => {
+      await page.setViewportSize({ width: 740, height: 360 });
+      await open(page, { ...deckPage, join: { ...deckPage.join, live } });
+      await mount(<AppRoutes />, at);
+      await page.addStyleTag({ content: 'html { font-size: 200% }' });
+
+      await expect.poll(async () => (await box(page, IDS.slide)).width).toBe(320);
+      // The dialog scrolls to what no longer fits.
+      await page.getByTestId(IDS.next).click();
+      await expect(page.getByTestId(IDS.title)).toHaveText(/^Slide 3/);
+    });
+  }
 });
 
 test.describe('upright phone', () => {

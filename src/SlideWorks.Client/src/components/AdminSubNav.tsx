@@ -26,7 +26,7 @@ export function AdminSubNav() {
   const rowRef = useRef<HTMLElement>(null);
   const { pathname } = useLocation();
   // On a phone the row scrolls sideways: bring the current link into it, without moving the page. Again when a link grows,
-  // as when the count or the web font arrives.
+  // as when the count or the web font arrives, or the row narrows, as when the phone is turned.
   useLayoutEffect(() => {
     const row = rowRef.current!;
     const bring = () => {
@@ -38,7 +38,7 @@ export function AdminSubNav() {
       else if (box.left < seen.left) row.scrollLeft -= seen.left - box.left + 2;
     };
     const observer = new ResizeObserver(bring);
-    for (const part of row.children) observer.observe(part);
+    for (const part of [row, ...row.children]) observer.observe(part);
     return () => observer.disconnect();
   }, [pathname]);
 

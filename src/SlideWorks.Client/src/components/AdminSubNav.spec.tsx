@@ -98,4 +98,26 @@ test.describe('on a phone', () => {
 
     await expect(current).toBeInViewport({ ratio: 1 });
   });
+
+  test('AdminLinks_WhenThePhoneIsTurnedUpright_ShouldKeepTheCurrentOneInView', async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width: 568, height: 320 });
+    await stubApi(page, { '/api/me': { json: { ...me, isAdmin: true, pendingRequests: 12 } } });
+    await mount(
+      <div className="p-4">
+        <AdminSubNav />
+      </div>,
+      { hooksConfig: { route: '/admin/directory' } },
+    );
+    await expect(nav(page).getByRole('link', { name: 'People (12 waiting)' })).toBeAttached();
+    await fontsLoaded(page);
+    const current = nav(page).getByRole('link', { name: 'Team directory' });
+    await expect(current).toBeInViewport({ ratio: 1 });
+
+    await page.setViewportSize({ width: 320, height: 568 });
+
+    await expect(current).toBeInViewport({ ratio: 1 });
+  });
 });

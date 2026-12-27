@@ -51,6 +51,8 @@ export function OpenAnswerCard({
   const offline = !!view?.clock && status !== 'live';
   // The round the last send got through for, until the guest types again.
   const [sentFor, setSentFor] = useState<string | null>(null);
+  // Counts the changes to what is typed, so a Send can tell whether its reply came after another one.
+  const edits = useRef(0);
   const focus = useClosedFocus(closed);
 
   const open = view?.phase === 'open';
@@ -67,11 +69,16 @@ export function OpenAnswerCard({
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const round = view && view.phase !== 'draft' ? view.round : null;
+    const typed = edits.current;
     setSentFor(null);
-    if (await response.sendText(draft)) {
+    const sent = await response.sendText(draft);
+    if (!sent) setRefused(draft);
+    // Typed on while it was on its way: the newer text stays, unsent, with the cursor where it is.
+    if (edits.current !== typed) return;
+    if (sent) {
       setDraft('');
       setSentFor(round);
-    } else setRefused(draft);
+    }
     box.current?.focus();
   };
 
@@ -117,6 +124,7 @@ export function OpenAnswerCard({
                 value={draft}
                 disabled={view.phase !== 'open'}
                 onChange={(change) => {
+                  edits.current += 1;
                   setSentFor(null);
                   setDraft(change.target.value);
                 }}
@@ -131,14 +139,7 @@ export function OpenAnswerCard({
           )}
         </form>
       )}
-      {view && view.mineText !== '' && (
-        <p
-          data-testid={IDS.mine}
-          className="rounded-lg bg-[#eef2ff] px-3 py-2 [overflow-wrap:anywhere]"
-        >
-          {view.mineText}
-        </p>
-      )}
+      {/* Right under Send, above what is stored already, so a long answer doesn't push them off the screen. */}
       {offline && <p data-testid={GUEST_CLOCK_TEST_IDS.offline}>{offlineWithLimit(t)}</p>}
       {response.late && (
         <div role="alert">
@@ -152,6 +153,14 @@ export function OpenAnswerCard({
           className={view ? 'text-[#b91c1c]' : 'text-[#fca5a5]'}
         >
           {closed ? notSent(t) : openResponseErrorSentence(response.error!.code, t)}
+        </p>
+      )}
+      {view && view.mineText !== '' && (
+        <p
+          data-testid={IDS.mine}
+          className="rounded-lg bg-[#eef2ff] px-3 py-2 [overflow-wrap:anywhere]"
+        >
+          {view.mineText}
         </p>
       )}
       {room && room.answers.length > 0 && (

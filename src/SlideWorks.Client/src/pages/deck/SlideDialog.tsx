@@ -14,11 +14,12 @@ import { useFitWidth } from './useFitWidth';
 const SLIDE_WIDTH = 1920;
 // On a sideways phone the slide is limited by the height left between the title row and Previous and Next, so all of it
 // shows at 16:9 with both buttons under it. The rem is the dialog's margin, that row, the buttons and the space around
-// the slide, closed up there; a live talk adds its line to the row.
+// the slide, closed up there; a live talk adds its line to the row. With large text little height is left, so the slide
+// stops at 10rem wide and the dialog scrolls.
 const SHORT_SCREEN =
-  '[@media(pointer:coarse)_and_(max-height:500px)]:max-w-[calc((100dvh-9.5rem)*16/9)]';
+  '[@media(pointer:coarse)_and_(max-height:500px)]:max-w-[max(10rem,calc((100dvh-9.5rem)*16/9))]';
 const SHORT_SCREEN_LIVE =
-  '[@media(pointer:coarse)_and_(max-height:500px)]:max-w-[calc((100dvh-11rem)*16/9)]';
+  '[@media(pointer:coarse)_and_(max-height:500px)]:max-w-[max(10rem,calc((100dvh-11rem)*16/9))]';
 // From sm up the dialog is pinned to the window, 2rem above and below (1rem on a sideways phone), so its size never
 // depends on the slide. Under sm it is the whole screen.
 const FRAME =
