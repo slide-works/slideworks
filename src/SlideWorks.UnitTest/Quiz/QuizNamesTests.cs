@@ -220,4 +220,35 @@ public class QuizNamesTests
         name.ShouldBe($"{pair} 2");
         picks.ShouldBe(100);
     }
+
+    // The non-joiner belongs to the letter before it, so the cut leaves it at the end.
+    [Test]
+    public void NextFree_WhenTheCutLeavesAJoinerAtTheEnd_ShouldRemoveIt()
+    {
+        const string name = "abcdefghijklmnopqr\u200Cs";
+
+        var next = QuizNames.NextFree(name, Keys(name));
+
+        next.ShouldBe("abcdefghijklmnopqr 2");
+    }
+
+    [Test]
+    public void Check_WhenTheFlagsOfEnglandScotlandAndWales_ShouldKeepThemApart()
+    {
+        string[] flags = [Flag("gbeng"), Flag("gbsct"), Flag("gbwls"), "\U0001F3F4"];
+
+        var accepted = flags.Select(flag => QuizNames.Check(flag).ShouldBeOfType<QuizNameCheck.Accepted>()).ToList();
+
+        accepted.Select(a => a.Name).ShouldBe(flags);
+        accepted.Select(a => a.Key).Distinct().Count().ShouldBe(flags.Length);
+    }
+
+    [Test]
+    public void Check_WhenTagCharactersFollowNoBlackFlag_ShouldRemoveThem()
+    {
+        QuizNames.Check("Pl\U000E0067oy\U000E007F").ShouldBe(new QuizNameCheck.Accepted("Ploy", "ploy"));
+    }
+
+    private static string Flag(string region)
+        => "\U0001F3F4" + string.Concat(region.Select(letter => char.ConvertFromUtf32(0xE0000 + letter))) + "\U000E007F";
 }

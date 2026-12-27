@@ -26,6 +26,8 @@ public static class QuizNames
 
     private const int JOINER = 0x200D;
 
+    private const int BLACK_FLAG = 0x1F3F4;
+
     public static QuizNameCheck Check(string name)
     {
         var clean = Clean(name);
@@ -67,13 +69,14 @@ public static class QuizNames
     {
         var number = value.ToString(CultureInfo.InvariantCulture);
         var stem = name;
-        var candidate = $"{stem} {number}";
+        var candidate = Clean($"{stem} {number}");
         // A cut can leave a listed word, so cut on. Each turn shortens the stem, and the number alone always passes.
         while (stem.Length > 0 && (!Fits(candidate) || IsRude(KeyOf(candidate))))
         {
             var starts = StringInfo.ParseCombiningCharacters(stem);
             stem = stem[..starts[^1]].TrimEnd();
-            candidate = stem.Length == 0 ? number : $"{stem} {number}";
+            // Cleaned, since a cut can leave a joiner with nothing after it.
+            candidate = stem.Length == 0 ? number : Clean($"{stem} {number}");
         }
 
         return candidate;
@@ -127,11 +130,24 @@ public static class QuizNames
     private static string Visible(string text) =>
         string.Concat(Legible(text).Where(rune => !IsSelector(rune) && !IsJoiner(rune)));
 
-    // Whitespace as a plain space, without the characters that draw nothing; joiners and emoji selectors are still in.
-    private static IEnumerable<Rune> Legible(string text) =>
-        text.EnumerateRunes()
-            .Select(rune => Rune.IsWhiteSpace(rune) ? new Rune(' ') : rune)
-            .Where(rune => IsJoiner(rune) || IsSelector(rune) || !IsInvisible(rune));
+    // Whitespace as a plain space, without the characters that draw nothing; joiners and emoji selectors are still in, and
+    // so are the tag characters after a black flag, which make it the flag of England, Scotland or Wales.
+    private static IEnumerable<Rune> Legible(string text)
+    {
+        var inFlag = false;
+        foreach (var read in text.EnumerateRunes())
+        {
+            var rune = Rune.IsWhiteSpace(read) ? new Rune(' ') : read;
+            var tag = inFlag && IsTag(rune);
+            inFlag = tag || rune.Value == BLACK_FLAG;
+            if (tag || IsJoiner(rune) || IsSelector(rune) || !IsInvisible(rune))
+            {
+                yield return rune;
+            }
+        }
+    }
+
+    private static bool IsTag(Rune rune) => rune.Value is >= 0xE0020 and <= 0xE007F;
 
     private static bool IsSolid(Rune rune) => rune.Value != ' ' && !IsJoiner(rune) && !IsSelector(rune);
 
