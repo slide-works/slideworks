@@ -14,10 +14,11 @@ namespace SlideWorks.WebApi.Features.Polls;
 // builds; this guest's own answer in its round; and the round's tally, with counts only when PollVisibility.GuestSees says
 // this guest may see them. On a question (SW-10 C5) the tally has Room in place of counts, under the same rule. Answered
 // always goes (D21). An open round's tally is IPollTallies'; a closed round's is its Final, read through ClosedRounds.
-// Once a guess's real number is shown (C6), Guess says how this guest's compares, from the round's Final.
+// Once a guess's real number is shown (C6), Guess says how this guest's compares, from the round's Final. On a quiz the view
+// is IQuizGuestViews' (SW-11 C10).
 // Nothing here reads another guest's answer.
 [RegisterPerRequest]
-public class GuestPollViews(AppDbContext db, IAudienceSessions sessions, IAudienceActivity activities, IPollTallies tallies, PollRows rows, ClosedRounds closedRounds, TimeProvider clock)
+public class GuestPollViews(AppDbContext db, IAudienceSessions sessions, IAudienceActivity activities, IPollTallies tallies, PollRows rows, ClosedRounds closedRounds, TimeProvider clock, IQuizGuestViews quizzes)
 {
     private static readonly GuestPollView _nothing = new(null, null, null, false);
 
@@ -61,6 +62,12 @@ public class GuestPollViews(AppDbContext db, IAudienceSessions sessions, IAudien
             return _nothing;
         }
         var activity = await activities.ForCodeAsync(code, language);
+        // A quiz (SW-11 C10) has its own view, on every step and with no tally: a phone never gets the poll's.
+        if (activity?.Quiz is not null)
+        {
+            return await quizzes.GuestAsync(seat.DeckId, sessionId, guestId, activity)
+                ?? throw new InvalidOperationException("A quiz activity has a guest view.");
+        }
         if (activity?.Round is null || !Guid.TryParse(activity.Round, out var roundId))
         {
             return activity is null ? _nothing : new GuestPollView(activity, null, null, false);
@@ -70,11 +77,6 @@ public class GuestPollViews(AppDbContext db, IAudienceSessions sessions, IAudien
         if (round?.OpenedAt is null)
         {
             return new GuestPollView(activity, null, null, false);
-        }
-        // A quiz (SW-11 C10): no tally ever reaches a phone, only the guest's own answer.
-        if (activity.Quiz is not null)
-        {
-            return new GuestPollView(activity, await MineAsync(roundId, guestId), null, false);
         }
         var closed = round.ClosedAt is not null;
         var facts = round.ClosedAt is { } closedAt ? await closedRounds.ReadAsync(roundId, closedAt) : null;
@@ -115,7 +117,7 @@ public class GuestPollViews(AppDbContext db, IAudienceSessions sessions, IAudien
     public async Task<MyAnswer?> MineAsync(Guid roundId, string guestId)
     {
         var answer = await db.PollAnswers.AsNoTracking().SingleOrDefaultAsync(a => a.RoundId == roundId && a.GuestId == guestId);
-        return answer is null ? null : new MyAnswer(answer.Picks, answer.Revision, answer.Text, answer.Values);
+        return answer is null ? null : new MyAnswer(answer.Picks, answer.Revision, answer.Text, answer.Values, answer.ElapsedMs);
     }
 
     // A question round's Answered and, for a guest who may see them, the number per text: counted now while it is open,
