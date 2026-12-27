@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
-import { createI18n } from '@slideworks/core/i18n';
+import { CATALOGUE_LANGUAGES, createI18n, type UiLanguage } from '@slideworks/core/i18n';
 import { AppRoutes } from '../../AppRoutes';
 import type { AudienceCurrent } from '../../guest/audienceEvents';
 import { guestView } from '../../test-support/fixtures/guestStates';
@@ -288,3 +288,39 @@ test('OpenResponses_WhenTheReaderIsYue_ShouldShowZhHantWords', async ({ mount, p
 
   await expect(page.getByTestId(IDS.submit)).toHaveText(createI18n('zh-Hant').t('Send'));
 });
+
+// The sentence about never tapping Send names the button these cards have, in every language.
+for (const language of CATALOGUE_LANGUAGES as readonly UiLanguage[]) {
+  test(`OpenResponses_WhenNothingWasSentIn_${language}_ShouldNameTheCardsSendButton`, async ({
+    mount,
+    page,
+  }) => {
+    for (const kind of ['word-cloud', 'open-text'] as const) {
+      const guest = guestView('live');
+      const live = { ...guest, state: { ...guest.state, current: on(kind) } };
+      const hub = await stubDeckHub(page, { audience: { state: live.state } });
+      await stubApi(page, { '/api/join/482913': { json: live } });
+      await stubOpenResponses(page, {
+        slide: 3,
+        view: kind === 'word-cloud' ? wordsView([]) : textView(''),
+      });
+      const component = await mount(<AppRoutes />, {
+        hooksConfig: { route: `/${language}/j/482913`, lang: language },
+      });
+      await page.getByTestId(IDS.input).first().fill('Calm');
+      const button = (await page.getByTestId(IDS.submit).innerText()).trim();
+
+      const closed = { ...ROUND, phase: 'closed', revision: 5, slide: 3, guests: 2 } as const;
+      if (kind === 'word-cloud') hub.pushWordCloud({ ...closed, type: 'wordCloud', words: [] });
+      else hub.pushOpenText({ ...closed, type: 'openText', answers: [] });
+
+      const sentence = createI18n(language).t('You didn’t tap {button}, so nothing was sent.', {
+        button,
+      });
+      expect(sentence).toContain(button);
+      const card = page.getByTestId(kind === 'word-cloud' ? IDS.wordCard : IDS.answerCard);
+      await expect(card.getByText(sentence, { exact: true })).toBeVisible();
+      await component.unmount();
+    }
+  });
+}

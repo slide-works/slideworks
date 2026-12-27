@@ -89,7 +89,11 @@ export function WordCard({
           ) : (
             kind
           )}
-          <h2 data-testid={IDS.question} className="font-head text-base font-bold">
+          <h2
+            {...focus.heading}
+            data-testid={IDS.question}
+            className="font-head text-base font-bold"
+          >
             {view.question}
           </h2>
           {closed ? (
@@ -102,7 +106,7 @@ export function WordCard({
                       .map((word, at) => <p key={at}>{word}</p>)
                   : null
               }
-              unsent={left && !failed && !response.late}
+              unsent={left && !failed && !response.late && view.mineWords.length === 0}
             />
           ) : (
             <>

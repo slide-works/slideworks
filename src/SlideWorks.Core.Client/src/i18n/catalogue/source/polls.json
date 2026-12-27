@@ -65,6 +65,7 @@
     "You can change it while the poll is open.": "Poll card hint, second line under the tap hint.",
     "You can change your answer now.": "Screen-reader announcement after Change my answer. Not shown.",
     "You didn’t send an answer for this one.": "Poll card note on a closed poll the guest did not answer.",
+    "You didn’t tap {button}, so nothing was sent.": "Word cloud or open question card note on a closed round: typed, but never sent. {button} is the label on the card’s own Send button (the Send key’s translation); keep it in the language’s quotation marks.",
     "You got it.": "Poll verdict for a right answer.",
     "You have picked {max}, the most you can. Untick one to pick another.": "Screen-reader note on the unpicked boxes at the limit; {max} is a number. Not shown.",
     "You joined after this poll closed.": "Poll card note on a closed poll the guest arrived too late for.",

@@ -45,7 +45,11 @@ export type OpenResponse = {
 
 type Held<T> = { key: string; value: T };
 
-function failureOf(error: unknown): { code: string | undefined } {
+// A failed call, and the newest round the card had seen by then: a later opening of it, or a later round, ends a refused
+// send's error.
+type Failure = { code: string | undefined; seen?: { number: number; revision: number } };
+
+function failureOf(error: unknown): Failure {
   return { code: error instanceof ApiError ? error.code : undefined };
 }
 
@@ -168,7 +172,7 @@ export function useOpenResponse(code: string, slide: number, status: AudienceSta
   const base = `${languagePath(language)}/api/join/${encodeURIComponent(code)}/slides/${slide}`;
   const [view, setView] = useState<Held<GuestResponseView> | null>(null);
   const [room, setRoom] = useState<Held<RoomEvent> | null>(null);
-  const [error, setError] = useState<Held<{ code: string | undefined } | null> | null>(null);
+  const [error, setError] = useState<Held<Failure | null> | null>(null);
   const [sending, setSending] = useState(false);
   // The last round an answer came too late for, with that opening's closesAt and whether a view holds what was sent.
   const [lateRound, setLateRound] = useState<Held<LateAnswer> | null>(null);
@@ -215,6 +219,14 @@ export function useOpenResponse(code: string, slide: number, status: AudienceSta
         held?.key === key && !newerRound(event, held.value) ? held : { key, value: event },
       );
       setView((held) => (held?.key === key ? { key, value: advance(held.value, event) } : held));
+      setError((held) => {
+        const seen = held?.key === key ? held.value?.seen : undefined;
+        const over =
+          seen &&
+          (event.number > seen.number ||
+            (event.phase !== 'closed' && event.revision > seen.revision));
+        return over ? { key, value: null } : held;
+      });
     };
     const stopWords = audience?.onWordCloud(take);
     const stopText = audience?.onOpenText(take);
@@ -286,7 +298,12 @@ export function useOpenResponse(code: string, slide: number, status: AudienceSta
   const send = useCallback(
     async <T>(
       path: string,
-      { round, number, clock }: { round: string; number: number; clock?: RoundClock },
+      {
+        round,
+        number,
+        revision,
+        clock,
+      }: { round: string; number: number; revision: number; clock?: RoundClock },
       body: unknown,
       // Whether a view already holds what this send carries: a reply that was lost stored it.
       holds: (read: GuestResponseView) => boolean,
@@ -319,12 +336,27 @@ export function useOpenResponse(code: string, slide: number, status: AudienceSta
         const late = failure instanceof ApiError && failure.code === 'too_late';
         const sayLate = (closesAt = clock?.closesAt) =>
           setLateRound({ key, value: { number, closesAt, holds } });
-        setError({ key, value: late ? null : failureOf(failure) });
+        setError({
+          key,
+          value: late ? null : { ...failureOf(failure), seen: { number, revision } },
+        });
         if (failure instanceof ApiError && OPEN_RESPONSE_REREAD.includes(failure.code ?? '')) {
           try {
             const reread = receivedClock(await api.get<GuestResponseView>(`${base}/response`));
             if (!ours()) return false;
             accept(reread);
+            // The error is about what this read shows, so only an opening after it ends it.
+            setError((held) =>
+              held?.key === key && held.value
+                ? {
+                    key,
+                    value: {
+                      ...held.value,
+                      seen: { number: reread.number, revision: reread.revision },
+                    },
+                  }
+                : held,
+            );
             if (late) {
               if (reread.number === number && holds(reread)) {
                 // An event can have overtaken this read, which then wasn't taken: its entry still counts.

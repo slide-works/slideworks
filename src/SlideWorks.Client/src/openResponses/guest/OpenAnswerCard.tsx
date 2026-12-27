@@ -83,14 +83,18 @@ export function OpenAnswerCard({
           ) : (
             kind
           )}
-          <h2 data-testid={IDS.question} className="font-head text-base font-bold">
+          <h2
+            {...focus.heading}
+            data-testid={IDS.question}
+            className="font-head text-base font-bold"
+          >
             {view.question}
           </h2>
           {closed ? (
             <ClosedLines
               line={focus.line}
               typed={left ? draft : null}
-              unsent={left && !failed && !response.late}
+              unsent={left && !failed && !response.late && view.mineText === ''}
             />
           ) : (
             <>

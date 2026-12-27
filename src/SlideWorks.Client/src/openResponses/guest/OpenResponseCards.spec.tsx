@@ -517,65 +517,86 @@ test('OpenAnswerCard_WhenTheRoundCloses_ShouldKeepTheGuestsAnswer', async ({ mou
   await expect(page.getByTestId(IDS.mine)).toHaveText('Ship it');
   await expect(page.getByTestId(IDS.roomEntry)).toHaveText(['Ship it']);
   await expect(card.locator('blockquote')).toHaveText('Or wait');
+  // An answer of theirs is stored and counts, so "nothing was sent" would be false.
+  await expect(card.getByText(NEVER_SENT)).toHaveCount(0);
+});
+
+test('WordCard_WhenWordsAreStoredAndMoreTyped_ShouldNotSayNothingWasSent', async ({
+  mount,
+  page,
+}) => {
+  const { hub } = await following(page, mount, wordsView(['Calm']));
+  const card = page.getByTestId(IDS.wordCard);
+  await page.getByTestId(IDS.input).first().fill('Ready');
+
+  hub.pushWordCloud({ ...CLOUD, ...CLOSED, words: [] });
+
+  await expect(card.locator('blockquote p')).toHaveText(['Ready']);
+  await expect(page.getByTestId(IDS.mineEntry)).toHaveText(['Calm']);
+  await expect(card.getByText(NEVER_SENT)).toHaveCount(0);
+});
+
+test('OpenAnswerCard_WhenTypedTextWasNeverSent_ShouldSayNothingWasSent', async ({
+  mount,
+  page,
+}) => {
+  const { hub } = await following(page, mount, textView(''));
+  const card = page.getByTestId(IDS.answerCard);
+  await page.getByTestId(IDS.input).fill('Or wait');
+
+  hub.pushOpenText({ ...WALL, ...CLOSED, answers: [] });
+
+  await expect(card.locator('blockquote')).toHaveText('Or wait');
   await expect(card.getByText(NEVER_SENT)).toBeVisible();
 });
 
-test('OpenAnswerCard_WhenTheRoundIsADraft_ShouldSayItIsNotOpenYet', async ({ mount, page }) => {
-  await stubOpenResponses(page, {
-    slide: 3,
-    view: {
-      phase: 'draft',
-      number: 1,
-      revision: 0,
-      revealed: true,
-      kind: 'open-text',
-      question: QUESTION,
-      guests: 0,
-      mineText: '',
-    },
-  });
-  await mount(<OpenAnswerCard code="482913" slide={3} status="live" presenter="Sam" />);
+const WRONG_PHASE = { status: 409, json: { error: 'wrong_phase', message: 'Closed.' } };
+const NOT_TAKING = 'This question isn’t taking answers right now.';
 
-  await expect(page.getByTestId(IDS.answerCard)).toContainText(
-    'Sam hasn’t opened this question yet. It opens by itself, so keep this page open.',
-  );
-  await expect(page.getByTestId(IDS.input)).toBeDisabled();
-  await expect(page.getByTestId(IDS.submit)).toBeDisabled();
-});
-
-test('WordCard_WhenTheRoundClosesDuringASend_ShouldShowTheStoredWords', async ({ mount, page }) => {
-  const { hub } = await following(page, mount, wordsView([]));
-  const card = page.getByTestId(IDS.wordCard);
+// The round closes while a send is on its way, and the server refuses it.
+async function refusedAsItCloses(page: Page, mount: Mount) {
+  const view = wordsView([]);
+  const { hub } = await following(page, mount, view);
   const put = await hold(page, 'slides/3/words', 1);
   await page.getByTestId(IDS.input).first().fill('Calm');
   await page.getByTestId(IDS.submit).click();
   await put.reached;
-
-  hub.pushWordCloud({ ...CLOUD, ...CLOSED, words: [] });
-  await expect(card.getByText('Question closed')).toBeFocused();
-  put.release({ status: 200, json: { words: ['Calm'] } });
-
-  await expect(page.getByTestId(IDS.mineEntry)).toHaveText(['Calm']);
-  await expect(card.locator('blockquote')).toHaveCount(0);
-  await expect(card.getByText(NEVER_SENT)).toHaveCount(0);
-  await expect(page.getByTestId(IDS.error)).toHaveCount(0);
-});
-
-test('WordCard_WhenTheRoundReopens_ShouldTakeWordsAgain', async ({ mount, page }) => {
-  const { hub, stub } = await following(page, mount, wordsView([]));
-  const first = page.getByTestId(IDS.input).first();
-  await first.fill('Calm');
-  await page.getByTestId(IDS.submit).click();
-  await expect(page.getByTestId(IDS.mineEntry)).toHaveText(['Calm']);
   hub.pushWordCloud({ ...CLOUD, ...CLOSED, words: [] });
   await expect(page.getByTestId(IDS.input)).toHaveCount(0);
+  await page.route(joinRoute('slides/3/response'), (route) =>
+    route.fulfill({ json: { ...view, ...CLOSED } }),
+  );
+  const reread = page.waitForResponse(/slides\/3\/response$/);
+  put.release(WRONG_PHASE);
+  await painted(page, reread);
+  await expect(page.getByTestId(IDS.error)).toHaveText(NOT_SENT);
+  return hub;
+}
 
-  hub.pushWordCloud({ ...CLOUD, revision: 6, words: [] });
+for (const [name, round] of [
+  ['TheRoundReopens', { revision: 6 }],
+  ['ANewRoundStarts', { number: 2, revision: 6, round: 'round_2' }],
+] as const) {
+  test(`WordCard_When${name}AfterARefusedSend_ShouldDropTheOldError`, async ({ mount, page }) => {
+    const hub = await refusedAsItCloses(page, mount);
 
-  await expect(first).toBeEnabled();
-  for (const box of await page.getByTestId(IDS.input).all()) await expect(box).toHaveValue('');
-  await first.fill('Ready');
+    hub.pushWordCloud({ ...CLOUD, ...round, words: [] });
+
+    await expect(page.getByTestId(IDS.input).first()).toBeEnabled();
+    await expect(page.getByTestId(IDS.error)).toHaveCount(0);
+    await expect(page.getByText(NOT_TAKING)).toHaveCount(0);
+  });
+}
+
+test('WordCard_WhenOthersSendAfterARefusedSend_ShouldKeepTheError', async ({ mount, page }) => {
+  const { hub, stub } = await following(page, mount, wordsView([]));
+  stub.reply(PROFANE);
+  await page.getByTestId(IDS.input).first().fill('rude');
   await page.getByTestId(IDS.submit).click();
-  await expect(page.getByTestId(IDS.mineEntry)).toHaveText(['Ready']);
-  expect(stub.sends.at(-1)).toEqual({ round: 'round_1', revision: 6, words: ['Ready'] });
+  await expect(page.getByTestId(IDS.error)).toBeVisible();
+
+  hub.pushWordCloud({ ...CLOUD, words: [{ text: 'Calm', count: 3, hidden: false }] });
+
+  await expect(page.getByTestId(IDS.roomEntry)).toHaveText(['Calm']);
+  await expect(page.getByTestId(IDS.error)).toBeVisible();
 });

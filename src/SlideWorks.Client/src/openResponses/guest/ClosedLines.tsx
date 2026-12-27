@@ -1,6 +1,6 @@
 import type { HTMLAttributes, ReactNode, Ref } from 'react';
 import { useT } from '../../i18n/useT';
-import { neverSent, questionClosed } from '../../questions/guest/texts';
+import { questionClosed } from '../../questions/guest/texts';
 import { HINT } from './cardLook';
 
 // What a closed card shows where its boxes and Send were: the closed line, then what was typed and not sent, which stays
@@ -13,7 +13,7 @@ export function ClosedLines({
   line: HTMLAttributes<HTMLParagraphElement> & { ref: Ref<HTMLParagraphElement> };
   // Null when nothing typed is left unsent.
   typed: ReactNode;
-  // Whether to say Send was never tapped. A send that failed has its own line.
+  // Whether to say nothing was sent. A send that failed has its own line.
   unsent: boolean;
 }) {
   const t = useT();
@@ -27,7 +27,12 @@ export function ClosedLines({
           {typed}
         </blockquote>
       )}
-      {unsent && <p className={HINT}>{neverSent(t)}</p>}
+      {/* The button is named by its own label, so the two can't drift apart. */}
+      {unsent && (
+        <p className={HINT}>
+          {t('You didn’t tap {button}, so nothing was sent.', { button: t('Send') })}
+        </p>
+      )}
     </>
   );
 }
