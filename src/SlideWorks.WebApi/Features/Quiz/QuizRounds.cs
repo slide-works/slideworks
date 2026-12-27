@@ -50,8 +50,12 @@ public class QuizRounds(
     // Get ready: how long a scheduled question waits before it opens.
     private static readonly TimeSpan _getReady = TimeSpan.FromSeconds(3);
 
+    // How long after a question is scheduled a Start is taken as the press that scheduled it, sent again.
+    private static readonly TimeSpan _sameStart = TimeSpan.FromSeconds(1);
+
     public async Task<PollControlView> StartAsync(string deckId, int slide, QuizActionRequest at)
     {
+        var again = false;
         await using (var transaction = await db.Database.BeginTransactionAsync())
         {
             await LockDeckAsync(deckId);
@@ -63,14 +67,25 @@ public class QuizRounds(
             }
             else if (on.Phase == QuizPhase.Ready)
             {
-                await OpenAsync(on.Round!, on.Quiz.Settings, clock.GetUtcNow());
+                again = clock.GetUtcNow() < on.Round!.OpensAt - _getReady + _sameStart;
+                if (!again)
+                {
+                    await OpenAsync(on.Round, on.Quiz.Settings, clock.GetUtcNow());
+                }
             }
             else
             {
                 throw WrongPhase();
             }
-            await RecordAsync(deckId, $"started quiz question {on.Question} on slide {slide}");
-            await transaction.CommitAsync();
+            if (!again)
+            {
+                await RecordAsync(deckId, $"started quiz question {on.Question} on slide {slide}");
+                await transaction.CommitAsync();
+            }
+        }
+        if (again)
+        {
+            return await ViewAsync(deckId, slide);
         }
         deadlines.Changed();
         return await AnnounceAsync(deckId, slide);
@@ -283,12 +298,19 @@ public class QuizRounds(
             // Read again under the lock: the presenter or another instance may have opened or dropped it.
             var now = clock.GetUtcNow();
             var round = await db.PollRounds.SingleOrDefaultAsync(r => r.Id == roundId && r.Kind == PollKind.Quiz && r.OpenedAt == null && r.ClosedAt == null);
-            if (round?.OpensAt is not { } opensAt || opensAt > now || await LiveSessionAsync(deckId) != round.SessionId)
+            if (round?.OpensAt is not { } opensAt || opensAt > now)
             {
                 return false;
             }
-            var row = await db.Slides.AsNoTracking().SingleAsync(s => s.Id == round.SlideId);
-            var quiz = row.DeletedAt != null ? null : await FindAsync(deckId, row.Position + 1, new SlideRow(row.Id, row.Layout, row.SlotsJson));
+            var row = await PlaceOfAsync(round);
+            // An ended session's round is dropped, so that it doesn't wait for ever.
+            var ended = await LiveSessionAsync(deckId) != round.SessionId;
+            var quiz = ended || row.DeletedAt != null ? null : await quizzes.FindAsync(deckId, row.Position + 1);
+            // Moving slides doesn't take this lock, so the slide read by number may be another by now.
+            if (!ended && quiz?.Slide.Id != round.SlideId && (quiz != null || await PlaceOfAsync(round) != row))
+            {
+                return false;
+            }
             if (quiz == null || round.Question > quiz.Content.Questions.Count)
             {
                 await EndRoundAsync(round);
@@ -315,7 +337,7 @@ public class QuizRounds(
             await LockDeckAsync(deckId);
             // Read again under the lock: the presenter or another instance may have closed it, or added time.
             var round = await db.PollRounds.SingleOrDefaultAsync(r => r.Id == roundId && r.Kind == PollKind.Quiz && r.OpenedAt != null && r.ClosedAt == null);
-            if (round?.ClosesAt is not { } closesAt || closesAt + RoundDeadlines.Grace > clock.GetUtcNow() || await LiveSessionAsync(deckId) != round.SessionId)
+            if (round?.ClosesAt is not { } closesAt || closesAt + RoundDeadlines.Grace > clock.GetUtcNow())
             {
                 return false;
             }
@@ -404,9 +426,13 @@ public class QuizRounds(
             .Select(s => new SlideRow(s.Id, s.Layout, s.SlotsJson))
             .SingleOrDefaultAsync();
 
-    // IQuizSlides.FindAsync, asked only of slots that read as a quiz.
+    // IQuizSlides.FindAsync for the slide of this row. Null too when a move put another slide at the number meanwhile.
     private async Task<QuizSlide?> FindAsync(string deckId, int slide, SlideRow? row)
-        => row != null && ContentOf(row.Layout, row.SlotsJson) != null ? await quizzes.FindAsync(deckId, slide) : null;
+        => row?.Layout == QuizContent.LAYOUT && await quizzes.FindAsync(deckId, slide) is { } quiz && quiz.Slide.Id == row.Id ? quiz : null;
+
+    // Where the round's slide is now.
+    private Task<Place> PlaceOfAsync(PollRound round)
+        => db.Slides.AsNoTracking().Where(s => s.Id == round.SlideId).Select(s => new Place(s.Position, s.DeletedAt)).SingleAsync();
 
     private Task<string?> DeckOfAsync(Guid roundId)
         => db.PollRounds.AsNoTracking()
@@ -523,7 +549,13 @@ public class QuizRounds(
         await db.QuizPlayers.Where(p => p.SessionId == round.SessionId && p.Renamed)
             .ExecuteUpdateAsync(set => set.SetProperty(p => p.Renamed, false));
         await db.SaveChangesAsync();
-        await RaiseAsync(round.QuizRunId!.Value);
+        var runId = round.QuizRunId!.Value;
+        // The scoring may change until the run's first question opens (C6), so the run takes it as it is then.
+        if (!await db.PollRounds.AnyAsync(r => r.QuizRunId == runId && r.Id != round.Id && r.OpenedAt != null))
+        {
+            await db.QuizRuns.Where(r => r.Id == runId).ExecuteUpdateAsync(set => set.SetProperty(r => r.Scoring, settings.Scoring));
+        }
+        await RaiseAsync(runId);
     }
 
     private async Task EndUnclosedAsync(Guid sessionId)
@@ -575,13 +607,33 @@ public class QuizRounds(
     private Task RecordBySystemAsync(string deckId, string summary)
         => activity.RecordAsync(deckId, new ActivityEntry(SYSTEM_ACTOR, ActorKind.Person, ActorVia.Web, Tool: null, summary, ActorUserId: null));
 
-    // After the commit, never under the lock: the audience state, then each slide's events.
+    // After the commit, never under the lock: the audience state, then each slide's events. Each is tried even when one
+    // before it fails, since nothing sends them again; the failure is then thrown.
     private async Task PublishAsync(string deckId, params int[] slides)
     {
-        await relay.RefreshAsync(deckId);
-        foreach (var slide in slides)
+        try
         {
-            await publisher.PublishAsync(deckId, slide);
+            await relay.RefreshAsync(deckId);
+        }
+        finally
+        {
+            await PublishSlidesAsync(deckId, slides);
+        }
+    }
+
+    private async Task PublishSlidesAsync(string deckId, IReadOnlyList<int> slides)
+    {
+        if (slides.Count == 0)
+        {
+            return;
+        }
+        try
+        {
+            await publisher.PublishAsync(deckId, slides[0]);
+        }
+        finally
+        {
+            await PublishSlidesAsync(deckId, [.. slides.Skip(1)]);
         }
     }
 
@@ -595,6 +647,8 @@ public class QuizRounds(
         => await views.ControlAsync(deckId, slide) ?? throw new NotFoundException(NOT_A_QUIZ);
 
     private sealed record SlideRow(Guid Id, string Layout, string SlotsJson);
+
+    private sealed record Place(int Position, DateTimeOffset? DeletedAt);
 
     // A round that has been closed or dropped: its slide's number, unless that is deleted, and the two halves of what the
     // change log says of a close.

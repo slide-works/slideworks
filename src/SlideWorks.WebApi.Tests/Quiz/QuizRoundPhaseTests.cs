@@ -71,6 +71,11 @@ public class QuizRoundPhaseTests : QuizRoundFixture
         {
             await RunAsync(rounds => rounds.StartAsync(seeded.DeckId, seeded.Slide, at));
         }
+        if (steps > 0)
+        {
+            // Past the second in which another Start is the same press.
+            Clock.Advance(TimeSpan.FromSeconds(1));
+        }
         if (steps > 1)
         {
             await RunAsync(rounds => rounds.StartAsync(seeded.DeckId, seeded.Slide, at));

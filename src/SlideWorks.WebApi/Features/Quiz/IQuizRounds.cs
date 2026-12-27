@@ -39,7 +39,8 @@ namespace SlideWorks.WebApi.Features.Quiz;
 // question sets QuizPlayer.Renamed to false for the session's players (C8).
 public interface IQuizRounds
 {
-    // Opens a scheduled round now; on a waiting question schedules it for now + 3 s.
+    // Opens a scheduled round now; on a waiting question schedules it for now + 3 s. On a round scheduled less than 1 s ago
+    // it changes nothing and returns the view, so a double press or a second device doesn't skip Get ready.
     Task<PollControlView> StartAsync(string deckId, int slide, QuizActionRequest at);
 
     // Closes the open round, which then counts. at.Run and at.Question are checked against that round, not the slots. So on a
@@ -71,14 +72,16 @@ public interface IQuizRounds
     // unreadable.
     Task ArriveAsync(string deckId, int slide, int step, Func<Task<bool>>? isCurrent = null);
 
-    // Opens the scheduled round whose OpensAt has come: OpenedAt is now, ClosesAt from it. When the slide's settings can't be
-    // read (FindAsync is null) it drops the round instead (ClosedAt, no Final). It ends at the commit and returns true when it
-    // opened or dropped the round, which the caller then announces. False, and nothing done, when the round is opened, closed
-    // or not due, or its session has ended, so any number of instances may call it.
+    // Opens the scheduled round whose OpensAt has come: OpenedAt is now, ClosesAt from it. The run's first round also takes
+    // the quiz's scoring as it is now (C6). When the slide is deleted or its settings can't be read (FindAsync is null), or
+    // the session has ended, it drops the round instead (ClosedAt, no Final). It ends at the commit and returns true when it
+    // opened or dropped the round, which the caller then announces. False, and nothing done, when the round is opened,
+    // closed or not due, or the slide moved while it was being read (the next turn tries again), so any number of instances
+    // may call it.
     Task<bool> OpenDueAsync(Guid roundId);
 
     // Closes the open round whose time ran out (ClosesAt + 500 ms, C1), as CloseAsync does, with no person as the activity's
-    // actor. Returns true and false as OpenDueAsync does.
+    // actor, one left by an ended session too. Returns true when it closed it, else false with nothing done.
     Task<bool> CloseDueAsync(Guid roundId);
 
     // Refreshes the audience and publishes the presenter's view as the round's quiz stands now. It changes nothing, so it may

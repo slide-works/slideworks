@@ -8,7 +8,7 @@ namespace SlideWorks.WebApi.Features.Quiz;
 
 // The deadlines of quiz rounds (C7): a scheduled round opens at its OpensAt, with no grace, and an open one closes
 // RoundDeadlines.Grace after its ClosesAt. Each is done by IQuizRounds in a scope of its own, and what changed is then
-// announced by RoundAnnouncements, after every due round has been done.
+// announced by RoundAnnouncements: the closes first, then the openings.
 [RegisterSingleton(For = typeof(IRoundDeadlineSource), OfCollection = true)]
 public sealed class QuizDeadlineSource(IServiceScopeFactory scopes, TimeProvider time, ILogger<QuizDeadlineSource> logger) : IRoundDeadlineSource, IDrainedOnStop
 {
@@ -34,16 +34,15 @@ public sealed class QuizDeadlineSource(IServiceScopeFactory scopes, TimeProvider
         return opens < closes || closes is null ? opens : closes;
     }
 
-    public Task RunDueAsync(DateTimeOffset now) => _announcements.RunAsync(() => DoDueAsync(now), AnnounceAsync);
+    // Each half is a turn of its own: what one committed is announced even when the other then fails, which it would
+    // otherwise take with it, and no later turn would find it.
+    public async Task RunDueAsync(DateTimeOffset now)
+    {
+        await _announcements.RunAsync(() => _closing.RunAsync(now), AnnounceAsync);
+        await _announcements.RunAsync(() => _opening.RunAsync(now), AnnounceAsync);
+    }
 
     public Task DrainAsync() => _announcements.DrainAsync();
-
-    private async Task<IReadOnlyCollection<Guid>> DoDueAsync(DateTimeOffset now)
-    {
-        var closed = await _closing.RunAsync(now);
-        var opened = await _opening.RunAsync(now);
-        return [.. closed, .. opened];
-    }
 
     private async Task AnnounceAsync(Guid roundId)
     {

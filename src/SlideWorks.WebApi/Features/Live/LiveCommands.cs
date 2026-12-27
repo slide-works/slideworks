@@ -89,14 +89,15 @@ public class LiveCommands(
         await openResponses.EndSessionAsync(deckId, session.Id, CancellationToken.None);
         session.EndedAt = clock.GetUtcNow();
         await db.SaveChangesAsync();
+        // Again, now that the session has ended and before its roster closes: a move or a due opening that was under the
+        // deck's lock when the first call ran saw a live session, and this takes the lock after it. Whatever takes it later
+        // sees the session ended.
+        await quizRounds.EndSessionAsync(deckId, session.Id);
         await roster.ClosedAsync(deckId, session.Id.ToString());
         readingIn.Changed(deckId);
         await relay.EndedAsync(deckId);
         await activity.RecordAsync(deckId, ActivityEntry.By(actor, tool: null, "ended live session"));
         await events.PublishAsync(new LiveChanged(deckId));
-        // Again, now that the session has ended: a move or a due opening that was under the deck's lock when the first call
-        // ran saw a live session, and this takes the lock after it. Whatever takes it later sees the session ended.
-        await quizRounds.EndSessionAsync(deckId, session.Id);
     }
 
     // 404 for a deck the caller can't see, 403 for one they can see but don't own (SW-4 D3).

@@ -1,4 +1,6 @@
+using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.Core.Qa;
 using SlideWorks.WebApi.Features.Clock;
@@ -8,7 +10,9 @@ using SlideWorks.WebApi.Features.Qa;
 using SlideWorks.WebApi.Features.Qa.Contracts;
 using SlideWorks.WebApi.Features.Quiz;
 using SlideWorks.WebApi.Features.Quiz.Contracts;
+using SlideWorks.WebApi.Features.Slides;
 using SlideWorks.WebApi.Infrastructure;
+using SlideWorks.WebApi.Realtime;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Tests.Support;
 using SlideWorks.WebApi.Tests.Support.Storage;
@@ -28,11 +32,14 @@ public class QuizRoundDeadlineTests : QuizRoundFixture
         sql => WriteHold.Writes("INSERT", "PollRounds")(sql) || WriteHold.Writes("UPDATE", "PollRounds")(sql));
 
     private readonly EndingHold _ending = new();
+    private readonly FailingOpeningQuery _openingQuery = new();
+    private readonly MovedSlide _moved = new();
 
     protected override void ConfigurePollServices(IServiceCollection services)
     {
         base.ConfigurePollServices(services);
-        services.ConfigureAppDbContext(options => options.AddInterceptors(_locks, _second, _roundWrite));
+        services.ConfigureAppDbContext(options => options.AddInterceptors(_locks, _second, _roundWrite, _openingQuery));
+        services.AddScoped<IQuizSlides>(provider => new MovingSlides(ActivatorUtilities.CreateInstance<QuizSlides>(provider), _moved));
         services.AddSingleton<IReactions>(_ending);
     }
 
@@ -41,6 +48,7 @@ public class QuizRoundDeadlineTests : QuizRoundFixture
     {
         _roundWrite.Disarm();
         _ending.Release();
+        _openingQuery.Fail = false;
     }
 
     [Test]
@@ -105,6 +113,8 @@ public class QuizRoundDeadlineTests : QuizRoundFixture
         var seeded = await SeedQuizAsync();
         await ArriveAsync(seeded, Q1);
         var at = await AtAsync(seeded, 1);
+        // Past the second in which a Start on a ready question is the press that scheduled it.
+        Clock.Advance(TimeSpan.FromSeconds(1));
         if (action != "start")
         {
             await RunAsync(rounds => rounds.StartAsync(seeded.DeckId, seeded.Slide, at));
@@ -271,11 +281,138 @@ public class QuizRoundDeadlineTests : QuizRoundFixture
         }
         else
         {
-            (await DueAsync(rounds => rounds.OpenDueAsync(waiting.Id))).ShouldBe("False");
+            (await DueAsync(rounds => rounds.OpenDueAsync(waiting.Id))).ShouldBe("True");
         }
 
-        (await QuizRoundsAsync(seeded)).ShouldHaveSingleItem().OpenedAt.ShouldBeNull();
+        var after = (await QuizRoundsAsync(seeded)).ShouldHaveSingleItem();
+        after.OpenedAt.ShouldBeNull();
+        (after.ClosedAt != null).ShouldBe(write == "open");
         (await CurrentRunAsync(seeded)).Step.ShouldBe(START);
+    }
+
+    [Test]
+    public async Task CloseDue_WhenTheSessionHasEnded_ShouldStillClose()
+    {
+        var seeded = await SeedQuizAsync();
+        var open = await ArriveAndOpenAsync(seeded, Q1);
+        await DbAsync(db => db.AudienceSessions.Where(s => s.Id == seeded.SessionId).ExecuteUpdateAsync(set => set.SetProperty(s => s.EndedAt, Clock.GetUtcNow())));
+        Clock.Advance(TimeSpan.FromSeconds(21));
+
+        var changed = await DueAsync(rounds => rounds.CloseDueAsync(open.Id));
+
+        changed.ShouldBe("True");
+        (await RoundAsync(open.Id)).ClosedAt.ShouldNotBeNull();
+    }
+
+    [Test]
+    public async Task EndSession_WhenAQuestionOpensBeforeTheSessionHasEnded_ShouldCountWhoWasThere()
+    {
+        var seeded = await SeedQuizAsync();
+        // On the roster as a phone that joined is (the relay is a fake here, so no phone can join).
+        await Factory.Services.GetRequiredService<IAudienceRoster>().JoinAsync(seeded.DeckId, seeded.SessionId.ToString(), "guest one", "connection one");
+        await ArriveAsync(seeded, START);
+        _ending.Hold(seeded.SessionId);
+        var end = EndLiveStatusAsync(seeded);
+        await _ending.EnteredAsync();
+        var open = await ArriveAndOpenAsync(seeded, Q1);
+
+        _ending.Release();
+        (await end).ShouldBeInRange(200, 299);
+
+        var closed = await RoundAsync(open.Id);
+        closed.ClosedAt.ShouldNotBeNull();
+        closed.JoinedAtClose.ShouldBe(1);
+    }
+
+    [Test]
+    public async Task RunDue_WhenTheOpeningQueryFailsAfterAClose_ShouldStillAnnounceTheClose()
+    {
+        var seeded = await SeedQuizAsync();
+        var open = await ArriveAndOpenAsync(seeded, Q1);
+        Clock.Advance(TimeSpan.FromSeconds(21));
+        var published = Publisher.PublishedFor(seeded.DeckId).Count;
+        var source = Source();
+        _openingQuery.Fail = true;
+
+        await Should.ThrowAsync<TimeoutException>(() => source.RunDueAsync(Clock.GetUtcNow()));
+
+        (await RoundAsync(open.Id)).ClosedAt.ShouldNotBeNull();
+        Publisher.PublishedFor(seeded.DeckId).Count.ShouldBe(published + 1);
+    }
+
+    // At ClosesAt there is still time, and the close is not due until half a second later.
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task AddTime_WhenItMeetsTheDeadline_ShouldAddOrBeRefused(bool timerFirst)
+    {
+        var seeded = await SeedQuizAsync();
+        var open = await ArriveAndOpenAsync(seeded, Q1);
+        var at = await AtAsync(seeded, 1);
+        Clock.Advance(timerFirst ? TimeSpan.FromSeconds(20) + RoundDeadlines.Grace : TimeSpan.FromSeconds(20));
+        Func<Task<string>> timer = () =>
+        {
+            if (!timerFirst)
+            {
+                // Due by the old time, while the added time is not yet committed.
+                Clock.Advance(RoundDeadlines.Grace);
+            }
+            return DueAsync(rounds => rounds.CloseDueAsync(open.Id));
+        };
+        Func<Task<string>> button = () => ActAsync(rounds => rounds.AddTimeAsync(seeded.DeckId, seeded.Slide, new QuizTimeRequest(at.Run, at.Question, 10)));
+
+        var (first, second) = await RaceAsync(seeded, timerFirst ? timer : button, timerFirst ? button : timer);
+
+        first.ShouldBe(timerFirst ? "True" : "done");
+        second.ShouldBe(timerFirst ? "wrong_phase" : "False");
+        var after = await RoundAsync(open.Id);
+        (after.ClosedAt != null).ShouldBe(timerFirst);
+        after.LimitMs.ShouldBe(timerFirst ? 20_000 : 30_000);
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task Replay_WhenItMeetsAMove_ShouldLeaveNothingUnclosedBehind(bool replayFirst)
+    {
+        var seeded = await SeedQuizAsync();
+        var open = await ArriveAndOpenAsync(seeded, Q1);
+        var at = await AtAsync(seeded, 1);
+        await RunAsync(rounds => rounds.CloseAsync(seeded.DeckId, seeded.Slide, at));
+        Func<Task<string>> replay = () => ActAsync(rounds => rounds.ReplayAsync(seeded.DeckId, seeded.Slide, at));
+        Func<Task<string>> move = async () =>
+        {
+            await ArriveAsync(seeded, Q2);
+            return "moved";
+        };
+
+        var (first, second) = await RaceAsync(seeded, replayFirst ? replay : move, replayFirst ? move : replay);
+
+        (replayFirst ? first : second).ShouldBe(replayFirst ? "done" : "wrong_phase");
+        var rounds = await QuizRoundsAsync(seeded);
+        rounds.Where(r => r.ClosedAt == null).ShouldHaveSingleItem().Question.ShouldBe(2);
+        rounds.Count.ShouldBe(replayFirst ? 3 : 2);
+        (await CountingAsync(seeded)).ShouldHaveSingleItem();
+        (await RoundAsync(open.Id)).Final.ShouldNotBeNull();
+    }
+
+    [Test]
+    public async Task OpenDue_WhenAnotherSlideIsFoundAtItsNumber_ShouldWaitForTheNextTurn()
+    {
+        var seeded = await SeedQuizAsync();
+        await ArriveAsync(seeded, Q1);
+        var round = await LastRoundAsync(seeded);
+        Clock.Advance(TimeSpan.FromSeconds(3));
+        _moved.DeckId = seeded.DeckId;
+
+        var first = await DueAsync(rounds => rounds.OpenDueAsync(round.Id));
+        var meanwhile = await RoundAsync(round.Id);
+        _moved.DeckId = null;
+        var second = await DueAsync(rounds => rounds.OpenDueAsync(round.Id));
+
+        first.ShouldBe("False");
+        meanwhile.OpenedAt.ShouldBeNull();
+        meanwhile.ClosedAt.ShouldBeNull();
+        second.ShouldBe("True");
+        (await RoundAsync(round.Id)).OpenedAt.ShouldNotBeNull();
     }
 
     [Test]
@@ -350,6 +487,35 @@ public class QuizRoundDeadlineTests : QuizRoundFixture
         await Bounded.AwaitAsync(Task.WhenAll(one, two), "the race");
         _roundWrite.Disarm();
         return (await one, await two);
+    }
+
+    // The query for the scheduled rounds that are due, failing as a database that doesn't answer does.
+    private sealed class FailingOpeningQuery : DbCommandInterceptor
+    {
+        public bool Fail { get; set; }
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+            => Fail && command.CommandText.Contains("\"OpensAt\" IS NOT NULL", StringComparison.Ordinal)
+                ? throw new TimeoutException("The database did not answer.")
+                : ValueTask.FromResult(result);
+    }
+
+    // The deck whose quiz is read as another slide's, as after a move between the two reads.
+    private sealed class MovedSlide
+    {
+        public string? DeckId { get; set; }
+    }
+
+    private sealed class MovingSlides(IQuizSlides inner, MovedSlide moved) : IQuizSlides
+    {
+        public async Task<QuizSlide?> FindAsync(string deckId, int slide)
+        {
+            var found = await inner.FindAsync(deckId, slide);
+            return found != null && deckId == moved.DeckId
+                ? found with { Slide = new Slide { Id = Guid.NewGuid(), DeckId = deckId, Layout = found.Slide.Layout, SlotsJson = found.Slide.SlotsJson } }
+                : found;
+        }
     }
 
     // IReactions, which LiveCommands.EndAsync calls after its first quiz call and before it ends the session: holds the end
