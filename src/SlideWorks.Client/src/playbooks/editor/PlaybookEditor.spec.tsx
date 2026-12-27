@@ -1,10 +1,16 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
+import { AppRoutes } from '../../AppRoutes';
+import { GoTo } from '../../test-support/GoTo';
+import { HistoryButtons } from '../../test-support/HistoryButtons';
+import { LocationProbe } from '../../test-support/LocationProbe';
+import { stubApi } from '../../test-support/stubApi';
 import { playbookEditor } from '../../test-support/fixtures/playbooks';
-import { itemSharing } from '../../test-support/fixtures/screens';
+import { itemSharing, me } from '../../test-support/fixtures/screens';
 import { stubPlaybooksApi } from '../../test-support/stubPlaybooksApi';
 import { stubTeamsApi } from '../../test-support/stubTeamsApi';
 import { PLAYBOOK_SHARE_TEST_IDS } from '../sharing/testIds';
+import { PLAYBOOKS_TEST_IDS } from '../testIds';
 import type { PlaybookEditorView, PlaybookPartView } from '../types';
 import { PLAYBOOK_EDITOR_TEST_IDS } from './testIds';
 import { PlaybookEditorHarness } from './testing/PlaybookEditorHarness';
@@ -310,7 +316,6 @@ test.describe('PlaybookEditor layout', () => {
     await mount(<PlaybookEditorHarness />, route);
     const name = page.getByLabel('Name', { exact: true });
     const shortName = page.getByLabel('Short name', { exact: true });
-    const save = page.getByRole('button', { name: 'Save', exact: true });
     await expect(page.getByText(/^Saved · edited/)).toBeVisible();
     // Side by side, with the cards in a column of their own.
     expect((await shortName.boundingBox())!.y).toBe((await name.boundingBox())!.y);
@@ -318,7 +323,9 @@ test.describe('PlaybookEditor layout', () => {
     expect((await about.boundingBox())!.x).toBeGreaterThan((await name.boundingBox())!.x + 400);
 
     await name.fill('Not saved yet');
-    await expect(page.getByText('Unsaved changes')).toBeVisible();
+    await expect(
+      page.getByTestId(PLAYBOOK_EDITOR_TEST_IDS.editorHeader).getByText('Unsaved changes'),
+    ).toBeVisible();
     await page.getByTestId('playbook-parts-add').or(page.getByText('+ Add a page')).first().click();
     await page.keyboard.press('Escape');
     await page.setViewportSize({ width: 360, height: 700 });
@@ -330,10 +337,12 @@ test.describe('PlaybookEditor layout', () => {
       ),
     ).toBeLessThanOrEqual(0);
 
-    await save.click();
+    await page.getByTestId(PLAYBOOKS_TEST_IDS.save).click();
     await expect(page.getByRole('alert').filter({ hasText: 'That name is taken.' })).toBeVisible();
     await expect(name).toHaveValue('Not saved yet');
-    await expect(page.getByText('Unsaved changes')).toBeVisible();
+    await expect(
+      page.getByTestId(PLAYBOOK_EDITOR_TEST_IDS.editorHeader).getByText('Unsaved changes'),
+    ).toBeVisible();
   });
 });
 
@@ -435,7 +444,9 @@ test.describe('PlaybookEditor on small screens', () => {
       await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeEnabled();
       await expect(page.getByTestId('location')).toHaveText(`/playbooks/${after.id}`);
       await expect(purpose).toHaveValue('First and second');
-      await expect(page.getByText('Unsaved changes')).toBeVisible();
+      await expect(
+        page.getByTestId(PLAYBOOK_EDITOR_TEST_IDS.editorHeader).getByText('Unsaved changes'),
+      ).toBeVisible();
     });
   }
 
@@ -475,5 +486,177 @@ test.describe('PlaybookEditor on small screens', () => {
     await page.getByRole('button', { name: 'Go back' }).click();
 
     await expect(purpose).toHaveValue('Final words');
+  });
+});
+
+// The whole app, for its top bar, with history to go back through.
+const app = (
+  <GoTo>
+    <HistoryButtons />
+    <LocationProbe>
+      <AppRoutes />
+    </LocationProbe>
+  </GoTo>
+);
+const inApp = { hooksConfig: { route: '/playbooks' } };
+
+async function open(page: Page, id: string) {
+  await page.getByTestId('goto-path').fill(`/playbooks/${id}`);
+  await page.getByTestId('goto').click();
+  await expect(page.getByTestId(PLAYBOOKS_TEST_IDS.form)).toBeVisible();
+}
+
+async function stubApp(page: Page, responses: Parameters<typeof stubPlaybooksApi>[1] = {}) {
+  await stubApi(page, { '/api/me': { json: me } });
+  return stubPlaybooksApi(page, { get: { json: own }, ...responses });
+}
+
+// Holds every save and create until `answer` is called.
+async function holdWrites(page: Page, status: number, json: unknown) {
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.route(/\/api\/playbooks(\/[^/]+)?$/, async (request) => {
+    if (!['POST', 'PUT'].includes(request.request().method())) return request.fallback();
+    await held;
+    await request.fulfill({ status, json });
+  });
+  return () => answer();
+}
+
+const location = (page: Page) => page.getByTestId('location');
+
+test.describe('PlaybookEditor leaving', () => {
+  const question = (page: Page) => page.getByRole('dialog', { name: 'Leave without saving?' });
+  const ways = [
+    { name: 'the back link', go: (page: Page) => page.getByRole('link', { name: '← Playbooks' }) },
+    {
+      name: 'a top-bar section',
+      go: (page: Page) => page.getByRole('link', { name: 'Templates', exact: true }),
+    },
+    { name: 'Back', go: (page: Page) => page.getByTestId('history-back') },
+  ];
+
+  test('PlaybookEditor_WhenLeavingWithUnsavedText_ShouldAsk', async ({ mount, page }) => {
+    await stubApp(page);
+    await mount(app, inApp);
+    await open(page, own.id);
+    await page.getByLabel('What it is for').fill('Half a sentence');
+
+    for (const way of ways) {
+      await way.go(page).click();
+      await expect(question(page), way.name).toHaveAccessibleDescription(
+        "Your changes to this playbook aren't saved.",
+      );
+      await expect(location(page)).toHaveText(`/playbooks/${own.id}`);
+      await page.getByTestId('leave-stay').click();
+      await expect(question(page)).toBeHidden();
+    }
+    await page.getByTestId('history-back').click();
+    await page.getByTestId('leave-go').click();
+    await expect(location(page)).toHaveText('/playbooks');
+  });
+
+  test('PlaybookEditor_WhenStaying_ShouldKeepTheText', async ({ mount, page }) => {
+    await stubApp(page);
+    await mount(app, inApp);
+    await open(page, own.id);
+    const prompt = page.getByTestId(PLAYBOOKS_TEST_IDS.prompt);
+    await prompt.fill('Half a prompt');
+    const back = page.getByRole('link', { name: '← Playbooks' });
+    await back.click();
+    await page.getByTestId('leave-stay').click();
+
+    await expect(prompt).toHaveValue('Half a prompt');
+    await expect(back).toBeFocused();
+    await expect(location(page)).toHaveText(`/playbooks/${own.id}`);
+  });
+
+  test('PlaybookEditor_AfterASave_ShouldLetYouLeaveWithoutAsking', async ({ mount, page }) => {
+    await stubApp(page, {
+      save: { json: { ...own, purpose: 'Saved words', revision: own.revision + 1 } },
+    });
+    await mount(app, inApp);
+    await open(page, own.id);
+    await page.getByLabel('What it is for').fill('Saved words');
+    await page.getByTestId(PLAYBOOKS_TEST_IDS.save).click();
+    await expect(page.getByText(/^Saved · edited/)).toBeVisible();
+
+    await page.getByRole('link', { name: '← Playbooks' }).click();
+    await expect(location(page)).toHaveText('/playbooks');
+    await expect(question(page)).toHaveCount(0);
+  });
+
+  test('PlaybookEditor_WhenANewOneIsCreated_ShouldOpenItWithoutAsking', async ({ mount, page }) => {
+    await stubApp(page, { create: { status: 201, json: own } });
+    await mount(app, inApp);
+    await open(page, 'new');
+    await page.getByLabel('Name', { exact: true }).fill(own.name);
+    await page.getByLabel('What it is for').fill(own.purpose);
+    await page.getByTestId(PLAYBOOKS_TEST_IDS.save).click();
+
+    await expect(location(page)).toHaveText(`/playbooks/${own.id}`);
+    await expect(question(page)).toHaveCount(0);
+    await page.getByRole('link', { name: '← Playbooks' }).click();
+    await expect(location(page)).toHaveText('/playbooks');
+  });
+
+  test('PlaybookEditor_WhenTextWasTypedDuringTheCreate_ShouldStillGuardIt', async ({
+    mount,
+    page,
+  }) => {
+    await stubApp(page);
+    const answer = await holdWrites(page, 201, own);
+    // The saved playbook is read only when the test says, so there is a moment with the typed text and no form.
+    let arrive = () => {};
+    const loading = new Promise<void>((resolve) => (arrive = resolve));
+    await page.route(new RegExp(`/api/playbooks/${own.id}$`), async (request) => {
+      if (request.request().method() !== 'GET') return request.fallback();
+      await loading;
+      await request.fulfill({ json: own });
+    });
+    await mount(app, inApp);
+    await open(page, 'new');
+    const purpose = page.getByLabel('What it is for');
+    await page.getByLabel('Name', { exact: true }).fill(own.name);
+    await purpose.fill(own.purpose);
+    await page.getByTestId(PLAYBOOKS_TEST_IDS.save).click();
+    await purpose.fill('Typed while it was being created');
+    answer();
+    await expect(location(page)).toHaveText(`/playbooks/${own.id}`);
+
+    // Asked about while the saved playbook is still on its way, and again once it is there.
+    await page.getByRole('link', { name: 'Templates', exact: true }).click();
+    await expect(question(page)).toBeVisible();
+    await page.getByTestId('leave-stay').click();
+    await expect(location(page)).toHaveText(`/playbooks/${own.id}`);
+    arrive();
+    await expect(purpose).toHaveValue('Typed while it was being created');
+    await page.getByRole('link', { name: '← Playbooks' }).click();
+    await expect(question(page)).toBeVisible();
+  });
+
+  test('PlaybookEditor_WhenDeleted_ShouldLeaveWithoutAsking', async ({ mount, page }) => {
+    await stubApp(page);
+    await mount(app, inApp);
+    await open(page, own.id);
+    await page.getByLabel('What it is for').fill('Not wanted any more');
+    await page.getByRole('button', { name: 'More' }).click();
+    await page.getByRole('menuitem', { name: 'Delete…' }).click();
+    await page.getByTestId(PLAYBOOK_EDITOR_TEST_IDS.deleteConfirm).click();
+
+    await expect(location(page)).toHaveText('/playbooks');
+    await expect(question(page)).toHaveCount(0);
+  });
+
+  test('PlaybookEditor_WhenReadOnly_ShouldNeverAsk', async ({ mount, page }) => {
+    await stubApp(page, { get: { json: { ...theirs, canEdit: false } } });
+    await mount(app, inApp);
+    await open(page, theirs.id);
+    // Typing does nothing to a read-only box.
+    await page.getByLabel('What it is for').press('x');
+    await page.getByRole('link', { name: '← Playbooks' }).click();
+
+    await expect(location(page)).toHaveText('/playbooks');
+    await expect(question(page)).toHaveCount(0);
   });
 });

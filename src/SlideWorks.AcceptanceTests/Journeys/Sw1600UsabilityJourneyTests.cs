@@ -128,6 +128,7 @@ public class Sw1600UsabilityJourneyTests : AcceptanceTest
 
         await playbook.Purpose.FillAsync("What shipped.");
         await playbook.MakePage.ClickAsync();
+        await playbook.LeaveWithoutSaving.ClickAsync();
         var page = new PageEditorPage(Page);
         await Expect(page.BroughtOver).ToBeVisibleAsync();
         await Expect(page.NameField).ToHaveValueAsync(name);

@@ -11,6 +11,8 @@ export type PlaybookSaveOptions = {
   onSaved(next: PlaybookEditorView): void;
   // The router state the saved new playbook is opened with.
   carried?(): unknown;
+  // Opens the saved new playbook past the leave guard: what isn't saved goes with it, in `carried`.
+  leave(go: () => void): void;
 };
 
 export type PlaybookSave = {
@@ -73,6 +75,7 @@ export function usePlaybookSave({
   isNew,
   onSaved,
   carried,
+  leave,
 }: PlaybookSaveOptions): PlaybookSave {
   const navigate = useNavigate();
   const [saving, setSaving] = useState(false);
@@ -94,7 +97,7 @@ export function usePlaybookSave({
         onSaved(outcome.view);
         if (isNew) {
           const path = `/playbooks/${encodeURIComponent(outcome.view.id)}`;
-          void navigate(path, { state: carried?.() });
+          leave(() => void navigate(path, { state: carried?.() }));
         }
       } else if (outcome.kind === 'conflict') {
         setConflict(outcome.fresh);
@@ -105,7 +108,7 @@ export function usePlaybookSave({
         setFailure(outcome.failure);
       }
     },
-    [isNew, view.id, onSaved, navigate, carried],
+    [isNew, view.id, onSaved, navigate, carried, leave],
   );
 
   return {

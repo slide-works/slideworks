@@ -109,6 +109,9 @@ public sealed partial class PlaybookEditorPage(IPage page)
 
     public ILocator ReloadTheirs => ConflictCard.GetByTestId("playbook-reload-theirs");
 
+    // "Leave without saving" in the question a move with unsaved text asks first.
+    public ILocator LeaveWithoutSaving => page.GetByTestId("leave-go");
+
     public static string PathOf(string playbookId) => $"/playbooks/{playbookId}";
 
     // The id in the editor's address, once the page has moved to a saved playbook.

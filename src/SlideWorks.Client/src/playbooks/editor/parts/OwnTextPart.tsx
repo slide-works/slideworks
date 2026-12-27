@@ -77,16 +77,25 @@ export function OwnTextPart({
         The steps an agent follows. Say where each piece of data comes from, e.g. &quot;use the
         ShipLean MCP&quot;. Refer to inputs by their name.
       </span>
-      <textarea
-        aria-label="Prompt"
-        aria-invalid={invalid}
-        aria-describedby={describedBy}
-        data-testid={PLAYBOOKS_TEST_IDS.prompt}
-        className="field min-h-64 font-mono"
-        value={text}
-        readOnly={readOnly}
-        onChange={(event) => onText(event.target.value)}
-      />
+      {/* The box is as high as its text: a hidden copy of the text in the same cell sets the height, from 12rem to 70% of
+          the screen's, and past that the box scrolls. CSS only, so the page never shrinks under the caret while it grows. */}
+      <div className="grid grid-cols-1">
+        <div
+          aria-hidden
+          data-value={`${text} `}
+          className="field invisible max-h-[70svh] min-h-48 overflow-hidden font-mono wrap-break-word whitespace-pre-wrap [grid-area:1/1] after:content-[attr(data-value)]"
+        />
+        <textarea
+          aria-label="Prompt"
+          aria-invalid={invalid}
+          aria-describedby={describedBy}
+          data-testid={PLAYBOOKS_TEST_IDS.prompt}
+          className="field h-0 min-h-full resize-none font-mono [grid-area:1/1]"
+          value={text}
+          readOnly={readOnly}
+          onChange={(event) => onText(event.target.value)}
+        />
+      </div>
       {error}
     </li>
   );

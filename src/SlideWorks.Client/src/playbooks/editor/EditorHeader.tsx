@@ -16,11 +16,14 @@ export type EditorHeaderProps = {
   dirty?: boolean;
   // What ends the row: the form's Save.
   actions?: ReactNode;
+  // The leave guard's way past its question, for the move after a delete. Left out, the screen has no guard.
+  leave?(go: () => void): void;
 };
 
 // The editor's title row: back link, the name, when it was last saved and by whom, who it is shared with, Share and the
 // ⋯ menu. Share and Delete are the owner's; anyone who can see it can Duplicate. Others are told how it is theirs.
-export function EditorHeader({ view, onSharingSaved, dirty, actions }: EditorHeaderProps) {
+export function EditorHeader(props: EditorHeaderProps) {
+  const { view, onSharingSaved, dirty, actions, leave = (go) => go() } = props;
   const navigate = useNavigate();
   const [deleting, setDeleting] = useState(false);
   const [sharing, setSharing] = useState(false);
@@ -42,7 +45,7 @@ export function EditorHeader({ view, onSharingSaved, dirty, actions }: EditorHea
   return (
     <div data-testid={PLAYBOOK_EDITOR_TEST_IDS.editorHeader}>
       <div className="flex flex-wrap items-center gap-3">
-        <Link to="/playbooks" className="text-meta text-ink-muted">
+        <Link to="/playbooks" className="tap text-meta text-ink-muted">
           ← Playbooks
         </Link>
         <h1 className="min-w-0 text-lg font-bold wrap-anywhere text-ink">{view.name}</h1>
@@ -103,7 +106,7 @@ export function EditorHeader({ view, onSharingSaved, dirty, actions }: EditorHea
         open={deleting}
         onClose={(deleted) => {
           setDeleting(false);
-          if (deleted) void navigate('/playbooks');
+          if (deleted) leave(() => void navigate('/playbooks'));
         }}
       />
     </div>

@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { createPortal, flushSync } from 'react-dom';
+import { UnsavedBar } from '../../components/unsaved/UnsavedBar';
 import { useLooks } from '../../look/useLooks';
 import { PLAYBOOKS_TEST_IDS } from '../testIds';
 import type { PlaybookEditorView, PlaybookWrite } from '../types';
@@ -43,6 +44,10 @@ export type PlaybookFormProps = {
   actionsSlot?: HTMLElement | null;
   // Told whether the form holds changes that aren't saved.
   onDirty?(dirty: boolean): void;
+  // Told whether a save is running.
+  onSaving?(saving: boolean): void;
+  // The leave guard's way past its question, for the move after a create. Left out, the screen has no guard.
+  leave?(go: () => void): void;
 };
 
 const LABEL = 'text-xs font-semibold tracking-wider text-ink-muted uppercase';
@@ -63,7 +68,8 @@ const signatureOf = (draft: Draft) => signature({ ...draft, parts: writeParts(dr
 // The form: name, short name, purpose, template picker, the prompt and the inputs table; read-only when `view.canEdit` is
 // false. A save with something missing sends nothing: it says what, marks the fields and focuses the first.
 export function PlaybookForm(props: PlaybookFormProps) {
-  const { view, isNew, publicPages, onSaved, actionsSlot, onDirty } = props;
+  const { view, isNew, publicPages, onSaved, actionsSlot, onDirty, onSaving } = props;
+  const { leave = (go) => go() } = props;
   const readOnly = !view.canEdit;
   const formId = useId();
   const carried = useHandedOver<Draft>();
@@ -109,6 +115,7 @@ export function PlaybookForm(props: PlaybookFormProps) {
     isNew,
     onSaved,
     carried: () => latest.current,
+    leave,
   });
   const looks = useLooks({ reloadOnFocus: true });
 
@@ -136,6 +143,7 @@ export function PlaybookForm(props: PlaybookFormProps) {
   const problems = problemsOf({ ...draft, promptOk });
   const dirty = !readOnly && signatureOf(draft) !== signatureOf(draftOf(view, isNew));
   useEffect(() => onDirty?.(dirty), [dirty, onDirty]);
+  useEffect(() => onSaving?.(saving), [saving, onSaving]);
   if (tried && problems.length === 0) setTried(false);
   const missing = (key: FieldKey) =>
     tried && problems.some((entry) => entry.key === key && entry.kind === 'missing');
@@ -192,17 +200,21 @@ export function PlaybookForm(props: PlaybookFormProps) {
   // The untouched outline describes a whole deck, so a page doesn't start from it (C5).
   const ownPrompt = ownText && draft.prompt !== PROMPT_STARTER ? draft.prompt : '';
 
-  const actions = !readOnly && (
+  // The title row's Save, and the same one in the bar below 1024 px.
+  const saveButton = (className: string, testId?: string) => (
     <button
       type="submit"
       form={formId}
-      data-testid={PLAYBOOKS_TEST_IDS.save}
-      className={`${isNew || dirty ? 'btn-primary' : 'btn-ghost'} py-1.5`}
+      data-testid={testId}
+      className={className}
       disabled={saving}
     >
       {saving ? 'Saving…' : 'Save'}
     </button>
   );
+  const actions =
+    !readOnly &&
+    saveButton(`${isNew || dirty ? 'btn-primary' : 'btn-ghost'} py-1.5`, PLAYBOOKS_TEST_IDS.save);
 
   return (
     <>
@@ -390,6 +402,9 @@ export function PlaybookForm(props: PlaybookFormProps) {
           onCancel={cancelPublic}
         />
       </form>
+      <UnsavedBar show={dirty} text="Unsaved changes">
+        {saveButton('btn-primary')}
+      </UnsavedBar>
       {browsing && looks.kind === 'loaded' && (
         <TemplateDialog
           looks={looks.looks}
