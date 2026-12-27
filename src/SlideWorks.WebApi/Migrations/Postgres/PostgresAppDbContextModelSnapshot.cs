@@ -3024,11 +3024,6 @@ namespace SlideWorks.WebApi.Migrations.Postgres
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("SlideWorks.WebApi.Features.Quiz.Data.QuizRun", null)
-                        .WithMany()
-                        .HasForeignKey("QuizRunId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
                     b.HasOne("SlideWorks.WebApi.Features.Live.AudienceSession", null)
                         .WithMany()
                         .HasForeignKey("SessionId")

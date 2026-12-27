@@ -1,4 +1,3 @@
-using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.Core.Polls;
@@ -63,7 +62,7 @@ public sealed class QuizRowSeed(IServiceProvider services)
         return run;
     }
 
-    // A player with the name's key as NFKC, lower case (C8). Pass fromQuestion for a name that was assigned.
+    // A player with the name's key from QuizNames (C8). Pass fromQuestion for a name that was assigned.
     public async Task<QuizPlayer> PlayerAsync(Guid sessionId, string guestId, string name, int? fromQuestion = null)
     {
         await using var scope = services.CreateAsyncScope();
@@ -74,7 +73,7 @@ public sealed class QuizRowSeed(IServiceProvider services)
             SessionId = sessionId,
             GuestId = guestId,
             Name = name,
-            NameKey = name.Normalize(NormalizationForm.FormKC).ToLowerInvariant(),
+            NameKey = QuizNames.KeyOf(name),
             Assigned = fromQuestion is not null,
             FromQuestion = fromQuestion,
             CreatedAt = Now(scope),

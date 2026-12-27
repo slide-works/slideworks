@@ -94,6 +94,28 @@ public class QuizDataTests : PollTestFixture
         (await db.QuizPlayers.AsNoTracking().CountAsync(p => p.SessionId == seeded.SessionId)).ShouldBe(1);
     }
 
+    // NFKC writes some characters out as many, so a name within its limit can have a key far past it.
+    [Test]
+    public async Task Player_WhenTheKeyIsLongerThanANameMayBe_ShouldBeStored()
+    {
+        var seeded = await SeedPollAsync();
+        var name = string.Concat(Enumerable.Repeat("\uFDFA", 5));
+        var checkedName = QuizNames.Check(name).ShouldBeOfType<QuizNameCheck.Accepted>();
+
+        var player = await Quiz.PlayerAsync(seeded.SessionId, "guest-1", name);
+
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var stored = await db.QuizPlayers.SingleAsync(p => p.Id == player.Id);
+        stored.RefusedKeys = [stored.NameKey];
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        var read = await db.QuizPlayers.AsNoTracking().SingleAsync(p => p.Id == player.Id);
+        read.NameKey.Length.ShouldBeGreaterThan(QuizNames.MAX_LENGTH);
+        read.NameKey.ShouldBe(checkedName.Key);
+        read.RefusedKeys.ShouldBe([checkedName.Key]);
+    }
+
     [Test]
     public async Task Run_WhenItsNumberIsTaken_ShouldBeRefused()
     {

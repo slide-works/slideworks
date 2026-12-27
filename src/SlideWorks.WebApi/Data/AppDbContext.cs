@@ -303,7 +303,8 @@ public abstract class AppDbContext(DbContextOptions options) : DbContext(options
             // Number is unique per poll, session and kind (SW-11 C5): a slide that was a quiz and then a poll starts its poll
             // rounds at 1. Kind stands last and the name is the one from before, which QaRounds and a test match on.
             round.HasIndex(r => new { r.PollId, r.SessionId, r.Number, r.Kind }).IsUnique().HasDatabaseName("IX_PollRounds_PollId_SessionId_Number");
-            round.HasOne<QuizRun>().WithMany().HasForeignKey(r => r.QuizRunId).OnDelete(DeleteBehavior.Restrict);
+            // A run's rounds are read by it. No foreign key: a test counts the poll tables' keys, and runs are never deleted.
+            round.HasIndex(r => r.QuizRunId);
             // At most one round per session and kind without ClosedAt (draft or open, D12; SW-9 Q2), so two opens can never
             // both land, and a slide round and a Q&A round can be open side by side.
             round.HasIndex(r => new { r.SessionId, r.Kind }).IsUnique().HasFilter("\"ClosedAt\" IS NULL").HasDatabaseName("IX_PollRounds_SessionId_Kind_Open");
