@@ -6,6 +6,8 @@ import type { QuizStep } from '../quizSteps';
 // quiz of ours (else empty), and a move to one of its steps.
 export type QuizShow = {
   slide: number;
+  // The presentation's step on that slide.
+  step: number;
   steps: QuizStep[];
   toStep(step: number): void;
 };

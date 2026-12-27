@@ -1,7 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { TimeLeft } from '../../time/presenter/TimeLeft';
 import { remoteQuizOf } from '../slides/roomQuiz';
-import type { QuizButton } from './quizActions';
 import { QuizConfirm } from './QuizConfirm';
 import { quizStateWord, QUIZ_IDLE } from './quizWords';
 import { BoardStrip } from './remote/BoardStrip';
@@ -19,39 +18,19 @@ const STAGES = {
   winners: WinnersStrip,
 } satisfies Record<string, (props: QuizStripStageProps) => unknown>;
 
-// How long taps are ignored after a tap or after the quiz moves under the thumb, as on the poll strip.
-const TAP_GUARD_MS = 500;
-
 // The quiz strip on the presenter's phone remote (SW-11 C13), where PollStrip is on a poll.
 export function QuizStrip({ deckId }: { deckId: string }) {
   const control = useQuizControl(deckId);
   const { view, quiz, buttons, busy, error } = control;
 
-  const guarded = useRef(false);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const guard = () => {
-    guarded.current = true;
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
-      guarded.current = false;
-    }, TAP_GUARD_MS);
-  };
-  const at = quiz === null ? 'none' : `${quiz.run}:${quiz.step}:${quiz.phase}`;
-  const last = useRef(at);
+  // A button that had focus goes when the quiz moves on: focus stays in the strip, not on the page, where a second
+  // Enter would press the talk's Next.
+  const root = useRef<HTMLElement>(null);
+  const focusInside = useRef(false);
+  const at = quiz === null ? '' : `${quiz.step}:${quiz.phase}`;
   useEffect(() => {
-    if (last.current !== at) {
-      last.current = at;
-      guard();
-    }
-    // guard only touches refs
+    if (focusInside.current && document.activeElement === document.body) root.current?.focus();
   }, [at]);
-  useEffect(() => () => clearTimeout(timer.current), []);
-
-  const press = (button: QuizButton) => {
-    if (busy || guarded.current) return;
-    guard();
-    control.press(button);
-  };
 
   if (view === null) return null;
   const Stage = quiz === null ? null : STAGES[quiz.stage];
@@ -59,9 +38,23 @@ export function QuizStrip({ deckId }: { deckId: string }) {
 
   return (
     <section
+      ref={root}
       data-testid={IDS.strip}
       aria-label="Quiz"
-      className="mx-4 mt-3 grid gap-2.5 rounded-xl border border-gray-800 bg-[#111827] p-2.5 text-sm [@media(max-height:600px)]:mt-1 [@media(max-height:600px)]:gap-1 [@media(max-height:600px)]:p-1.5"
+      tabIndex={-1}
+      onFocus={() => {
+        focusInside.current = true;
+      }}
+      onBlur={(event) => {
+        if (
+          (event.relatedTarget === null ? event.target.isConnected : true) &&
+          !(
+            event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)
+          )
+        )
+          focusInside.current = false;
+      }}
+      className="outline-none mx-4 mt-3 grid gap-2.5 rounded-xl border border-gray-800 bg-[#111827] p-2.5 text-sm [@media(max-height:600px)]:mt-1 [@media(max-height:600px)]:gap-1 [@media(max-height:600px)]:p-1.5"
     >
       {safe === null || Stage === null ? (
         <p data-testid={IDS.idle} className="text-slate-400 italic">
@@ -88,7 +81,8 @@ export function QuizStrip({ deckId }: { deckId: string }) {
             answered={view.answered}
             buttons={buttons}
             busy={busy}
-            onPress={press}
+            onPress={control.press}
+            onRename={control.rename}
           />
         </>
       )}

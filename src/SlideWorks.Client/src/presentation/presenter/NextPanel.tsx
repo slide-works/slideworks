@@ -1,5 +1,6 @@
 import type { PresenterView } from '../../api/types';
 import type { NextPreview } from '../navigate';
+import { UnliveQuizContext } from '../../quiz/slides/UnliveQuizContext';
 import { PresenterThumb } from '../PresenterThumb';
 
 type Props = {
@@ -28,16 +29,19 @@ export function NextPanel({ view, preview, deepDivesAhead, skipDeepDives }: Prop
         </span>
       </h2>
       <div className="overflow-hidden rounded-lg bg-[#111827]">
+        {/* Only the presenter sees it, so a quiz's question shows with its options. */}
         {preview.kind === 'end' ? (
           <p className="grid aspect-video place-content-center text-sm text-[#94a3b8]">
             End of the deck
           </p>
         ) : (
-          <PresenterThumb
-            view={view}
-            slide={preview.slide}
-            step={preview.kind === 'step' ? preview.step : 0}
-          />
+          <UnliveQuizContext value={true}>
+            <PresenterThumb
+              view={view}
+              slide={preview.slide}
+              step={preview.kind === 'step' ? preview.step : 0}
+            />
+          </UnliveQuizContext>
         )}
       </div>
       <p data-testid="presenter-next-note" className="min-h-4 text-xs text-[#94a3b8]">

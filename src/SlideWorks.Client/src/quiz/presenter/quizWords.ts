@@ -1,7 +1,7 @@
 import type { QuizControl } from '../types';
 
 // The presenter window is English only.
-export function quizStateWord({ stage, phase }: QuizControl): string {
+export function quizStateWord({ stage, phase }: Pick<QuizControl, 'stage' | 'phase'>): string {
   if (stage === 'start') return 'Quiz';
   if (stage === 'board') return 'Leaderboard';
   if (stage === 'winners') return 'Winners';
@@ -21,7 +21,11 @@ export function quizStateWord({ stage, phase }: QuizControl): string {
   }
 }
 
-export function quizSettingsWords({ scoring, limit, of }: QuizControl): string {
+export function quizSettingsWords({
+  scoring,
+  limit,
+  of,
+}: Pick<QuizControl, 'scoring' | 'limit' | 'of'>): string {
   const name = scoring === 'speed' ? 'Speed' : 'Accuracy';
   return `${name} · ${limit} s · ${of} ${of === 1 ? 'question' : 'questions'}`;
 }

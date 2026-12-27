@@ -44,7 +44,14 @@ export function QuizConfirm({
           >
             Cancel
           </button>
-          <button type="button" data-testid={IDS.yes} className="btn-primary" onClick={onConfirm}>
+          <button
+            type="button"
+            data-testid={IDS.yes}
+            className="btn-primary"
+            onClick={(event) => {
+              if (event.detail <= 1) onConfirm();
+            }}
+          >
             {asking.label}
           </button>
         </div>

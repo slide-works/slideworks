@@ -432,6 +432,7 @@ function SpeakerMode({
                 <QuizShowProvider
                   slides={view.slides}
                   slide={state.slide}
+                  step={state.step}
                   toStep={(step) => send({ step })}
                 >
                   <PollStrip deckId={id} />

@@ -6,6 +6,7 @@ import { QuestionPanel } from './panel/QuestionPanel';
 import { StartPanel } from './panel/StartPanel';
 import { WinnersPanel } from './panel/WinnersPanel';
 import { QuizConfirm } from './QuizConfirm';
+import { QuizKeyHint } from './QuizKeyHint';
 import { quizSettingsWords, quizStateWord, QUIZ_IDLE } from './quizWords';
 import type { QuizPanelStageProps } from './stageProps';
 import { QUIZ_PANEL_TEST_IDS as IDS } from './testIds';
@@ -18,11 +19,9 @@ const STAGES = {
   winners: WinnersPanel,
 } satisfies Record<string, (props: QuizPanelStageProps) => unknown>;
 
-const KBD = 'rounded border border-[#334155] px-1 font-mono';
-
 // The quiz panel in the presenter window (SW-11 C13), where PollPanel is on a poll: the state and the time left, the
-// settings, the stage of the step the quiz is on, a refused call's message and the keys (P start or close, A show the
-// answer; → is the window's own).
+// settings, the stage of the step the quiz is on (which places the key hint) and a refused call's message. The keys are
+// P to start or close and A to show the answer; → is the window's own.
 export function QuizPanel({
   deckId,
   overlayOpen = false,
@@ -101,11 +100,9 @@ export function QuizPanel({
               buttons={buttons}
               busy={busy}
               onPress={control.press}
+              onRename={control.rename}
+              keyHint={<QuizKeyHint keys={control.keys} waiting={quiz.phase === 'waiting'} />}
             />
-            <p data-testid={IDS.keys} className="text-[11px] text-[#94a3b8]">
-              <kbd className={KBD}>P</kbd> start or close · <kbd className={KBD}>A</kbd> show the
-              answer · <kbd className={KBD}>→</kbd> moves on
-            </p>
           </>
         )}
         {error !== null && (

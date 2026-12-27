@@ -1,17 +1,18 @@
-import { useContext, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { PollControlSendContext, usePollControl } from '../../polls/presenter/usePollControl';
 import type { PollControlView } from '../../polls/types';
 import {
   addQuizTime,
   closeQuizQuestion,
   playQuizAgain,
+  renameQuizPlayer,
   replayQuizQuestion,
   showQuizAnswer,
   startQuizQuestion,
 } from '../api';
 import type { QuizActionRequest, QuizControl } from '../types';
 import { quizActions, type QuizActionId, type QuizActions, type QuizButton } from './quizActions';
-import { quizActionFailed } from './quizMessages';
+import { quizActionFailed, type QuizCallId } from './quizMessages';
 import { useQuizShow } from './QuizShowContext';
 
 const ON_QUESTION: Readonly<
@@ -27,6 +28,10 @@ const ON_QUESTION: Readonly<
   replay: replayQuizQuestion,
 };
 
+// How long presses and keys are ignored after a press and after the quiz moves, so that one aimed at what was there
+// doesn't do what has taken its place: the second click of a double click, or a click as a question opens by itself.
+const GUARD_MS = 500;
+
 // A button waiting for its yes, with where the quiz stood when it was asked.
 type Asked = { button: QuizButton; run: string; step: number; phase: QuizControl['phase'] };
 
@@ -35,7 +40,7 @@ export type QuizControlValue = {
   view: PollControlView | null;
   quiz: QuizControl | null;
   buttons: QuizButton[];
-  // What P and A do now (none while a request is on its way), and doing it.
+  // What P and A do now, and doing it.
   keys: QuizActions['keys'];
   run(action: QuizActionId): void;
   busy: boolean;
@@ -46,10 +51,13 @@ export type QuizControlValue = {
   asking: QuizButton | null;
   confirm(): void;
   cancel(): void;
+  // Gives the player a suggested name in place of theirs. Resolves to whether it did; a failure sets `error`.
+  rename(player: string): Promise<boolean>;
 };
 
 // The presenter's quiz controls, for the panel and the phone remote alike. One request at a time. A move is to a
-// numbered step, so a second press before the view has caught up moves nowhere further.
+// numbered step, and only from the step the view is of, so it never goes back over a move the view hasn't caught up
+// with.
 export function useQuizControl(deckId: string): QuizControlValue {
   const { control: view, error } = usePollControl(deckId);
   const send = useContext(PollControlSendContext);
@@ -67,6 +75,44 @@ export function useQuizControl(deckId: string): QuizControlValue {
   const quiz = view?.quiz ?? null;
   const actions = quiz === null ? null : quizActions(quiz, show.steps);
 
+  const guarded = useRef(false);
+  const guardTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const guard = useCallback(() => {
+    guarded.current = true;
+    clearTimeout(guardTimer.current);
+    guardTimer.current = setTimeout(() => {
+      guarded.current = false;
+    }, GUARD_MS);
+  }, []);
+  useEffect(() => () => clearTimeout(guardTimer.current), []);
+  // A new run, step or phase under the thumb (not the first one seen). A layout effect, so it is armed as the new
+  // buttons appear.
+  const moved = view !== null && quiz !== null ? `${quiz.run}:${quiz.step}:${quiz.phase}` : null;
+  const lastMoved = useRef(moved);
+  useLayoutEffect(() => {
+    if (moved === null) return;
+    if (lastMoved.current !== null && lastMoved.current !== moved) guard();
+    lastMoved.current = moved;
+  }, [moved, guard]);
+
+  // One call at a time; false when another is on its way or this one failed.
+  const request = async (at: number, action: QuizCallId, call: () => Promise<PollControlView>) => {
+    if (sending.current) return false;
+    sending.current = true;
+    setBusy(true);
+    const answered = await send(at, call, (failure) => quizActionFailed(action, failure));
+    sending.current = false;
+    setBusy(false);
+    return answered;
+  };
+
+  // A press or a key that may act now, which holds off the next one.
+  const take = () => {
+    if (guarded.current || sending.current) return false;
+    guard();
+    return true;
+  };
+
   // A question asked about a quiz that has moved since is dropped, not answered.
   const stands =
     asked !== null &&
@@ -79,10 +125,9 @@ export function useQuizControl(deckId: string): QuizControlValue {
   const run = async (action: QuizActionId) => {
     if (view === null || quiz === null) return;
     if (action === 'next') {
-      show.toStep(quiz.step + 1);
+      if (show.step === quiz.step) show.toStep(quiz.step + 1);
       return;
     }
-    if (sending.current) return;
     const at = view.slide;
     let call: () => Promise<PollControlView>;
     if (action === 'again') call = () => playQuizAgain(deckId, at, quiz.run);
@@ -91,11 +136,7 @@ export function useQuizControl(deckId: string): QuizControlValue {
       if (question === null) return;
       call = () => ON_QUESTION[action](deckId, at, { run: quiz.run, question });
     }
-    sending.current = true;
-    setBusy(true);
-    const answered = await send(at, call, (failure) => quizActionFailed(action, failure));
-    sending.current = false;
-    setBusy(false);
+    const answered = await request(at, action, call);
     // The new run starts on the start screen. A presenter who has left the slide stays where they are.
     if (answered && action === 'again' && latestShow.current.slide === at)
       latestShow.current.toStep(0);
@@ -105,21 +146,30 @@ export function useQuizControl(deckId: string): QuizControlValue {
     view,
     quiz,
     buttons: actions?.buttons ?? [],
-    keys: busy || actions === null ? {} : actions.keys,
-    run: (action) => void run(action),
+    keys: actions?.keys ?? {},
+    run: (action) => {
+      if (take()) void run(action);
+    },
     busy,
     error,
     press(button) {
+      if (!take()) return;
       if (button.confirm === undefined) void run(button.action);
       else if (quiz !== null)
         setAsked({ button, run: quiz.run, step: quiz.step, phase: quiz.phase });
     },
     asking: stands ? asked.button : null,
     confirm() {
+      // The yes is a press too: nothing that takes its place is pressed by the same hand.
+      guard();
       if (!stands) return;
       setAsked(null);
       void run(asked.button.action);
     },
     cancel: () => setAsked(null),
+    rename: (player) =>
+      view === null
+        ? Promise.resolve(false)
+        : request(view.slide, 'rename', () => renameQuizPlayer(deckId, view.slide, player)),
   };
 }

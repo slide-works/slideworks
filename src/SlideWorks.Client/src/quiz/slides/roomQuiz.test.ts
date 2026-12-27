@@ -52,8 +52,8 @@ describe('roomQuizOf', () => {
 
   it('names nobody on the podium before its reveal, third place first', () => {
     expect(at(0).rows).toEqual([null, null, null]);
-    expect(at(1).rows).toEqual([null, null, third]);
-    expect(at(2).rows).toEqual([null, second, third]);
+    expect(at(1).rows).toEqual([null, null, { ...third!, place: null }]);
+    expect(at(2).rows).toEqual([null, { ...second!, place: null }, { ...third!, place: null }]);
     expect(at(3).rows).toEqual([first, second, third]);
     const hidden = JSON.stringify(roomQuizOf(winners));
     for (const row of [first, second, third]) expect(hidden).not.toContain(row!.name);
@@ -87,6 +87,17 @@ describe('roomQuizOf', () => {
 });
 
 describe('remoteQuizOf', () => {
+  it('has the podium only as far as it is revealed', () => {
+    const winners = quizControlView('winnersRevealingNone').quiz!;
+    const [, , third] = winners.podium!.rows;
+    expect(remoteQuizOf(winners).podium!.rows).toEqual([null, null, null]);
+    expect(remoteQuizOf({ ...winners, revealed: 1 }).podium!.rows).toEqual([
+      null,
+      null,
+      { ...third!, place: null },
+    ]);
+  });
+
   it('has the correct option only once it is shown', () => {
     const open = quizControlView('open').quiz!;
     expect(open.correct).toBe(2);

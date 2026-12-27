@@ -8,12 +8,14 @@ import { QuizShowContext, type QuizShow } from './QuizShowContext';
 export function QuizShowProvider({
   slides,
   slide,
+  step,
   toStep,
   children,
 }: {
   slides: readonly PresenterSlide[];
   // 1-based.
   slide: number;
+  step: number;
   toStep(step: number): void;
   children: ReactNode;
 }) {
@@ -24,6 +26,6 @@ export function QuizShowProvider({
       shown?.layout === 'quiz' && quizStepAt(shown.slots, 0) !== null ? quizSteps(shown.slots) : [],
     [shown],
   );
-  const value: QuizShow = { slide, steps, toStep };
+  const value: QuizShow = { slide, step, steps, toStep };
   return <QuizShowContext value={value}>{children}</QuizShowContext>;
 }

@@ -31,7 +31,9 @@ const STEPS: QuizStep[] = [
 
 function at(index: number, phase: QuizControl['phase'] = null): QuizControl {
   const { stage, question, revealed } = STEPS[index];
-  return { ...quizControlView('open').quiz!, step: index, stage, question, revealed, phase, of: 3 };
+  const { podium } = quizControlView('winnersDone').quiz!;
+  const open = quizControlView('open').quiz!;
+  return { ...open, step: index, stage, question, revealed, phase, of: 3, podium };
 }
 
 const actions = (quiz: QuizControl) => {
@@ -40,6 +42,15 @@ const actions = (quiz: QuizControl) => {
 };
 
 describe('quizActions', () => {
+  it('offers only Play the quiz again from the first winners step when nobody scored', () => {
+    const nobody = quizControlView('winnersNobodyScored').quiz!;
+    expect(nobody.podium).toBeNull();
+    expect(actions({ ...at(5), podium: null })).toEqual({
+      buttons: ['Play the quiz again'],
+      keys: {},
+    });
+  });
+
   it.each([
     ['start', at(0), ['First question'], {}],
     ['waiting', at(1, 'waiting'), ['Start the question'], { togglePoll: 'start' }],

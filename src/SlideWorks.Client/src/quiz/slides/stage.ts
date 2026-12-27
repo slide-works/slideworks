@@ -22,7 +22,13 @@ type StageProps = { slots: QuizSlots; live: QuizLive | null; arriving: boolean }
 export type StartStageProps = StageProps;
 
 // `number` is the question's, 1-based; `question` is that question's slots.
-export type QuestionStageProps = StageProps & { number: number; question: QuizQuestion };
+// `options` are the texts to draw, True and False included, and empty until the question has opened. QuizLayout always
+// gives them; a stage draws these, not `question.options`.
+export type QuestionStageProps = StageProps & {
+  number: number;
+  question: QuizQuestion;
+  options?: string[];
+};
 
 // `after` is the 1-based number of the question the leaderboard follows.
 export type BoardStageProps = StageProps & { after: number };

@@ -280,7 +280,12 @@ export function PresenterPage() {
                   deepDivesAhead={controls.deepDivesAhead}
                   skipDeepDives={state.skipDeepDives}
                 />
-                <QuizShowProvider slides={view.slides} slide={state.slide} toStep={controls.toStep}>
+                <QuizShowProvider
+                  slides={view.slides}
+                  slide={state.slide}
+                  step={state.step}
+                  toStep={controls.toStep}
+                >
                   <PollPanel deckId={id} overlayOpen={overviewOpen || phoneOpen} />
                 </QuizShowProvider>
                 <PresenterOpenPanel deckId={id} overlayOpen={overviewOpen || phoneOpen} />

@@ -55,6 +55,8 @@ function nextButton(quiz: QuizControl, steps: readonly QuizStep[]): QuizButton |
 export function quizActions(quiz: QuizControl, steps: readonly QuizStep[]): QuizActions {
   const forward = nextButton(quiz, steps);
   const onward = forward === null ? [] : [forward];
+  // With nobody scored there is nobody to reveal: the quiz can be played again from the first winners step.
+  if (quiz.stage === 'winners' && quiz.podium === null) return { buttons: [PLAY_AGAIN], keys: {} };
   if (quiz.stage === 'winners')
     return { buttons: onward.length > 0 ? onward : [PLAY_AGAIN], keys: {} };
   if (quiz.stage !== 'question') return { buttons: onward, keys: {} };

@@ -43,10 +43,12 @@ function presenter(
   slide: number,
   on: 'panel' | 'strip' = 'panel',
   toStep: (step: number) => void = () => undefined,
+  // The presentation's step.
+  step = 1,
 ) {
   return (
     <PollControlLive deckId={DECK} slide={slide}>
-      <QuizShowProvider slides={SLIDES} slide={slide} toStep={toStep}>
+      <QuizShowProvider slides={SLIDES} slide={slide} step={step} toStep={toStep}>
         {on === 'panel' ? <PollPanel deckId={DECK} /> : <PollStrip deckId={DECK} />}
       </QuizShowProvider>
     </PollControlLive>
@@ -59,6 +61,12 @@ async function stubs(page: Page, view: PollControlView) {
   const api = await stubQuizApi(page, { deckId: DECK, slide: QUIZ, control: view });
   return { hub, polls, api };
 }
+
+// Past the guard that follows a press and a move of the quiz.
+const settle = (page: Page) => page.clock.runFor(600);
+
+// Stops the page's clock, so what the guard refuses is refused however slow the machine is. The clock is installed at 0, so this is ahead of it.
+const freeze = (page: Page) => page.clock.pauseAt(10_000);
 
 const body = (view: PollControlView) => ({ run: view.quiz!.run, question: view.quiz!.question });
 
@@ -101,10 +109,14 @@ test('sends one request at a time, and reads a view pushed to it', async ({ moun
     await released;
     await route.fallback();
   });
+  await page.clock.install();
   await mount(presenter(QUIZ));
   await page.getByTestId(PANEL.time).click();
   await expect(page.getByTestId(PANEL.time)).toHaveAttribute('aria-busy', 'true');
-  await page.getByTestId(PANEL.close).click();
+  await expect(page.getByTestId(PANEL.close)).toHaveAttribute('aria-disabled', 'true');
+  // Past the guard, so it is the request on its way that refuses these.
+  await settle(page);
+  await page.getByTestId(PANEL.close).click({ force: true });
   await page.keyboard.press('p');
   release();
   await expect(page.getByTestId(PANEL.time)).not.toHaveAttribute('aria-busy', 'true');
@@ -112,6 +124,7 @@ test('sends one request at a time, and reads a view pushed to it', async ({ moun
 
   pushPollControl(hub, quiz('closedAnswered', 1, 200));
   await expect(page.getByTestId(PANEL.state)).toHaveText('Closed');
+  await settle(page);
   await page.keyboard.press('a');
   await expect.poll(() => api.calls.map((call) => call.call)).toEqual(['time', 'answer']);
 });
@@ -123,11 +136,13 @@ test('asks before a replay and before playing again, then goes to the start', as
   const closed = quiz('closedAnswered', 1);
   const { hub, api } = await stubs(page, closed);
   const moves: number[] = [];
+  await page.clock.install();
   await mount(presenter(QUIZ, 'panel', (step) => moves.push(step)));
 
   await page.getByTestId(PANEL.replay).click();
   await page.getByTestId(CONFIRM.no).click();
   await expect(page.getByTestId(CONFIRM.dialog)).toHaveCount(0);
+  await settle(page);
   await page.getByTestId(PANEL.replay).click();
   await page.getByTestId(CONFIRM.yes).click();
   await expect.poll(() => api.calls).toEqual([{ call: 'replay', body: body(closed) }]);
@@ -135,6 +150,8 @@ test('asks before a replay and before playing again, then goes to the start', as
   const done = quiz('winnersDone', 7, 200);
   api.setControl(done);
   pushPollControl(hub, done);
+  await expect(page.getByTestId(PANEL.again)).toBeVisible();
+  await settle(page);
   await page.getByTestId(PANEL.again).click();
   expect(api.calls).toHaveLength(1);
   await page.getByTestId(CONFIRM.yes).click();
@@ -145,20 +162,32 @@ test('asks before a replay and before playing again, then goes to the start', as
 test('moves to a numbered step, so a second press goes no further', async ({ mount, page }) => {
   await stubs(page, quiz('shownRight', 1));
   const moves: number[] = [];
-  await mount(presenter(QUIZ, 'panel', (step) => moves.push(step)));
+  const toStep = (step: number) => moves.push(step);
+  await page.clock.install();
+  const component = await mount(presenter(QUIZ, 'panel', toStep));
   await page.getByTestId(PANEL.next).click();
+  await settle(page);
   await page.getByTestId(PANEL.next).click();
   await expect.poll(() => moves).toEqual([2, 2]);
+
+  // The presentation has moved and the view hasn't: Next does nothing, so it goes back over no move.
+  await component.update(presenter(QUIZ, 'panel', toStep, 3));
+  await settle(page);
+  await page.getByTestId(PANEL.next).click();
+  await settle(page);
+  expect(moves).toEqual([2, 2]);
 });
 
 test('takes a 404 after close as closed, and words any other refusal', async ({ mount, page }) => {
   const { api } = await stubs(page, quiz('open', 1));
+  await page.clock.install();
   await mount(presenter(QUIZ));
   api.refuse('time', 'wrong_phase');
   await page.getByTestId(PANEL.time).click();
   await expect(page.getByTestId(PANEL.error)).toHaveText('The quiz has moved on. Try again.');
 
   api.refuse('close', 'not_a_quiz');
+  await settle(page);
   await page.getByTestId(PANEL.close).click();
   await expect.poll(() => api.calls.map((call) => call.call)).toEqual(['time', 'close']);
   await expect(page.getByTestId(PANEL.close)).not.toHaveAttribute('aria-busy', 'true');
@@ -177,4 +206,71 @@ test('offers nothing on a quiz that has no run, not the poll buttons', async ({ 
   await expect(page.getByRole('button')).toHaveCount(0);
   expect(api.calls).toEqual([]);
   expect(polls.calls.filter((call) => call.call !== 'read')).toEqual([]);
+});
+
+for (const on of ['panel', 'strip'] as const) {
+  const ids = on === 'panel' ? PANEL : STRIP;
+
+  test(`presses one button for a double click, and none as it changes (${on})`, async ({
+    mount,
+    page,
+  }) => {
+    const open = quiz('open', 1);
+    const closed = quiz('closedAnswered', 1, 200);
+    const { hub, api } = await stubs(page, open);
+    api.setControl(closed);
+    await page.clock.install({ time: 0 });
+    await mount(presenter(QUIZ, on));
+    await expect(page.getByTestId(ids.close)).toBeVisible();
+    await freeze(page);
+
+    // The first click closes; the answer's button takes its place under the second.
+    await page.getByTestId(ids.close).click();
+    pushPollControl(hub, closed);
+    await expect(page.getByTestId(ids.answer)).toBeVisible();
+    await page.getByTestId(ids.answer).click();
+    expect(api.calls.map((call) => call.call)).toEqual(['close']);
+
+    // A double click's second click does nothing however late it comes.
+    await settle(page);
+    await page.getByTestId(ids.answer).dispatchEvent('click', { detail: 2 });
+    expect(api.calls.map((call) => call.call)).toEqual(['close']);
+    await page.getByTestId(ids.answer).click();
+    await expect.poll(() => api.calls.map((call) => call.call)).toEqual(['close', 'answer']);
+  });
+}
+
+test('holds P off after a press and as the quiz moves by itself', async ({ mount, page }) => {
+  const waiting = quiz('waiting', 1);
+  const ready = quiz('ready', 1, 200);
+  const { hub, api } = await stubs(page, waiting);
+  api.setControl(ready);
+  await page.clock.install({ time: 0 });
+  await mount(presenter(QUIZ));
+  await expect(page.getByTestId(PANEL.start)).toBeVisible();
+  await freeze(page);
+
+  await page.keyboard.press('p');
+  await expect(page.getByTestId(PANEL.state)).toHaveText('Get ready');
+  await page.keyboard.press('p');
+  await settle(page);
+  expect(api.calls.map((call) => call.call)).toEqual(['start']);
+
+  // The question opens by itself: a P meant to start its clock must not close it.
+  pushPollControl(hub, quiz('open', 1, 300));
+  await expect(page.getByTestId(PANEL.state)).toHaveText('Open');
+  await page.keyboard.press('p');
+  expect(api.calls.map((call) => call.call)).toEqual(['start']);
+  await settle(page);
+  await page.keyboard.press('p');
+  await expect.poll(() => api.calls.map((call) => call.call)).toEqual(['start', 'close']);
+});
+
+test('keeps focus in the remote when the button that had it goes', async ({ mount, page }) => {
+  const { hub } = await stubs(page, quiz('open', 1));
+  await mount(presenter(QUIZ, 'strip'));
+  await page.getByTestId(STRIP.close).focus();
+  pushPollControl(hub, quiz('closedAnswered', 1, 200));
+  await expect(page.getByTestId(STRIP.close)).toHaveCount(0);
+  await expect(page.getByTestId(STRIP.strip)).toBeFocused();
 });

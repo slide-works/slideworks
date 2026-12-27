@@ -13,7 +13,7 @@ export const QUIZ_PANEL_TEST_IDS = {
   idle: 'quiz-panel-idle',
   // A refused call's message
   error: 'quiz-panel-error',
-  // "P start or close · A show the answer · → moves on"
+  // What each key does now: "P starts the clock · → moves on"
   keys: 'quiz-panel-keys',
   next: 'quiz-panel-next',
   start: 'quiz-panel-start',

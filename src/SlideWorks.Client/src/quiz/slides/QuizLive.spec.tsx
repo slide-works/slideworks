@@ -15,6 +15,7 @@ import { deckPlayWithPoll } from '../../test-support/fixtures/screens';
 import { stubApi } from '../../test-support/stubApi';
 import { stubDeckHub } from '../../test-support/stubDeckHub';
 import { stubPollControlApi } from '../../test-support/stubPollControlApi';
+import { UnliveQuizContext } from './UnliveQuizContext';
 
 test.use({ viewport: { width: 1920, height: 1080 } });
 
@@ -61,6 +62,18 @@ function view(sample: QuizSample, step: number, seq = 1): PollControlView {
     },
   };
 }
+
+const liveStatus = (join: ReturnType<typeof deckPlayWithPoll>['join']) => ({
+  sessionId: 'session-1',
+  code: join.code,
+  codeLabel: join.codeLabel,
+  joinUrl: join.joinUrl,
+  hostLabel: join.hostLabel,
+  live: true,
+  joinedCount: 41,
+  joinBar: false,
+  readingIn: null,
+});
 
 const slides = (steps: number[]) =>
   steps.map((step) => (
@@ -116,6 +129,97 @@ test('shows no options before the opening, nor where the view is a move behind',
   await expect(tiles(page, 3)).toHaveCount(0);
 });
 
+test('keeps the blocks already named on the way to the next reveal, and names none early', async ({
+  mount,
+  page,
+}) => {
+  const rows = ['First Finch', 'Second Seal', 'Third Toad'].map((name, position) => ({
+    player: `p${position + 1}`,
+    name,
+    points: 900 - position,
+    right: 1,
+    timeMs: 900,
+    place: position + 1,
+    moved: 0,
+  }));
+  // The winners' view at `revealed`, on SLOTS' step 4 + revealed.
+  const winners = (revealed: number) => {
+    const sent = view('winnersDone', 4 + revealed, 1 + revealed);
+    const podium = { rows, tiedMore: 0, sharedFirst: 1 };
+    return { ...sent, quiz: { ...sent.quiz!, revealed, podium } };
+  };
+  const mounted = (control: PollControlView, revealed: number) => (
+    <PollScreenFixture control={control}>{slides([4 + revealed])}</PollScreenFixture>
+  );
+  const names = page.getByTestId('quiz-podium-name');
+  const component = await mount(mounted(winners(1), 1));
+  await expect(names).toHaveText(['Third Toad']);
+  // The room has moved on and the view hasn't: what was named stays.
+  await component.update(mounted(winners(1), 2));
+  await expect(names).toHaveText(['Third Toad']);
+  await component.update(mounted(winners(2), 2));
+  await expect(names).toHaveText(['Second Seal', 'Third Toad']);
+  // A step back hides at once, though the view still has two.
+  await component.update(mounted(winners(2), 1));
+  await expect(names).toHaveText(['Third Toad']);
+  await component.update(mounted(winners(2), 0));
+  await expect(names).toHaveCount(0);
+  await component.update(mounted(winners(3), 3));
+  await expect(names).toHaveText(['Second Seal', 'First Finch', 'Third Toad']);
+});
+
+test('draws the options where there is no live data by design', async ({ mount }) => {
+  // The presenter's Next preview, and a phone's mirror of an opened question: the deck is live and holds no view.
+  const join = { ...deckPlayWithPoll().join, live: true };
+  const mounted = (unlive: boolean) => (
+    <UnliveQuizContext value={unlive}>
+      <JoinProvider deckId="" join={join} owner={false}>
+        {slides([1])}
+      </JoinProvider>
+    </UnliveQuizContext>
+  );
+  const component = await mount(mounted(false));
+  await expect(component.getByTestId('quiz-question')).toBeVisible();
+  await expect(component.getByTestId('quiz-tile')).toHaveCount(0);
+  await component.update(mounted(true));
+  await expect(component.getByTestId('quiz-tile')).toHaveCount(3);
+});
+
+test('reads the quiz again when the read after a reconnect fails', async ({ mount, page }) => {
+  const playing = deckPlayWithPoll();
+  const join = { ...playing.join, live: true };
+  const hub = await stubDeckHub(page, { audience: { state: guestView('live').state } });
+  await page.route('**/api/decks/*/live', (route) => route.fulfill({ json: liveStatus(join) }));
+  const api = await stubPollControlApi(page, playing.id, { polls: [view('open', 1)] });
+  await page.clock.install();
+  await mount(
+    <JoinProvider deckId={playing.id} join={join} owner>
+      <PollScreenLive deckId={playing.id} owner>
+        {slides([1])}
+      </PollScreenLive>
+    </JoinProvider>,
+  );
+  await expect.poll(() => hub.watches.length).toBeGreaterThanOrEqual(2);
+  hub.pushState(presentationState({ deckId: playing.id, seq: 900, slide: NUMBER, step: 1 }));
+  await expect(tiles(page, 1)).toHaveCount(3);
+
+  let fails = true;
+  let failed = 0;
+  await page.route(/\/polls\/3$/, async (route) => {
+    if (!fails) return route.fallback();
+    failed += 1;
+    return route.abort('connectionrefused');
+  });
+  const reads = api.calls.length;
+  hub.drop();
+  await expect.poll(() => failed).toBeGreaterThan(0);
+  await expect(tiles(page, 1)).toHaveCount(0);
+  fails = false;
+  await page.clock.runFor(2500);
+  await expect(tiles(page, 1)).toHaveCount(3);
+  expect(api.calls.length).toBeGreaterThan(reads);
+});
+
 test('draws no options on a live deck until the quiz is read', async ({ mount, page }) => {
   const join = { ...deckPlayWithPoll().join, live: true };
   const component = await mount(
@@ -134,21 +238,7 @@ test('drops a quiz held from before a lost connection', async ({ mount, page }) 
   const playing = deckPlayWithPoll();
   const join = { ...playing.join, live: true };
   const hub = await stubDeckHub(page, { audience: { state: guestView('live').state } });
-  await page.route('**/api/decks/*/live', (route) =>
-    route.fulfill({
-      json: {
-        sessionId: 'session-1',
-        code: join.code,
-        codeLabel: join.codeLabel,
-        joinUrl: join.joinUrl,
-        hostLabel: join.hostLabel,
-        live: true,
-        joinedCount: 41,
-        joinBar: false,
-        readingIn: null,
-      },
-    }),
-  );
+  await page.route('**/api/decks/*/live', (route) => route.fulfill({ json: liveStatus(join) }));
   const api = await stubPollControlApi(page, playing.id, { polls: [view('open', 1)] });
   await mount(
     <JoinProvider deckId={playing.id} join={join} owner>

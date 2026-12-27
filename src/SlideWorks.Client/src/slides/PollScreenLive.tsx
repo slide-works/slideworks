@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { ApiError } from '../api/client';
 import { AUDIENCE_EVENT_METHOD, isAudienceEvent } from '../guest/audienceEvents';
 import { useLiveSessionContext } from '../live/LiveSessionProvider';
 import { readPollControl } from '../polls/presenter/pollControlApi';
@@ -30,6 +31,10 @@ export type PollScreenLiveProps = {
 // SW-4's presentation state broadcast. The page's own presentation join (the audience window, or the live player's
 // publisher) puts the shared connection in the deck's presentation group; this provider only listens to it.
 const PRESENTATION_STATE_METHOD = 'presentationState';
+
+// After a watch or a read that failed: wait this long before each retry, as PollControlLive does, then stop until the
+// slide changes or the connection comes back. A timer, never a clock.
+const RETRY_DELAYS_MS: readonly number[] = [2000, 5000, 15000];
 
 // Tells the provider which slides under it are poll slides, so it reads a poll only for a slide that has one.
 type MarkPollSlide = (slide: number) => () => void;
@@ -133,21 +138,33 @@ export function PollScreenLive({ deckId, owner, children }: PollScreenLiveProps)
         apply(receivedClock(event.control));
     });
     let gone = false;
-    // The server forgets a dead connection's groups, so watch again each time the connection is up. A refusal means
-    // this viewer can't present the deck: no poll is read and the slide keeps its empty tracks.
-    const stopUp = connection.onUp(() => {
-      // A quiz held from before the connection dropped may be of a run that has gone since, with its answer showing:
-      // the slide draws none until it is read again (SW-11).
-      setViews((held) => new Map([...held].filter(([, view]) => view.quiz === undefined)));
+    let retries = 0;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    // The server forgets a dead connection's groups, so watch again each time the connection is up. A watch that fails
+    // is tried again a few times; while it fails, as it does for a viewer who can't present the deck, no poll is read
+    // and the slide keeps its empty tracks.
+    const watch = () => {
+      clearTimeout(retryTimer);
       connection.invoke('WatchAudience', deckId).then(
         () => {
           if (!gone) setWatched((count) => count + 1);
         },
-        () => undefined,
+        () => {
+          if (!gone && retries < RETRY_DELAYS_MS.length)
+            retryTimer = setTimeout(watch, RETRY_DELAYS_MS[retries++]);
+        },
       );
+    };
+    const stopUp = connection.onUp(() => {
+      // A quiz held from before the connection dropped may be of a run that has gone since, with its answer showing:
+      // the slide draws none until it is read again (SW-11).
+      setViews((held) => new Map([...held].filter(([, view]) => view.quiz === undefined)));
+      retries = 0;
+      watch();
     });
     return () => {
       gone = true;
+      clearTimeout(retryTimer);
       stopEvents();
       stopUp();
     };
@@ -157,16 +174,27 @@ export function PollScreenLive({ deckId, owner, children }: PollScreenLiveProps)
   useEffect(() => {
     if (!active || watched === 0 || presenterSlide === null || !isPollSlide) return;
     let gone = false;
-    // A failed read leaves the slide as it was; the next arrival, reconnect or pollControl brings it up to date. The
-    // big screen shows the room no error.
-    readPollControl(deckId, presenterSlide).then(
-      (view) => {
-        if (!gone) apply(view);
-      },
-      () => undefined,
-    );
+    let retries = 0;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    // A failed read leaves the slide as it was and is tried again; the next arrival, reconnect or pollControl brings it
+    // up to date too. The big screen shows the room no error.
+    const read = () => {
+      readPollControl(deckId, presenterSlide).then(
+        (view) => {
+          if (!gone) apply(view);
+        },
+        (failure: unknown) => {
+          // A 404 says the slide has no poll to read.
+          if (gone || (failure instanceof ApiError && failure.status === 404)) return;
+          if (retries < RETRY_DELAYS_MS.length)
+            retryTimer = setTimeout(read, RETRY_DELAYS_MS[retries++]);
+        },
+      );
+    };
+    read();
     return () => {
       gone = true;
+      clearTimeout(retryTimer);
     };
   }, [active, deckId, presenterSlide, isPollSlide, watched, apply]);
 
