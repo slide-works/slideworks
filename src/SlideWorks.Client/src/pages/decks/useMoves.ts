@@ -52,15 +52,15 @@ export function useMoves({ reload, titleOf, openFamily }: Page): Moves {
     setBusy(true);
     setError(null);
     let made = true;
-    let then: (() => void) | void;
+    let afterwards: (() => void) | void = undefined;
     try {
-      then = await change();
+      afterwards = await change();
     } catch (failed) {
       made = false;
       setError(failureWords(failed));
     }
     await reload();
-    then?.();
+    afterwards?.();
     out.current = false;
     setBusy(false);
     return made;
