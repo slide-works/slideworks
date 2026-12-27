@@ -4,6 +4,7 @@ import type { PresenterSlide } from '../../api/types';
 import { AppRoutes } from '../../AppRoutes';
 import { CAPTIONS_TEST_IDS } from '../../captions/testIds';
 import { OPEN_PRESENTER_IDS } from '../../openResponses/presenter/testIds';
+import { POLL_PANEL_TEST_IDS } from '../../polls/testIds';
 import { QUIZ_PANEL_TEST_IDS } from '../../quiz/presenter/testIds';
 import { captionsState } from '../../test-support/fixtures/captions';
 import { SLOTS } from '../../test-support/fixtures/layoutSlots/quiz';
@@ -313,6 +314,87 @@ test('Window_At200PercentText_ShouldKeepTheSlideNotesAndNextUsable', async ({ mo
     await expect(page.getByTestId('presenter-next-note')).toHaveText(note!);
     await expectOnScreen(page, 'presenter-next-button', name);
   }
+});
+
+// Each part is on the screen, holds what is drawn in it, and lies on no other part.
+const misplaced = (page: Page) =>
+  page.evaluate((panelId) => {
+    const by = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!;
+    const parts = ['presenter-now', 'presenter-next', 'presenter-notes', panelId].map((id) => {
+      const cell = by(id).parentElement!;
+      return { id, cell, at: cell.getBoundingClientRect() };
+    });
+    return parts.flatMap(({ id, cell, at }, i) => {
+      const wrong: string[] = [];
+      if (at.left < 0 || at.top < 0 || at.right > innerWidth + 0.5 || at.bottom > innerHeight + 0.5)
+        wrong.push(`${id} is off the screen`);
+      // The notes and the panels scroll inside their own boxes.
+      const drawn = i < 2 ? cell.querySelectorAll(':scope > section > *, h2 > *') : [];
+      const spills = [...drawn].some((el) => {
+        const it = el.getBoundingClientRect();
+        return it.height > 0 && (it.right > at.right + 0.5 || it.bottom > at.bottom + 0.5);
+      });
+      if (spills) wrong.push(`${id} spills out of its cell`);
+      for (const other of parts.slice(i + 1)) {
+        const x = Math.min(at.right, other.at.right) - Math.max(at.left, other.at.left);
+        const y = Math.min(at.bottom, other.at.bottom) - Math.max(at.top, other.at.top);
+        if (x > 0.5 && y > 0.5) wrong.push(`${id} is over ${other.id}`);
+      }
+      return wrong;
+    });
+  }, POLL_PANEL_TEST_IDS.panel);
+
+const PANEL_SIZES = [
+  { name: 'smallest', size: SMALLEST },
+  { name: 'duoSideways', size: TABLET_SIZES.duoSideways },
+  { name: 'duoUpright', size: TABLET_SIZES.duoUpright },
+  { name: 'ipad11Upright', size: TABLET_SIZES.ipad11Upright },
+];
+
+async function expectTappable(button: Locator, what: string) {
+  await button.click({ trial: true });
+  await expect(button, what).toBeInViewport({ ratio: 0.99 });
+}
+
+for (const { name, size } of PANEL_SIZES) {
+  test(`Window_At200PercentTextWithAPanelOpen_ShouldKeepItUsable_${name}`, async ({
+    mount,
+    page,
+  }) => {
+    const { hub, state } = await open(mount, page, { size });
+    hub.pushState({ ...state, seq: undefined, slide: 9 });
+    const close = page.getByTestId(POLL_PANEL_TEST_IDS.close);
+    await expect(close).toBeVisible();
+    await expect(page.getByTestId('presenter-next-label')).toHaveText('slide 10 · deep dive');
+    await page.evaluate(() => void (document.documentElement.style.fontSize = '200%'));
+    const panels = page.getByTestId(POLL_PANEL_TEST_IDS.panel).locator('xpath=..');
+    const expectRoom = async () => {
+      await expect.poll(() => misplaced(page)).toEqual([]);
+      expect((await rect(panels)).height).toBeGreaterThanOrEqual(150);
+      expect(await pageExtra(page)).toEqual([0, 0]);
+    };
+
+    await expectRoom();
+    await expectTappable(close, 'Close poll');
+
+    await page.getByTestId('presenter-tool-questions').tap();
+    const answer = page.locator('[data-testid^="qa-panel-answer-"]').first();
+    await expect(answer).toBeAttached();
+    await expectRoom();
+    await expectTappable(answer, 'Answer');
+  });
+}
+
+test('Window_At200PercentTextWithNotesHidden_ShouldKeepNextWide', async ({ mount, page }) => {
+  await open(mount, page, { size: TABLET_SIZES.duoUpright });
+  await page.getByTestId('presenter-more').tap();
+  await page.getByTestId('presenter-tool-notes').tap();
+  await page.getByTestId('presenter-more-close').tap();
+  await expect(page.getByTestId('presenter-notes')).toHaveCount(0);
+  await page.evaluate(() => void (document.documentElement.style.fontSize = '200%'));
+
+  await expect.poll(async () => (await box(page, 'presenter-next')).width).toBeGreaterThan(250);
+  await expectOnScreen(page, 'presenter-next', 'duoUpright');
 });
 
 test('Window_At200PercentTextOnAClosedFoldable_ShouldKeepTheTimerButtonsInReach', async ({

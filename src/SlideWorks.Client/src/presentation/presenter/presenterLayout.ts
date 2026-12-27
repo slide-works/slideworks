@@ -116,7 +116,9 @@ const NOTES =
 const NOW_FITS =
   'min-h-0 [container-type:size] *:mx-auto *:w-full *:max-w-[calc((100cqh-3.5rem)*16/9)]';
 const NEXT_FITS =
-  'min-h-0 [container-type:size] *:mx-auto *:w-full *:max-w-[calc((100cqh-4rem)*16/9)]';
+  'min-h-0 [container-type:size] *:mx-auto *:w-full *:max-w-[calc((100cqh-4rem)*16/9)] [@container(max-height:9rem)]:*:max-w-full [@container(max-height:9rem)]:[&>section>div]:hidden';
+// With large text on a short screen an open panel would have next to no height: Now and Next keep their headings only.
+const HEADING_ONLY = '[@container_room_(max-height:14rem)]:[&>section>:not(h2)]:hidden';
 
 // Upright: Now at 60% and Next at 40%, the notes below, a panel in the right half of the notes' row. Three columns,
 // 5 + 1 + 4, give both splits.
@@ -156,11 +158,13 @@ function sidewaysGrid(panel: boolean): PresenterGridClasses {
     // Without a panel, 8.5rem of the height stays for Now's own lines, the gaps and Next's label and note. With large
     // text on a short screen they need 144 px, but the picture keeps 200 px of width before Next's note keeps its room.
     now: panel
-      ? NOW
+      ? `${NOW} ${HEADING_ONLY}`
       : `${NOW} *:mx-auto *:w-full *:max-w-[calc((100cqh-8.5rem)*16/9)] [@container_room_(max-height:17rem)]:*:max-w-[max(calc((100cqh-144px)*16/9),min(calc((100cqh-104px)*16/9),200px))]`,
     side: 'contents',
     // Next measures the height left for it, to know whether its picture fits.
-    next: panel ? NEXT : `${NEXT} min-h-0 overflow-hidden [container-type:size]`,
+    next: panel
+      ? `${NEXT} ${HEADING_ONLY}`
+      : `${NEXT} min-h-0 overflow-hidden [container-type:size]`,
     nextRow: !panel,
     panels: panel ? PANELS : 'contents',
     notes: NOTES,
@@ -228,8 +232,9 @@ export function presenterGridClasses(
 // Next on a tablet, inside a cell marked data-next="row": a 120 px picture with the words beside it. In a cell less than
 // 96 px high the picture goes and the label and the note stay.
 export const TABLET_NEXT_CLASSES = {
+  // One column no wider than the cell: a heading's words that don't wrap would widen it.
   section:
-    'group-data-[next=row]/next:grid-cols-[120px_minmax(0,1fr)] group-data-[next=row]/next:grid-rows-[auto_1fr] group-data-[next=row]/next:gap-x-3',
+    'grid-cols-1 group-data-[next=row]/next:grid-cols-[120px_minmax(0,1fr)] group-data-[next=row]/next:grid-rows-[auto_1fr] group-data-[next=row]/next:gap-x-3',
   heading:
     'gap-2 group-data-[next=row]/next:col-start-2 group-data-[next=row]/next:row-start-1 [@container_room_(max-height:17rem)]:*:min-w-0 [@container_room_(max-height:17rem)]:*:truncate',
   picture:

@@ -30,7 +30,7 @@ On a touch screen that is bigger than a phone, the window is one screen that nev
 - The top bar has the slide number, the timer, the live status, the subtitles chip and the live code.
 - The middle shows **Now**, **Next**, the notes and any open panel.
 - The bottom bar has a large **Next**, with Previous, Overview, Skip deep dives, Blackout and Questions.
-- **More** holds the rest, such as the time of day, resetting the timer, the talk length, the live controls, hiding the notes, the phone remote and the audience window.
+- **More** holds the rest, such as the time of day, resetting the timer, the talk length, the live controls, hiding the notes, the phone remote and the audience window. **End** is there too, and asks before it ends the talk.
 
 **Presenter view** opens this window only. To open an audience window too, use **More**; it opens in a new tab. If a projector mirrors the tablet, the room sees your notes too.
 
