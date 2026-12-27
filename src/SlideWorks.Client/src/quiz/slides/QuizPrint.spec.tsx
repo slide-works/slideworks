@@ -125,6 +125,19 @@ test('prints speed scores without times, and no line when everyone fits', async 
   await expect(played).not.toContainText('more');
 });
 
+test('says nobody scored in place of the rows', async ({ mount, page }) => {
+  const rows = ten.rows.map((row) => ({ ...row, place: 1, points: 0 }));
+  await printed(page, viewOf({ ...ten, scoring: 'speed', rows, more: 990 }));
+  await mount(<AppRoutes />, { hooksConfig: { route } });
+  await expect(page.getByTestId('print-deck')).toHaveAttribute('data-ready', 'true');
+  const played = slideAt(page, 6);
+  await expect(played.getByTestId(IDS.headline)).toHaveText(SLOTS.title);
+  await expect(played.getByTestId(IDS.nobodyScored)).toHaveText('Nobody scored this time');
+  await expect(played.getByTestId(IDS.boardRow)).toHaveCount(0);
+  await expect(played).not.toContainText('990');
+  await expect(played.getByTestId('slide-frame')).toHaveAttribute('data-surface', 'light');
+});
+
 test('screenshot: the printed quiz with ten rows', async ({ mount, page }) => {
   await printed(page, viewOf(ten));
   await mount(<AppRoutes />, { hooksConfig: { route } });

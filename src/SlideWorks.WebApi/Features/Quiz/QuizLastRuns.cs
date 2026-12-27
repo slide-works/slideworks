@@ -2,8 +2,8 @@ using Agoda.IoC.Core;
 
 namespace SlideWorks.WebApi.Features.Quiz;
 
-// The run whose leaderboard stands for a quiz in one talk (C14): the last in which a question ran to its end. A run started
-// with "Play the quiz again" and left before any question closed has no result, so the one before it still stands.
+// The run whose leaderboard stands for a quiz in one talk (C14): the last with a counting round. A run started with "Play the
+// quiz again" has none until a question closes, nor while its only closed one is asked again, so the one before it stands.
 [RegisterPerRequest]
 public class QuizLastRuns(QuizResultsReader results)
 {

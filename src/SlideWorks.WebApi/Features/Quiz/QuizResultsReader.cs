@@ -58,14 +58,28 @@ public class QuizResultsReader(AppDbContext db, IDisplayDates dates)
             join slide in db.Slides on played.SlideId equals slide.Id
             join deck in db.Decks on session.DeckId equals deck.Id
             where session.DeckId == deckId && (run == null || played.Id == run)
-                && db.PollRounds.Any(r => r.QuizRunId == played.Id && r.OpenedAt != null && r.ClosedAt != null)
             select new { played.Id, played.SlideId, played.SessionId, played.StartedAt, played.Scoring, slide.SlotsJson, DeckTitle = deck.Title })
             .ToListAsync();
+        var counted = await CountedAsync([.. found.Select(r => r.Id)]);
         return
         [
-            .. found.OrderByDescending(r => r.StartedAt).ThenBy(r => r.Id)
+            .. found.Where(r => counted.Contains(r.Id)).OrderByDescending(r => r.StartedAt).ThenBy(r => r.Id)
                 .Select(r => new PlayedQuiz(r.Id, r.SlideId, r.SessionId, r.StartedAt, r.Scoring, TitleOf(r.SlotsJson) ?? r.DeckTitle)),
         ];
+    }
+
+    // The runs with something to count, by the leaderboard's own rule: a run whose only closed question is being asked again
+    // has nothing yet.
+    private async Task<IReadOnlySet<Guid>> CountedAsync(IReadOnlyList<Guid> runs)
+    {
+        var rounds = await db.PollRounds.AsNoTracking()
+            .Where(r => r.QuizRunId != null && runs.Contains(r.QuizRunId.Value) && r.OpenedAt != null)
+            .Select(r => new PollRound { QuizRunId = r.QuizRunId, Question = r.Question, Number = r.Number, OpenedAt = r.OpenedAt, ClosedAt = r.ClosedAt })
+            .ToListAsync();
+        return rounds.GroupBy(r => r.QuizRunId!.Value)
+            .Where(run => QuizCounting.CountingRounds(run).Count > 0)
+            .Select(run => run.Key)
+            .ToHashSet();
     }
 
     // The session's players, as the room's leaderboard counts them. A later run of the same slide ends this one: someone who

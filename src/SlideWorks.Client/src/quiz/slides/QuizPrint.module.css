@@ -79,3 +79,9 @@
   font: 500 24px/1.2 var(--sw-font-body);
   text-align: end;
 }
+
+.nobody {
+  margin: 0;
+  font: 800 50px/1.2 var(--sw-font-head);
+  text-align: center;
+}
