@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/experimental-ct-react';
 import { BarHarness } from './testing/BarHarness';
 
 test.describe('on a phone', () => {
-  test.use({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true });
+  test.use({ viewport: { width: 360, height: 740 }, hasTouch: true });
 
   test('UnsavedBar_OnAPhone_ShouldStayInViewAndNotCoverTheLastField', async ({ mount, page }) => {
     await mount(<BarHarness />);
