@@ -8,6 +8,8 @@ import {
   type KeyboardEvent,
 } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { UnsavedBar } from '../../components/unsaved/UnsavedBar';
+import { useLeaveGuard } from '../../components/unsaved/useLeaveGuard';
 import { bundleUrl } from '../bundle';
 import { TemplateShareDialog } from '../TemplateShareDialog';
 import { TEMPLATES_TEST_IDS, editorTabButtonTestId } from '../testIds';
@@ -75,7 +77,7 @@ const NOT_SAVED = 'Could not save. Your change is still here.';
 // Why the last change did not save, for the alert under the header.
 type Failure =
   | { kind: 'stale' }
-  | { kind: 'retry'; patch: Partial<TemplateManifest> }
+  | { kind: 'retry' }
   // `holds`: the refused save also carried an earlier change that got no answer.
   | { kind: 'refused'; message: string; holds: boolean };
 
@@ -102,6 +104,8 @@ function OpenEditor({ id }: { id: string }) {
   // The open tab still shows a typed value the server refused.
   const [held, setHeld] = useState(false);
   const wasHeld = useRef(false);
+  // The open tab has typed text that has not been sent.
+  const [typing, setTyping] = useState(false);
   // What the preview shows ahead of the server, until each save is read back.
   const [optimistic, setOptimistic] = useState<Partial<TemplateManifest>>({});
   const [sharing, setSharing] = useState(false);
@@ -121,6 +125,8 @@ function OpenEditor({ id }: { id: string }) {
     async (asked: Partial<TemplateManifest>): Promise<ChangeOutcome> => {
       if (stale.current) return { ok: false, code: 'stale_revision', message: STALE };
       const patch = failed.current === null ? asked : { ...failed.current, ...asked };
+      // Retry sends the newest of what has no answer, not what failed first.
+      if (failed.current !== null) failed.current = patch;
       counter.current += 1;
       const mine = counter.current;
       const keys = Object.keys(patch);
@@ -149,7 +155,7 @@ function OpenEditor({ id }: { id: string }) {
         forget(true);
       } else if (outcome.code === null) {
         failed.current = patch;
-        setFailure({ kind: 'retry', patch });
+        setFailure({ kind: 'retry' });
       } else {
         failed.current = null;
         const holds = keys.some((key) => !(key in asked));
@@ -202,6 +208,10 @@ function OpenEditor({ id }: { id: string }) {
     () => loaded && { ...loaded, manifest: { ...loaded.manifest, ...optimistic } },
     [loaded, optimistic],
   );
+
+  // A refused tick, chip or shape is drawn back as it was saved, so only typed text holds Publish.
+  const unsaved = held || (failure !== null && (failure.kind !== 'refused' || failure.holds));
+  const { dialog } = useLeaveGuard({ unsaved: typing || unsaved, busy: saving, what: 'template' });
 
   const show = (tab: EditorTab) =>
     setSearch(
@@ -257,9 +267,37 @@ function OpenEditor({ id }: { id: string }) {
       : failure?.kind === 'retry'
         ? NOT_SAVED
         : (failure?.message ?? (saveError?.code === null ? saveError.message : null));
-  const state = saving ? 'Saving…' : alert !== null || held ? 'Not saved' : 'Saved';
-  // A refused tick, chip or shape is drawn back as it was saved, so only typed text holds Publish.
-  const unsaved = held || (failure !== null && (failure.kind !== 'refused' || failure.holds));
+  const state = saving
+    ? 'Saving…'
+    : alert !== null || held
+      ? 'Not saved'
+      : typing
+        ? 'Not saved yet'
+        : 'Saved';
+  // A save that failed or went stale. Below 1024 px the bar at the foot of the screen says it, and the panel under
+  // the header is left out, so that it is announced once.
+  const saveFailed = alert !== null && failure?.kind !== 'refused';
+  // Its button, drawn by the header's panel and by the bar.
+  const wayOut =
+    failure?.kind === 'stale' ? (
+      <button
+        type="button"
+        className="btn-ghost"
+        disabled={saving}
+        onClick={() => void reloadAfterStale()}
+      >
+        Reload
+      </button>
+    ) : failure?.kind === 'retry' ? (
+      <button
+        type="button"
+        className="btn-ghost"
+        disabled={saving}
+        onClick={() => void save({ ...failed.current })}
+      >
+        Retry
+      </button>
+    ) : null;
 
   return (
     <section data-testid={TEMPLATES_TEST_IDS.editor} className="grid gap-5">
@@ -302,19 +340,10 @@ function OpenEditor({ id }: { id: string }) {
         <div
           role="alert"
           data-testid={TEMPLATES_TEST_IDS.editorSaveError}
-          className="panel flex flex-wrap items-center gap-3 px-4 py-3 text-meta text-bad"
+          className={`panel flex flex-wrap items-center gap-3 px-4 py-3 text-meta text-bad ${saveFailed ? 'max-lg:hidden' : ''}`}
         >
           <p>{alert}</p>
-          {failure?.kind === 'stale' && (
-            <button type="button" className="btn-ghost" onClick={() => void reloadAfterStale()}>
-              Reload
-            </button>
-          )}
-          {failure?.kind === 'retry' && (
-            <button type="button" className="btn-ghost" onClick={() => void save(failure.patch)}>
-              Retry
-            </button>
-          )}
+          {wayOut}
         </div>
       )}
 
@@ -410,12 +439,30 @@ function OpenEditor({ id }: { id: string }) {
             tabIndex={0}
             data-testid={TEMPLATES_TEST_IDS.editorPanel}
           >
-            <Tab key={discards} {...props} hold={hold} dropRefusal={dropRefusal} />
+            <Tab
+              key={discards}
+              {...props}
+              hold={hold}
+              dropRefusal={dropRefusal}
+              typing={setTyping}
+            />
           </div>
         }
         preview={<EditorPreview draft={preview} saved={draft} />}
         checklist={<PublishChecklist {...props} headerSlot={publishSlot} unsaved={unsaved} />}
       />
+
+      {/* Keyed by tone: a new element is announced for certain, and moves the box in use clear of its new height. */}
+      <UnsavedBar
+        key={saveFailed ? 'failed' : 'typing'}
+        show={saveFailed || typing}
+        tone={saveFailed ? 'bad' : 'plain'}
+        text={saveFailed ? (alert ?? '') : 'Not saved yet'}
+      >
+        {saveFailed ? wayOut : null}
+      </UnsavedBar>
+
+      {dialog}
 
       {discarding && (
         <DiscardDraftDialog
