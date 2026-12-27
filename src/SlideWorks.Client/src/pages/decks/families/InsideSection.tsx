@@ -39,7 +39,7 @@ export const InsideSection: FunctionComponent<InsideSectionProps> = ({
       return (
         <button
           type="button"
-          className="btn-ghost w-full wrap-anywhere max-md:min-h-11"
+          className="btn-ghost w-full wrap-anywhere"
           disabled={moves.busy}
           onClick={() => move('')}
         >

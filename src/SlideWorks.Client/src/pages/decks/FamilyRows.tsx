@@ -47,7 +47,7 @@ export function rowAttributes(row: LibraryRow, menuOpen: boolean | undefined) {
 }
 
 export function rowClass(indented: boolean | undefined) {
-  return `border-b border-edge hover:bg-ground/50 [tbody:last-of-type>&:last-child]:border-b-0 ${indented ? 'max-md:pl-6!' : ''}`;
+  return `border-b border-edge hover:bg-ground/50 [tbody:last-of-type>&:last-child]:border-b-0 ${indented ? 'max-list:pl-6!' : ''}`;
 }
 
 const PILL = 'rounded-md bg-accent-soft px-1.5 text-xs text-accent-dark wrap-anywhere';
@@ -75,11 +75,11 @@ export function FamilyRows({ entry, section, list, spaced }: FamilyRowsProps) {
   const hidden = deck.own && deck.hiddenParentId !== null;
 
   const toggle = inside ? (
-    // On a phone it is the only way to open a parent: 44 px each way, the margins keeping its place in the row.
+    // It is the only way to open a parent: for a finger 44 px each way, the margins keeping its place in the row.
     <button
       type="button"
       data-testid="family-toggle"
-      className="h-8 w-6 shrink-0 cursor-pointer max-md:-mx-2.5 max-md:-my-1.5 max-md:h-11 max-md:w-11 rounded-md text-ink-muted hover:bg-panel-2 focus-visible:outline-2 focus-visible:outline-accent"
+      className="h-8 w-6 shrink-0 cursor-pointer pointer-coarse:-mx-2.5 pointer-coarse:-my-1.5 pointer-coarse:h-11 pointer-coarse:w-11 rounded-md text-ink-muted hover:bg-panel-2 focus-visible:outline-2 focus-visible:outline-accent"
       aria-expanded={open}
       aria-label={`Decks inside ${deck.title}`}
       onClick={() => list.toggle(deck.id, !open)}

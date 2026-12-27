@@ -43,7 +43,7 @@ const NAME = 'line-clamp-2 font-semibold text-ink [overflow-wrap:anywhere]';
 const ACTION = 'btn-ghost px-2 py-1 no-underline whitespace-nowrap';
 // The widest a Type line or a Palette pill gets before it is cut short. The page stops growing at about 1100 px, so no
 // wider screen gives them more.
-const CLIP = 'block min-w-0 truncate md:max-w-28 min-[68.75rem]:max-w-36';
+const CLIP = 'block min-w-0 truncate list:max-w-28 min-[68.75rem]:max-w-36';
 
 // One template of the list. Every string the row shows is the template's own and is drawn as text.
 export function TemplateRowView({
@@ -89,11 +89,11 @@ export function TemplateRowView({
       // No line under the table's last row: the panel's own border is there.
       className="border-b border-edge [tbody:last-child>&:last-child]:border-b-0 hover:bg-ground/50"
     >
-      {/* From md up this column takes the width the others leave, and its text is cut to fit. */}
-      <td className={`${CELL} card-title md:w-full md:max-w-0`}>
+      {/* From `list` up this column takes the width the others leave, and its text is cut to fit. */}
+      <td className={`${CELL} card-title list:w-full list:max-w-0`}>
         <span className="flex items-center gap-3">
           <TemplateThumb row={row} kind={kind} />
-          <span className="min-w-0 md:min-w-24">
+          <span className="min-w-0 list:min-w-24">
             {href === null ? (
               <span data-testid={TEMPLATES_TEST_IDS.rowName} title={row.name} className={NAME}>
                 {row.name}
@@ -103,7 +103,7 @@ export function TemplateRowView({
                 to={href}
                 data-testid={TEMPLATES_TEST_IDS.rowName}
                 title={row.name}
-                className={`${NAME} no-underline hover:text-accent`}
+                className={`${NAME} no-underline hover:text-accent pointer-coarse:min-h-11 pointer-coarse:content-center`}
               >
                 {row.name}
               </Link>
@@ -111,7 +111,7 @@ export function TemplateRowView({
             <span
               data-testid={TEMPLATES_TEST_IDS.rowShortName}
               title={row.shortName}
-              className="block font-mono text-[12px] text-ink-muted max-md:[overflow-wrap:anywhere] md:truncate"
+              className="block font-mono text-[12px] text-ink-muted max-list:[overflow-wrap:anywhere] list:truncate"
             >
               {row.shortName}
             </span>
@@ -162,9 +162,9 @@ export function TemplateRowView({
         </span>
       </td>
       <td
-        className={`${CELL} card-actions text-right md:whitespace-nowrap max-md:[&_[role=menuitem]]:justify-start!`}
+        className={`${CELL} card-actions text-right list:whitespace-nowrap max-list:[&_[role=menuitem]]:justify-start!`}
       >
-        <span className="inline-flex items-center justify-end gap-2 max-md:flex-wrap max-md:justify-start">
+        <span className="inline-flex items-center justify-end gap-2 max-list:flex-wrap max-list:justify-start">
           {kind === 'mine' && (
             <>
               <Link to={editUrl} aria-label={`Edit ${row.name}`} className={ACTION}>

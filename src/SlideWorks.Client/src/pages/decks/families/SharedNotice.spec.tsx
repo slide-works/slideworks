@@ -201,24 +201,28 @@ test('Dismiss puts the notice away and focuses the row’s ⋯', async ({ mount,
   await expect(toggle(page)).toBeFocused();
 });
 
-test('a 120-character title fits the notice on a phone', async ({ mount, page }) => {
-  await page.setViewportSize({ width: 360, height: 640 });
-  const title = ''.padEnd(120, 'quarterlyreview');
-  const long = { [DECK.board]: { title } };
-  await move(mount, page, {
-    before: changedLibrary(long),
-    then: changedLibrary(long, after),
-  });
-  await expect(notice(page)).toContainText(title);
+test.describe('by touch', () => {
+  test.use({ hasTouch: true });
 
-  const box = (await notice(page).boundingBox())!;
-  expect(box.x).toBeGreaterThanOrEqual(0);
-  expect(box.x + box.width).toBeLessThanOrEqual(360);
-  for (const button of [undo(page), page.getByRole('button', { name: 'Dismiss' })]) {
-    const size = (await button.boundingBox())!;
-    expect(size.height).toBeGreaterThanOrEqual(44);
-    expect(size.x + size.width).toBeLessThanOrEqual(box.x + box.width);
-  }
+  test('a 120-character title fits the notice on a phone', async ({ mount, page }) => {
+    await page.setViewportSize({ width: 360, height: 640 });
+    const title = ''.padEnd(120, 'quarterlyreview');
+    const long = { [DECK.board]: { title } };
+    await move(mount, page, {
+      before: changedLibrary(long),
+      then: changedLibrary(long, after),
+    });
+    await expect(notice(page)).toContainText(title);
+
+    const box = (await notice(page).boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(360);
+    for (const button of [undo(page), page.getByRole('button', { name: 'Dismiss' })]) {
+      const size = (await button.boundingBox())!;
+      expect(size.height).toBeGreaterThanOrEqual(44);
+      expect(size.x + size.width).toBeLessThanOrEqual(box.x + box.width);
+    }
+  });
 });
 
 for (const width of [360, 320]) {

@@ -383,7 +383,7 @@ test('the row menu downloads and closes, by pointer, Enter and Space', async ({ 
 });
 
 // Every name, font and palette at its longest: the table stays inside its panel, and rows stay short.
-for (const width of [768, 1024, 1100, 1440]) {
+for (const width of [900, 1024, 1100, 1440]) {
   test(`long names do not overflow the table at ${width}px`, async ({ mount, page }) => {
     await page.setViewportSize({ width, height: 800 });
     const long = 'Agentic Engineering Workshops for Platform and Product Teams · Dark';

@@ -39,7 +39,7 @@ export function PlaybookTable({
     <div className="panel overflow-x-auto">
       <table
         aria-label="Playbooks"
-        className="cards w-full border-collapse text-meta md:max-lg:[&_:is(th,td)]:px-1.5 lg:max-xl:[&_:is(th,td)]:px-2"
+        className="cards w-full border-collapse text-meta list:max-lg:[&_:is(th,td)]:px-1.5 lg:max-xl:[&_:is(th,td)]:px-2"
       >
         <LedgerHead columns={COLUMNS} />
         {groups

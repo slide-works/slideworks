@@ -31,7 +31,7 @@ export function SharedDecksTable({
       <div className="panel overflow-x-auto">
         <table
           aria-labelledby="shared-with-me-heading"
-          className="cards w-full border-collapse text-meta md:[&_:is(th,td)]:px-2"
+          className="cards w-full border-collapse text-meta list:[&_:is(th,td)]:px-2"
         >
           <LedgerHead columns={COLUMNS} />
           <tbody data-section="shared">

@@ -46,7 +46,7 @@ export function FolderActions({ folder, count, onRename, onDeleted }: FolderActi
     <>
       <MoreMenu
         testId="folder-actions"
-        toggleClassName="max-md:min-h-11 max-md:min-w-11"
+        toggleClassName="pointer-coarse:min-h-11 pointer-coarse:min-w-11"
         label={`Actions for folder ${folder.name}`}
         items={[
           { label: 'Rename', testId: 'folder-rename', onSelect: onRename },
@@ -82,16 +82,12 @@ export function FolderActions({ folder, count, onRename, onDeleted }: FolderActi
               </p>
             )}
             <div className="flex flex-wrap justify-end gap-2">
-              <button
-                type="button"
-                className="btn-ghost max-md:min-h-11"
-                onClick={() => setAsking(false)}
-              >
+              <button type="button" className="btn-ghost" onClick={() => setAsking(false)}>
                 Cancel
               </button>
               <button
                 type="button"
-                className="btn-danger max-md:min-h-11"
+                className="btn-danger"
                 data-testid="folder-delete-confirm"
                 aria-label={`Delete folder ${folder.name}`}
                 disabled={deleting}

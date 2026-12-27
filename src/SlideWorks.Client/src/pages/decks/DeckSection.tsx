@@ -33,7 +33,7 @@ export function DeckSection({
             <button
               type="button"
               data-testid="decks-section"
-              className="flex w-full cursor-pointer items-center gap-1.5 px-3 py-2 text-left font-semibold text-ink focus-visible:outline-2 focus-visible:outline-accent"
+              className="flex w-full cursor-pointer items-center gap-1.5 px-3 py-2 text-left font-semibold text-ink focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:min-h-11"
               aria-expanded={!closed}
               onClick={onToggle}
             >

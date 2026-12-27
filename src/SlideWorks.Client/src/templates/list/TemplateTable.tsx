@@ -32,7 +32,7 @@ export function TemplateTable({
     <div className="panel [&_thead_th:first-child]:rounded-tl-panel [&_thead_th:last-child]:rounded-tr-panel">
       <table
         aria-label="Templates"
-        className="cards w-full border-collapse text-meta md:max-xl:[&_:is(th,td)]:px-2"
+        className="cards w-full border-collapse text-meta list:max-xl:[&_:is(th,td)]:px-2"
       >
         <LedgerHead columns={COLUMNS} />
         {groups

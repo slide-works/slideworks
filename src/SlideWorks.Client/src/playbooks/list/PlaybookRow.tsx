@@ -1,7 +1,7 @@
 import templatesJson from '@contracts/templates.json' with { type: 'json' };
 import { filesText } from '../pages/files/fileWords';
 import { PLAYBOOKS_TEST_IDS } from '../testIds';
-import { OPTIONAL_CELL } from '../../pages/decks/LedgerHead';
+import { OPTIONAL_CELL, breaksLongWords } from '../../pages/decks/LedgerHead';
 import { Link } from 'react-router-dom';
 import type { PlaybookRowView } from '../types';
 import type { LooksView } from '../../api/types';
@@ -93,25 +93,29 @@ export function PlaybookRow({
       // No line under the table's last row: the panel's own border is there.
       className="border-b border-edge [tbody:last-child>&:last-child]:border-b-0 hover:bg-ground/50"
     >
-      <td className={`${CELL} card-title`}>
+      <td className={`${CELL} card-title ${breaksLongWords(row.name, row.shortName, row.owner)}`}>
         <Link
           to={href}
           data-testid={PLAYBOOKS_TEST_IDS.rowName}
-          className="block font-semibold text-ink no-underline hover:text-accent"
+          className="block font-semibold text-ink no-underline hover:text-accent pointer-coarse:min-h-11 pointer-coarse:content-center"
         >
           {row.name}
         </Link>
-        <span className="block font-mono text-[12px] text-ink-muted md:whitespace-nowrap">
+        <span
+          className={`block font-mono text-[12px] text-ink-muted ${row.shortName.length < 24 ? 'list:whitespace-nowrap' : ''}`}
+        >
           {row.shortName}
         </span>
         {!own && row.owner !== null && (
           <span className="block text-[12px] text-ink-muted">by {row.owner}</span>
         )}
-        {/* The Parts column is left out from 768 to 1023 px; its warning is not. */}
+        {/* The Parts column is left out from 900 to 1023 px; its warning is not. */}
         {row.parts.missing > 0 &&
-          missing(PLAYBOOKS_TEST_IDS.rowMissingNarrow, 'hidden md:max-lg:inline-flex')}
+          missing(PLAYBOOKS_TEST_IDS.rowMissingNarrow, 'hidden list:max-lg:inline-flex')}
       </td>
-      <td className={`${CELL} card-line max-w-sm text-ink-muted`}>{row.purpose}</td>
+      <td className={`${CELL} card-line max-w-sm text-ink-muted ${breaksLongWords(row.purpose)}`}>
+        {row.purpose}
+      </td>
       <td data-label="Template" className={CELL}>
         {template === null ? (
           <span className="inline-flex items-center gap-1.5">
@@ -164,7 +168,7 @@ export function PlaybookRow({
         {row.updated}
       </td>
       <td className={`${CELL} card-actions text-right lg:whitespace-nowrap`}>
-        <span className="inline-flex flex-wrap items-center justify-end gap-x-3 max-md:justify-start lg:flex-nowrap">
+        <span className="inline-flex flex-wrap items-center justify-end gap-x-3 max-list:justify-start lg:flex-nowrap">
           <Link
             to={href}
             aria-label={`${row.canEdit ? 'Edit' : 'View'} ${row.name}`}

@@ -242,15 +242,15 @@ export function DecksPage() {
       return (
         <>
           {errorAt === rowKey(section, row.id) && (
-            <tr className="max-md:border-0!">
-              <td colSpan={span} className="card-line md:px-3 md:py-2">
+            <tr className="max-list:border-0!">
+              <td colSpan={span} className="card-line list:px-3 list:py-2">
                 {moveError}
               </td>
             </tr>
           )}
           {noticeAt === rowKey(section, row.id) && (
-            <tr className="max-md:border-0! max-md:p-0!">
-              <td colSpan={span} className="md:px-3 md:py-2">
+            <tr className="max-list:border-0! max-list:p-0!">
+              <td colSpan={span} className="list:px-3 list:py-2">
                 {notice}
               </td>
             </tr>

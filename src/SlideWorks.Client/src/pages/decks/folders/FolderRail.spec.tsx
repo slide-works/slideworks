@@ -451,13 +451,17 @@ test('the ⋯ menu of the last of 60 folders opens above its button', async ({ m
   expect(menu.y + menu.height).toBeLessThanOrEqual((await actions.boundingBox())!.y);
 });
 
-test('the folder’s ⋯ is 44 px on a phone', async ({ mount, page }) => {
-  await page.setViewportSize({ width: 360, height: 740 });
-  await stubFolders(page);
-  await mount(app, at(`/decks?folder=${FOLDER.leadership}`));
+test.describe('by touch', () => {
+  test.use({ hasTouch: true });
 
-  const box = (await page.getByTestId('folder-actions').boundingBox())!;
+  test('the folder’s ⋯ is 44 px on a phone', async ({ mount, page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await stubFolders(page);
+    await mount(app, at(`/decks?folder=${FOLDER.leadership}`));
 
-  expect(box.width).toBeGreaterThanOrEqual(44);
-  expect(box.height).toBeGreaterThanOrEqual(44);
+    const box = (await page.getByTestId('folder-actions').boundingBox())!;
+
+    expect(box.width).toBeGreaterThanOrEqual(44);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+  });
 });

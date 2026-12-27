@@ -27,7 +27,7 @@ export function AdminUsersPager(props: Props) {
         type="button"
         data-testid={testId}
         aria-disabled={off || undefined}
-        className="btn-ghost min-h-11 md:min-h-0"
+        className="btn-ghost min-h-11 pointer-fine:md:min-h-0"
         onClick={() => !off && onPage(to)}
       >
         {label}

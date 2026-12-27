@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { SharingPills } from '../../list/SharingPills';
 import { sharingText } from '../../list/sharingText';
-import { OPTIONAL_CELL } from '../../../pages/decks/LedgerHead';
+import { OPTIONAL_CELL, breaksLongWords } from '../../../pages/decks/LedgerHead';
 import { filesText } from '../files/fileWords';
 import type { ItemSource } from '../../../api/types';
 import type { PageRowView } from '../types';
@@ -46,22 +46,26 @@ export function PageRow({
       // No line under the table's last row: the panel's own border is there.
       className="border-b border-edge [tbody:last-child>&:last-child]:border-b-0 hover:bg-ground/50"
     >
-      <td className={`${CELL} card-title`}>
+      <td className={`${CELL} card-title ${breaksLongWords(row.name, row.shortName, row.owner)}`}>
         <Link
           to={href}
           data-testid={PAGES_LIST_TEST_IDS.rowName}
-          className="block font-semibold text-ink no-underline hover:text-accent"
+          className="block font-semibold text-ink no-underline hover:text-accent pointer-coarse:min-h-11 pointer-coarse:content-center"
         >
           {row.name}
         </Link>
-        <span className="block font-mono text-[12px] text-ink-muted md:whitespace-nowrap">
+        <span
+          className={`block font-mono text-[12px] text-ink-muted ${row.shortName.length < 24 ? 'list:whitespace-nowrap' : ''}`}
+        >
           {row.shortName}
         </span>
         {!own && row.owner !== null && (
           <span className="block text-[12px] text-ink-muted">by {row.owner}</span>
         )}
       </td>
-      <td className={`${CELL} card-line max-w-sm text-ink-muted`}>{row.purpose}</td>
+      <td className={`${CELL} card-line max-w-sm text-ink-muted ${breaksLongWords(row.purpose)}`}>
+        {row.purpose}
+      </td>
       <td className={CELL}>
         <SharingPills
           visibility={row.visibility}
@@ -94,7 +98,7 @@ export function PageRow({
         {row.updated}
       </td>
       <td className={`${CELL} card-actions text-right lg:whitespace-nowrap`}>
-        <span className="inline-flex flex-wrap items-center justify-end gap-x-3 max-md:justify-start">
+        <span className="inline-flex flex-wrap items-center justify-end gap-x-3 max-list:justify-start">
           <Link
             to={href}
             aria-label={`${row.canEdit ? 'Edit' : 'View'} ${row.name}`}

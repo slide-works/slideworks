@@ -14,7 +14,7 @@ export const PinButton: FunctionComponent<PinButtonProps> = ({ deck, moves, focu
   <button
     type="button"
     data-testid="pin-toggle"
-    className={`btn-ghost w-8 border-transparent px-0 py-1 ${deck.pinned ? 'text-accent hover:text-accent-dark' : ''}`}
+    className={`btn-ghost w-8 border-transparent px-0 py-1 pointer-coarse:w-11 ${deck.pinned ? 'text-accent hover:text-accent-dark' : ''}`}
     aria-label={`Pin ${deck.title}`}
     aria-pressed={deck.pinned}
     disabled={moves.busy}

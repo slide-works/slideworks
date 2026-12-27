@@ -25,7 +25,7 @@ export function MoveSelect({ current, busy, moveName, move, ...select }: MoveSel
       <select
         {...select}
         data-testid="move-select"
-        className="field w-full min-w-0 max-md:min-h-11"
+        className="field w-full min-w-0 pointer-coarse:min-h-11"
         value={chosen}
         disabled={busy}
         onChange={(event) => setPicked(event.target.value)}
@@ -34,7 +34,7 @@ export function MoveSelect({ current, busy, moveName, move, ...select }: MoveSel
         <button
           type="button"
           data-testid="move-confirm"
-          className="btn-primary w-full max-md:min-h-11"
+          className="btn-primary w-full"
           aria-label={moveName(chosen)}
           disabled={busy}
           onClick={() => {

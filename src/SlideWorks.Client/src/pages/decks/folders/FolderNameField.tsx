@@ -58,7 +58,7 @@ export function FolderNameField({
       <input
         ref={input}
         type="text"
-        className="field w-full min-w-0 max-md:min-h-11"
+        className="field w-full min-w-0 pointer-coarse:min-h-11"
         aria-label={label}
         aria-invalid={failure !== null}
         aria-describedby={failure === null ? undefined : failureId}

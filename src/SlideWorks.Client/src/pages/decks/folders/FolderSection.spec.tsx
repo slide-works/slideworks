@@ -256,24 +256,31 @@ test('only a shared deck says the owner doesn’t see the folder', async ({ moun
   await expect(section(page)).toContainText(OWNER_LINE);
 });
 
-test('a 60-character folder name stays inside the popover on a phone', async ({ mount, page }) => {
-  const name = 'Customer conference talks and workshops for the next two yrs';
-  await page.setViewportSize({ width: 360, height: 740 });
-  await stubFiling(page, {
-    ...decksLibrary,
-    folders: [{ id: FOLDER.leadership, name }, decksLibrary.folders[1]!],
+test.describe('by touch', () => {
+  test.use({ hasTouch: true });
+
+  test('a 60-character folder name stays inside the popover on a phone', async ({
+    mount,
+    page,
+  }) => {
+    const name = 'Customer conference talks and workshops for the next two yrs';
+    await page.setViewportSize({ width: 360, height: 740 });
+    await stubFiling(page, {
+      ...decksLibrary,
+      folders: [{ id: FOLDER.leadership, name }, decksLibrary.folders[1]!],
+    });
+    await mount(<DecksPage />, route);
+
+    await open(page, DECK.review);
+
+    await expect(selectOf(page).locator('option:checked')).toHaveText(name);
+    const popover = page.getByTestId('row-menu');
+    expect(await popover.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
+      true,
+    );
+    expect((await selectOf(page).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    expect((await fieldOf(page).boundingBox())!.height).toBeGreaterThanOrEqual(44);
   });
-  await mount(<DecksPage />, route);
-
-  await open(page, DECK.review);
-
-  await expect(selectOf(page).locator('option:checked')).toHaveText(name);
-  const popover = page.getByTestId('row-menu');
-  expect(await popover.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
-    true,
-  );
-  expect((await selectOf(page).boundingBox())!.height).toBeGreaterThanOrEqual(44);
-  expect((await fieldOf(page).boundingBox())!.height).toBeGreaterThanOrEqual(44);
 });
 
 test('a deck whose parent isn’t in the answer still opens its ⋯', async ({ mount, page }) => {

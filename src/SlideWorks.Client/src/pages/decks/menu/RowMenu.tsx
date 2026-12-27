@@ -64,7 +64,7 @@ export function RowMenu({ deck, library, moves, open, onOpen, ...actions }: RowM
       <button
         ref={toggle}
         type="button"
-        className="btn-ghost min-w-8 border-transparent px-1.5 py-1"
+        className="btn-ghost min-w-8 border-transparent px-1.5 py-1 pointer-coarse:min-w-11"
         aria-label={label}
         aria-haspopup="dialog"
         aria-expanded={open}

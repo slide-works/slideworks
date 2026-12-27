@@ -22,7 +22,7 @@ export const DeleteSection: FunctionComponent<DeleteSectionProps> = ({
     <div data-testid="row-delete" className="border-t border-edge pt-2">
       <button
         type="button"
-        className="btn-ghost w-full text-bad max-md:min-h-11"
+        className="btn-ghost w-full text-bad"
         aria-label={
           decks === 1
             ? `${text} "${deck.title}"`

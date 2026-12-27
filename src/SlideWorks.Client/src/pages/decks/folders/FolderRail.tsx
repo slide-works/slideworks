@@ -16,7 +16,7 @@ export type FolderRailProps = {
 };
 
 const OPTION =
-  'flex w-full min-w-0 items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-meta font-medium text-ink-muted hover:bg-panel-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent aria-[current=true]:bg-accent-soft aria-[current=true]:text-accent-dark';
+  'flex w-full min-w-0 items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-meta font-medium text-ink-muted hover:bg-panel-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent aria-[current=true]:bg-accent-soft aria-[current=true]:text-accent-dark pointer-coarse:min-h-11';
 
 // The folders with their counts, "+ New folder", and the open folder's ⋯. A list beside the decks on a wide screen, a
 // select above them on a narrower one.
@@ -155,7 +155,7 @@ export const FolderRail: FunctionComponent<FolderRailProps> = ({
   ) : (
     <button
       type="button"
-      className={`${OPTION} text-accent! max-md:min-h-11`}
+      className={`${OPTION} text-accent!`}
       data-testid="folder-new"
       onClick={() => setNaming(true)}
     >

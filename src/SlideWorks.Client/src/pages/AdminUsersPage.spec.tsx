@@ -7,6 +7,7 @@ import { PendingHandlerSilenced } from '../test-support/PendingHandlerSilenced';
 import { stubApi } from '../test-support/stubApi';
 import { AdminUsersPage } from './AdminUsersPage';
 import { gate } from '../test-support/gate';
+import { expectTouchSize } from '../test-support/phone';
 
 const route = { hooksConfig: { route: '/admin/users' } };
 const [pat, ada, sam, mira] = adminUsers.users;
@@ -147,7 +148,7 @@ test('revoke asks to confirm', async ({ mount, page }) => {
   await mount(<AdminUsersPage />, route);
 
   await row(page, sam.id).getByTestId('admin-revoke').click();
-  await expect(row(page, sam.id)).toContainText('Revoke access?');
+  await expect(row(page, sam.id)).toContainText(`Revoke ${sam.name}'s access?`);
   await expect(row(page, sam.id).getByTestId('admin-revoke-cancel')).toBeFocused();
   expect(posts).toEqual([]);
 
@@ -505,4 +506,17 @@ test('admin users page matches its screenshot', async ({ mount, page }) => {
   await expect(page.getByTestId('admin-user-row')).toHaveCount(4);
 
   await expect(page.getByTestId('admin-users-page')).toHaveScreenshot('admin-users-page.png');
+});
+
+test.describe('on a touch tablet', () => {
+  test.use({ hasTouch: true, viewport: { width: 1180, height: 820 } });
+
+  test('Pager_OnATouchTablet_ShouldKeepFingerSizedButtons', async ({ mount, page }) => {
+    await serve(page);
+    await mount(screen, at('/admin/users'));
+
+    for (const testId of ['admin-users-previous', 'admin-users-next']) {
+      await expectTouchSize(page.getByTestId(testId));
+    }
+  });
 });

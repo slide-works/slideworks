@@ -60,19 +60,23 @@ for (const width of [1200, 360]) {
   });
 }
 
-test('the family toggle is 44 px each way on a phone, and leaves the titles in line', async ({
-  mount,
-  page,
-}) => {
-  await page.setViewportSize({ width: 360, height: 900 });
-  await stubLibrary(page);
-  await mount(<DecksPage />, at('/decks'));
+test.describe('by touch', () => {
+  test.use({ hasTouch: true });
 
-  const box = (await toggleOf(page, 'Q4 platform review').boundingBox())!;
-  expect([box.width, box.height]).toEqual([44, 44]);
-  const titleStart = async (id: string) =>
-    (await rowOf(page, id).getByTestId('deck-title').boundingBox())!.x;
-  expect(await titleStart(DECK.review)).toBe(await titleStart(DECK.board));
+  test('the family toggle is 44 px each way on a phone, and leaves the titles in line', async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 900 });
+    await stubLibrary(page);
+    await mount(<DecksPage />, at('/decks'));
+
+    const box = (await toggleOf(page, 'Q4 platform review').boundingBox())!;
+    expect([box.width, box.height]).toEqual([44, 44]);
+    const titleStart = async (id: string) =>
+      (await rowOf(page, id).getByTestId('deck-title').boundingBox())!.x;
+    expect(await titleStart(DECK.review)).toBe(await titleStart(DECK.board));
+  });
 });
 
 test('in a mixed table the owner shares the subtitle’s line', async ({ mount, page }) => {

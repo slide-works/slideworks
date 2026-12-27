@@ -50,6 +50,9 @@
   --text-meta--line-height: 1.45;
 
   --radius-panel: 8px;
+
+  /* Lists are cards below this (`max-list:`) and tables from here (`list:`). */
+  --breakpoint-list: 56.25rem;
 }
 
 @layer base {
@@ -228,11 +231,11 @@
   word-break: auto-phrase;
 }
 
-/* List tables on a phone (below md): one card per row. Put `cards` on the table; in each row the name's cell is
+/* List tables below `list` (56.25rem): one card per row. Put `cards` on the table; in each row the name's cell is
    `card-title`, a cell that takes a whole line is `card-line` and the actions' cell is `card-actions`. The other cells
    share the line between them, and `data-label` names a value whose column heading is not drawn here. Outside any layer,
    so that it wins over the cells' utility classes. */
-@media (width < 48rem) {
+@media (width < 56.25rem) {
   .cards,
   .cards tbody,
   .cards th[scope='rowgroup'] {

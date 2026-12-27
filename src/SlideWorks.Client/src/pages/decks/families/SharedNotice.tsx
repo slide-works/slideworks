@@ -51,7 +51,7 @@ export const SharedNotice: FunctionComponent<SharedNoticeProps> = ({
       <div className="flex shrink-0 flex-wrap items-center justify-end gap-2.5">
         <button
           type="button"
-          className="btn-primary max-md:min-h-11"
+          className="btn-primary"
           aria-describedby={words}
           aria-disabled={busy}
           data-testid="shared-notice-undo"
@@ -61,7 +61,7 @@ export const SharedNotice: FunctionComponent<SharedNoticeProps> = ({
         </button>
         <button
           type="button"
-          className="btn-ghost min-w-8 border-transparent px-1.5 max-md:min-h-11 max-md:min-w-11"
+          className="btn-ghost min-w-8 border-transparent px-1.5 pointer-coarse:min-w-11"
           aria-label="Dismiss"
           aria-describedby={words}
           aria-disabled={busy}

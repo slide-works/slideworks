@@ -221,28 +221,32 @@ test('a deck put inside someone else’s is followed to Shared with you', async 
   await expect(page.locator('[data-section="shared"]').locator(moved)).toHaveCount(1);
 });
 
-test('a hundred decks with long titles fit the popover on a phone', async ({ mount, page }) => {
-  await page.setViewportSize({ width: 360, height: 640 });
-  const many = Array.from({ length: 100 }, (_, index) => ({
-    ...decksLibrary.decks[0]!,
-    id: `deck${String(index).padStart(8, '0')}`,
-    title: `${index} `.padEnd(120, 'quarterly review '),
-    pinned: false,
-  }));
-  await open(mount, page, { ...decksLibrary, decks: many, sharedWithMe: [] });
-  await toggleOf(page, many[0]!.id).click();
-  await expect(select(page).locator('option')).toHaveCount(100);
+test.describe('by touch', () => {
+  test.use({ hasTouch: true });
 
-  const popover = (await page.getByTestId('row-menu').boundingBox())!;
-  await select(page).selectOption(many[1]!.id);
-  expect((await moveButton(page).boundingBox())!.height).toBeGreaterThanOrEqual(44);
-  const box = (await select(page).boundingBox())!;
-  expect(box.x).toBeGreaterThanOrEqual(popover.x);
-  expect(box.x + box.width).toBeLessThanOrEqual(popover.x + popover.width);
-  expect(box.height).toBeGreaterThanOrEqual(44);
-  expect(
-    await page.getByTestId('row-menu').evaluate((menu) => menu.scrollWidth - menu.clientWidth),
-  ).toBe(0);
+  test('a hundred decks with long titles fit the popover on a phone', async ({ mount, page }) => {
+    await page.setViewportSize({ width: 360, height: 640 });
+    const many = Array.from({ length: 100 }, (_, index) => ({
+      ...decksLibrary.decks[0]!,
+      id: `deck${String(index).padStart(8, '0')}`,
+      title: `${index} `.padEnd(120, 'quarterly review '),
+      pinned: false,
+    }));
+    await open(mount, page, { ...decksLibrary, decks: many, sharedWithMe: [] });
+    await toggleOf(page, many[0]!.id).click();
+    await expect(select(page).locator('option')).toHaveCount(100);
+
+    const popover = (await page.getByTestId('row-menu').boundingBox())!;
+    await select(page).selectOption(many[1]!.id);
+    expect((await moveButton(page).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    const box = (await select(page).boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(popover.x);
+    expect(box.x + box.width).toBeLessThanOrEqual(popover.x + popover.width);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    expect(
+      await page.getByTestId('row-menu').evaluate((menu) => menu.scrollWidth - menu.clientWidth),
+    ).toBe(0);
+  });
 });
 
 test('screenshot: Inside a deck in the menu on a phone', async ({ mount, page }) => {

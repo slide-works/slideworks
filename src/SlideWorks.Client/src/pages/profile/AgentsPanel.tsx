@@ -126,7 +126,7 @@ export function AgentsPanel({
                   <td colSpan={COLUMNS.length} className="card-line bg-bad-soft px-3 py-2.5">
                     <div
                       data-testid="profile-agent-confirm"
-                      className="grid grid-cols-1 gap-2 max-md:px-3 max-md:py-2.5"
+                      className="grid grid-cols-1 gap-2 max-list:px-3 max-list:py-2.5"
                     >
                       <p className="text-ink wrap-anywhere">
                         <strong>Disconnect {agent.clientName}?</strong> It stops acting for you
