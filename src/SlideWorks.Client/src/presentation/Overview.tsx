@@ -112,7 +112,7 @@ export function Overview({ view, current, skipDeepDives, onJump, onClose }: Prop
         <button
           type="button"
           aria-label="Close the overview"
-          className="tap rounded-md bg-white/10 px-2 py-0.5 text-[#e6e9f2] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-[#6ea0ff]"
+          className="tap -my-0.5 ml-auto rounded-md bg-white/10 px-2 py-0.5 text-[#e6e9f2] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-[#6ea0ff]"
           onClick={onClose}
         >
           Close
