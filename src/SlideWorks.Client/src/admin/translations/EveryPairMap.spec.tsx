@@ -29,6 +29,8 @@ test('map draws each pair once', async ({ mount, page }) => {
   const n = adminTranslations.languages.length;
 
   await expect(page.getByTestId(IDS.pairMapCell)).toHaveCount((n * (n - 1)) / 2);
+  const group = page.getByRole('group', { name: 'Every pair at a glance', exact: true });
+  await expect(group.getByRole('button')).toHaveCount((n * (n - 1)) / 2);
   await expect(page.getByRole('button', { name: /^English ↔ Thai: / })).toHaveCount(1);
   await expect(page.getByRole('button', { name: /^Thai ↔ English: / })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^English ↔ English/ })).toHaveCount(0);

@@ -22,7 +22,7 @@ const LINE =
   'truncate max-sm:whitespace-normal max-sm:wrap-anywhere pointer-coarse:whitespace-normal pointer-coarse:wrap-anywhere';
 
 const ROW =
-  'flex w-full min-w-0 items-center gap-2 wrap-anywhere max-md:flex-wrap rounded-md px-2.5 py-2 text-left text-meta font-medium text-ink no-underline hover:bg-panel-2 focus:bg-accent-soft focus:text-accent-dark max-md:min-h-11 aria-[current=page]:font-bold';
+  'flex w-full min-w-0 items-center gap-2 wrap-anywhere max-md:flex-wrap rounded-md px-2.5 py-2 text-left text-meta font-medium text-ink no-underline hover:bg-panel-2 focus:bg-accent-soft focus:text-accent-dark max-md:min-h-11 pointer-coarse:min-h-11 aria-[current=page]:font-bold';
 
 // The signed-in person's initials in the top bar. Opening it shows who is signed
 // in and a list: Profile, People (admin) for admins, and Sign out, which ends the cookie
@@ -166,6 +166,9 @@ export function UserMenu({ me: loaded, narrow = false }: { me: MeView; narrow?: 
         window.location.assign(proxySignOutUrl);
       } else {
         navigate('/signin', { replace: true });
+        // A page with text typed since the question can hold the person here: Sign out works again.
+        signingOutRef.current = false;
+        setSigningOut(false);
       }
     } catch {
       askAgain();

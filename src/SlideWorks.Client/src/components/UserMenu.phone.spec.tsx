@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/experimental-ct-react';
-import { PHONE, SIDEWAYS, fontsLoaded } from '../test-support/phone';
+import { PHONE, SIDEWAYS, expectTouchSize, fontsLoaded } from '../test-support/phone';
 import { inside, openRoute } from '../test-support/phoneRoutes';
 
 test.describe('on a phone', () => {
@@ -134,3 +134,25 @@ test.describe('on a sideways phone', () => {
     await expect(fade).toHaveCount(0);
   });
 });
+
+for (const { pointer, hasTouch } of [
+  { pointer: 'touch', hasTouch: true },
+  { pointer: 'mouse', hasTouch: false },
+]) {
+  test.describe(`the wide menu with ${pointer}`, () => {
+    test.use({ hasTouch, viewport: { width: 844, height: 390 } });
+
+    test('UserMenu_OnAWideScreen_ShouldSizeItsRowsForThePointer', async ({ mount, page }) => {
+      await openRoute(mount, page, '/decks', 844, false);
+      await page.setViewportSize({ width: 844, height: 390 });
+      await page.getByTestId('user-menu-button').click();
+      await fontsLoaded(page);
+
+      for (const id of ['user-menu-profile', 'user-menu-people', 'user-menu-signout']) {
+        const row = page.getByTestId(id);
+        if (hasTouch) await expectTouchSize(row);
+        else expect((await row.boundingBox())!.height).toBeLessThan(40);
+      }
+    });
+  });
+}

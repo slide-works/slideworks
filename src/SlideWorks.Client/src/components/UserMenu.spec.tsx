@@ -280,6 +280,34 @@ test.describe('signing out with unsaved text', () => {
     await dialog.dismiss();
   });
 
+  test('SignOut_WhenStayingOnThePageAfterTheSessionEnded_ShouldStayUsable', async ({
+    mount,
+    page,
+  }) => {
+    let answer = () => {};
+    const held = new Promise<void>((done) => (answer = done));
+    await stubApi(page, {
+      '/api/me': { json: me },
+      '/api/signin/options': { json: { google: true } },
+    });
+    await page.route('**/api/signout', async (route) => {
+      await held;
+      await route.fulfill({ status: 204 });
+    });
+    await mount(<SignOutHarness />, { hooksConfig: { route: '/edit' } });
+    await page.getByTestId('user-menu-button').click();
+    await page.getByTestId('user-menu-signout').click();
+    await page.getByLabel('Name').pressSequentially('Quarterly');
+    answer();
+
+    await page.getByTestId('leave-stay').click();
+    await page.getByTestId('user-menu-button').click();
+
+    const signOut = page.getByTestId('user-menu-signout');
+    await expect(signOut).toHaveAttribute('aria-disabled', 'false');
+    await expect(signOut).toHaveAttribute('aria-busy', 'false');
+  });
+
   test('SignOut_WhenAlreadySigningOut_ShouldIgnoreASecondTap', async ({ mount, page }) => {
     let answer = () => {};
     const held = new Promise<void>((done) => (answer = done));

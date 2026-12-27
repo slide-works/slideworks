@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent, type ReactElement } from 'react';
+import { useId, useState, type KeyboardEvent, type ReactElement } from 'react';
 import { modelColour, modelLetters } from './modelColours';
 import { ADMIN_TRANSLATIONS_TEST_IDS as IDS } from './testIds';
 import type {
@@ -99,6 +99,7 @@ export function EveryPairMap({ view }: AdminTranslationsPartProps): ReactElement
   // The map is one Tab stop: `at` holds it. `picked` is the pair whose text is shown under the map.
   const [at, setAt] = useState<Place>({ row: 0, column: 1 });
   const [picked, setPicked] = useState<Place | null>(null);
+  const headingId = useId();
   let shown = '';
   if (picked !== null) {
     const first = view.languages[picked.row];
@@ -119,11 +120,13 @@ export function EveryPairMap({ view }: AdminTranslationsPartProps): ReactElement
 
   return (
     <section data-testid={IDS.pairMap} className="panel grid grid-cols-1 gap-3 px-4 py-3">
-      <h2 className="text-meta font-semibold text-ink">Every pair at a glance</h2>
+      <h2 id={headingId} className="text-meta font-semibold text-ink">Every pair at a glance</h2>
       <div>
         <div className="relative overflow-x-auto">
           <div
             data-map
+            role="group"
+            aria-labelledby={headingId}
             className="grid w-fit gap-0.5 p-0.5 text-[11px] text-ink-muted"
             style={{ gridTemplateColumns: `auto repeat(${view.languages.length}, 1.75rem)` }}
           >

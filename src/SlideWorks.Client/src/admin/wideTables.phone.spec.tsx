@@ -5,6 +5,7 @@ import { adminDirectory, me } from '../test-support/fixtures/screens';
 import { adminSpeech } from '../test-support/fixtures/adminSpeech';
 import { translationLogTalk } from '../test-support/fixtures/translationLogTalk';
 import { expectNoSidewaysScroll, fontsLoaded, PHONE, SMALL_PHONE } from '../test-support/phone';
+import { openRoute } from '../test-support/phoneRoutes';
 import { stubApi } from '../test-support/stubApi';
 import { RecentSyncs } from './directory/RecentSyncs';
 import { CleanupTable } from './speech/CleanupTable';
@@ -108,4 +109,87 @@ test('TalkLog_WhenTheDeckTitleHasNoSpaces_ShouldFitThePhone', async ({ mount, pa
     await page.setViewportSize(viewport);
     await expectNoSidewaysScroll(page);
   }
+});
+
+// The directory page inside the app's shell, with more syncs than the screen holds.
+const openSyncs = async (
+  mount: Parameters<typeof openRoute>[0],
+  page: Page,
+): Promise<Locator> => {
+  const runs = Array.from({ length: 12 }, (_, i) => adminDirectory.runs[i % 3]);
+  await openRoute(mount, page, '/admin/directory', 360, false, () =>
+    stubApi(page, { '/api/admin/directory': { json: { ...adminDirectory, state: 'ok', runs } } }),
+  );
+  const box = page.getByRole('region', { name: 'Recent syncs', exact: true });
+  await expect(box).toHaveAttribute('tabindex', '0');
+  await fontsLoaded(page);
+  return box;
+};
+
+// Whether what is drawn at the middle of `locator` belongs to it.
+const onTop = (locator: Locator) =>
+  locator.evaluate((el) => {
+    const { x, y, width, height } = el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+  });
+
+test('PinnedColumn_WhenTheMenuIsOpen_ShouldStayUnderIt', async ({ mount, page }) => {
+  const box = await openSyncs(mount, page);
+  await page.getByTestId('user-menu-button').tap();
+  const panel = page.getByTestId('user-menu-panel');
+  const column = (await box.locator('tbody tr > :first-child').first().boundingBox())!;
+  const profile = panel.getByTestId('user-menu-profile');
+  const signOut = panel.getByTestId('user-menu-signout');
+  // The table reaches under the menu.
+  expect((await box.boundingBox())!.y).toBeLessThan((await signOut.boundingBox())!.y);
+  expect(column.x).toBeLessThan((await panel.boundingBox())!.x + 100);
+
+  for (const item of [profile, signOut]) {
+    // Over the words, where the column would be drawn.
+    expect(
+      await item.evaluate((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const { x, y, height } = range.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(x + 2, y + height / 2));
+      }),
+    ).toBe(true);
+    expect(await onTop(item)).toBe(true);
+  }
+  await profile.tap();
+  await expect(page.getByTestId('location')).toHaveText('/profile');
+});
+
+test('PinnedColumn_WhenScrolledDown_ShouldStayUnderTheTopBar', async ({ mount, page }) => {
+  const box = await openSyncs(mount, page);
+  const logo = page.getByRole('banner').getByRole('link', { name: 'SlideWorks' });
+  const at = (await logo.boundingBox())!;
+  const cell = box.locator('tbody tr > :first-child').nth(6);
+  await cell.evaluate(
+    (el, y) => window.scrollBy(0, el.getBoundingClientRect().top - y),
+    at.y - 4,
+  );
+  expect((await cell.boundingBox())!.y).toBeLessThan(at.y + at.height / 2);
+
+  expect(await onTop(logo)).toBe(true);
+});
+
+test('PinnedColumn_WhenANameHasNowhereToBreak_ShouldLeaveRoomForTheRest', async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize(SMALL_PHONE.viewport);
+  const name = 'x'.repeat(60);
+  const rows = adminSpeech().cleanup.map((row, i) => ({ ...row, modelId: `${name}${i}` }));
+  await mount(<CleanupTable rows={rows} />);
+  await fontsLoaded(page);
+  const box = page.getByRole('region', { name: 'Cleanup table', exact: true });
+  const cell = box.locator('tbody tr > :first-child').first();
+
+  const share = (await cell.boundingBox())!.width / (await box.boundingBox())!.width;
+  expect(share).toBeLessThanOrEqual(0.6);
+  expect(share).toBeGreaterThanOrEqual(0.4);
+  // All of the name is drawn, on several lines.
+  expect(await cell.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  expect((await cell.boundingBox())!.height).toBeGreaterThan(50);
 });

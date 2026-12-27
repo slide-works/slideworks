@@ -352,7 +352,7 @@ test.describe('on a phone', () => {
 // Every save waits here until the test says how it went.
 async function holdSaves(page: Page, responses: Parameters<typeof stub>[1] = {}) {
   const requests = await stub(page, responses);
-  type How = 'lost' | 'refused' | 'saved';
+  type How = 'lost' | 'refused' | 'saved' | 'stale';
   const sent: TemplateEditorView['manifest'][] = [];
   const answers: ((how: How) => void)[] = [];
   await page.route(`**/api/templates/${id}`, async (r) => {
@@ -363,6 +363,11 @@ async function holdSaves(page: Page, responses: Parameters<typeof stub>[1] = {})
       answers.push(resolve);
     });
     if (how === 'lost') return r.abort('connectionrefused');
+    if (how === 'stale')
+      return r.fulfill({
+        status: 409,
+        json: { error: 'stale_revision', message: 'Read it again.' },
+      });
     if (how === 'refused')
       return r.fulfill({
         status: 400,
@@ -386,6 +391,25 @@ const firstChip = (page: Page) =>
 
 test.describe('saves with no answer, on a phone', () => {
   test.use(PHONE);
+
+  test('TemplateEditor_WhenReloadedAfterALostAnswer_ShouldDrawWhatWasSaved', async ({
+    mount,
+    page,
+  }) => {
+    const { answer } = await holdSaves(page);
+    await mount(<AppRoutes />, route());
+    await tracker(page).tap();
+    await firstChip(page).tap();
+    await answer(0, 'lost');
+    await answer(1, 'stale');
+
+    await bar(page).getByRole('button', { name: 'Reload' }).tap();
+    await expect(state(page)).toHaveText('Saved');
+    await page.getByTestId(editorTabButtonTestId('look')).tap();
+    await page.getByTestId(editorTabButtonTestId('basics')).tap();
+
+    await expect(tracker(page)).toBeChecked({ checked: chrome.tracker });
+  });
 
   test('two changes that both got no answer are both sent by Retry', async ({ mount, page }) => {
     const { sent, answer } = await holdSaves(page);
