@@ -227,6 +227,30 @@ public class QuizEditTests : PollTestFixture
         Published.PublishedFor(quiz.Deck).ShouldBe([LiveQuestion.SLIDE]);
     }
 
+    // A phone on a leaderboard or the final result is sent nothing new by a correction, so the push is what has it read.
+    [TestCase(QuizStepStage.Board)]
+    [TestCase(QuizStepStage.Winners)]
+    public async Task Update_WhenCorrectChangesOnAStandingsScreen_ShouldPushTheAudienceState(QuizStepStage stage)
+    {
+        var quiz = await CreateAsync();
+        await PlayAsync(quiz);
+        using var slots = JsonDocument.Parse(QuizRowSeed.SLOTS);
+        var steps = QuizSteps.Of(slots.RootElement).ToList();
+        // The winners with all three places shown are the last step.
+        var step = stage == QuizStepStage.Board ? steps.FindIndex(s => s.Stage == stage) : steps.Count - 1;
+        steps[step].Stage.ShouldBe(stage);
+        await using (var scope = Factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await db.QuizRuns.Where(r => r.SlideId == quiz.SlideId).ExecuteUpdateAsync(s => s.SetProperty(r => r.Step, step));
+        }
+        var refreshes = Relay.RefreshedFor(quiz.Deck);
+
+        (await EditAsync(quiz, Slots(), new { correct = new[] { 2, 2, 1 } })).ShouldBeNull();
+
+        Relay.RefreshedFor(quiz.Deck).ShouldBe(refreshes + 1);
+    }
+
     [Test]
     public async Task Update_WhenTheQuizBecomesAnotherLayout_ShouldForgetItsSettings()
     {

@@ -89,6 +89,34 @@ public class QuizStandingsTests
     }
 
     [Test]
+    public void Accuracy_WhenNobodyHasAPoint_ShouldShareFirstWhateverTheTime()
+    {
+        var rows = QuizStandings.Of(
+            [Round((_ploy, WRONG, 9_000), (_noor, WRONG, 1_000))], Players(_ploy, _noor, _aiko), QuizScoringMode.Accuracy);
+
+        // Still listed by time, and by who came first on an equal one.
+        rows.Select(r => (r.Player, r.Place, r.Points)).ShouldBe([(_noor, 1, 0), (_ploy, 1, 0), (_aiko, 1, 0)]);
+        QuizStandings.PodiumOf(rows).ShouldBeNull();
+        QuizStandings.Climber(rows).ShouldBeNull();
+    }
+
+    [TestCase(QuizScoringMode.Speed)]
+    [TestCase(QuizScoringMode.Accuracy)]
+    public void Moved_WhenNobodyHadAPointBefore_ShouldShowNobodyClimbingOrFalling(QuizScoringMode scoring)
+    {
+        Guid[] all = [_ploy, _noor, _aiko, _marcus, _sam];
+        var none = Round((_ploy, WRONG, 1_000), (_sam, WRONG, 9_000));
+        var scored = Round((_sam, RIGHT, 1_000), (_marcus, RIGHT, 2_000));
+
+        var rows = QuizStandings.Of([none, scored], Players(all), scoring);
+
+        rows.Select(r => r.Player).Take(2).ShouldBe([_sam, _marcus]);
+        rows.Count.ShouldBe(5);
+        rows.ShouldAllBe(r => r.Moved == 0);
+        QuizStandings.Climber(rows).ShouldBeNull();
+    }
+
+    [Test]
     public void Of_WhenThereIsOnePlayer_ShouldBeAloneOnThePodium()
     {
         var rows = QuizStandings.Of([Round((_ploy, RIGHT, 0))], Players(_ploy), QuizScoringMode.Speed);

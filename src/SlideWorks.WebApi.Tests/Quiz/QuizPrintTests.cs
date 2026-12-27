@@ -181,6 +181,20 @@ public class QuizPrintTests : QuizResultsFixture
         Places(quiz).ShouldBe([(1, NOOR, 1000, 4000), (2, PLOY, 1000, 5000)]);
     }
 
+    // The page says nobody scored when no row has a point, so the rows stay as they are listed.
+    [Test]
+    public async Task Print_InAccuracyWhenNobodyHasAPoint_ShouldShareFirst()
+    {
+        var seeded = await SeedQuizAsync();
+        await PlayerAsync(seeded, "guest-a", PLOY);
+        await PlayerAsync(seeded, "guest-b", NOOR);
+        await PlayAsync(await RunAsync(seeded, scoring: QuizScoringMode.Accuracy), 1, ("guest-a", 1, 5000), ("guest-b", 1, 4000));
+
+        var quiz = (await QuizzesAsync(seeded)).ShouldHaveSingleItem();
+
+        Places(quiz).ShouldBe([(1, NOOR, 0, 4000), (1, PLOY, 0, 5000)]);
+    }
+
     // The PDF cache's key is a hash of this whole view.
     [Test]
     public async Task Print_WhenTheCorrectAnswerIsChanged_ShouldChange()

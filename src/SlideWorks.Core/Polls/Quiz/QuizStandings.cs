@@ -13,10 +13,12 @@ public static class QuizStandings
         // OrderBy and OrderByDescending are stable, so this order holds among players who share a place.
         var arrived = players.OrderBy(entrant => entrant.CameAt).ThenBy(entrant => entrant.Player)
             .Select(entrant => entrant.Player).ToList();
-        var placesBefore = rounds.Count > 1
+        var before = rounds.Count > 1
             ? Ranked(Totals(rounds.Take(rounds.Count - 1), arrived, scoring), scoring)
-                .ToDictionary(row => row.Total.Player, row => row.Place)
             : null;
+        // While nobody had a point there was no place to climb or fall from: none is listed, and each counts as unmoved.
+        var placesBefore = before?.Where(_ => before.Exists(row => row.Total.Points > 0))
+            .ToDictionary(row => row.Total.Player, row => row.Place);
         var gained = Totals(rounds.TakeLast(1), arrived, scoring).ToDictionary(total => total.Player, total => total.Points);
 
         return
@@ -27,7 +29,7 @@ public static class QuizStandings
                 row.Total.Right,
                 row.Total.TimeMs,
                 row.Place,
-                placesBefore is null ? null : placesBefore[row.Total.Player] - row.Place,
+                placesBefore is null ? null : placesBefore.GetValueOrDefault(row.Total.Player, row.Place) - row.Place,
                 gained[row.Total.Player])),
         ];
     }
@@ -86,6 +88,7 @@ public static class QuizStandings
     }
 
     // Best first with each one's place. Those level on everything that ranks share a place, and the next place is skipped.
+    // While the best has no points everyone shares first, in both ways of scoring: time only splits points that were won.
     private static List<(Total Total, int Place)> Ranked(IReadOnlyList<Total> totals, QuizScoringMode scoring)
     {
         var byTime = scoring == QuizScoringMode.Accuracy;
@@ -95,7 +98,7 @@ public static class QuizStandings
         {
             var level = index > 0
                 && ordered[index - 1].Points == ordered[index].Points
-                && (!byTime || ordered[index - 1].TimeMs == ordered[index].TimeMs);
+                && (!byTime || ordered[0].Points == 0 || ordered[index - 1].TimeMs == ordered[index].TimeMs);
             ranked.Add((ordered[index], level ? ranked[index - 1].Place : index + 1));
         }
 

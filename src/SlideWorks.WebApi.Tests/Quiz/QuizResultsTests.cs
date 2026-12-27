@@ -287,6 +287,20 @@ public class QuizResultsTests : QuizResultsFixture
     }
 
     [Test]
+    public async Task Get_InAccuracyWhenNobodyHasAPoint_ShouldShareFirstAndKeepTheTimeOrder()
+    {
+        var seeded = await SeedQuizAsync();
+        await PlayerAsync(seeded, "guest-a", "Ploy");
+        await PlayerAsync(seeded, "guest-b", "Noor");
+        var run = await RunAsync(seeded, scoring: QuizScoringMode.Accuracy);
+        await PlayAsync(run, 1, ("guest-a", 1, 5000), ("guest-b", 1, 4000));
+
+        var results = await RunResultsAsync(seeded, run);
+
+        People(results).ShouldBe([("Noor", 1, 0, 4000), ("Ploy", 1, 0, 5000)]);
+    }
+
+    [Test]
     public async Task Get_WhenTheQuizWasPlayedAgain_ShouldKeepEachRunsOwnPeople()
     {
         var seeded = await SeedQuizAsync();
