@@ -116,9 +116,9 @@ const openSyncs = async (
   mount: Parameters<typeof openRoute>[0],
   page: Page,
 ): Promise<Locator> => {
-  const runs = Array.from({ length: 12 }, (_, i) => adminDirectory.runs[i % 3]);
+  const runs = Array.from({ length: 30 }, (_, i) => adminDirectory.runs[i % adminDirectory.runs.length]);
   await openRoute(mount, page, '/admin/directory', 360, false, () =>
-    stubApi(page, { '/api/admin/directory': { json: { ...adminDirectory, state: 'ok', runs } } }),
+    stubApi(page, { '/api/admin/directory': { json: { ...adminDirectory, state: 'ok', name: 'Example', runs } } }),
   );
   const box = page.getByRole('region', { name: 'Recent syncs', exact: true });
   await expect(box).toHaveAttribute('tabindex', '0');
