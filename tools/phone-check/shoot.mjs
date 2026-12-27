@@ -78,6 +78,13 @@ async function phone(size, person) {
   return { context, page };
 }
 
+// Chromium stops emulating touch after a full-page picture: without this, what comes after is drawn as with a mouse.
+async function touchAgain(page) {
+  const cdp = await page.context().newCDPSession(page);
+  for (const enabled of [false, true])
+    await cdp.send('Emulation.setTouchEmulationEnabled', { enabled });
+}
+
 for (const size of sizes) {
   for (const area of areas) {
     const folder = `${values.out}/${size.label}/${area}`;
@@ -113,6 +120,7 @@ for (const size of sizes) {
         if (spill > 0)
           wide.push(`${area}/${scene.name}${suffix ? `-${suffix}` : ''} ${size.label}: ${spill}px`);
         await of.screenshot({ path, fullPage: full, animations: 'disabled', timeout: 20000 });
+        if (full) await touchAgain(of);
         pictures.push(path);
         taken++;
         if (!ends) return;
