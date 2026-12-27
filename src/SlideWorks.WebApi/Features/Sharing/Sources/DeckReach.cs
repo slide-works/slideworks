@@ -10,6 +10,10 @@ public sealed record DeckReach(
     IReadOnlyDictionary<string, DeckViewerAccess> People,
     IReadOnlyDictionary<string, DeckViewerAccess> Teams)
 {
+    // The live parent these were joined with, or null. It comes from the same reads as the lists, so a caller that read the
+    // deck's parent separately can tell whether it has moved since. Set by ReachAsync only.
+    public string? ParentId { get; init; }
+
     public SharingSummary ToSummary() => SharingSummary.From(Level, People.Count, Teams.Count);
 
     // True when this opens the deck to more than before did: the link is new, someone gets write they lacked, or, unless

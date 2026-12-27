@@ -113,7 +113,7 @@ public class DeckQueries(
         var teamCount = await ListedTeams().CountAsync(g => g.DeckId == deck.Id);
         var placement = (await PlacementsAsync(presenterId, await FoldersAsync(presenterId))).GetValueOrDefault(deck.Id);
         return new DeckStanding(
-            Shown(isOwner || hasParent, reach, SharingSummary.From(deck.Sharing, viewerCount, teamCount)),
+            Shown(isOwner || (hasParent && reach.ParentId == parent!.Id), reach, SharingSummary.From(deck.Sharing, viewerCount, teamCount)),
             hasParent ? parent!.Id : null,
             // The family's folder is the parent's (C3).
             hasParent ? null : placement.FolderId,
@@ -219,7 +219,7 @@ public class DeckQueries(
         DeckRow Row(ReadDeck d, bool isOwn)
         {
             var parentId = d.ParentId != null && library.Contains(d.ParentId) ? d.ParentId : null;
-            var sharing = Shown(isOwn || parentId != null, reach[d.Id], SharingSummary.From(d.Sharing, d.ViewerCount, d.TeamCount));
+            var sharing = Shown(isOwn || (parentId != null && reach[d.Id].ParentId == parentId), reach[d.Id], SharingSummary.From(d.Sharing, d.ViewerCount, d.TeamCount));
             var placement = placements.GetValueOrDefault(d.Id);
             return new DeckRow(
                 d.Id,
@@ -262,6 +262,8 @@ public class DeckQueries(
         var listedTeams = ListedTeams();
         return await decks.AsNoTracking()
             .OrderByDescending(d => d.UpdatedAt)
+            // Ties keep one order, so a move the caller can't see never swaps two rows.
+            .ThenBy(d => d.Id)
             .Select(d => new ReadDeck(
                 d.Id,
                 d.Slug,
@@ -278,8 +280,8 @@ public class DeckQueries(
             .ToListAsync();
     }
 
-    // The level and counts a caller is shown (C3): the deck's whole reach for its owner and for someone who has its
-    // parent; for anyone else the deck's own, so that a parent they don't have changes nothing, except that a deck anyone
+    // The level and counts a caller is shown (C3): the deck's whole reach for its owner and for someone who has the parent
+    // that reach was made from (a move between the two reads would otherwise show them another parent's numbers); for anyone else the deck's own, so that a parent they don't have changes nothing, except that a deck anyone
     // with the link can open says so.
     private static SharingSummary Shown(bool seesReach, DeckReach reach, SharingSummary own)
     {
@@ -297,6 +299,8 @@ public class DeckQueries(
         return await db.Decks.AsNoTracking()
             .Where(d => d.ParentId == deckId)
             .OrderByDescending(d => d.UpdatedAt)
+            // Ties keep one order, so a move the caller can't see never swaps two rows.
+            .ThenBy(d => d.Id)
             .Select(d => new DeckInsideRow(d.Id, d.Title, d.OwnerId == presenterId))
             .ToListAsync();
     }

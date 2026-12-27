@@ -4,7 +4,9 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.WebApi.Data;
+using SlideWorks.WebApi.Features.Decks;
 using SlideWorks.WebApi.Features.Sharing.Limits;
+using SlideWorks.WebApi.Features.Sharing.Sources;
 using SlideWorks.WebApi.Tests.Mcp;
 using SlideWorks.WebApi.Tests.Sharing;
 using SlideWorks.WebApi.Tests.Support;
@@ -21,7 +23,16 @@ public class FamilyLibraryTests : ApiTestFixture
 {
     private readonly SqlCommandCounter _counter = new();
 
-    protected override Action<IServiceCollection>? ConfigureTestServices => _counter.AddTo;
+    // Run once, between a read of the rows and the read of who they are open to.
+    private Func<Task>? _beforeReach;
+
+    protected override Action<IServiceCollection>? ConfigureTestServices => services =>
+    {
+        _counter.AddTo(services);
+        services.Remove(services.Single(d => d.ServiceType == typeof(IDeckSources)));
+        services.AddScoped<IDeckSources>(provider => new HookedDeckSources(
+            ActivatorUtilities.CreateInstance<DeckSources>(provider), () => Interlocked.Exchange(ref _beforeReach, null)));
+    };
 
     // Every test names new people, so the sharing limits are raised out of the way.
     protected override Dictionary<string, string?> ExtraConfig => new(DirectoryOn.Config())
@@ -363,6 +374,77 @@ public class FamilyLibraryTests : ApiTestFixture
         _counter.Count.ShouldBe(fewQueries);
     }
 
+    [Test]
+    public async Task Answers_WhenTheDeckMovesWhileTheyAreRead_ShouldNotCountTheNewParentForSomeoneWithoutIt()
+    {
+        var (owner, ana, dee) = (TestUser.NewApproved(), TestUser.NewApproved(), TestUser.NewApproved());
+        var first = await DeckAsync(owner, "First series");
+        var second = await DeckAsync(owner, "Second series");
+        var inside = await DeckAsync(owner, "Part two");
+        await ShareAsync(owner, inside, "named", (dee, "read"));
+        await ShareAsync(owner, first, "named", (ana, "write"));
+        await ShareAsync(owner, second, "named", (TestUser.NewApproved(), "read"), (TestUser.NewApproved(), "read"));
+        await FamilySeed.PutInsideAsync(Factory, inside, first);
+        await using var agent = await McpTestClient.ConnectAsAsync(Factory, ana);
+        Sharing(Shared(await LibraryAsync(ana), inside)).ShouldBe(("named", 2, 0));
+
+        await MoveDuringNextReadAsync(inside, from: first, to: second);
+        var row = Shared(await LibraryAsync(ana), inside);
+        await MoveDuringNextReadAsync(inside, from: first, to: second);
+        var page = (await PageAsync(ana, inside)).GetProperty("sharing");
+        await MoveDuringNextReadAsync(inside, from: first, to: second);
+        var deck = await GetDeckAsync(agent, inside);
+
+        _beforeReach.ShouldBeNull();
+        // Read before the move, so it still says the first parent, and counts only the deck's own list.
+        row.GetProperty("parentId").GetString().ShouldBe(first);
+        Sharing(row).ShouldBe(("named", 1, 0));
+        (page.GetProperty("level").GetString(), page.GetProperty("viewerCount").GetInt32()).ShouldBe(("named", 1));
+        (deck.GetProperty("parent").GetString(), deck.GetProperty("sharing").GetString()).ShouldBe((first, "named"));
+    }
+
+    [Test]
+    public async Task Lists_WhenDecksChangedAtTheSameTime_ShouldOrderThemById()
+    {
+        var (owner, ana) = (TestUser.NewApproved(), TestUser.NewApproved());
+        var parent = await DeckAsync(owner, "Series");
+        var decks = new List<string>();
+        for (var i = 0; i < 6; i++)
+        {
+            var deck = await DeckAsync(owner, $"Part {i}");
+            await ShareAsync(owner, deck, "named", (ana, "read"));
+            await FamilySeed.PutInsideAsync(Factory, deck, parent);
+            decks.Add(deck);
+        }
+        // The database's own order of the ids, which is not the same in SQLite and Postgres.
+        var byId = await IdsInOrderAsync(decks);
+
+        var own = Ids(await LibraryAsync(owner), "decks").Where(decks.Contains);
+        var shared = Ids(await LibraryAsync(ana), "sharedWithMe");
+        var inside = (await PageAsync(owner, parent)).GetProperty("decksInside").EnumerateArray().Select(d => d.GetProperty("id").GetString()!);
+
+        own.ShouldBe(byId);
+        shared.ShouldBe(byId);
+        inside.ShouldBe(byId);
+    }
+
+    // Moves the deck when its reach is next read, which is after its row was. It starts inside the first parent each time.
+    private async Task MoveDuringNextReadAsync(string deck, string from, string to)
+    {
+        await FamilySeed.PutInsideAsync(Factory, deck, from);
+        _beforeReach = () => FamilySeed.PutInsideAsync(Factory, deck, to);
+    }
+
+    private async Task<IReadOnlyList<string>> IdsInOrderAsync(IReadOnlyList<string> ids)
+    {
+        await using var scope = Factory.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<AppDbContext>().Decks
+            .Where(d => ids.Contains(d.Id)).OrderBy(d => d.Id).Select(d => d.Id).ToListAsync();
+    }
+
+    private static IEnumerable<string> Ids(JsonElement library, string list)
+        => library.GetProperty(list).EnumerateArray().Select(r => r.GetProperty("id").GetString()!);
+
     private static int Rows(JsonElement library) => library.GetProperty("decks").GetArrayLength() + library.GetProperty("sharedWithMe").GetArrayLength();
 
     // Adds that many decks to ana's library, in threes: her parent with her deck inside, and one of Alex's shared with her.
@@ -458,4 +540,25 @@ public class FamilyLibraryTests : ApiTestFixture
     private static (string? Parent, string? Folder, bool Pinned, bool HiddenParent) Places(JsonElement deck)
         => (deck.GetProperty("parent").GetString(), deck.GetProperty("folder").GetString(),
             deck.GetProperty("pinned").GetBoolean(), deck.GetProperty("hidden_parent").GetBoolean());
+
+    // The app's own IDeckSources, with a moment before ReachAsync for a test to write in.
+    private sealed class HookedDeckSources(IDeckSources inner, Func<Func<Task>?> takeHook) : IDeckSources
+    {
+        public IQueryable<Deck> Of(string deckId) => inner.Of(deckId);
+
+        public async Task<IReadOnlyDictionary<string, DeckReach>> ReachAsync(IReadOnlyCollection<string> deckIds)
+        {
+            if (takeHook() is { } hook)
+            {
+                await hook();
+            }
+            return await inner.ReachAsync(deckIds);
+        }
+
+        public Task<IReadOnlyDictionary<string, NamedGrant>> NamedToAsync(string email) => inner.NamedToAsync(email);
+
+        public Task<bool> IsNamedToAsync(string deckId, string email) => inner.IsNamedToAsync(deckId, email);
+
+        public Task<DeckReach?> ThroughParentAsync(string deckId) => inner.ThroughParentAsync(deckId);
+    }
 }

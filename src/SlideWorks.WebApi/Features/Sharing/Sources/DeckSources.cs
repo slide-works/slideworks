@@ -20,7 +20,7 @@ public class DeckSources(AppDbContext db, IGroupMembership membership) : IDeckSo
         var lists = await ListsAsync(families);
         return families.ToDictionary(
             family => family.Deck.Id,
-            family => Join(family.Parent is null ? [family.Deck] : [family.Deck, family.Parent], family, lists),
+            family => Join(family.Parent is null ? [family.Deck] : [family.Deck, family.Parent], family, lists) with { ParentId = family.Parent?.Id },
             StringComparer.Ordinal);
     }
 
