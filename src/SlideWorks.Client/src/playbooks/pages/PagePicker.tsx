@@ -139,6 +139,13 @@ function OpenPicker({ playbookName, inPlaybook, onPick, onClose }: Omit<PagePick
     );
   };
 
+  // The reason a page can't be read comes after the tap, under the row: on a phone it can land below the screen.
+  const unreadable = preview.kind === 'gone' || preview.kind === 'failed';
+  const reason = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(() => {
+    if (phone && unreadable) reason.current?.scrollIntoView({ block: 'nearest' });
+  }, [phone, unreadable, selected]);
+
   // Add waits for the selected page's text: a page the person has not been able to read is not added.
   const readable = selected !== null && preview.kind === 'loaded';
   const add = () => {
@@ -150,14 +157,15 @@ function OpenPicker({ playbookName, inPlaybook, onPick, onClose }: Omit<PagePick
   const rows = listing.kind === 'loaded' ? listing.rows : [];
 
   const rowShown = rows.some((row) => row.id === selected?.id);
+  const hint = (
+    <p className="text-meta text-ink-muted">Select a page to read it before you add it.</p>
+  );
   const details = (
     <div
       data-testid={PICKER_TEST_IDS.preview}
       className={`grid grid-cols-1 content-start gap-3 p-4 wrap-anywhere ${phone ? 'border-b border-edge' : ''}`}
     >
-      {selected === null && (
-        <p className="text-meta text-ink-muted">Select a page to read it before you add it.</p>
-      )}
+      {selected === null && hint}
       {selected !== null && (
         <>
           <div className="flex flex-wrap items-center gap-2 [&_.pill]:whitespace-normal">
@@ -171,6 +179,7 @@ function OpenPicker({ playbookName, inPlaybook, onPick, onClose }: Omit<PagePick
           {preview.kind === 'loading' && <p className="text-meta text-ink-muted">Loading…</p>}
           {(preview.kind === 'gone' || preview.kind === 'failed') && (
             <p
+              ref={reason}
               data-testid={PICKER_TEST_IDS.previewError}
               role="alert"
               className="text-meta text-ink-muted"
@@ -265,6 +274,10 @@ function OpenPicker({ playbookName, inPlaybook, onPick, onClose }: Omit<PagePick
               : 'grid min-h-80 grid-cols-1 content-start sm:grid-cols-2 sm:content-stretch'
           }
         >
+          {/* A phone has no column beside the list to say this in. */}
+          {phone && selected === null && rows.length > 0 && (
+            <div className="border-b border-edge px-3 py-2">{hint}</div>
+          )}
           <div
             ref={list}
             data-testid={PICKER_TEST_IDS.list}
@@ -276,7 +289,11 @@ function OpenPicker({ playbookName, inPlaybook, onPick, onClose }: Omit<PagePick
           >
             {listing.kind === 'loading' && <p className="p-4 text-meta text-ink-muted">Loading…</p>}
             {listing.kind === 'failed' && (
-              <div data-testid={PICKER_TEST_IDS.loadError} role="alert" className="grid gap-2 p-4">
+              <div
+                data-testid={PICKER_TEST_IDS.loadError}
+                role="alert"
+                className="grid grid-cols-1 gap-2 p-4 wrap-anywhere"
+              >
                 <p className="text-meta text-ink">Couldn't load pages.</p>
                 <p className="text-meta text-ink-muted">{listing.message}</p>
                 <button

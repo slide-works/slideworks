@@ -1,7 +1,13 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import { playbookEditor } from '../../test-support/fixtures/playbooks';
 import { pageEditor, pages } from '../../test-support/fixtures/pages';
-import { PHONE, SIDEWAYS, SMALL_PHONE, fontsLoaded } from '../../test-support/phone';
+import {
+  PHONE,
+  SIDEWAYS,
+  SMALL_PHONE,
+  expectUncovered,
+  fontsLoaded,
+} from '../../test-support/phone';
 import { inside, openRoute } from '../../test-support/phoneRoutes';
 import { stubPagesApi } from '../../test-support/stubPagesApi';
 import { PagePicker } from './PagePicker';
@@ -80,3 +86,66 @@ for (const [size, phone] of [
     }
   });
 }
+
+const twelve = Array.from({ length: 12 }, (_, i) => ({
+  ...pages.pages[0],
+  id: `pg_${i}`,
+  name: `Page ${i}`,
+}));
+const picker = (
+  <PagePicker
+    open
+    playbookName="Sprint review"
+    inPlaybook={[]}
+    onPick={() => {}}
+    onClose={() => {}}
+  />
+);
+
+test.describe('on the smallest phone', () => {
+  test.use(SMALL_PHONE);
+
+  test('PagePicker_WhenNothingIsChosenOnAPhone_ShouldSayToSelectAPage', async ({ mount, page }) => {
+    await stubPagesApi(page, { list: { json: { pages: twelve, nextCursor: null } } });
+    await mount(picker);
+    const dialog = page.getByTestId(PAGES_TEST_IDS.picker);
+    const hint = dialog.getByText('Select a page to read it before you add it.');
+
+    await expect(hint).toBeInViewport({ ratio: 1 });
+    await dialog.getByTestId(PICKER_TEST_IDS.row('pg_0')).click();
+    await expect(hint).toHaveCount(0);
+  });
+
+  test('PagePicker_WhenAPageLowDownCannotBeRead_ShouldShowTheReason', async ({ mount, page }) => {
+    await stubPagesApi(page, {
+      list: { json: { pages: twelve, nextCursor: null } },
+      get: { status: 404, json: { error: 'not_found', message: 'Not found.' } },
+    });
+    await mount(picker);
+    const dialog = page.getByTestId(PAGES_TEST_IDS.picker);
+    const row = dialog.getByTestId(PICKER_TEST_IDS.row('pg_5'));
+    await expect(row).toBeVisible();
+    await fontsLoaded(page);
+    // The row at the foot of what shows, so what comes under it is out of sight.
+    await row.evaluate((el) => el.scrollIntoView({ block: 'end' }));
+    const at = (await row.boundingBox())!;
+    await page.touchscreen.tap(at.x + at.width / 2, at.y + at.height / 2);
+
+    const reason = dialog.getByRole('alert');
+    await expect(reason).toHaveAttribute('data-testid', PICKER_TEST_IDS.previewError);
+    await expectUncovered(reason);
+  });
+
+  test('PagePicker_WhenTheLoadErrorIsLong_ShouldNotWidenTheDialog', async ({ mount, page }) => {
+    await stubPagesApi(page, {
+      list: { status: 500, json: { error: 'failed', message: 'x'.repeat(200) } },
+    });
+    await mount(picker);
+    const error = page.getByTestId(PICKER_TEST_IDS.loadError);
+    await expect(error).toBeVisible();
+
+    const dialog = page.getByTestId(PAGES_TEST_IDS.picker);
+    expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    expect(await error.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  });
+});
