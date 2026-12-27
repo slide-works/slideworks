@@ -334,7 +334,7 @@ public class QuizRoundDeadlineTests : QuizRoundFixture
         var source = Source();
         _openingQuery.Fail = true;
 
-        await Should.ThrowAsync<TimeoutException>(() => source.RunDueAsync(Clock.GetUtcNow()));
+        await Should.ThrowAsync<InvalidDataException>(() => source.RunDueAsync(Clock.GetUtcNow()));
 
         (await RoundAsync(open.Id)).ClosedAt.ShouldNotBeNull();
         Publisher.PublishedFor(seeded.DeckId).Count.ShouldBe(published + 1);
@@ -497,7 +497,7 @@ public class QuizRoundDeadlineTests : QuizRoundFixture
         public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
             DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
             => Fail && command.CommandText.Contains("\"OpensAt\" IS NOT NULL", StringComparison.Ordinal)
-                ? throw new TimeoutException("The database did not answer.")
+                ? throw new InvalidDataException("The database did not answer.")
                 : ValueTask.FromResult(result);
     }
 
