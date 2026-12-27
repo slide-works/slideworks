@@ -17,6 +17,8 @@ import { stubQuizApi } from '../../../test-support/stubQuizApi';
 import { QUIZ_PLACE_TEST_IDS } from '../place/testIds';
 import { QUIZ_QUESTION_TEST_IDS } from '../question/testIds';
 import { QUIZ_CARD_TEST_IDS } from '../testIds';
+import { QuizName } from './QuizName';
+import { QuizNotice } from './QuizNotice';
 import { QUIZ_NAME_TEST_IDS as IDS } from './testIds';
 
 test.use({ viewport: { width: 390, height: 740 } });
@@ -189,17 +191,116 @@ test('leaves the box empty when no suggestion can be had', async ({ mount, page 
   await expect(at(page, IDS.play)).toBeEnabled();
 });
 
-test('cuts a pasted name to what a name can hold', async ({ mount, page }) => {
+test('keeps a long name as typed and says why it was refused', async ({ mount, page }) => {
+  const { quiz, names } = await phone(page, mount, 'startNoName');
+  const box = at(page, IDS.box);
+  await expect(box).toHaveValue('Calm Badger');
+  const session = await page.context().newCDPSession(page);
+  const refusedAsTyped = async (typed: string) => {
+    await expect(box).toHaveValue(typed);
+    quiz.refuse('name', 'name_too_long');
+    await box.press('Enter');
+    await expect(at(page, IDS.refusal)).toHaveText('A name can be at most 20 characters.');
+    await expect(box).toHaveValue(typed);
+    expect(names().at(-1)).toEqual({ name: typed });
+  };
+
+  await box.fill('');
+  await box.pressSequentially('abcdefghijklmnopqrstuvwxy');
+  await refusedAsTyped('abcdefghijklmnopqrstuvwxy');
+
+  // A paste.
+  await box.fill('a'.repeat(200));
+  await refusedAsTyped('a'.repeat(200));
+
+  // A word composed past the limit, then committed.
+  await box.fill('abcdefghijklmnopqr');
+  await box.press('End');
+  await session.send('Input.imeSetComposition', {
+    text: 'きょう',
+    selectionStart: 3,
+    selectionEnd: 3,
+  });
+  await session.send('Input.insertText', { text: '今日です' });
+  await refusedAsTyped('abcdefghijklmnopqr今日です');
+
+  // Into the middle, the caret stays where it was.
+  await box.fill('abcdefghijklmnopqrst');
+  await box.evaluate((input: HTMLInputElement) => input.setSelectionRange(3, 3));
+  await page.keyboard.type('XY');
+  await expect(box).toHaveValue('abcXYdefghijklmnopqrst');
+});
+
+// A route that answers when the test says.
+async function hold(page: Page, url: RegExp, reply: { status: number; json: unknown }) {
+  let send = () => {};
+  const sent = new Promise<void>((resolve) => (send = resolve));
+  let asked = 0;
+  await page.route(url, async (route) => {
+    asked += 1;
+    await sent;
+    await route.fulfill(reply);
+  });
+  return {
+    asked: () => asked,
+    async release() {
+      const landed = page.waitForResponse(url);
+      send();
+      await (await landed).finished();
+    },
+  };
+}
+
+const NAME_URL = /\/quiz\/name$/;
+const TAKEN_REPLY = { status: 409, json: { error: 'name_taken', suggestion: 'Ploy 2' } };
+
+test('drops a suggestion that lands after newer typing', async ({ mount, page }) => {
   await phone(page, mount, 'startNoName');
   const box = at(page, IDS.box);
   await expect(box).toHaveValue('Calm Badger');
+  const slow = await hold(page, /\/quiz\/suggestion$/, { status: 200, json: { name: 'Late Yak' } });
+  await at(page, IDS.suggest).click();
+  await expect.poll(slow.asked).toBe(1);
 
-  await box.fill('a'.repeat(200));
-  await expect(box).toHaveValue('a'.repeat(20));
+  await box.fill('Marcus');
+  await slow.release();
 
-  // Twenty Thai characters of three units each.
-  await box.fill('กี่'.repeat(20));
-  await expect(box).toHaveValue('กี่'.repeat(20));
+  await expect(box).toHaveValue('Marcus');
+  await expect(at(page, IDS.play)).toHaveText('Play as Marcus');
+});
+
+test('drops a refusal that lands after newer typing', async ({ mount, page }) => {
+  await phone(page, mount, 'startNoName');
+  const box = at(page, IDS.box);
+  await expect(box).toHaveValue('Calm Badger');
+  const slow = await hold(page, NAME_URL, TAKEN_REPLY);
+  await box.fill('Ploy');
+  await at(page, IDS.play).click();
+  await expect.poll(slow.asked).toBe(1);
+
+  await box.fill('Marcus');
+  await slow.release();
+
+  await expect(at(page, IDS.play)).toBeEnabled();
+  await expect(at(page, IDS.play)).toHaveText('Play as Marcus');
+  await expect(at(page, IDS.refusal)).toHaveCount(0);
+});
+
+test('drops a refusal that lands after Back', async ({ mount, page }) => {
+  await phone(page, mount, 'startNamed');
+  await at(page, IDS.change).click();
+  const slow = await hold(page, NAME_URL, TAKEN_REPLY);
+  await at(page, IDS.box).fill('Aiko');
+  await at(page, IDS.play).click();
+  await expect.poll(slow.asked).toBe(1);
+
+  await at(page, IDS.back).click();
+  await slow.release();
+  await at(page, IDS.change).click();
+
+  await expect(at(page, IDS.play)).toBeEnabled();
+  await expect(at(page, IDS.play)).toHaveText('Play as Ploy');
+  await expect(at(page, IDS.refusal)).toHaveCount(0);
 });
 
 test('changes a name and goes back', async ({ mount, page }) => {
@@ -233,6 +334,101 @@ test('keeps what was typed when the quiz starts', async ({ mount, page }) => {
   await expect.poll(names, { timeout: 10_000 }).toEqual([{ name: 'Marcus' }]);
   await expect(row(page)).toHaveAttribute('data-row', 'open');
   await expect(at(page, IDS.noticeLine)).toHaveCount(0);
+});
+
+for (const sample of ['waiting', 'ready', 'open'] as const) {
+  test(`moves the focus to the question when the quiz starts ${sample}`, async ({
+    mount,
+    page,
+  }) => {
+    const { move } = await phone(page, mount, 'startNoName');
+    await expect(at(page, IDS.box)).toHaveValue('Calm Badger');
+    await at(page, IDS.box).focus();
+
+    move(sample, viewOf(sample, { name: 'Calm Badger' }));
+
+    await expect(at(page, QUIZ_QUESTION_TEST_IDS.heading)).toBeFocused();
+  });
+}
+
+test('says on the whole card that the typed name was taken', async ({ mount, page }) => {
+  const { move, quiz } = await phone(page, mount, 'startNoName');
+  await expect(at(page, IDS.box)).toHaveValue('Calm Badger');
+  await at(page, IDS.box).fill('Ploy');
+  quiz.refuse('name', 'name_taken');
+
+  move('waitingAssigned');
+
+  await expect(at(page, IDS.notice)).toContainText(TAKEN, { timeout: 10_000 });
+});
+
+// The first question arrives with a typed name that was refused.
+for (const [width, height, lang] of [
+  [360, 640, 'en'],
+  [320, 568, 'en'],
+  [360, 640, 'de'],
+  [320, 568, 'de'],
+] as const) {
+  test(`has an answer in view when the clock starts at ${width}x${height} in ${lang}`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    const join = guestView('live');
+    const hub = await stubDeckHub(page, { audience: { state: join.state } });
+    await stubApi(page, { '/api/join/482913': { json: join } });
+    const poll = await stubPollApi(page, { view: viewOf('startNoName') });
+    const quiz = await stubQuizApi(page);
+    await mount(<AppRoutes />, {
+      hooksConfig: { route: lang === 'en' ? '/j/482913' : `/${lang}/j/482913` },
+    });
+    await expect(page.getByTestId(GUEST_TEST_IDS.activityWaiting)).toBeVisible();
+    hub.pushActivity(quizActivity('startNoName'));
+    await expect(at(page, IDS.box)).toHaveValue('Calm Badger');
+    await at(page, IDS.box).fill('Rude');
+    quiz.refuse('name', 'name_refused');
+    const named = viewOf('waitingAssigned');
+    const move = (next: QuizSample) => {
+      poll.setView({ ...named, activity: quizActivity(next) });
+      hub.pushActivity(quizActivity(next));
+    };
+
+    move('waiting');
+    await expect(at(page, IDS.notice)).toBeVisible({ timeout: 10_000 });
+    move('ready');
+    await expect(at(page, IDS.noticeLine)).toBeVisible();
+    move('open');
+
+    await expect(at(page, QUIZ_QUESTION_TEST_IDS.answer(0))).toBeInViewport({ ratio: 1 });
+    await expect(at(page, IDS.noticeLine)).toBeAttached();
+    await expect(at(page, IDS.noticeJoined)).toHaveCount(0);
+    if (lang === 'de') await expect(at(page, IDS.noticeText)).toContainText('Sie spielen');
+
+    move('closedNotAnswered');
+
+    await expect(at(page, IDS.noticeLine)).toContainText(
+      lang === 'de' ? 'Bitte wählen' : 'Please pick another name.',
+    );
+  });
+}
+
+test('brings a refusal into view above a keyboard', async ({ mount, page }) => {
+  // A page resized by its keyboard.
+  await page.setViewportSize({ width: 360, height: 360 });
+  const { quiz } = await phone(page, mount, 'startNoName');
+  const box = at(page, IDS.box);
+  await expect(box).toHaveValue('Calm Badger');
+  await box.fill('Rude');
+  await box.evaluate((input) => input.scrollIntoView({ block: 'end' }));
+  await box.focus();
+  quiz.refuse('name', 'name_refused');
+
+  await box.press('Enter');
+
+  await expect(at(page, IDS.refusal)).toBeInViewport({ ratio: 1 });
+  await expect(box).toBeFocused();
+  await at(page, IDS.play).evaluate((button) => button.scrollIntoView({ block: 'center' }));
+  await expect(at(page, IDS.play)).toBeInViewport({ ratio: 1 });
 });
 
 test('shows the assigned name and why when the typed one was not taken', async ({
@@ -272,8 +468,10 @@ test('says the presenter changed the name', async ({ mount, page }) => {
   await expect(at(page, IDS.noticeChange)).toHaveText('Pick another name');
 });
 
-test('says a change of name in one line on a question', async ({ mount, page }) => {
-  await phone(page, mount, 'openRenamed');
+test('says a change of name in one line on a closed question', async ({ mount, page }) => {
+  await phone(page, mount, 'closedNotAnswered', {
+    view: viewOf('closedNotAnswered', { name: 'Calm Badger', renamed: true }),
+  });
 
   await expect(at(page, IDS.noticeLine)).toHaveAttribute('data-notice', 'renamed');
   await expect(at(page, IDS.noticeText)).toHaveText(
@@ -316,6 +514,27 @@ test('holds an assigned name until the guest has answered, so no answer moves', 
   await expect(at(page, IDS.noticeChange)).toHaveText('Change my name');
 });
 
+test('holds a change of name that lands on an open question', async ({ mount, page }) => {
+  const { move, poll } = await phone(page, mount, 'open');
+  const answers = at(page, QUIZ_QUESTION_TEST_IDS.answers);
+  await expect(answers.getByRole('button')).toHaveCount(4);
+  const before = (await answers.boundingBox())!;
+
+  move('open', viewOf('openRenamed'));
+  const reads = poll.gets;
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect.poll(() => poll.gets).toBeGreaterThan(reads);
+  await page.waitForLoadState('networkidle');
+
+  await expect(at(page, IDS.noticeLine)).toHaveCount(0);
+  expect((await answers.boundingBox())!.y).toBe(before.y);
+
+  poll.queueAnswer({ json: { picks: [1], revision: 1, elapsedMs: 3000 } });
+  await at(page, QUIZ_QUESTION_TEST_IDS.answer(1)).click();
+
+  await expect(at(page, IDS.noticeLine)).toHaveAttribute('data-notice', 'renamed');
+});
+
 test('shows the held name when the question closes', async ({ mount, page }) => {
   const { move, poll } = await phone(page, mount, 'open', {
     view: viewOf('open', { name: null }),
@@ -345,31 +564,62 @@ for (const sample of ['boardAssigned', 'winnersDone'] as const) {
   });
 }
 
-test('fits at 320 px with the keyboard up and 200% text in German', async ({ mount, page }) => {
-  // What is left above a keyboard on a short phone, still taller than wide.
-  await page.setViewportSize({ width: 320, height: 330 });
-  const session = await page.context().newCDPSession(page);
-  const textSize = (standard: number) =>
-    session.send('Page.setFontSizes', { fontSizes: { standard } });
-  await textSize(32);
-  // The setting outlives the test in this browser, so it is put back whatever happens.
-  try {
-    await phone(page, mount, 'startNoName', { lang: 'de' });
-    await expect(at(page, IDS.box)).toHaveValue('Calm Badger');
+const nothing = () => {};
+const noName = () => Promise.resolve('Calm Badger');
+const saved = () => Promise.resolve({ type: 'saved' } as const);
 
-    const spilling = await row(page).evaluate((card) =>
-      [card, ...card.querySelectorAll<HTMLElement>('*')]
-        .filter((el) => !el.classList.contains('sr-only') && el.clientWidth > 0)
-        .filter((el) => el.tagName !== 'INPUT' && el.scrollWidth > el.clientWidth + 1)
-        .map((el) => `${el.dataset.testid ?? el.tagName}: ${el.textContent}`),
-    );
-    expect(spilling).toEqual([]);
-    await at(page, IDS.play).scrollIntoViewIfNeeded();
-    await expect(at(page, IDS.play)).toBeInViewport({ ratio: 1 });
-  } finally {
-    await textSize(16);
+// The parts themselves, since a guest's route picks its own language: the box, and a whole card's notice, in a card as
+// wide as a 320 px phone's.
+for (const [lang, heading, notice] of [
+  ['de', 'Wählen Sie einen Namen', 'Sie spielen'],
+  ['th', 'เลือกชื่อ', 'คุณเล่นในชื่อ'],
+  ['ja', '名前', '参加中'],
+] as const) {
+  for (const textSize of ['100%', '200%']) {
+    test(`fits at 320 px in ${lang} at ${textSize} text`, async ({ mount, page }) => {
+      const component = await mount(
+        <div style={{ width: 288, overflowWrap: 'anywhere' }}>
+          <QuizName
+            presenter="Sam"
+            name={null}
+            editing={false}
+            draft="Calm Badger"
+            online
+            onDraft={nothing}
+            onSuggest={noName}
+            onSave={saved}
+            onChange={nothing}
+            onBack={nothing}
+          />
+          <QuizNotice
+            kind="assigned"
+            whole
+            presenter="Sam"
+            name="Swift Heron"
+            fromQuestion={2}
+            refusal="name_taken"
+            taken={{ name: 'Ploy', suggestion: 'Ploy 2' }}
+            brief={false}
+            changeBelow={false}
+            onChange={nothing}
+          />
+        </div>,
+        { hooksConfig: { lang } },
+      );
+      await page.evaluate((size) => (document.documentElement.style.fontSize = size), textSize);
+      await expect(component.getByTestId(IDS.heading)).toContainText(heading);
+      await expect(component.getByTestId(IDS.noticeText)).toContainText(notice);
+
+      const spilling = await component.evaluate((part) =>
+        [part, ...part.querySelectorAll<HTMLElement>('*')]
+          .filter((el) => !el.classList.contains('sr-only') && el.clientWidth > 0)
+          .filter((el) => el.tagName !== 'INPUT' && el.scrollWidth > el.clientWidth + 1)
+          .map((el) => `${el.dataset.testid ?? el.tagName}: ${el.textContent}`),
+      );
+      expect(spilling).toEqual([]);
+    });
   }
-});
+}
 
 // The design's name phones, and the named screen between them.
 const SCENES: [
@@ -415,4 +665,17 @@ for (const width of [320, 390]) {
       await expect(row(page)).toHaveScreenshot(`quiz-name-${scene}-${width}.png`);
     });
   }
+}
+
+// The one-line notices, on a closed question.
+for (const [scene, guest] of [
+  ['line-renamed', { name: 'Calm Badger', renamed: true }],
+  ['line-assigned', { name: 'Swift Heron', assigned: true, fromQuestion: 2 }],
+] as const) {
+  test(`screenshot: quiz name ${scene} 320`, async ({ mount, page }) => {
+    await page.setViewportSize({ width: 320, height: 844 });
+    await phone(page, mount, 'closedNotAnswered', { view: viewOf('closedNotAnswered', guest) });
+    await expect(at(page, IDS.noticeLine)).toBeVisible();
+    await expect(row(page)).toHaveScreenshot(`quiz-name-${scene}-320.png`);
+  });
 }

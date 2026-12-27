@@ -49,14 +49,14 @@ export function QuizCard({ code, activity, status, presenter, onPicked }: QuizCa
     return () => onPicked?.(false);
   }, [onPicked, picked]);
 
-  // A name given while a question is open waits until the guest has answered or the question closes: coming in over the
+  // A notice that comes while a question is open waits until the guest has answered or the question closes: coming in over the
   // answers, it would push them down under a finger. One that was there when the answers came up stays.
   const open = quiz.phase === 'open' && !picked;
   const answersUp = open && !editing ? `${quiz.run}/${quiz.question}/${view.activity.round}` : null;
   const [upWithout, setUpWithout] = useState<string | null>(null);
   if (answersUp !== null && notice === null && upWithout !== answersUp) setUpWithout(answersUp);
   if (!open && upWithout !== null) setUpWithout(null);
-  const held = notice?.kind === 'assigned' && answersUp !== null && upWithout === answersUp;
+  const held = notice !== null && answersUp !== null && upWithout === answersUp;
 
   const noticeFor = notice && !held && (
     <QuizNotice
@@ -65,6 +65,8 @@ export function QuizCard({ code, activity, status, presenter, onPicked }: QuizCa
       name={guest!.name!}
       fromQuestion={guest!.fromQuestion}
       refusal={view.nameRefusal}
+      taken={view.nameTaken}
+      brief={quiz.phase === 'ready' || quiz.phase === 'open'}
       changeBelow={quiz.stage === 'board' || quiz.stage === 'winners'}
       onChange={session.changeName}
     />

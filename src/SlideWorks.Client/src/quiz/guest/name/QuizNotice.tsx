@@ -26,6 +26,11 @@ export type QuizNoticeProps = QuizNoticeState & {
   fromQuestion: number | null;
   // Why the name they had typed was not taken when the quiz started (the server's code), or null.
   refusal: string | null;
+  // With name_taken: the name they typed and a free one.
+  taken: { name: string; suggestion: string } | null;
+  // A question is ready or open: the line is the name alone, without when they joined or why, so the answers stay in
+  // view. The whole card and the line after the close have both.
+  brief: boolean;
   // The card under a notice offers "Change my name" itself: a board and the winners do.
   changeBelow: boolean;
   onChange(): void;
@@ -39,6 +44,8 @@ export function QuizNotice({
   name,
   fromQuestion,
   refusal,
+  taken,
+  brief,
   changeBelow,
   onChange,
 }: QuizNoticeProps) {
@@ -46,17 +53,16 @@ export function QuizNotice({
   const button = useRef<HTMLButtonElement>(null);
   useFocusHandOn(button);
   const renamed = kind === 'renamed';
+  const short = !whole && brief;
   const joined =
-    !renamed && fromQuestion !== null && fromQuestion > 1 ? joinedDuring(t, fromQuestion) : null;
-  // There are no words for a taken name without a free one to offer, which this isn't told. The box still holds what
-  // they typed, so changing the name says it in full.
-  const why =
-    !renamed && refusal !== null && refusal !== 'name_taken'
-      ? quizRefusal(t, 'name', refusal, null)
+    !renamed && !short && fromQuestion !== null && fromQuestion > 1
+      ? joinedDuring(t, fromQuestion)
       : null;
+  const why =
+    !renamed && !short && refusal !== null ? quizRefusal(t, 'name', refusal, taken) : null;
   const sentence = renamed ? renamedNotice(t, presenter, name) : playingAs(t, name);
   const said = useSaidOnce({
-    key: `quiz-notice/${kind}/${name}`,
+    key: `quiz-notice/${kind}/${name}${short ? '/short' : ''}`,
     words: [sentence, joined, why].filter(Boolean).join(' '),
   });
 

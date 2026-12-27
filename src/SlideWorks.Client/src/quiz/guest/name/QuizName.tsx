@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiError } from '../../../api/client';
 import { useT } from '../../../i18n/useT';
+import { useFocusHandOn } from '../question/useFocusHandOn';
 import type { QuizNameResult } from '../quizSession';
 import {
   changeMyName,
@@ -17,7 +18,6 @@ import {
   suggestAnother,
   unreachable,
 } from '../texts';
-import { clipName } from './clipName';
 import { BOX, GHOST, HEADING, HINT, KICKER, LINK, PRIMARY, REFUSAL } from './looks';
 import { QUIZ_NAME_TEST_IDS as IDS } from './testIds';
 import { withName } from './withName';
@@ -72,6 +72,14 @@ export function QuizName({
   // Set at once, so a second tap in the same moment finds it.
   const busy = useRef(false);
   const attempts = useRef(0);
+  // Counts what has happened to the box since it was opened: typing, a name filled in, Back, and the box going. A reply
+  // to a request sent before the last of these says nothing about what is there now.
+  const edits = useRef(0);
+  useEffect(() => () => void (edits.current += 1), []);
+  // The quiz takes the card while the guest is in the box: the focus goes to the question.
+  const root = useRef<HTMLDivElement>(null);
+  useFocusHandOn(root);
+  const refusal = useRef<HTMLParagraphElement>(null);
   const change = useRef<HTMLButtonElement>(null);
 
   const asking = editing || name === null;
@@ -103,14 +111,27 @@ export function QuizName({
     asked.current = asking;
   }, [asking]);
 
+  // A keyboard can leave room for little more than the box, and a refusal under it would go unseen.
+  const attempt = refused?.attempt;
+  useEffect(() => {
+    if (attempt !== undefined) refusal.current?.scrollIntoView({ block: 'nearest' });
+  }, [attempt]);
+
+  function fill(filled: string) {
+    edits.current += 1;
+    onDraft(filled);
+  }
+
   function refuse(code: string | null, pair: Refused['taken'] = null) {
     attempts.current += 1;
     setRefused({ code, taken: pair, attempt: attempts.current });
   }
 
+  // Kept as typed, however long: cutting it would lose the end of a word still being composed, and the server says
+  // what is too long.
   function type(typed: string) {
     setRefused(null);
-    onDraft(clipName(typed));
+    fill(typed);
   }
 
   async function play(event: FormEvent) {
@@ -120,12 +141,13 @@ export function QuizName({
     setSaving(true);
     setRefused(null);
     // The box holds what was sent: that is what is taken if the quiz starts meanwhile.
-    if (taken) onDraft(offered);
+    if (taken) fill(offered);
+    const at = edits.current;
     const result = await onSave(offered);
     busy.current = false;
     setSaving(false);
     if (result.type === 'saved') setSaid({ kind: 'saved', name: offered });
-    else
+    else if (edits.current === at)
       refuse(
         result.code,
         result.suggestion === null ? null : { name: offered, suggestion: result.suggestion },
@@ -133,19 +155,22 @@ export function QuizName({
   }
 
   function back() {
+    edits.current += 1;
     // A refusal is about what was in the box.
     setRefused(null);
     onBack();
   }
 
   async function suggest() {
+    const at = edits.current;
     try {
       const suggestion = await onSuggest();
+      if (edits.current !== at) return;
       setRefused(null);
-      onDraft(suggestion);
+      fill(suggestion);
       setSaid({ kind: 'suggested', name: suggestion });
     } catch (error) {
-      refuse(error instanceof ApiError ? error.message : null);
+      if (edits.current === at) refuse(error instanceof ApiError ? error.message : null);
     }
   }
 
@@ -155,6 +180,7 @@ export function QuizName({
 
   return (
     <div
+      ref={root}
       data-testid={IDS.root}
       data-name={name ?? undefined}
       className="flex flex-1 flex-col gap-[0.5625rem]"
@@ -176,6 +202,10 @@ export function QuizName({
             // Only when the guest asked for the box: a keyboard that opens by itself hides the card.
             autoFocus={editing}
             autoComplete="off"
+            // A name is no dictionary word: a phone mustn't correct it as Go is pressed.
+            autoCorrect="off"
+            autoCapitalize="words"
+            spellCheck={false}
             enterKeyHint="go"
             dir="auto"
             value={value}
@@ -184,11 +214,13 @@ export function QuizName({
           />
           {refused && (
             <p
+              ref={refusal}
               key={refused.attempt}
               id={refusalId}
               role="alert"
               data-testid={IDS.refusal}
-              className={REFUSAL}
+              // Clear of the foot that sticks over the card's end.
+              className={`${REFUSAL} scroll-mb-16`}
             >
               {refused.code === null
                 ? unreachable(t)

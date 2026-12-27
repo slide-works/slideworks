@@ -53,6 +53,8 @@ export type QuizSessionView = {
   readRefusal: string | null;
   // Why the name in the box was not taken when the quiz started (the server's code), so the guest can be told.
   nameRefusal: string | null;
+  // With name_taken: that name and the free one the server offered.
+  nameTaken: { name: string; suggestion: string } | null;
 };
 
 // `code` is the server's error for a refusal, or null when the phone couldn't reach it. `suggestion` is a free name,
@@ -146,6 +148,7 @@ export class QuizSession {
   private nameSends = 0;
   private cancelTypedName: (() => void) | null = null;
   private nameRefusal: string | null = null;
+  private nameTaken: QuizSessionView['nameTaken'] = null;
   // The name last read or saved, the names this phone sent, and the one the guest was renamed to unheard.
   private knownName: string | null = null;
   private readonly sentNames = new Set<string>();
@@ -217,7 +220,10 @@ export class QuizSession {
     if (this.tap !== null && next.round !== this.tap.round) this.forgetTap();
     // A question about to open takes the card back from the name box; what was typed is kept.
     if (moved && (quiz.phase === 'ready' || quiz.phase === 'open')) this.editing = false;
-    if (quiz.run !== before.quiz.run) this.nameRefusal = null;
+    if (quiz.run !== before.quiz.run) {
+      this.nameRefusal = null;
+      this.nameTaken = null;
+    }
     // A rename's notice lasts until the next question opens (C8).
     if (quiz.phase === 'open' && before.quiz.phase !== 'open') {
       this.renamedTo = null;
@@ -344,6 +350,7 @@ export class QuizSession {
     this.editing = false;
     this.nameDraft = null;
     this.nameRefusal = null;
+    this.nameTaken = null;
     this.knownName = name;
     this.renamedTo = null;
     if (this.guest !== null) this.guest = { ...this.guest, name, assigned: false, renamed: false };
@@ -357,7 +364,11 @@ export class QuizSession {
     const result = typed ? await this.saveName(typed) : null;
     // A save reads by itself. Otherwise the read brings the name the server assigns.
     if (result?.type === 'saved' || !this.active) return;
-    if (result) this.nameRefusal = result.code;
+    if (result) {
+      this.nameRefusal = result.code;
+      this.nameTaken =
+        result.suggestion === null ? null : { name: typed!, suggestion: result.suggestion };
+    }
     this.publish();
     this.read();
   }
@@ -391,6 +402,7 @@ export class QuizSession {
       tapRefusal: this.tapRefusal,
       readRefusal: this.readRefusal,
       nameRefusal: this.nameRefusal,
+      nameTaken: this.nameTaken,
     };
   }
 
