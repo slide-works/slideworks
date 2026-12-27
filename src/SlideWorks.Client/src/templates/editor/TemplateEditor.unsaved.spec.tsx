@@ -350,8 +350,8 @@ test.describe('on a phone', () => {
 });
 
 // Every save waits here until the test says how it went.
-async function holdSaves(page: Page) {
-  const requests = await stub(page);
+async function holdSaves(page: Page, responses: Parameters<typeof stub>[1] = {}) {
+  const requests = await stub(page, responses);
   type How = 'lost' | 'refused' | 'saved';
   const sent: TemplateEditorView['manifest'][] = [];
   const answers: ((how: How) => void)[] = [];
@@ -518,6 +518,106 @@ test.describe('saves with no answer, on a phone', () => {
 
     await expect(bar(page)).toHaveCount(0);
     await expect(tracker(page)).toBeChecked({ checked: !chrome.tracker });
+    expect(sent[3].chrome.tracker).toBe(!chrome.tracker);
+    expect(sent[3].label).toBe(label);
+  });
+
+  test('a discard is not followed by a lost tick sent again', async ({ mount, page }) => {
+    const { requests, sent, answer } = await holdSaves(page, {
+      get: { json: { ...templateEditor, draftWaiting: true } },
+    });
+    await mount(<AppRoutes />, route());
+    await tracker(page).tap();
+    const name = page.getByLabel('Name', { exact: true });
+    await name.fill('Refused name');
+    await name.blur();
+    await answer(0, 'lost');
+    await expect.poll(() => sent.length).toBe(2);
+
+    await page.getByRole('button', { name: 'Discard draft' }).tap();
+    await page.getByRole('dialog').getByRole('button', { name: 'Discard draft' }).tap();
+    await answer(1, 'refused');
+
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await settle(page);
+    expect(sent).toHaveLength(2);
+    expect(requests.filter(({ call }) => call === 'discardDraft')).toHaveLength(1);
+    await expect(state(page)).toHaveText('Saved');
+  });
+
+  test('a newer tick keeps its value when an older one gets no answer and Retry saves', async ({
+    mount,
+    page,
+  }) => {
+    const { sent, answer } = await holdSaves(page);
+    await mount(<AppRoutes />, route());
+    await firstChip(page).tap();
+    await answer(0, 'lost');
+    await tracker(page).tap();
+    await retryIn(page).tap();
+    await progress(page).tap();
+
+    await answer(1, 'lost');
+    await answer(2, 'saved');
+    await expect.poll(() => sent.length).toBe(4);
+    await settle(page);
+
+    await expect(progress(page)).toBeChecked({ checked: !chrome.progress });
+    await expect(tracker(page)).toBeChecked({ checked: !chrome.tracker });
+    expect(sent[3].chrome).toEqual({
+      ...chrome,
+      tracker: !chrome.tracker,
+      progress: !chrome.progress,
+    });
+    await answer(3, 'saved');
+    await expect(state(page)).toHaveText('Saved');
+  });
+
+  test('a refusal of a name typed on since goes once the saved name is back', async ({
+    mount,
+    page,
+  }) => {
+    const { sent, answer } = await holdSaves(page);
+    await mount(<AppRoutes />, route());
+    await tracker(page).tap();
+    const name = page.getByLabel('Name', { exact: true });
+    await name.fill('Refused name');
+    await name.blur();
+    await answer(0, 'lost');
+    await expect.poll(() => sent.length).toBe(2);
+    await name.fill('Refused name, typed on');
+    await answer(1, 'refused');
+    await answer(2, 'saved');
+
+    await name.fill(label);
+    await name.blur();
+
+    await expect(state(page)).toHaveText('Saved');
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await settle(page);
+    expect(sent).toHaveLength(3);
+    expect(sent[2].chrome.tracker).toBe(!chrome.tracker);
+    expect(sent[2].label).toBe(label);
+  });
+
+  test('a Retry refused for the name still saves the tick', async ({ mount, page }) => {
+    const { sent, answer } = await holdSaves(page);
+    await mount(<AppRoutes />, route());
+    await tracker(page).tap();
+    const name = page.getByLabel('Name', { exact: true });
+    await name.fill('Refused name');
+    await name.blur();
+    await answer(0, 'lost');
+    await answer(1, 'lost');
+
+    await retryIn(page).tap();
+    await answer(2, 'refused');
+    await answer(3, 'saved');
+
+    await expect(state(page)).toHaveText('Not saved');
+    await expect(tracker(page)).toBeChecked({ checked: !chrome.tracker });
+    await settle(page);
+    expect(sent).toHaveLength(4);
     expect(sent[3].chrome.tracker).toBe(!chrome.tracker);
     expect(sent[3].label).toBe(label);
   });

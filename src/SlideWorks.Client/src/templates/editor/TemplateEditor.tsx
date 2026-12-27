@@ -80,8 +80,9 @@ type Failure =
   | { kind: 'stale' }
   // `attempt`: the number of the save that got no answer, so that each failure is announced.
   | { kind: 'retry'; attempt: number }
-  // `holds`: an earlier change that got no answer is still not saved.
-  | { kind: 'refused'; message: string; holds: boolean };
+  // `holds`: an earlier change that got no answer is still not saved. `moved`: the box no longer
+  // holds the refused value, so the refusal goes once nothing is held.
+  | { kind: 'refused'; message: string; holds: boolean; moved?: boolean };
 
 // /templates/:id/edit. Keyed by the template's id, so that moving to another template starts a
 // new editor: a save still in flight for the old one can never put its state on the new one.
@@ -118,6 +119,8 @@ function OpenEditor({ id }: { id: string }) {
   // Changes that got no answer from the server: sent again under the next change.
   const failed = useRef<Partial<TemplateManifest> | null>(null);
   const counter = useRef(0);
+  // A save from before a discard must not send anything again.
+  const discardRun = useRef({ count: 0, running: false });
   const newest = useRef<Partial<Record<string, number>>>({});
   const shareButton = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -133,6 +136,7 @@ function OpenEditor({ id }: { id: string }) {
       const patch = failed.current === null ? asked : { ...failed.current, ...asked };
       // Retry sends the newest of what has no answer, not what failed first.
       if (failed.current !== null) failed.current = patch;
+      const era = discardRun.current.count;
       counter.current += 1;
       const mine = counter.current;
       const keys = Object.keys(patch);
@@ -147,6 +151,7 @@ function OpenEditor({ id }: { id: string }) {
           return next as Partial<TemplateManifest>;
         });
       const outcome = await change(patch);
+      let holds = false;
       // A change made inside the same round trip was built without the failed ones: what this
       // save did not carry, or had refused, stays.
       const without = (done: string[]) => {
@@ -159,7 +164,9 @@ function OpenEditor({ id }: { id: string }) {
         if (failed.current === null) {
           // The refusal that led to this save is still the word on the refused value.
           setFailure((current) =>
-            alone && current?.kind === 'refused' ? { ...current, holds: false } : null,
+            alone && current?.kind === 'refused' && !current.moved
+              ? { ...current, holds: false }
+              : null,
           );
         }
         forget(false);
@@ -178,15 +185,20 @@ function OpenEditor({ id }: { id: string }) {
           setFailure({ kind: 'retry', attempt: mine });
         }
       } else {
-        // The server refuses a patch as a whole: earlier changes go once more without the refused
-        // ones. A save of only those drops them, so this cannot loop.
-        failed.current = without(own.length > 0 ? own : keys);
-        const holds = failed.current !== null;
+        // The server refuses a patch as a whole: the rest goes once more without the refused
+        // ones, or without the one it names. Each time drops one or more, so this cannot loop.
+        const named = outcome.path?.split(/[.[]/)[0];
+        const one = named !== undefined && keys.includes(named) ? [named] : keys;
+        failed.current = without(own.length > 0 ? own : one);
+        holds = failed.current !== null;
         setFailure({ kind: 'refused', message: outcome.message, holds });
         forget(false);
-        if (own.length > 0 && holds) void send({}, true);
+        const discarded = discardRun.current.running || discardRun.current.count !== era;
+        if (holds && !discarded) void send({}, true);
       }
-      if (own.length === 0 && (outcome.ok || outcome.code !== null)) setSettled((n) => n + 1);
+      // While something is still held, its tab keeps drawing it.
+      if (own.length === 0 && !holds && (outcome.ok || outcome.code !== null))
+        setSettled((n) => n + 1);
       return outcome;
     },
     [change],
@@ -201,7 +213,11 @@ function OpenEditor({ id }: { id: string }) {
 
   // A refusal of a value that is no longer typed has nothing left to say.
   const dropRefusal = useCallback(
-    () => setFailure((current) => (current?.kind === 'refused' && !current.holds ? null : current)),
+    () =>
+      setFailure((current) => {
+        if (current?.kind !== 'refused') return current;
+        return current.holds ? { ...current, moved: true } : null;
+      }),
     [],
   );
 
@@ -222,7 +238,13 @@ function OpenEditor({ id }: { id: string }) {
   };
 
   const discardDraft = async () => {
-    await discard();
+    discardRun.current.count += 1;
+    discardRun.current.running = true;
+    try {
+      await discard();
+    } finally {
+      discardRun.current.running = false;
+    }
     failed.current = null;
     stale.current = false;
     setFailure(null);

@@ -82,6 +82,8 @@ export function BasicsTab({ draft, change, settled, hold, dropRefusal, typing }:
   const unanswered = useRef<Partial<Record<string, true>>>({});
   // The last value the server refused for a text field: not sent again until the text changes.
   const refused = useRef<Partial<Record<string, string>>>({});
+  // How many saves of each key have been made: only the newest one's answer ends "on its way".
+  const sends = useRef<Partial<Record<string, number>>>({});
   // Structured values whose save got no answer: the frame sends them again under the next change.
   const failedKeys = useRef<Pending>({});
   // While a value is on its way, the box is compared with it: that is what the server is about to hold.
@@ -128,8 +130,9 @@ export function BasicsTab({ draft, change, settled, hold, dropRefusal, typing }:
 
   // What came of a save: forget what was on screen ahead of the server, or say why not.
   const settle =
-    (key: keyof TemplateManifest, value: unknown, carried: Pending) => (outcome: ChangeOutcome) => {
-      delete sent.current[key];
+    (key: keyof TemplateManifest, value: unknown, carried: Pending, nth: number) =>
+    (outcome: ChangeOutcome) => {
+      if (sends.current[key] === nth) delete sent.current[key];
       // The held-over values this save carried: it answered, so they are saved or refused with it.
       const forgetCarried = () => {
         let next = pendingRef.current;
@@ -206,7 +209,11 @@ export function BasicsTab({ draft, change, settled, hold, dropRefusal, typing }:
     delete unanswered.current[key];
     setRejected((current) => omit(current, key));
     const carried = { ...failedKeys.current };
-    void change({ [key]: value } as Partial<TemplateManifest>).then(settle(key, value, carried));
+    const nth = (sends.current[key] ?? 0) + 1;
+    sends.current[key] = nth;
+    void change({ [key]: value } as Partial<TemplateManifest>).then(
+      settle(key, value, carried, nth),
+    );
   };
 
   // Text: sent when the field loses focus and the text is not what the draft already holds.
