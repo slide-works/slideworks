@@ -7,6 +7,21 @@ public sealed class PollStrip(IPage page)
 {
     public ILocator Root => page.GetByTestId("poll-strip");
 
+    // The strip's one line. The strip starts folded to it, with everything below absent until it is tapped.
+    public ILocator Fold => Root.GetByTestId("poll-strip-fold");
+
+    public async Task UnfoldAsync()
+    {
+        if (await Fold.GetAttributeAsync("aria-expanded") == "false")
+        {
+            await Fold.ClickAsync();
+        }
+    }
+
+    // The line of the open-response strip, which shares this strip's row on a word cloud or open text slide
+    // (openResponses/presenter/testIds.ts).
+    public ILocator OpenResponseFold => page.GetByTestId("open-strip-fold");
+
     // "Open", "Closed" or "Draft"
     public ILocator State => Root.GetByTestId("poll-strip-state");
 

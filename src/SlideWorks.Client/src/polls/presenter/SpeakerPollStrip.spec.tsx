@@ -113,6 +113,9 @@ for (const size of SIZES) {
     await expect(page.getByTestId(STRIP.strip)).toHaveCount(0);
 
     firstRead.release();
+    await expect(page.getByTestId(STRIP.fold)).toHaveAttribute('aria-expanded', 'false');
+    await expectNavIntact(page, before, size.height, 'folded');
+    await page.getByTestId(STRIP.fold).click();
     const state = page.getByTestId(STRIP.state);
     await expect(state).toHaveText('Draft');
     await expectNavIntact(page, before, size.height, 'in draft');

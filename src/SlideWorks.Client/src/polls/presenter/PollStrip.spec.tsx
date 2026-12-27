@@ -2,7 +2,9 @@ import { test, expect } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
 import { pollControlView } from '../../test-support/fixtures/pollStates';
 import type { PollControlView } from '../types';
+import { PRESENTER_CLOCK_TEST_IDS } from '../../time/testIds';
 import { POLL_STRIP_TEST_IDS as IDS } from '../testIds';
+import { StripRow } from '../../remote/speaker/StripFold';
 import { PollControlFixture } from './PollControlFixture';
 import { PollStrip } from './PollStrip';
 import type { PollAction } from './usePollControl';
@@ -25,6 +27,12 @@ const strip = (
 // Room above the strip for an error laid over it.
 const room = (node: React.JSX.Element) => <div style={{ marginTop: 200 }}>{node}</div>;
 
+// The strip starts folded to one line. Its controls are tested open; an error has already opened it.
+async function unfold(page: Page) {
+  const fold = page.getByTestId(IDS.fold);
+  if ((await fold.getAttribute('aria-expanded')) === 'false') await fold.click();
+}
+
 // Exactly these controls are on the page, in no other phase's company.
 async function expectControls(page: Page, shown: string[]) {
   for (const id of ALL) await expect(page.getByTestId(id)).toHaveCount(shown.includes(id) ? 1 : 0);
@@ -44,6 +52,7 @@ test('an open poll shows its state, the count and the rate, with Close and Revea
   page,
 }) => {
   await mount(strip(pollControlView('open', { answered: 38, joined: 41, roomSeesCounts: false })));
+  await unfold(page);
   await expect(page.getByTestId(IDS.state)).toHaveText('Open');
   await expect(page.getByTestId(IDS.answered)).toHaveText('38');
   await expect(page.getByTestId(IDS.strip)).toContainText('38 answers');
@@ -56,6 +65,7 @@ test('Reveal is offered only while the room does not already see the counts', as
   page,
 }) => {
   const component = await mount(strip(pollControlView('open', { roomSeesCounts: false })));
+  await unfold(page);
   await expect(page.getByTestId(IDS.reveal)).toBeVisible();
   await component.update(strip(pollControlView('open', { roomSeesCounts: true })));
   await expectControls(page, [IDS.close]);
@@ -63,6 +73,7 @@ test('Reveal is offered only while the room does not already see the counts', as
 
 test('a draft poll shows Open alone, with the count at zero', async ({ mount, page }) => {
   await mount(strip(pollControlView('draft')));
+  await unfold(page);
   await expect(page.getByTestId(IDS.state)).toHaveText('Draft');
   await expect(page.getByTestId(IDS.answered)).toHaveText('0');
   await expectControls(page, [IDS.open]);
@@ -76,6 +87,7 @@ test('a closed poll with a correct answer shows Show answer and New round, and n
   closed.settings.correct = 2;
   closed.answerShown = false;
   const component = await mount(strip(closed));
+  await unfold(page);
   await expect(page.getByTestId(IDS.state)).toHaveText('Closed');
   await expectControls(page, [IDS.showAnswer, IDS.newRound]);
 
@@ -91,6 +103,7 @@ test('with nobody joined the strip shows no percentage, never NaN or Infinity', 
   page,
 }) => {
   await mount(strip(pollControlView('open', { answered: 0, joined: 0 })));
+  await unfold(page);
   await expect(page.getByTestId(IDS.answered)).toHaveText('0');
   await expect(page.getByTestId(IDS.rate)).toHaveCount(0);
   await expect(page.getByTestId(IDS.strip)).not.toContainText(/NaN|Infinity|%/);
@@ -98,6 +111,7 @@ test('with nobody joined the strip shows no percentage, never NaN or Infinity', 
 
 test('a single answer reads "1 answer"', async ({ mount, page }) => {
   await mount(strip(pollControlView('open', { answered: 1, joined: 4 })));
+  await unfold(page);
   await expect(page.getByTestId(IDS.strip)).toContainText('1 answer');
   await expect(page.getByTestId(IDS.strip)).not.toContainText('1 answers');
   await expect(page.getByTestId(IDS.rate)).toHaveText('25% of 4');
@@ -118,6 +132,7 @@ test('every button names the question and sends its own action', async ({ mount,
   closed.settings.correct = 1;
   closed.answerShown = false;
   const component = await mount(strip(pollControlView('draft'), { onAction }));
+  await unfold(page);
   const states = [
     pollControlView('draft'),
     pollControlView('open', { roomSeesCounts: false }),
@@ -149,6 +164,7 @@ test('at 360 px every button is at least 48 px tall and wide, and nothing scroll
   const component = await mount(
     strip(closed, { error: 'Another poll is open on a different slide.' }),
   );
+  await unfold(page);
   const states = [
     pollControlView('draft'),
     pollControlView('open', { roomSeesCounts: false, answered: 1234, joined: 1234 }),
@@ -177,6 +193,7 @@ test('Open, Close and New round sit in columns that never overlap Close', async 
 }) => {
   await page.setViewportSize({ width: 360, height: 640 });
   const component = await mount(strip(pollControlView('open', { roomSeesCounts: false })));
+  await unfold(page);
   const close = (await page.getByTestId(IDS.close).boundingBox())!;
   const reveal = (await page.getByTestId(IDS.reveal).boundingBox())!;
   await component.update(strip(pollControlView('closed')));
@@ -192,6 +209,7 @@ test('a double tap on Open sends one open and nothing else', async ({ mount, pag
   await page.clock.install();
   const actions: PollAction[] = [];
   await mount(strip(pollControlView('draft'), { onAction: (a) => void actions.push(a) }));
+  await unfold(page);
   await page.clock.runFor(600);
   await page.getByTestId(IDS.open).dblclick();
   expect(actions).toEqual(['open']);
@@ -206,6 +224,7 @@ test('a tap where Open was, right after the poll opens, does nothing; after the 
   const actions: PollAction[] = [];
   const onAction = (a: PollAction) => void actions.push(a);
   const component = await mount(strip(pollControlView('draft'), { onAction }));
+  await unfold(page);
   await page.clock.runFor(600);
   const open = (await page.getByTestId(IDS.open).boundingBox())!;
   await page.getByTestId(IDS.open).click();
@@ -226,6 +245,7 @@ test('a tap where Open was, right after the poll opens, does nothing; after the 
 test('the guard does not draw the buttons disabled', async ({ mount, page }) => {
   await page.clock.install();
   const component = await mount(strip(pollControlView('draft')));
+  await unfold(page);
   await page.clock.runFor(600);
   await component.update(strip(pollControlView('open', { roomSeesCounts: false })));
   await expect(page.getByTestId(IDS.close)).toBeEnabled();
@@ -234,6 +254,7 @@ test('the guard does not draw the buttons disabled', async ({ mount, page }) => 
 
 test('the rate never shows above 100%, and the real numbers stay', async ({ mount, page }) => {
   await mount(strip(pollControlView('open', { answered: 45, joined: 40 })));
+  await unfold(page);
   await expect(page.getByTestId(IDS.rate)).toHaveText('100% of 40');
   await expect(page.getByTestId(IDS.answered)).toHaveText('45');
 });
@@ -243,6 +264,7 @@ test('the strip is named with its state and question, so a screen reader hears t
   page,
 }) => {
   const component = await mount(strip(pollControlView('open')));
+  await unfold(page);
   await expect(page.getByTestId(IDS.strip)).toHaveAccessibleName(`Poll, open: ${QUESTION}`);
   await component.update(strip(pollControlView('closed')));
   await expect(page.getByTestId(IDS.strip)).toHaveAccessibleName(`Poll, closed: ${QUESTION}`);
@@ -253,6 +275,7 @@ test('the answer count is announced politely, once at first and then calmly', as
   page,
 }) => {
   const component = await mount(strip(pollControlView('open', { answered: 10, joined: 40 })));
+  await unfold(page);
   const region = page.getByTestId(IDS.strip).getByRole('status');
   await expect(region).toHaveAttribute('aria-live', 'polite');
   await expect(region).toHaveText('10 answers');
@@ -273,6 +296,7 @@ test('focus that left the strip is not pulled back by a later phase change', asy
       {strip(pollControlView('open'))}
     </>,
   );
+  await unfold(page);
   await page.getByTestId(IDS.close).focus();
   await page.getByTestId('elsewhere').click();
   await component.update(
@@ -289,6 +313,7 @@ test('focus that left the strip is not pulled back by a later phase change', asy
 
 test('a failed call shows its message as given, announced', async ({ mount, page }) => {
   const component = await mount(strip(pollControlView('open')));
+  await unfold(page);
   await expect(page.getByTestId(IDS.error)).toHaveCount(0);
   await component.update(strip(pollControlView('open'), { error: 'The poll is already closed.' }));
   await expect(page.getByTestId(IDS.error)).toHaveText('The poll is already closed.');
@@ -303,6 +328,7 @@ test('an error is laid over the preview above the strip: the strip keeps its hei
   const component = await mount(
     <div style={{ marginTop: 300 }}>{strip(pollControlView('open'))}</div>,
   );
+  await unfold(page);
   const before = (await page.getByTestId(IDS.strip).boundingBox())!;
   await component.update(
     <div style={{ marginTop: 300 }}>
@@ -328,6 +354,7 @@ test('a dismissed error shows again when the same one arrives after the error cl
 }) => {
   const message = "Couldn't load this slide's poll. Check your connection.";
   const component = await mount(room(strip(pollControlView('open'), { error: message })));
+  await unfold(page);
   await page.getByRole('button', { name: 'Dismiss this message' }).click();
   await expect(page.getByTestId(IDS.error)).toHaveCount(0);
 
@@ -342,6 +369,7 @@ test('dismissing the error from the keyboard leaves focus on the strip', async (
   page,
 }) => {
   await mount(strip(pollControlView('open'), { error: 'The poll had already moved on.' }));
+  await unfold(page);
   await page.getByRole('button', { name: 'Dismiss this message' }).focus();
   await page.keyboard.press('Enter');
   await expect(page.getByTestId(IDS.error)).toHaveCount(0);
@@ -350,6 +378,7 @@ test('dismissing the error from the keyboard leaves focus on the strip', async (
 
 test('a count that changes leaves focus on the button', async ({ mount, page }) => {
   const component = await mount(strip(pollControlView('open', { answered: 10, joined: 40 })));
+  await unfold(page);
   await page.getByTestId(IDS.close).focus();
   await component.update(strip(pollControlView('open', { answered: 11, joined: 40 })));
   await expect(page.getByTestId(IDS.answered)).toHaveText('11');
@@ -361,6 +390,7 @@ test('when the button under the thumb goes away with the phase, focus moves to t
   page,
 }) => {
   const component = await mount(strip(pollControlView('open')));
+  await unfold(page);
   await page.getByTestId(IDS.close).focus();
   await component.update(strip(pollControlView('closed')));
   await expect(page.getByTestId(IDS.close)).toHaveCount(0);
@@ -380,6 +410,7 @@ test('in forced-colors mode every state and button gets a 2 px edge, and differs
     [closed, 'Closed', [IDS.showAnswer, IDS.newRound]],
   ];
   const component = await mount(strip(states[0][0]));
+  await unfold(page);
   const edges = (id: string) =>
     page.getByTestId(id).evaluate((el) => {
       const style = getComputedStyle(el);
@@ -407,4 +438,130 @@ test('in forced-colors mode every state and button gets a 2 px edge, and differs
     }
   }
   expect([...seen.keys()].sort()).toEqual(['Close', 'New round', 'Open', 'Reveal', 'Show answer']);
+});
+
+// The line the strip folds to (C5).
+
+const oneLine = async (page: Page) => {
+  // The line itself, and the strip's 1 px border round it.
+  expect((await page.getByTestId(IDS.fold).boundingBox())!.height).toBe(44);
+  expect((await page.getByTestId(IDS.strip).boundingBox())!.height).toBeLessThanOrEqual(46);
+};
+
+test('PollStrip_WhenAPollIsOpen_ShouldStartAsOneLineWithTheCount', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  const component = await mount(strip(pollControlView('open', { answered: 12 })));
+  const fold = page.getByTestId(IDS.fold);
+
+  await expect(fold).toHaveText('Poll open · 12 answers');
+  await expect(fold).toHaveAccessibleName('Poll open · 12 answers');
+  await expect(fold).toHaveAttribute('aria-expanded', 'false');
+  await oneLine(page);
+  await expectControls(page, []);
+  await expect(page.getByTestId(IDS.state)).toHaveCount(0);
+
+  await component.update(strip(pollControlView('closed', { answered: 1 })));
+  await expect(fold).toHaveText('Poll closed · 1 answer');
+});
+
+test('PollStrip_WhenTheRoundHasATimeLimit_ShouldEndTheLineWithTheTimeLeft', async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const clock = { closesAt: 42_000, limitMs: 60_000, now: 0, receivedAt: 0 };
+  await page.clock.install({ time: 0 });
+  // The remote's row with a second strip, as with questions open.
+  await mount(
+    <StripRow disabled={false}>
+      {strip({ ...pollControlView('open', { answered: 12 }), clock })}
+      <div className="strip-fold min-w-0 grow basis-[8.5rem]" />
+    </StripRow>,
+  );
+  const fold = page.getByTestId(IDS.fold);
+
+  await expect(fold).toHaveText(/^Poll open · 12 answers · \d+ s left$/);
+  await expect(fold).toHaveAccessibleName(/^Poll open · 12 answers · \d+ s left$/);
+  await expect(page.getByTestId(PRESENTER_CLOCK_TEST_IDS.left)).toHaveCount(1);
+  await page.evaluate(() => document.fonts.ready);
+  await oneLine(page);
+});
+
+test('PollStrip_WhenUnfolded_ShouldShowCloseAndRevealUnderTheLine', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await mount(strip(pollControlView('open', { roomSeesCounts: false })));
+  const fold = page.getByTestId(IDS.fold);
+  const before = (await fold.boundingBox())!;
+
+  await fold.click();
+
+  await expect(fold).toHaveAttribute('aria-expanded', 'true');
+  await expectControls(page, [IDS.close, IDS.reveal]);
+  const after = (await fold.boundingBox())!;
+  expect(after.y).toBe(before.y);
+  for (const id of [IDS.close, IDS.reveal])
+    expect((await page.getByTestId(id).boundingBox())!.y).toBeGreaterThanOrEqual(
+      after.y + after.height,
+    );
+
+  await fold.click();
+  await expectControls(page, []);
+});
+
+test('PollStrip_WhenACallIsRefused_ShouldOpenAndSayWhy', async ({ mount, page }) => {
+  const error = 'The poll had already moved on.';
+  const component = await mount(room(strip(pollControlView('open'))));
+  await expectControls(page, []);
+
+  await component.update(room(strip(pollControlView('open'), { error })));
+
+  await expect(page.getByTestId(IDS.error)).toHaveText(error);
+  await expect(page.getByTestId(IDS.fold)).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByTestId(IDS.close)).toBeVisible();
+
+  // The speaker may fold it again while the message still shows.
+  await page.getByTestId(IDS.fold).click();
+  await expectControls(page, []);
+  await expect(page.getByTestId(IDS.error)).toBeVisible();
+});
+
+test('PollStrip_WhenTheSlideChanges_ShouldKeepTheSpeakersChoice', async ({ mount, page }) => {
+  const component = await mount(strip(pollControlView('open')));
+  const fold = page.getByTestId(IDS.fold);
+  await fold.click();
+
+  await component.update(strip(null));
+  await expect(page.getByTestId(IDS.strip)).toHaveCount(0);
+  await component.update(strip(pollControlView('draft', { slide: 9 })));
+  await expect(fold).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByTestId(IDS.open)).toBeVisible();
+
+  await fold.click();
+  await component.update(strip(null));
+  await component.update(strip(pollControlView('open', { slide: 11 })));
+  await expect(fold).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('PollStrip_WhenFoldedWithTheFocusInside_ShouldMoveItToTheFoldButton', async ({
+  mount,
+  page,
+}) => {
+  const component = await mount(strip(pollControlView('open')));
+  const fold = page.getByTestId(IDS.fold);
+  await fold.click();
+  await page.getByTestId(IDS.close).focus();
+
+  // A tap that leaves the focus where it was.
+  await fold.evaluate((el: HTMLElement) => el.click());
+
+  await expect(page.getByTestId(IDS.close)).toHaveCount(0);
+  await expect(fold).toBeFocused();
+
+  // A phase change while folded moves no focus, nor does the next poll's strip.
+  await component.update(strip(pollControlView('closed')));
+  await expect(fold).toBeFocused();
+  await component.update(strip(null));
+  await component.update(strip(pollControlView('open', { slide: 9 })));
+  await expect(fold).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.locator('body')).toBeFocused();
 });

@@ -23,6 +23,9 @@ test("uses the question's words on the phone remote", async ({ mount, page }) =>
   const open = questionControlView('scales', { roomSeesCounts: false });
   const view = await mount(strip(open));
   const root = page.getByTestId(IDS.strip);
+  const fold = page.getByTestId(IDS.fold);
+  await expect(fold).toHaveText('Question open · 38 answers');
+  await fold.click();
 
   await expect(root).toHaveAccessibleName(`Question, open: ${QUESTION}`);
   await expect(page.getByTestId(IDS.close)).toHaveAccessibleName(`Close question: ${QUESTION}`);

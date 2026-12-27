@@ -181,6 +181,7 @@ test('offers no answer for a guess without a real number', async ({ mount, page 
   await page.keyboard.press('a');
 
   await view.update(live('strip'));
+  await page.getByTestId(STRIP.fold).click();
   await expect(page.getByTestId(STRIP.newRound)).toBeVisible();
   await expect(page.getByTestId(STRIP.showAnswer)).toHaveCount(0);
   expect(api.calls.map(({ call }) => call)).not.toContain('showAnswer');
@@ -189,6 +190,7 @@ test('offers no answer for a guess without a real number', async ({ mount, page 
 test('offers it when the real number is 0', async ({ mount, page }) => {
   const api = await stubLive(page, guess(0, 'closed'));
   const view = await mount(live('strip'));
+  await page.getByTestId(STRIP.fold).click();
 
   await expect(page.getByTestId(STRIP.showAnswer)).toHaveText('Show the answer');
   await view.update(live('panel'));
@@ -266,6 +268,7 @@ test('keeps the real number off the phone remote', async ({ mount, page }) => {
   );
   const view = await mount(<div>{strip(guess(48213))}</div>);
   const root = page.getByTestId(STRIP.strip);
+  await page.getByTestId(STRIP.fold).click();
 
   for (const [phase, button] of [
     ['open', STRIP.close],

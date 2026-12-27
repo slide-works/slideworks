@@ -1,5 +1,6 @@
 import type { OpenResponsePhase } from '../types';
-import { TimeLeft } from '../../time/presenter/TimeLeft';
+import { StripLine, timedStripClass } from '../../polls/presenter/PollStrip';
+import { useStripFold } from '../../remote/speaker/StripFold';
 import { PRESENTER_CLOCK_TEST_IDS } from '../../time/testIds';
 import { OPEN_PRESENTER_IDS as IDS } from './testIds';
 import { useKeptFocus } from './useKeptFocus';
@@ -14,16 +15,25 @@ const PHASE: Readonly<Record<OpenResponsePhase, string>> = {
 const BUTTON =
   'grid min-h-12 min-w-11 place-items-center rounded-[9px] border px-2 text-center text-xs leading-tight font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-300 aria-disabled:opacity-60 forced-colors:border-2';
 
-// The open-response strip on the presenter's phone, beside the poll strip. The same controls as the panel, with no keys.
+// The open-response strip on the presenter's phone, beside the poll strip. It folds to one line with the state and the
+// guest count; open, it has the same controls as the panel, with no keys.
 // Nothing, and no space, on a slide that is not a word cloud or open text.
 export function SpeakerOpenStrip({ deckId }: { deckId: string }) {
   const value = useOpenResponsePanel(deckId);
   const { control, error } = value;
   const { root, busy, run } = useKeptFocus(control?.phase);
+  const { open, toggle, rootClass } = useStripFold({ forceOpen: error !== null });
 
   if (control === null && error === null) return null;
 
   const name = control?.kind === 'open-text' ? 'Open text' : 'Word cloud';
+
+  const toggleFold = () => {
+    // Folding takes the controls away: focus inside the strip goes to the line, not to the page.
+    if (open && root.current?.contains(document.activeElement))
+      root.current.querySelector<HTMLElement>('[aria-expanded]')?.focus();
+    toggle();
+  };
 
   return (
     <section
@@ -31,21 +41,29 @@ export function SpeakerOpenStrip({ deckId }: { deckId: string }) {
       tabIndex={-1}
       data-testid={IDS.strip}
       aria-label={control ? `${name}, ${control.phase}` : name}
-      className="mx-4 mt-2 grid gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2 outline-none"
+      className={`${rootClass}${timedStripClass(!!control?.clock, open)} grid grid-cols-1 content-start rounded-xl border border-white/10 bg-white/5 outline-none`}
     >
       {control !== null && (
-        <>
-          <p className={`flex items-baseline gap-2 text-sm ${control.clock ? 'flex-wrap' : ''}`}>
+        <StripLine
+          testId={IDS.fold}
+          summary={`Answers ${control.phase} · ${control.guests} ${control.guests === 1 ? 'guest' : 'guests'}`}
+          clock={control.clock}
+          open={open}
+          onToggle={toggleFold}
+        />
+      )}
+      {control !== null && open && (
+        <div className="grid grid-cols-1 gap-2 px-3 pb-2">
+          <p className="flex flex-wrap items-baseline gap-2 text-sm">
             <span data-testid={IDS.phase}>{PHASE[control.phase]}</span>
-            {control.clock && <TimeLeft clock={control.clock} />}
             <span data-testid={IDS.guests} className="text-slate-400">
               {control.guests === 1 ? '1 guest submitted' : `${control.guests} guests submitted`}
             </span>
           </p>
-          <ul aria-label="Entries" className="grid gap-1">
+          <ul aria-label="Entries" className="grid grid-cols-1 gap-1">
             {control.entries.map((entry) => (
               <li key={entry.number} data-entry-number={entry.number} className="flex gap-2">
-                <span className="min-w-0 flex-1 truncate text-sm">
+                <span className="min-w-0 flex-1 text-sm wrap-anywhere">
                   {entry.text}
                   {entry.hidden ? ' · Hidden' : ''}
                 </span>
@@ -117,10 +135,10 @@ export function SpeakerOpenStrip({ deckId }: { deckId: string }) {
               </button>
             )}
           </div>
-        </>
+        </div>
       )}
       {error !== null && (
-        <p data-testid={IDS.error} role="alert" className="text-sm text-red-300">
+        <p data-testid={IDS.error} role="alert" className="px-3 pb-2 text-sm text-red-300">
           {error}
         </p>
       )}

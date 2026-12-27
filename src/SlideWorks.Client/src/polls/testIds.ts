@@ -144,6 +144,7 @@ export const pollPanelHistoryRoundTestId = (round: number) => `poll-panel-histor
 // The poll strip on the presenter's phone remote (polls/presenter/PollStrip).
 export const POLL_STRIP_TEST_IDS = {
   strip: 'poll-strip',
+  fold: 'poll-strip-fold',
   state: 'poll-strip-state',
   answered: 'poll-strip-answered',
   // "93% of 41"

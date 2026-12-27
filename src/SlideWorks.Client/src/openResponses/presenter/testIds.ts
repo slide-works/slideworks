@@ -2,6 +2,7 @@
 export const OPEN_PRESENTER_IDS = {
   panel: 'open-response-panel',
   strip: 'open-response-strip',
+  fold: 'open-strip-fold',
   phase: 'open-response-phase',
   guests: 'open-response-guests',
   open: 'open-response-open',

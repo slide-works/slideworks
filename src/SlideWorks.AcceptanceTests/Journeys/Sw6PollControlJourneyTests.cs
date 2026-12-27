@@ -339,6 +339,7 @@ public partial class Sw6PollControlJourneyTests : AcceptanceTest
         await speaker.Next.ClickAsync();
         await Expect(speaker.Count).ToHaveTextAsync($"{POLL_SLIDE} / {SLIDES}");
         await Expect(presenter.Count).ToHaveTextAsync($"{POLL_SLIDE} / {SLIDES}");
+        await strip.UnfoldAsync();
         await Expect(strip.State).ToHaveTextAsync("Open");
         await Expect(strip.Answered).ToHaveTextAsync("0");
         await Expect(strip.Open).ToHaveCountAsync(0);

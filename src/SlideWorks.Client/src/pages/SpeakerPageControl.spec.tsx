@@ -163,7 +163,7 @@ test('SpeakerPage_WhenAnotherPhoneHoldsControl_ShouldDisableEveryMutatingControl
   await stubPollControlApi(page, deckId, { polls: [pollControlView('draft', { slide: 9 })] });
   await mount(<AppRoutes />, route);
   await live(page);
-  await expect(page.getByTestId(POLL.open)).toBeEnabled();
+  await expect(page.getByTestId(POLL.fold)).toBeEnabled();
 
   hub.pushPresentationControl({ ...presentationControl(), deckId });
 
@@ -175,7 +175,7 @@ test('SpeakerPage_WhenAnotherPhoneHoldsControl_ShouldDisableEveryMutatingControl
     'speaker-slides',
     'speaker-skip',
     'speaker-blackout',
-    POLL.open,
+    POLL.fold,
   ]) {
     await expect(page.getByTestId(id), id).toBeDisabled();
   }
