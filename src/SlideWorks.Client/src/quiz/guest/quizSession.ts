@@ -114,7 +114,7 @@ export class QuizSession {
   // The last read was refused because the server doesn't know this talk or this guest.
   private refused = false;
   private cancelRead: (() => void) | null = null;
-  // The round of the PUT that is out.
+  // The round of the PUT that is out: a reply for another is from a forgotten one.
   private out: string | null = null;
   private failures = 0;
   private cancelRetry: (() => void) | null = null;
@@ -377,9 +377,11 @@ export class QuizSession {
   }
 
   private put() {
-    const tap = this.tap!;
+    // While it says 'sending', nothing sends it a second time.
+    const tap: QuizTap = { ...this.tap!, send: 'sending' };
     const { round, pick } = tap;
-    if (this.out === round) return;
+    this.tap = tap;
+    this.publish();
     this.dropRetry();
     this.out = round;
     this.calls.answer(this.code, { round, picks: [pick], revision: 0 }, this.language).then(

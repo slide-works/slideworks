@@ -132,6 +132,9 @@ describe('QuizSession', () => {
     expect(quiz.calls.answer).not.toHaveBeenCalled();
 
     quiz.session.follow(activity('open'), 'live');
+    expect(quiz.view().tap?.send).toBe('sending');
+    // The connection flaps while that one is on its way.
+    quiz.session.follow(activity('open'), 'reconnecting');
     quiz.session.follow(activity('open'), 'live');
     await quiz.runWaits();
     expect(quiz.calls.answer).toHaveBeenCalledTimes(1);
