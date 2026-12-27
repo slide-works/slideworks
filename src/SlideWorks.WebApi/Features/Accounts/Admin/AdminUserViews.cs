@@ -5,14 +5,17 @@ using SlideWorks.WebApi.Infrastructure.Identity;
 
 namespace SlideWorks.WebApi.Features.Accounts.Admin;
 
-// Builds the admin-users screen (S5) from IUserAccounts, in its list order, with labels formatted by IDisplayDates.
+// Builds one page of the admin-users screen (S5) from IUserAccounts, in its list order, with labels formatted by IDisplayDates.
 [RegisterPerRequest]
 public class AdminUserViews(IUserAccounts accounts, ICurrentActor actor, IDisplayDates dates, IAvatars avatars)
 {
-    public async Task<AdminUsersView> BuildAsync()
+    private const int PAGE_SIZE = 50;
+
+    public async Task<AdminUsersView> BuildAsync(AdminUsersQuery query)
     {
-        var users = await accounts.ListAsync();
-        var names = users.ToDictionary(u => u.Id, u => u.Name);
+        var page = await accounts.PageAsync(query.Q, query.Page, PAGE_SIZE);
+        var users = page.Users;
+        var names = await accounts.NamesAsync(users.Select(u => u.AccessChangedBy).OfType<Guid>().Distinct().ToList());
         var rows = users.Select(u => new AdminUserRow(
             u.Id,
             u.Name,
@@ -27,7 +30,10 @@ public class AdminUserViews(IUserAccounts accounts, ICurrentActor actor, IDispla
             u.AccessChangedBy is { } by && names.TryGetValue(by, out var name) ? name : null)).ToList();
         return new AdminUsersView(
             rows,
-            PendingCount: users.Count(u => u.Access == UserAccess.Pending),
-            AdminCount: users.Count(u => u.IsAdmin));
+            PendingCount: await accounts.PendingCountAsync(),
+            AdminCount: await accounts.AdminCountAsync(),
+            page.Total,
+            page.Page,
+            PAGE_SIZE);
     }
 }

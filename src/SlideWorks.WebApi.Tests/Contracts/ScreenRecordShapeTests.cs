@@ -283,7 +283,13 @@ public class ScreenRecordShapeTests : ApiTestFixture
                 row.GetProperty("changedLabel").GetString(),
                 row.GetProperty("changedBy").GetString()))
             .ToList();
-        var view = new AdminUsersView(users, example.GetProperty("pendingCount").GetInt32(), example.GetProperty("adminCount").GetInt32());
+        var view = new AdminUsersView(
+            users,
+            example.GetProperty("pendingCount").GetInt32(),
+            example.GetProperty("adminCount").GetInt32(),
+            example.GetProperty("total").GetInt32(),
+            example.GetProperty("page").GetInt32(),
+            example.GetProperty("pageSize").GetInt32());
         var json = Serialise(view);
 
         JsonShape.AssertMatches(json, "admin-users.json", ScreenShapes.AdminUsers);
