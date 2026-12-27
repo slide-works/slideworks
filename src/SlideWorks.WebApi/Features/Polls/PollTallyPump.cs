@@ -14,7 +14,11 @@ namespace SlideWorks.WebApi.Features.Polls;
 // publishes a poll event itself: PollPublisher does. TimeProvider drives the half second, so tests step it with a fake
 // clock. On stop it
 // drops its subscription and timers and waits for publishes already running.
-[RegisterSingleton(For = typeof(IHostedService))]
+//
+// A quiz's rounds are pumped too (SW-11 C10): the publisher sends only the presenter's view of one. IQuizChanges marks the
+// same windows through Mark. One instance is PollTallyPump and the hosted service, through the seam.
+[RegisterSingleton(Concrete = true)]
+[RegisterSingleton(For = typeof(IHostedService), Factory = typeof(HostedSeam))]
 public sealed class PollTallyPump(
     IPollTallies tallies,
     IPollPublisher publisher,
@@ -72,28 +76,36 @@ public sealed class PollTallyPump(
         }
     }
 
-    // Marks the slide dirty. A deck with an open window is published when that window's half second passes; a deck with
-    // none is published at once, on the thread pool rather than inside the writer's call. A Q&A round's change is not a
-    // poll's: SW-9's own pump publishes it, so it is left alone here.
+    // A Q&A round's change is not a poll's: SW-9's own pump publishes it, so it is left alone here.
     private Task OnChangedAsync(PollRoundRef round)
+    {
+        if (round.Kind is PollKind.Slide or PollKind.Quiz)
+        {
+            Mark(round.DeckId, round.Slide!.Value);
+        }
+        return Task.CompletedTask;
+    }
+
+    // Marks the slide dirty. A deck with an open window is published when that window's half second passes; a deck with
+    // none is published at once, on the thread pool rather than inside the caller's call. It never throws.
+    public void Mark(string deckId, int slide)
     {
         lock (_gate)
         {
-            if (_stopped || round.Kind != PollKind.Slide)
+            if (_stopped)
             {
-                return Task.CompletedTask;
+                return;
             }
-            if (_windows.TryGetValue(round.DeckId, out var window))
+            if (_windows.TryGetValue(deckId, out var window))
             {
-                window.Mark(round.Slide!.Value);
-                return Task.CompletedTask;
+                window.Mark(slide);
+                return;
             }
             window = new DeckWindow();
-            window.Mark(round.Slide!.Value);
-            _windows[round.DeckId] = window;
+            window.Mark(slide);
+            _windows[deckId] = window;
         }
-        Track(Task.Run(() => RunAsync(round.DeckId)));
-        return Task.CompletedTask;
+        Track(Task.Run(() => RunAsync(deckId)));
     }
 
     // The window's half second has passed: publish what changed in it, or close the window when nothing did.
@@ -182,6 +194,12 @@ public sealed class PollTallyPump(
             _running.RemoveWhere(t => t.IsCompleted);
             _running.Add(pumping);
         }
+    }
+
+    // Resolves the hosted service to the same instance.
+    public sealed class HostedSeam : IComponentFactory<IHostedService>
+    {
+        public IHostedService Build(IComponentResolver c) => c.Resolve<PollTallyPump>();
     }
 
     // A deck's half-second window: the slides changed since its last publish, when that publish started, and the timer

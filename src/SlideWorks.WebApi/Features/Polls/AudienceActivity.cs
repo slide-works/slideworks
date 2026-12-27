@@ -5,6 +5,7 @@ using SlideWorks.Core.Polls.Questions;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Polls.Contracts;
 using SlideWorks.WebApi.Features.Polls.Data;
+using SlideWorks.WebApi.Features.Quiz;
 using SlideWorks.WebApi.Features.Translations;
 using SlideWorks.WebApi.Realtime;
 using SlideWorks.WebApi.Realtime.Presenting;
@@ -22,7 +23,7 @@ namespace SlideWorks.WebApi.Features.Polls;
 // The feed calls it under its per-deck gate on every compose, so it only reads, with indexed reads, and never publishes.
 // Per request, because it uses the database.
 [RegisterPerRequest(For = typeof(IAudienceActivity))]
-public class AudienceActivity(AppDbContext db, IAudienceSessions sessions, IPresentations presentations, PollReader reader, GuestSlideLanguage languages, IDeckTranslations deckTranslations, ClosedRounds closedRounds, TimeProvider clock) : IAudienceActivity
+public class AudienceActivity(AppDbContext db, IAudienceSessions sessions, IPresentations presentations, PollReader reader, GuestSlideLanguage languages, IDeckTranslations deckTranslations, ClosedRounds closedRounds, TimeProvider clock, IQuizViews quizzes) : IAudienceActivity
 {
     public async Task<PollActivity?> ForDeckAsync(string deckId, string? language)
         => await sessions.ForDeckAsync(deckId) is { Phase: AudiencePhase.Live, SessionId: { } session }
@@ -36,10 +37,14 @@ public class AudienceActivity(AppDbContext db, IAudienceSessions sessions, IPres
 
     private async Task<PollActivity?> BuildAsync(string deckId, Guid session, string? language)
     {
-        if (await presentations.GetAsync(deckId) is not { } presentation || await ShownAsync(deckId, presentation.Slide) is not { } shown
-            || await reader.SlideAsync(deckId, shown) is not { } found)
+        if (await presentations.GetAsync(deckId) is not { } presentation || await ShownAsync(deckId, presentation.Slide) is not { } shown)
         {
             return null;
+        }
+        if (await reader.SlideAsync(deckId, shown) is not { } found)
+        {
+            // A quiz has its own activity (SW-11 C10); null for every other slide.
+            return await quizzes.ActivityAsync(deckId, session, shown, language);
         }
         var (slide, settings) = found;
         var translationSettings = await deckTranslations.ForDeckAsync(deckId);

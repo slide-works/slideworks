@@ -6,6 +6,7 @@ using SlideWorks.Core.Polls.Questions;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Polls.Contracts;
 using SlideWorks.WebApi.Features.Polls.Data;
+using SlideWorks.WebApi.Features.Quiz;
 using SlideWorks.WebApi.Features.Slides;
 using SlideWorks.WebApi.Realtime;
 using SlideWorks.WebApi.Realtime.LiveState;
@@ -20,7 +21,7 @@ namespace SlideWorks.WebApi.Features.Polls;
 // history: the slide is a draft of the next round (C4). Seq is taken before the first read, so a view never outranks the
 // event of a change its reads did not see. Seq comes from the poll ILiveSeq scope. Per request, because it uses the database.
 [RegisterPerRequest]
-public class PollReader(AppDbContext db, PollRows rows, IAudienceSessions sessions, IAudienceRoster roster, IPollTallies tallies, ILiveSeq seq, TimeProvider clock)
+public class PollReader(AppDbContext db, PollRows rows, IAudienceSessions sessions, IAudienceRoster roster, IPollTallies tallies, ILiveSeq seq, TimeProvider clock, IQuizViews quizzes)
 {
     public async Task<PollControlView?> ControlAsync(string deckId, int slide)
     {
@@ -28,7 +29,8 @@ public class PollReader(AppDbContext db, PollRows rows, IAudienceSessions sessio
         var stamp = await seq.NextAsync(LiveScopes.POLL);
         if (await SlideAsync(deckId, slide) is not { } found)
         {
-            return null;
+            // A quiz has its own view; null for every other slide.
+            return await quizzes.ControlAsync(deckId, slide);
         }
         var (row, settings) = found;
         var (question, options) = ContentOf(row.Layout, row.SlotsJson);

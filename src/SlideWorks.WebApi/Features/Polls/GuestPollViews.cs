@@ -71,6 +71,11 @@ public class GuestPollViews(AppDbContext db, IAudienceSessions sessions, IAudien
         {
             return new GuestPollView(activity, null, null, false);
         }
+        // A quiz (SW-11 C10): no tally ever reaches a phone, only the guest's own answer.
+        if (activity.Quiz is not null)
+        {
+            return new GuestPollView(activity, await MineAsync(roundId, guestId), null, false);
+        }
         var closed = round.ClosedAt is not null;
         var facts = round.ClosedAt is { } closedAt ? await closedRounds.ReadAsync(roundId, closedAt) : null;
         if (closed && facts is null)

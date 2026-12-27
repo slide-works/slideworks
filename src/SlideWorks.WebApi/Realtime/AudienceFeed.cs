@@ -284,6 +284,12 @@ public sealed class AudienceFeed : IDisposable
     {
         var settings = live.Snapshot.Settings;
         var (current, fallbackLines) = Project(live.Snapshot, live.Presentation, language);
+        // After the language merge (SW-11 C10): a phone gets of a quiz's slots only what it may know. Every state a guest
+        // is sent or reads is composed here.
+        if (current is not null)
+        {
+            current = await services.GetRequiredService<IQuizViews>().SlotsForGuestsAsync(deckId, current);
+        }
         var state = new AudienceState(
             deckId,
             seq,

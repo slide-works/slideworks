@@ -13,6 +13,7 @@ namespace SlideWorks.WebApi.Features.Polls;
 // - pollTally for the results group, always with counts, while an "afterAnswer" round is open.
 // A question (SW-10 C5) goes the same way, with its results in the presenter's view and, in a tally, Room in place of
 // Counts: its numbers, or null wherever a poll's counts would be left out.
+// A quiz (SW-11 C10) publishes only the presenter's view.
 // A slide that runs no rounds publishes nothing, and a draft publishes only the presenter's view. While the round is open,
 // Answered and Counts come from IPollTallies; once it is closed they are the view's own, its Final snapshot, and the tally is
 // not read. Each event carries its Target or its type; which hub group gets it is AudienceEventsRelay's job.
@@ -42,6 +43,12 @@ public sealed class PollPublisher(IServiceScopeFactory scopes, IPollTallies tall
         }
         if (control is null)
         {
+            return;
+        }
+        // A quiz (SW-11 C10): its view stamped its own seq, and the room is sent no tally.
+        if (control.Quiz is not null)
+        {
+            await events.PublishDeliveredAsync(new PollControl(deckId, ActivityClocks.Restamp(control, clock.GetUtcNow())));
             return;
         }
         if (control.Phase == PollPhase.Draft || control.Round is not { } round)
