@@ -26,7 +26,9 @@ export function QaSlideSwitch({
 }: Props) {
   return (
     <span className="inline-flex flex-wrap items-center gap-x-2">
-      <label className={`inline-flex items-center gap-1.5 ${labelClass}`}>
+      <label
+        className={`inline-flex items-center gap-1.5 pointer-coarse:min-h-11 pointer-coarse:min-w-11 ${labelClass}`}
+      >
         <input
           data-testid={testId}
           type="checkbox"

@@ -32,7 +32,7 @@ const RESULTS = {
 const OPENS = { arrival: 'Opens on arrival', manual: 'Opens when you open it' } as const;
 
 const BUTTON =
-  'min-h-9 rounded-md px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[#8ea5ff] aria-disabled:opacity-60 forced-colors:border-2 forced-colors:border-[ButtonText]';
+  'min-h-9 rounded-md px-3 text-sm font-semibold pointer-coarse:min-h-11 pointer-coarse:min-w-11 focus-visible:outline-2 focus-visible:outline-[#8ea5ff] aria-disabled:opacity-60 forced-colors:border-2 forced-colors:border-[ButtonText]';
 
 function kindOf(kind: OpenResponseControlView['kind']): string {
   return kind === 'word-cloud' ? 'Word cloud' : 'Open text';
@@ -206,7 +206,7 @@ export function PresenterOpenPanel({ deckId, overlayOpen = false }: Props) {
                 </button>
               )}
             </div>
-            <p className="text-[11px] text-[#94a3b8]">
+            <p className="text-[11px] text-[#94a3b8] pointer-coarse:hidden">
               <kbd className="rounded border border-[#334155] px-1 font-mono">P</kbd> open or close
               · <kbd className="rounded border border-[#334155] px-1 font-mono">H</kbd> hide the
               focused entry

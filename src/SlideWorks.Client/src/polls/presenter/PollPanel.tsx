@@ -4,6 +4,7 @@ import {
   type PresenterPollKeyActions,
 } from '../../presentation/presenter/usePresenterKeys';
 import { TimeLeft } from '../../time/presenter/TimeLeft';
+import { usePresenterTablet } from '../../presentation/presenter/presenterLayout';
 import type { PollControlView, PollPhase, PollResults } from '../types';
 import { POLL_PANEL_TEST_IDS, pollPanelHistoryRoundTestId } from '../testIds';
 import { PollPanelBars } from './PollPanelBars';
@@ -81,10 +82,10 @@ function roomOf(control: PollControlView): string {
 const KBD = 'rounded border border-[#334155] px-1 font-mono';
 
 // A question's one line in place of the bars. A long text is cut with an ellipsis, so the words and numbers around it
-// stay whole, and has all of itself as its title. Two texts share the room left evenly, and neither takes more than it
+// stay whole, and has all of itself as its title. On a tablet, where no title can be read, it wraps instead. Two texts share the room left evenly, and neither takes more than it
 // needs, so a long one is cut before a short one is. A grid's line and a guess's are two sentences: the second goes
 // below the first when the two don't fit side by side, so four texts, or two large numbers, don't share one line's room.
-function Lead({ parts }: { parts: LeadPart[] }) {
+function Lead({ parts, wrap }: { parts: LeadPart[]; wrap: boolean }) {
   // A sentence ends at fixed words that end with ". ".
   const sentences: LeadPart[][] = [[]];
   for (const part of parts) {
@@ -98,7 +99,11 @@ function Lead({ parts }: { parts: LeadPart[] }) {
           {part}
         </span>
       ) : (
-        <span key={index} title={part.text} className="max-w-max min-w-0 flex-1 truncate">
+        <span
+          key={index}
+          title={part.text}
+          className={`max-w-max min-w-0 flex-1 ${wrap ? 'wrap-anywhere whitespace-pre-wrap' : 'truncate'}`}
+        >
           {part.text}
         </span>
       ),
@@ -130,6 +135,7 @@ const answersOf = (count: number) => (count === 1 ? '1 answer' : `${count} answe
 export function PollPanel({ deckId, overlayOpen = false }: Props) {
   const poll = usePollControl(deckId);
   const { control, error } = poll;
+  const tablet = usePresenterTablet() !== null;
   const [busy, setBusy] = useState(false);
   // The same, read synchronously, so two presses before a render still send one call.
   const sending = useRef(false);
@@ -253,7 +259,10 @@ export function PollPanel({ deckId, overlayOpen = false }: Props) {
                 {settingsOf(control)}
               </span>
             </div>
-            <p className="font-semibold wrap-anywhere sm:truncate" title={control.question}>
+            <p
+              className={`font-semibold wrap-anywhere ${tablet ? '' : 'sm:truncate'}`}
+              title={control.question}
+            >
               {control.question}
             </p>
             <div className="flex flex-wrap items-baseline gap-x-2">
@@ -269,22 +278,34 @@ export function PollPanel({ deckId, overlayOpen = false }: Props) {
               </span>
             </div>
             {!question && <PollPanelBars control={control} />}
-            {lead !== null && <Lead parts={lead} />}
+            {lead !== null && <Lead parts={lead} wrap={tablet} />}
             <p data-testid={POLL_PANEL_TEST_IDS.room} className="text-xs text-[#94a3b8]">
               {roomOf(control)}
             </p>
-            <PollPanelButtons control={control} busy={busy} onAction={(a) => void run(a)} />
           </>
         )}
-        {error !== null && (
-          <p
-            data-testid={POLL_PANEL_TEST_IDS.error}
-            role="alert"
-            className="rounded-md bg-[#c0362c]/25 px-3 py-2 text-sm text-[#fca5a5]"
-          >
-            {question ? inQuestionWords(error) : error}
-          </p>
-        )}
+        {/* On a tablet the panel is low and scrolls: what runs the poll stays at its foot. With a mouse the wrapper
+            takes no part in the layout. */}
+        <div
+          className={
+            tablet
+              ? 'sticky bottom-0 -mx-4 grid gap-2 border-t border-[#1f2937] bg-[#111827] px-4 py-2'
+              : 'contents'
+          }
+        >
+          {control !== null && (
+            <PollPanelButtons control={control} busy={busy} onAction={(a) => void run(a)} />
+          )}
+          {error !== null && (
+            <p
+              data-testid={POLL_PANEL_TEST_IDS.error}
+              role="alert"
+              className="rounded-md bg-[#c0362c]/25 px-3 py-2 text-sm text-[#fca5a5]"
+            >
+              {question ? inQuestionWords(error) : error}
+            </p>
+          )}
+        </div>
         {earlier.length > 0 && (
           <ul
             data-testid={POLL_PANEL_TEST_IDS.history}
@@ -299,7 +320,10 @@ export function PollPanel({ deckId, overlayOpen = false }: Props) {
           </ul>
         )}
         {control !== null && (
-          <p data-testid={POLL_PANEL_TEST_IDS.keys} className="text-[11px] text-[#94a3b8]">
+          <p
+            data-testid={POLL_PANEL_TEST_IDS.keys}
+            className="text-[11px] text-[#94a3b8] pointer-coarse:hidden"
+          >
             {question ? (
               <>
                 Keys: <kbd className={KBD}>P</kbd> open or close, <kbd className={KBD}>R</kbd>{' '}

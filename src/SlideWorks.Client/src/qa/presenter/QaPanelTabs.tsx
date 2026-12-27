@@ -90,12 +90,12 @@ export function QaPanelTabs({ tabs, selected, onSelect, sort, onSort, tabId, pan
   };
 
   return (
-    <div className="flex flex-wrap items-center gap-1">
+    <div className="flex flex-wrap items-center gap-1 pointer-coarse:gap-2">
       <div
         data-testid={IDS.tabs}
         role="tablist"
         aria-label="Questions by state"
-        className="flex flex-wrap items-center gap-1"
+        className="flex flex-wrap items-center gap-1 pointer-coarse:gap-2"
         onKeyDown={onTabKey}
       >
         {tabs.map(({ tab, count }) => {
@@ -116,7 +116,7 @@ export function QaPanelTabs({ tabs, selected, onSelect, sort, onSort, tabId, pan
               aria-controls={panelId}
               tabIndex={on ? 0 : -1}
               onClick={() => onSelect(tab)}
-              className={`inline-flex min-h-8 items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[11.5px] leading-none font-semibold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#8ea5ff] forced-colors:border forced-colors:border-[ButtonText] ${
+              className={`inline-flex min-h-8 items-center gap-1.5 pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:justify-center rounded-full px-2.5 py-1.5 text-[11.5px] leading-none font-semibold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#8ea5ff] forced-colors:border forced-colors:border-[ButtonText] ${
                 on ? 'bg-[#8ea5ff]/20 text-white' : 'bg-white/5 text-[#94a3b8]'
               } ${marked ? 'text-[#fde68a]' : ''}`}
             >
@@ -146,7 +146,7 @@ export function QaPanelTabs({ tabs, selected, onSelect, sort, onSort, tabId, pan
           aria-expanded={menuOpen}
           aria-label={`Sort: ${SORT_LABELS[sort]}`}
           onClick={() => (menuOpen ? closeMenu(false) : setMenuOpen(true))}
-          className="min-h-8 rounded-full px-2.5 py-1.5 text-[11.5px] leading-none font-semibold text-[#94a3b8] focus-visible:outline-2 focus-visible:outline-[#8ea5ff]"
+          className="min-h-8 rounded-full px-2.5 pointer-coarse:min-h-11 pointer-coarse:min-w-11 py-1.5 text-[11.5px] leading-none font-semibold text-[#94a3b8] focus-visible:outline-2 focus-visible:outline-[#8ea5ff]"
         >
           {SORT_LABELS[sort]} ▾
         </button>
@@ -173,7 +173,7 @@ export function QaPanelTabs({ tabs, selected, onSelect, sort, onSort, tabId, pan
                   onSort(option);
                   closeMenu(true);
                 }}
-                className="min-h-8 rounded-md px-2.5 py-1.5 text-left text-[12px] text-[#e2e8f0] hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-[#8ea5ff] aria-checked:font-semibold"
+                className="min-h-8 rounded-md px-2.5 py-1.5 pointer-coarse:min-h-11 text-left text-[12px] text-[#e2e8f0] hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-[#8ea5ff] aria-checked:font-semibold"
               >
                 {option === sort ? '✓ ' : ''}
                 {SORT_LABELS[option]}

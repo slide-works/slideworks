@@ -8,7 +8,7 @@ type Props = {
 };
 
 const TOGGLE =
-  'min-h-7 rounded-[7px] border border-[#334155] px-2 py-1 text-[11.5px] leading-none text-[#e2e8f0] aria-pressed:border-[#8ea5ff] aria-pressed:bg-[#8ea5ff]/15 disabled:opacity-50';
+  'min-h-7 pointer-coarse:min-h-11 pointer-coarse:min-w-11 rounded-[7px] border border-[#334155] px-2 py-1 text-[11.5px] leading-none text-[#e2e8f0] aria-pressed:border-[#8ea5ff] aria-pressed:bg-[#8ea5ff]/15 disabled:opacity-50';
 
 // The settings strip in the Questions panel (SW-9 Q9): the deck's questions, review, names and reactions toggles, and
 // the switch of the slide the presenter is on (the view's `here`), each with its reason when the deck has that feature
@@ -30,7 +30,7 @@ export function QaSettingsStrip({ deckId }: Props) {
       data-testid={IDS.strip}
       role="group"
       aria-label="Question settings"
-      className="flex flex-wrap items-center gap-x-3 gap-y-1.5"
+      className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pointer-coarse:gap-y-2"
     >
       <button
         type="button"

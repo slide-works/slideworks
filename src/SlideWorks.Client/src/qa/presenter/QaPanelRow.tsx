@@ -126,7 +126,7 @@ export function QaPanelRow({ question, showOn, onAction }: Props) {
             </span>
           )}
         </div>
-        <div className="mt-1.5 flex flex-wrap gap-1.5">
+        <div className="mt-1.5 flex flex-wrap gap-1.5 pointer-coarse:gap-2">
           {rowActions(question).map((action) => (
             <button
               key={action}
@@ -134,7 +134,7 @@ export function QaPanelRow({ question, showOn, onAction }: Props) {
               data-testid={qaPanelActionTestId(action, number)}
               aria-label={`${labelOf(action, showOn)}: ${text}`}
               onClick={() => onAction(action, number)}
-              className={`min-h-8 rounded-md px-2.5 py-1.5 text-[11.5px] font-semibold focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#8ea5ff] forced-colors:border forced-colors:border-[ButtonText] ${
+              className={`min-h-8 rounded-md px-2.5 pointer-coarse:min-h-11 pointer-coarse:min-w-11 py-1.5 text-[11.5px] font-semibold focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#8ea5ff] forced-colors:border forced-colors:border-[ButtonText] ${
                 PRIMARY.has(action)
                   ? 'bg-[#2f5bea] text-white hover:bg-[#3b67f0]'
                   : 'bg-white/[0.07] text-[#e2e8f0] hover:bg-white/[0.12]'
