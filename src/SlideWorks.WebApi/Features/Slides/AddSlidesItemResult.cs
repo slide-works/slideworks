@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using SlideWorks.Core.Polls;
+using SlideWorks.Core.Polls.Quiz;
 using SlideWorks.Core.Slides;
 
 namespace SlideWorks.WebApi.Features.Slides;
@@ -16,4 +17,5 @@ public sealed record AddSlidesItemResult(
     IReadOnlyList<string> Warnings,
     string? Error,
     IReadOnlyList<FitRegion> Fit,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PollSettings? Poll = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PollSettings? Poll = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] QuizSettings? Quiz = null);

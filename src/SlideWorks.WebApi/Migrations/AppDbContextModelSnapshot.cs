@@ -145,6 +145,10 @@ namespace SlideWorks.WebApi.Migrations
                     b.Property<long?>("DeletedAt")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("DeletedWithId")
+                        .HasMaxLength(12)
+                        .HasColumnType("TEXT");
+
                     b.Property<bool>("Draft")
                         .HasColumnType("INTEGER");
 
@@ -164,6 +168,10 @@ namespace SlideWorks.WebApi.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<string>("PaletteTokensJson")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ParentId")
+                        .HasMaxLength(12)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("PartsJson")
@@ -203,12 +211,69 @@ namespace SlideWorks.WebApi.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("DeletedWithId");
+
                     b.HasIndex("JoinCode")
                         .IsUnique();
 
                     b.HasIndex("OwnerId");
 
+                    b.HasIndex("ParentId");
+
                     b.ToTable("Decks");
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.Decks.Folders.DeckFolder", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("CreatedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long?>("DeletedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OwnerId");
+
+                    b.ToTable("DeckFolders", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_DeckFolders_Name_Length", "length(\"Name\") <= 60");
+                        });
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.Decks.Folders.DeckPlacement", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DeckId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("FolderId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("PinnedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("UserId", "DeckId");
+
+                    b.HasIndex("DeckId");
+
+                    b.HasIndex("FolderId");
+
+                    b.ToTable("DeckPlacements", (string)null);
                 });
 
             modelBuilder.Entity("SlideWorks.WebApi.Features.DeviceSessions.Data.DeviceSession", b =>
@@ -1344,6 +1409,9 @@ namespace SlideWorks.WebApi.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Quiz")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Results")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -1377,6 +1445,9 @@ namespace SlideWorks.WebApi.Migrations
 
                     b.Property<string>("GuestId")
                         .HasColumnType("TEXT");
+
+                    b.Property<int?>("ElapsedMs")
+                        .HasColumnType("INTEGER");
 
                     b.PrimitiveCollection<string>("Picks")
                         .IsRequired()
@@ -1442,6 +1513,9 @@ namespace SlideWorks.WebApi.Migrations
                     b.Property<long?>("ClosesAt")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int?>("Correct")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Final")
                         .HasColumnType("TEXT");
 
@@ -1461,7 +1535,16 @@ namespace SlideWorks.WebApi.Migrations
                     b.Property<long?>("OpenedAt")
                         .HasColumnType("INTEGER");
 
+                    b.Property<long?>("OpensAt")
+                        .HasColumnType("INTEGER");
+
                     b.Property<Guid>("PollId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("Question")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid?>("QuizRunId")
                         .HasColumnType("TEXT");
 
                     b.Property<long?>("RevealedAt")
@@ -1478,6 +1561,8 @@ namespace SlideWorks.WebApi.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("QuizRunId");
+
                     b.HasIndex("SlideId");
 
                     b.HasIndex("SessionId", "Kind")
@@ -1485,12 +1570,13 @@ namespace SlideWorks.WebApi.Migrations
                         .HasDatabaseName("IX_PollRounds_SessionId_Kind_Open")
                         .HasFilter("\"ClosedAt\" IS NULL");
 
-                    b.HasIndex("PollId", "SessionId", "Number")
-                        .IsUnique();
+                    b.HasIndex("PollId", "SessionId", "Number", "Kind")
+                        .IsUnique()
+                        .HasDatabaseName("IX_PollRounds_PollId_SessionId_Number");
 
                     b.ToTable("PollRounds", t =>
                         {
-                            t.HasCheckConstraint("CK_PollRounds_Kind_SlideId", "(\"Kind\" = 'Slide' AND \"SlideId\" IS NOT NULL) OR (\"Kind\" = 'Qa' AND \"SlideId\" IS NULL)");
+                            t.HasCheckConstraint("CK_PollRounds_Kind_SlideId", "(\"Kind\" IN ('Slide', 'Quiz') AND \"SlideId\" IS NOT NULL) OR (\"Kind\" = 'Qa' AND \"SlideId\" IS NULL)");
                         });
                 });
 
@@ -1671,6 +1757,95 @@ namespace SlideWorks.WebApi.Migrations
                             t.HasCheckConstraint("CK_ReactionTotals_Count", "\"Count\" >= 0");
 
                             t.HasCheckConstraint("CK_ReactionTotals_Emoji", "\"Emoji\" IN ('ThumbsUp', 'Heart', 'Laugh', 'Wow', 'Clap')");
+                        });
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.Quiz.Data.QuizPlayer", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Assigned")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("CreatedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("FromQuestion")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("GuestId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("NameKey")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.PrimitiveCollection<string>("RefusedKeys")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Renamed")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SessionId", "GuestId")
+                        .IsUnique();
+
+                    b.HasIndex("SessionId", "NameKey")
+                        .IsUnique();
+
+                    b.ToTable("QuizPlayers");
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.Quiz.Data.QuizRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Revision")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Scoring")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("SlideId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("StartedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Step")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SessionId");
+
+                    b.HasIndex("SlideId", "SessionId", "Number")
+                        .IsUnique();
+
+                    b.ToTable("QuizRuns", t =>
+                        {
+                            t.HasCheckConstraint("CK_QuizRuns_Scoring", "\"Scoring\" IN ('Speed', 'Accuracy')");
                         });
                 });
 
@@ -2418,6 +2593,35 @@ namespace SlideWorks.WebApi.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("SlideWorks.WebApi.Features.Decks.Folders.DeckFolder", b =>
+                {
+                    b.HasOne("SlideWorks.WebApi.Features.Accounts.User", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.Decks.Folders.DeckPlacement", b =>
+                {
+                    b.HasOne("SlideWorks.WebApi.Features.Decks.Deck", null)
+                        .WithMany()
+                        .HasForeignKey("DeckId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SlideWorks.WebApi.Features.Decks.Folders.DeckFolder", null)
+                        .WithMany()
+                        .HasForeignKey("FolderId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("SlideWorks.WebApi.Features.Accounts.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("SlideWorks.WebApi.Features.DeviceSessions.Data.DeviceSession", b =>
                 {
                     b.HasOne("SlideWorks.WebApi.Features.Accounts.User", null)
@@ -2668,6 +2872,11 @@ namespace SlideWorks.WebApi.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("SlideWorks.WebApi.Features.Quiz.Data.QuizRun", null)
+                        .WithMany()
+                        .HasForeignKey("QuizRunId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("SlideWorks.WebApi.Features.Live.AudienceSession", null)
                         .WithMany()
                         .HasForeignKey("SessionId")
@@ -2726,6 +2935,30 @@ namespace SlideWorks.WebApi.Migrations
                 });
 
             modelBuilder.Entity("SlideWorks.WebApi.Features.Qa.Data.ReactionTotal", b =>
+                {
+                    b.HasOne("SlideWorks.WebApi.Features.Live.AudienceSession", null)
+                        .WithMany()
+                        .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SlideWorks.WebApi.Features.Slides.Slide", null)
+                        .WithMany()
+                        .HasForeignKey("SlideId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.Quiz.Data.QuizPlayer", b =>
+                {
+                    b.HasOne("SlideWorks.WebApi.Features.Live.AudienceSession", null)
+                        .WithMany()
+                        .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.Quiz.Data.QuizRun", b =>
                 {
                     b.HasOne("SlideWorks.WebApi.Features.Live.AudienceSession", null)
                         .WithMany()

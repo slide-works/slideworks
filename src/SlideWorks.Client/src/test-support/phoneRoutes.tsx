@@ -7,7 +7,7 @@ import { PALETTES, TEMPLATES, looksPaletteOf, looksTemplateOf } from './fixtures
 import { pages } from './fixtures/pages';
 import { adminTranslations } from './fixtures/adminTranslations';
 import { playbookEditor, playbooks } from './fixtures/playbooks';
-import { adminUsers, deckPage, decksLibrary, me, profile } from './fixtures/screens';
+import { adminUsers, deckPage, flatLibrary, me, profile } from './fixtures/screens';
 import { templateEditor, templates } from './fixtures/templates';
 import { stubApi } from './stubApi';
 import { stubPagesApi } from './stubPagesApi';
@@ -16,16 +16,16 @@ import { stubTemplatesApi } from './stubTemplatesApi';
 
 // The signed-in app at a route, with names that test a phone's width: an admin's top bar, long titles without a place
 // to break and long email addresses. `long: false` keeps the samples' own names.
-const LONG = 'Quarterlyplatformreliabilityandcapacityreviewforeveryone';
-const TITLE = `${LONG} and the plan for the next four quarters`;
+export const LONG = 'Quarterlyplatformreliabilityandcapacityreviewforeveryone';
+export const TITLE = `${LONG} and the plan for the next four quarters`;
 const EMAIL = 'maximiliane.vanderbergen-oyelaran@platform-engineering.example-organisation.test';
-const admin = { ...me, name: LONG, email: EMAIL, isAdmin: true, pendingRequests: 12 };
+export const admin = { ...me, name: LONG, email: EMAIL, isAdmin: true, pendingRequests: 12 };
 
-const [deck] = decksLibrary.decks;
-const [shared] = decksLibrary.sharedWithMe;
+const [deck] = flatLibrary.decks;
+const [shared] = flatLibrary.sharedWithMe;
 const library = {
-  ...decksLibrary,
-  decks: [{ ...deck, title: TITLE, subtitle: LONG }, ...decksLibrary.decks.slice(1)],
+  ...flatLibrary,
+  decks: [{ ...deck, title: TITLE, subtitle: LONG }, ...flatLibrary.decks.slice(1)],
   sharedWithMe: [{ ...shared, title: TITLE, ownerName: LONG, through: LONG }],
 };
 const renamed = <T extends { name: string; shortName: string }>(row: T): T => ({
@@ -58,7 +58,11 @@ export async function openRoute(
     '/api/looks': { json: looks },
     '/api/admin/translations': { json: adminTranslations },
     '/api/decks/trash': {
-      json: { decks: [{ id: 'RestoreDeck01', title: TITLE, deletedLabel: 'Deleted 2 min ago' }] },
+      json: {
+        decks: [
+          { id: 'RestoreDeck01', title: TITLE, deletedLabel: 'Deleted 2 min ago', decksInside: [] },
+        ],
+      },
     },
     '/api/admin/users': { json: people },
     '/api/me/profile': {
@@ -72,7 +76,7 @@ export async function openRoute(
   });
   if (!long) {
     await stubApi(page, {
-      '/api/decks': { json: decksLibrary },
+      '/api/decks': { json: flatLibrary },
       '/api/admin/users': { json: adminUsers },
     });
     await stubTemplatesApi(page);

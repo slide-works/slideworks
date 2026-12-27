@@ -49,8 +49,8 @@ public class PollArrival(AppDbContext db, IPolls polls, ILogger<PollArrival> log
                 f.SlideId,
                 f.Layout,
                 Opens = db.Polls.Where(p => p.SlideId == f.SlideId).Select(p => (PollOpens?)p.Opens).FirstOrDefault(),
-                HasRound = db.PollRounds.Any(r => r.SlideId == f.SlideId && r.SessionId == f.SessionId),
-                LastShape = db.PollRounds.Where(r => r.SlideId == f.SlideId && r.SessionId == f.SessionId && r.OpenedAt != null && r.ClosedAt != null)
+                HasRound = db.PollRounds.Any(r => r.SlideId == f.SlideId && r.SessionId == f.SessionId && r.Kind == PollKind.Slide),
+                LastShape = db.PollRounds.Where(r => r.SlideId == f.SlideId && r.SessionId == f.SessionId && r.Kind == PollKind.Slide && r.OpenedAt != null && r.ClosedAt != null)
                     .OrderByDescending(r => r.Number).Select(r => r.Shape).FirstOrDefault(),
             })
             .SingleOrDefaultAsync();
@@ -92,7 +92,7 @@ public class PollArrival(AppDbContext db, IPolls polls, ILogger<PollArrival> log
     private async Task<bool> IsHistoryAsync(Guid slideId, Guid sessionId)
     {
         var last = await db.PollRounds.AsNoTracking()
-            .Where(r => r.SlideId == slideId && r.SessionId == sessionId && r.OpenedAt != null && r.ClosedAt != null)
+            .Where(r => r.SlideId == slideId && r.SessionId == sessionId && r.Kind == PollKind.Slide && r.OpenedAt != null && r.ClosedAt != null)
             .OrderByDescending(r => r.Number)
             .FirstOrDefaultAsync();
         if (last == null)

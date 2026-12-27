@@ -15,6 +15,11 @@ export function useJoin(): JoinValue | null {
   return useContext(JoinContext);
 }
 
+// A join that is nobody's, for a sample slide: no live session and nothing asked of the server.
+export function StaticJoinProvider({ value, children }: { value: JoinValue; children: ReactNode }) {
+  return <JoinContext value={value}>{children}</JoinContext>;
+}
+
 function JoinValueProvider({ join, children }: { join: JoinView; children: ReactNode }) {
   const session = useLiveSessionContext();
   const value = useMemo<JoinValue>(

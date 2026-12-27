@@ -134,9 +134,39 @@ internal sealed class Live(TimeProvider clock, string podId, string deckId, Stor
         Stored.RunningSince = MarkAt(now);
     }
 
-    public void Move(PresentationUpdate update, IReadOnlyList<int> steps, Instant now)
+    // Entering a quiz slide lands on the step the quiz was left at, not the sent one (C7). Every client works out its next
+    // position from the last state it was sent, so a move sent twice before the answer came back (a double press, a held
+    // key, a second device) must not then take the quiz from there to the step the first one asked for: that would start the
+    // quiz over, or show its winners. The price: for SAME_ENTRY a meant move that happens to send the same position (← back
+    // to the step the first move asked for, when the quiz landed next to it) does nothing, and pressing again works. On
+    // another pod the time is by the wall clock, so clock skew can lengthen or shorten it.
+    //
+    // Play again takes the room from the winners to the quiz's start without any client's move, so a move to the winners
+    // sent before the client heard of it (a double press, a second device) must not, for SAME_ENTRY, take the room back.
+    public void Move(PresentationUpdate update, IReadOnlyList<int> steps, Instant now, QuizEntry? entry = null)
     {
         var (slide, step) = Clamp(update.Slide, update.Step, steps);
+        if (IsSentAgain(slide, step, now) || IsFromBeforeRestart(slide, step, now))
+        {
+            step = Stored.Step;
+        }
+        else if (entry?.Slide == slide)
+        {
+            // Another device may have got there since the entry was read: the room is then where it is.
+            if (Stored.Slide == slide)
+            {
+                step = Stored.Step;
+            }
+            else
+            {
+                Stored.Entered = new EnteredMove(slide, step, MarkAt(now));
+                step = Clamp(slide, entry.Step ?? step, steps).Step;
+            }
+        }
+        else if ((slide, step) != (Stored.Slide, Stored.Step))
+        {
+            Stored.Entered = null;
+        }
         if ((slide, step) != (Stored.Slide, Stored.Step) && Stored.Timer == TimerState.NotStarted)
         {
             Start(now);
@@ -144,6 +174,20 @@ internal sealed class Live(TimeProvider clock, string podId, string deckId, Stor
         (Stored.Slide, Stored.Step) = (slide, step);
         Stored.Black = update.Black;
         Stored.SkipDeepDives = update.SkipDeepDives;
+    }
+
+    // Back to the current slide's first step, for a talk starting again on a quiz. It starts no timer.
+    public void ToStepZero()
+    {
+        Stored.Step = 0;
+        Stored.Entered = null;
+    }
+
+    // Play again: from the winners to the slide's first step. Entered stays, so the entering move sent again is still known.
+    public void ToRestartedQuiz(IReadOnlyList<int> winners, Instant now)
+    {
+        Stored.Restarted = new RestartedQuiz(Stored.Slide, winners, MarkAt(now));
+        Stored.Step = 0;
     }
 
     // pause stops a running timer; resume starts a paused or not-started one; reset goes back to 0 and notStarted.
@@ -184,6 +228,14 @@ internal sealed class Live(TimeProvider clock, string podId, string deckId, Stor
         PresentationRole.Audience => 1,
         _ => 2,
     };
+
+    private bool IsSentAgain(int slide, int step, Instant now)
+        => Stored.Entered is { } entered && (entered.Slide, entered.Step) == (slide, step)
+            && ElapsedSince(entered.At, now) < Presentations.SAME_ENTRY;
+
+    private bool IsFromBeforeRestart(int slide, int step, Instant now)
+        => Stored.Restarted is { } restarted && restarted.Slide == slide && Stored.Slide == slide && restarted.Winners.Contains(step)
+            && ElapsedSince(restarted.At, now) < Presentations.SAME_ENTRY;
 
     // Slide 1..N and step 0..that slide's steps, against the deck's current slides.
     private static (int Slide, int Step) Clamp(int slide, int step, IReadOnlyList<int> steps)

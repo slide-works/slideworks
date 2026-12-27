@@ -36,6 +36,13 @@ public static class McpWireCases
         ["list_blocks"] = Plain(_ => "{}"),
         ["list_layouts"] = Plain(_ => "{}"),
 
+        // Folders and pins: the cases that name a folder make one first and use the id it answers.
+        ["create_folder"] = Plain(_ => Json(new { name = FolderName() })),
+        ["rename_folder"] = Plain(async c => Json(new { folder = await MadeFolderAsync(c), name = FolderName() })),
+        ["delete_folder"] = Plain(async c => Json(new { folder = await MadeFolderAsync(c), confirmed = true })),
+        ["move_to_folder"] = Plain(async c => Json(new { deck = c.Deck, folder = await MadeFolderAsync(c) })),
+        ["pin_deck"] = Plain(c => Json(new { deck = c.Deck, pinned = true })),
+
         // Slides
         ["add_slide"] = Plain(c => $$$"""{"deck":"{{{c.Deck}}}","layout":"quote","surface":"dark","slots":{{{QUOTE}}}}"""),
         ["add_slides"] = Plain(c => $$$"""{"deck":"{{{c.Deck}}}","slides":[{"layout":"quote","surface":"dark","slots":{{{QUOTE}}}}],"position":"end"}""", StoredEverySlide),
@@ -43,6 +50,12 @@ public static class McpWireCases
         ["move_slide"] = Plain(c => Json(new { deck = c.Deck, slide = 1, to = 2 })),
         ["delete_slide"] = Plain(c => Json(new { deck = c.Deck, slide = 1 })),
         ["set_notes"] = Plain(c => Json(new { deck = c.Deck, notes = new[] { new { slide = 1, text = "Open with the story." } } })),
+        ["set_parent"] = Plain(async c =>
+        {
+            var parent = await c.SetUpAsync("create_deck", new { title = "Parent on the wire" });
+            var made = await c.SetUpAsync("create_deck", new { title = "Inside on the wire" });
+            return Json(new { deck = made.GetProperty("deck").GetString(), parent = parent.GetProperty("deck").GetString() });
+        }),
         ["set_parts"] = Plain(c => Json(new { deck = c.Deck, parts = new[] { "Open", "Close" } })),
         ["set_title"] = Plain(c => Json(new { deck = c.Deck, title = "Renamed" })),
         ["validate_slide"] = Plain(c => $$"""{"deck":"{{c.Deck}}","layout":"quote","slots":{{QUOTE}},"surface":"dark"}"""),
@@ -136,6 +149,16 @@ public static class McpWireCases
         ["update_page"] = Plain(async c => Json(new { page = await MadePageAsync(c), purpose = "Changed." })),
         ["delete_page"] = Plain(async c => Json(new { page = await MadePageAsync(c) })),
     };
+
+    // One person can't have two folders with the same name, and the cases share a database.
+    private static string FolderName() => "Wire " + Guid.NewGuid().ToString("N")[..8];
+
+    // What an agent does before it names a folder: creates one, and the tool under test uses the id that answers.
+    private static async Task<string> MadeFolderAsync(McpWireContext context)
+    {
+        var made = await context.SetUpAsync("create_folder", new { name = FolderName() });
+        return made.GetProperty("id").GetString()!;
+    }
 
     // What an agent does before it names a playbook: creates one, and the tool under test uses the id that answers.
     private static async Task<string> MadePlaybookAsync(McpWireContext context)

@@ -11,6 +11,7 @@ import { GuestQa } from '../qa/guest/GuestQa';
 import { useAppLanguage } from '../i18n/AppLanguage';
 import { ScreenLanguage } from '../i18n/ScreenLanguage';
 import { useT } from '../i18n/useT';
+import { UnliveQuizContext } from '../quiz/slides/UnliveQuizContext';
 import { PollScreenProvider, type PollScreenSource } from '../slides/PollContext';
 import { SlideRenderer } from '../slides/SlideRenderer';
 import { useQuestions } from '../qa/guest/useQuestions';
@@ -60,6 +61,7 @@ function MirroredSlide({
   small,
   lang,
   poll,
+  quizOpened,
 }: {
   view: GuestView;
   current: AudienceCurrent;
@@ -71,6 +73,8 @@ function MirroredSlide({
   lang?: string;
   // The counts the card under the slide shows, so the slide's bars match it.
   poll: PollScreenSource;
+  // The quiz's question on screen has opened, so the slots have its options.
+  quizOpened: boolean;
 }) {
   const { code = '' } = useParams();
   const frame = useRef<HTMLDivElement>(null);
@@ -139,14 +143,16 @@ function MirroredSlide({
             >
               {/* The slide's own chrome reads in the deck's primary language, not the guest's (D23). */}
               <ScreenLanguage language={livePrimary(view)}>
-                <PollScreenProvider source={poll}>
-                  <SlideRenderer
-                    slide={{ ...slide, number: current.index, part: null, deepDive: false }}
-                    deck={deck}
-                    total={current.count}
-                    step={current.step}
-                  />
-                </PollScreenProvider>
+                <UnliveQuizContext value={quizOpened}>
+                  <PollScreenProvider source={poll}>
+                    <SlideRenderer
+                      slide={{ ...slide, number: current.index, part: null, deepDive: false }}
+                      deck={deck}
+                      total={current.count}
+                      step={current.step}
+                    />
+                  </PollScreenProvider>
+                </UnliveQuizContext>
               </ScreenLanguage>
             </QaScreenProvider>
           </JoinProvider>
@@ -232,6 +238,8 @@ export function GuestFollowing({
     activity.ask !== undefined &&
     current?.layout !== 'word-cloud' &&
     current?.layout !== 'open-text';
+  const quizPhase = activity?.quiz?.phase;
+  const quizOpened = quizPhase === 'open' || quizPhase === 'closed' || quizPhase === 'shown';
   const [bars, setBars] = useState<PollBarsSeen | null>(null);
   // A word cloud's or open question's card is open: the sideways chip says so.
   const [cardOpen, setCardOpen] = useState(false);
@@ -322,6 +330,8 @@ export function GuestFollowing({
             <PortraitHint
               putOff={
                 state.activity?.ask != null ||
+                // Every screen of a quiz's question: its card needs the room, closed and shown too.
+                state.activity?.quiz?.stage === 'question' ||
                 (choicePoll && state.activity?.phase === 'open') ||
                 cardOpen
               }
@@ -347,6 +357,7 @@ export function GuestFollowing({
                     small={!two && question && activity?.phase === 'open'}
                     lang={state.language?.code}
                     poll={pollBars}
+                    quizOpened={quizOpened}
                   />
                 </div>
                 <LandscapeLayer

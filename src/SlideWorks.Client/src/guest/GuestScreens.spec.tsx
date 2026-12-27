@@ -163,7 +163,7 @@ test('reconnecting status → the banner over the last screen', async ({ mount, 
   await expect(page.getByTestId(GUEST_TEST_IDS.lobby)).toBeVisible();
 });
 
-test('privacy sheet → four lines, and focus returns to the footer button on close', async ({
+test('privacy sheet → says what a quiz shares, and focus returns to the footer button on close', async ({
   mount,
   page,
 }) => {
@@ -181,10 +181,12 @@ test('privacy sheet → four lines, and focus returns to the footer button on cl
   await open.click();
   const sheet = page.getByTestId(GUEST_TEST_IDS.privacySheet);
   await expect(sheet.locator('li')).toHaveText([
-    'No account and no name. We keep a random ID in this browser so you count once.',
-    'The presenter sees totals, not who answered what.',
+    'No account. We keep a random ID in this browser so you count once.',
+    'In a quiz, the room sees the name you pick and your points.',
+    'In a quiz, the presenter can see what you answered.',
+    'Your quiz name and answers are kept with this session.',
+    'Outside a quiz, the presenter sees totals, not who answered what.',
     'No ads, no trackers, no third-party scripts.',
-    'Your answers are kept with this session and deleted with it.',
   ]);
   await expect(page.getByTestId(GUEST_TEST_IDS.privacyClose)).toBeFocused();
   await page.getByTestId(GUEST_TEST_IDS.privacyClose).click();

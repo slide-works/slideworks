@@ -7,9 +7,19 @@ const title = 'Team planning';
 const path = `/api/decks/${id}`;
 const at = { hooksConfig: { route: `/decks/${id}` } };
 
+const NO_DECKS = {};
+
 const subject = (onDeleted: () => void, deckId = id) => (
   <LocationProbe>
-    <DeleteDeckButton key={deckId} id={deckId} title={title} onDeleted={onDeleted} />
+    <DeleteDeckButton
+      key={deckId}
+      id={deckId}
+      title={title}
+      decksInside={[]}
+      source={NO_DECKS}
+      reread={() => Promise.resolve()}
+      onDeleted={onDeleted}
+    />
   </LocationProbe>
 );
 
@@ -254,4 +264,49 @@ test('DeleteDeckButton_WhenDeckChangesBeforeCompletion_ShouldCallOriginalCallbac
   );
   await expect(page.getByTestId('location')).toHaveText(`/decks/${id}`);
   expect(deleted).toEqual([id]);
+});
+
+test('DeleteDeckButton_WhenDecksAreInside_ShouldListAndSendOnlyTheCallersOwn', async ({
+  mount,
+  page,
+}) => {
+  const bodies: unknown[] = [];
+  await page.route(`**${path}`, async (route) => {
+    bodies.push(route.request().postDataJSON());
+    await route.fulfill({ status: 204 });
+  });
+  await mount(
+    <DeleteDeckButton
+      id={id}
+      title={title}
+      decksInside={[
+        { id: 'Inside01', title: 'Session 1', mine: true },
+        { id: 'Theirs01', title: 'Their session', mine: false },
+        { id: 'Inside02', title: 'Session 2', mine: true },
+        { id: 'Theirs02', title: 'Their notes', mine: false },
+      ]}
+      source={NO_DECKS}
+      reread={() => Promise.resolve()}
+      onDeleted={() => {}}
+    />,
+    at,
+  );
+  await page.getByTestId('deck-delete').click();
+
+  const dialog = page.getByRole('dialog', {
+    name: 'Delete “Team planning” and the 2 decks inside it?',
+  });
+  await expect(dialog).toContainText('3 decks will move to Trash.');
+  await expect(dialog).toContainText(
+    '2 decks inside belong to other people. They will be taken out, not deleted.',
+  );
+  await expect(dialog.getByRole('listitem')).toHaveText(['Session 1', 'Session 2']);
+  const confirm = page.getByTestId('deck-delete-confirm');
+  await expect(confirm).toHaveText('Delete 3 decks');
+  await expect(confirm).toHaveAccessibleName(
+    'Delete 3 decks: "Team planning" and the decks inside it',
+  );
+  await confirm.click();
+
+  await expect.poll(() => bodies).toEqual([{ confirmed: true, inside: ['Inside01', 'Inside02'] }]);
 });

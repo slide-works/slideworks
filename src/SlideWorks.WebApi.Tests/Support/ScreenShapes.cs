@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace SlideWorks.WebApi.Tests.Support;
 
 // The K4 nullable and opaque paths of each screen in src/contracts/screens, for JsonShape.AssertMatches on the screen
@@ -19,7 +21,8 @@ public static class ScreenShapes
 
     public static readonly JsonShapeOptions DecksLibrary = new()
     {
-        NullablePaths = ["decks[].subtitle", "decks[].lastChange", "sharedWithMe[].subtitle", "sharedWithMe[].lastChange", "sharedWithMe[].through", "sharedWithMe[].ownerAvatar.pictureUrl"],
+        NullablePaths = ["decks[].subtitle", "decks[].lastChange", "sharedWithMe[].subtitle", "sharedWithMe[].lastChange", "sharedWithMe[].through", "sharedWithMe[].ownerAvatar.pictureUrl",
+            "decks[].parentId", "decks[].folderId", "decks[].hiddenParentId", "sharedWithMe[].parentId", "sharedWithMe[].folderId"],
     };
 
     // The library's thumbnail (deck-cover.json): the first slide and the deep dives, in the play view's shapes.
@@ -34,6 +37,9 @@ public static class ScreenShapes
     };
 
     public static readonly JsonShapeOptions DecksTrash = new();
+
+    // PUT /api/decks/{id}/parent (deck-move.json): a move out has no parent, and Undo and the notice are not always due.
+    public static readonly JsonShapeOptions DeckMove = new() { NullablePaths = ["parentId", "previousParentId", "previousFolderId", "newAccess"] };
 
     public static readonly JsonShapeOptions DeckPage = new()
     {
@@ -83,7 +89,7 @@ public static class ScreenShapes
         ],
     };
 
-    public static readonly JsonShapeOptions Sharing = new() { NullablePaths = ["lastChange", "owner.avatar.pictureUrl", "people[].name", "people[].avatar", "people[].avatar.pictureUrl", "directory", "directory.lastRead"] };
+    public static readonly JsonShapeOptions Sharing = new() { NullablePaths = ["lastChange", "owner.avatar.pictureUrl", "people[].name", "people[].avatar", "people[].avatar.pictureUrl", "directory", "directory.lastRead", "inside", "inside.title"] };
 
     public static readonly JsonShapeOptions TeamSearch = new() { NullablePaths = ["directory", "directory.lastRead"] };
 
@@ -511,14 +517,75 @@ public static class ScreenShapes
 
     private static IReadOnlyList<string> BuiltInLookNullablePathsUnder(string prefix) => BuiltInLookNullablePaths.Select(path => prefix + path).ToList();
 
+    // SW-11's quiz (quiz.json, C10): the three messages of one state, each on its own. A sample that is null at a path
+    // can't tell JsonShape the kind, so check a real value against the sample of its own state.
+    private static readonly string[] _quizActivityNulls = ["round", "max", "correct", "quiz.question", "quiz.kind", "quiz.phase", "quiz.opensInMs"];
+
+    public static readonly JsonShapeOptions QuizAudienceState = new()
+    {
+        NullablePaths = ["room", "language", "activity", .. _quizActivityNulls.Select(path => "activity." + path)],
+        OpaquePaths = ["current.slots"],
+    };
+
+    public static readonly JsonShapeOptions QuizGuestView = new()
+    {
+        NullablePaths =
+        [
+            "mine", "tally", "quiz.name", "quiz.fromQuestion", "quiz.points", "quiz.place", "quiz.moved", "quiz.right", "quiz.timeMs",
+            "quiz.gained", "quiz.answer", .. _quizActivityNulls.Select(path => "activity." + path),
+        ],
+    };
+
+    // The pollControl event of a quiz; its "control" is a PollControlView.
+    public static readonly JsonShapeOptions QuizControl = new()
+    {
+        NullablePaths =
+        [
+            .. new[]
+            {
+                "round", "settings.max", "settings.correct", "quiz.question", "quiz.kind", "quiz.phase", "quiz.opensInMs", "quiz.correct",
+                "quiz.gotRight", "quiz.board", "quiz.board.climber", "quiz.board.rows[].moved", "quiz.podium", "quiz.podium.rows[].moved", "quiz.lead",
+            }.Select(path => "control." + path),
+        ],
+    };
+
+    // quiz.json: every state holds the three messages above.
+    private static JsonShapeOptions QuizFile()
+    {
+        var example = File.ReadAllText(Path.Combine(JsonShape.ScreensDirectory(), "quiz.json"));
+        using var document = JsonDocument.Parse(example);
+        var states = document.RootElement.GetProperty("states").EnumerateObject().Select(state => $"states.{state.Name}.").ToList();
+        return new JsonShapeOptions
+        {
+            NullablePaths =
+            [
+                .. states.SelectMany(state => QuizAudienceState.NullablePaths.Select(path => state + "audienceState." + path)),
+                .. states.SelectMany(state => QuizGuestView.NullablePaths.Select(path => state + "guestView." + path)),
+                .. states.SelectMany(state => QuizControl.NullablePaths.Select(path => state + "pollControl." + path)),
+                .. QuizGuestView.NullablePaths.Select(path => "answer.late.current." + path),
+            ],
+            OpaquePaths = [.. states.SelectMany(state => QuizAudienceState.OpaquePaths.Select(path => state + "audienceState." + path))],
+        };
+    }
+
+    // GET /api/decks/{id}/quiz-results and .../{run} (quiz-results.json "list" and "run", C14). A player who sent no
+    // answer has a null pick and time.
+    public static readonly JsonShapeOptions QuizResults = new() { NullablePaths = ["run.people[].answers[].pick", "run.people[].answers[].elapsedMs"] };
+
+    // quiz-actions.json (C7, C8): the bodies of the quiz's routes. Nothing in them is null.
+    public static readonly JsonShapeOptions QuizActions = new();
+
     // The nullable and opaque paths for each screen file when JsonShapeTests checks a sample against itself. A file with
     // no entry is checked with slides[].slots opaque, which is every play-shaped screen. The six deck samples show a
     // built-in deck as the server sends it, so their looks hold a built-in's nulls.
     public static JsonShapeOptions SelfCheckOf(string file) => file switch
     {
+        "quiz-actions.json" => QuizActions,
         "deck-play.json" or "presenter.json" => BuiltInLookFile("", "parts[].caption", "parts[].mark"),
         "deck-page.json" => BuiltInLookFile("", "parts[].caption", "parts[].mark", "findings[].language", "activity[].tool", "activity[].avatar"),
+        "decks-library.json" => DecksLibrary,
         "decks-trash.json" => DecksTrash,
+        "deck-move.json" => DeckMove,
         "card.json" => BuiltInLookFile(),
         "page-preview.json" => PagePreview,
         "deck-print.json" => DeckPrint,
@@ -533,6 +600,8 @@ public static class ScreenShapes
         "poll-answer.json" => PollAnswer,
         "poll-results.json" => PollResults,
         "round-clock.json" => RoundClock,
+        "quiz.json" => QuizFile(),
+        "quiz-results.json" => QuizResults,
         "questions.json" => _questionsFile,
         "qa-room.json" => _qaRoomFile,
         "guest-questions.json" => _guestQuestionsFile,

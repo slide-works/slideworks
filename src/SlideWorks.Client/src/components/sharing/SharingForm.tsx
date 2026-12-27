@@ -2,35 +2,42 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { ApiError, api } from '../../api/client';
 import type { SharingLevel, SharingPeopleRequest, SharingView } from '../../api/types';
 import { CopyLinkRow } from './CopyLinkRow';
+import { FamilyNote } from './FamilyNote';
 import { LevelOption } from './LevelOption';
 import { ShareList, type ShareListValue } from './ShareList';
 import { Refusal } from './Refusal';
 import { hasOthers, isShareListError, refusalWords, shareListRequest } from './shareListRequest';
 
-// The three levels, worded for a list of people, or of people and teams.
+// The three levels, worded for a list of people, or of people and teams. When the deck is also open through its parent,
+// Private and Named say so.
 function levelsFor(
   withTeams: boolean,
   others: boolean,
+  inside: boolean,
 ): { level: SharingLevel; title: string; hint: string }[] {
   const below = withTeams ? 'People and teams below' : 'People below';
   return [
     {
       level: 'private',
       title: 'Private',
-      hint: `Only you, and agents signed in as you.${others ? ` ${below} can't open it until you switch back.` : ''}`,
+      hint: inside
+        ? 'Only you, and whoever can open the deck it is inside'
+        : `Only you, and agents signed in as you.${others ? ` ${below} can't open it until you switch back.` : ''}`,
     },
     {
       level: 'link',
       title: 'Anyone with the link',
       hint: `Anyone can view and present.${others ? ` ${below} with Can edit can still edit.` : ''}`,
     },
-    withTeams
-      ? {
-          level: 'named',
-          title: 'Only people and teams below',
-          hint: 'They sign in with their own email.',
-        }
-      : { level: 'named', title: 'Only people below', hint: 'They sign in with these emails.' },
+    {
+      level: 'named',
+      title: withTeams ? 'Only people and teams below' : 'Only people below',
+      hint: inside
+        ? `Only ${withTeams ? 'people and teams' : 'people'} below, and whoever can open the deck it is inside`
+        : withTeams
+          ? 'They sign in with their own email.'
+          : 'They sign in with these emails.',
+    },
   ];
 }
 
@@ -147,6 +154,7 @@ export function SharingForm({ deckId, view, onCancel, onSaved }: SharingFormProp
         {levelsFor(
           view.directory !== null || list.teams.length > 0,
           hasOthers(list, view.owner.email),
+          view.inside !== null,
         ).map((option) => (
           <LevelOption
             key={option.level}
@@ -160,6 +168,8 @@ export function SharingForm({ deckId, view, onCancel, onSaved }: SharingFormProp
           />
         ))}
       </fieldset>
+
+      <FamilyNote decksInside={view.decksInside} inside={view.inside} />
 
       <ShareList
         noun="deck"

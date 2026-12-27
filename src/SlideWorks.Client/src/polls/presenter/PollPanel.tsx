@@ -11,6 +11,8 @@ import { PollPanelBars } from './PollPanelBars';
 import { availablePollActions, PollPanelButtons } from './PollPanelButtons';
 import { usePollControl, type PollAction } from './usePollControl';
 import { inQuestionWords } from './pollMessages';
+import { QuizPanel } from '../../quiz/presenter/QuizPanel';
+import { useIsQuizView } from '../../quiz/presenter/QuizShowContext';
 import { leadOf, type LeadPart } from '../../questions/presenter/leads';
 import {
   QUESTION_HIDDEN_UNTIL_CLOSE,
@@ -132,7 +134,14 @@ const answersOf = (count: number) => (count === 1 ? '1 answer' : `${count} answe
 // results where a poll has its bars, and says "question" where a poll says "poll". On a slide with no poll it shows nothing on screen:
 // only its "No poll on this slide." for assistive technology, so SW-4's window looks as it did. A failed call's message
 // shows in the panel, also on a slide whose poll couldn't be read.
-export function PollPanel({ deckId, overlayOpen = false }: Props) {
+export function PollPanel(props: Props) {
+  const { control } = usePollControl(props.deckId);
+  // A quiz slide has its own panel, keys included (SW-11).
+  if (useIsQuizView(control)) return <QuizPanel {...props} />;
+  return <PollOnlyPanel {...props} />;
+}
+
+function PollOnlyPanel({ deckId, overlayOpen = false }: Props) {
   const poll = usePollControl(deckId);
   const { control, error } = poll;
   const tablet = usePresenterTablet() !== null;

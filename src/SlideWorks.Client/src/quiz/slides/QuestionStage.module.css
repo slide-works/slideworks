@@ -1,0 +1,207 @@
+/* One question (SW-11 C12), on the light surface, in canvas px. Its footer is the poll slide's. */
+
+/* It stays left of the clock's place, top right, and always has its two lines, so nothing under it moves when the clock
+   comes or goes and the answers never reach the ring. The height is in the question's own size: useFitText measures this
+   element against two lines. */
+.question {
+  composes: question from '../../slides/layouts/PollLayout.module.css';
+}
+
+/* The poll's class sets a max-width with the same weight, so which one won would hang on the order the stylesheets load
+   in: the element makes this one heavier. */
+h2.question {
+  max-width: 1420px;
+  min-height: 2.24em;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.body:global(.sw-body) {
+  margin-top: var(--sw-space-4);
+}
+
+/* 3, 2, 1 */
+.countdown {
+  margin: 0;
+  color: var(--sw-accent);
+  font: 800 300px/1 var(--sw-font-head);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+/* The tiles and the rows are sized in em: the list's font size is fitted to the body (QuestionStage.tsx). */
+.tiles,
+.rows {
+  display: grid;
+  flex: none;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font: 600 40px/1.2 var(--sw-font-body);
+}
+
+.tiles {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.7em;
+}
+
+.tile {
+  display: flex;
+  align-items: center;
+  gap: 0.75em;
+  min-width: 0;
+  min-height: 4.4em;
+  padding: 0.4em 0.85em;
+  border: 3px solid var(--sw-grid);
+  border-radius: 18px;
+  background: var(--sw-card);
+}
+
+.letter {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.9em;
+  height: 1.9em;
+  border-radius: 14px;
+  background: var(--sw-accent-light);
+  color: var(--sw-accent-dark);
+  font-family: var(--sw-font-head);
+  font-weight: 800;
+  line-height: 1;
+}
+
+.letter svg {
+  width: 1em;
+  height: 1em;
+}
+
+.option {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The answer shown: a row for each option, with its count. */
+
+.rows {
+  gap: 0.66em;
+  font-size: 36px;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 2.1em minmax(0, 660px) minmax(0, 1fr) 150px;
+  gap: 30px;
+  align-items: center;
+  color: var(--sw-muted);
+}
+
+.row .letter {
+  width: 100%;
+  height: 2.1em;
+}
+
+.right {
+  color: var(--sw-ink);
+}
+
+.right .letter {
+  background: var(--sw-good);
+  color: var(--sw-on-accent);
+}
+
+.tag {
+  display: inline-block;
+  margin-inline-start: 0.6em;
+  padding: 0.25em 0.6em;
+  border-radius: 8px;
+  background: var(--sw-good-soft);
+  color: var(--sw-good-text);
+  font-size: 0.68em;
+  font-weight: 700;
+  line-height: 1.2;
+  vertical-align: middle;
+}
+
+.track {
+  display: block;
+  height: 2.1em;
+  overflow: hidden;
+  border-radius: var(--sw-radius-md);
+  background: var(--sw-chip);
+}
+
+.bar {
+  display: block;
+  height: 100%;
+  border-radius: var(--sw-radius-md);
+  background: color-mix(in srgb, var(--sw-accent) 45%, transparent);
+}
+
+.right .bar {
+  background: var(--sw-good);
+}
+
+/* The rows are drawn when the answer is shown, so the bars grow once. */
+@media (prefers-reduced-motion: no-preference) {
+  .bar {
+    animation: grow 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+}
+
+@keyframes grow {
+  from {
+    width: 0;
+  }
+}
+
+.count {
+  font-family: var(--sw-font-head);
+  font-size: 1.22em;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+@media (forced-colors: active) {
+  .letter,
+  .tag {
+    border: 2px solid CanvasText;
+  }
+
+  .track {
+    border: 2px solid GrayText;
+  }
+
+  .bar,
+  .right .bar {
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
+}
+
+/* The footer */
+
+.foot {
+  composes: foot from '../../slides/layouts/PollLayout.module.css';
+}
+
+.state {
+  composes: state from '../../slides/layouts/PollLayout.module.css';
+}
+
+.answered {
+  composes: answered from '../../slides/layouts/PollLayout.module.css';
+}
+
+.notes {
+  composes: notes from '../../slides/layouts/PollLayout.module.css';
+}
+
+.locked {
+  composes: hiddenNote from '../../slides/layouts/PollLayout.module.css';
+}

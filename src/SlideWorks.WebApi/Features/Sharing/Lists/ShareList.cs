@@ -2,6 +2,7 @@ using Agoda.IoC.Core;
 using Microsoft.EntityFrameworkCore;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Accounts.Avatars;
+using SlideWorks.WebApi.Features.Decks;
 using SlideWorks.WebApi.Features.Sharing.Email;
 using SlideWorks.WebApi.Features.Sharing.Views;
 using SlideWorks.WebApi.Features.TeamDirectory;
@@ -152,11 +153,13 @@ public sealed class ShareList(AppDbContext db, IGroupMembership membership, Dire
             .ToList();
     }
 
-    // The live team grants on these items to any of these groups.
+    // The live team grants on these items to any of these groups. A private deck's lists are kept but give nobody
+    // anything, so its grants don't count.
     private IQueryable<TeamGrant> TeamGrants(ShareKind kind, IReadOnlyList<string> itemIds, IQueryable<string> groupIds) => kind switch
     {
         ShareKind.Deck => db.DeckGroupGrants
-            .Where(g => itemIds.Contains(g.DeckId) && g.RemovedAt == null && groupIds.Contains(g.GroupId))
+            .Where(g => itemIds.Contains(g.DeckId) && g.RemovedAt == null && groupIds.Contains(g.GroupId)
+                && db.Decks.Any(d => d.Id == g.DeckId && d.Sharing != DeckSharing.Private))
             .Select(g => new TeamGrant { ItemId = g.DeckId, GroupId = g.GroupId, Access = g.Access }),
         ShareKind.Playbook => db.PlaybookGroupGrants
             .Where(g => itemIds.Contains(g.PlaybookId) && g.RemovedAt == null && groupIds.Contains(g.GroupId))

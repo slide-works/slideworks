@@ -176,9 +176,17 @@ For each slide, pick the layout from what the slide holds. Use the PowerPoint la
 | A cycle | `loop` |
 | A list of links or resources | `links` |
 | A YouTube video | `video` |
+| A quiz: questions with a right answer, for the room to answer for points | `quiz` (see below) |
 | The last slide: thank you, questions, contact | `close` |
 
 SmartArt is a diagram of text: read its text from `ppt/diagrams/dataN.xml` and pick a process, cycle or list layout from the table. A free arrangement of shapes, arrows and pictures has no layout: see the next section.
+
+### A quiz
+
+- **One `quiz` slide holds every question** (1 to 20), so a run of quiz question slides becomes one. Each question is a pick of 2 to 4 `options`, or `"kind": "true-false"` without options.
+- **The correct answers never go in `slots`**, which everyone who can open the deck can read. Send them in the entry's `quiz` object: `{ "layout": "quiz", "slots": {...}, "quiz": { "correct": [2, 1] } }`, one number per question, counted from 1 (on true-false, 1 is True and 2 is False).
+- **Leave out the source's answer slides** and any mark that gives an answer away: the quiz shows the answers itself. An explanation worth keeping goes in the notes.
+- **Don't guess an answer.** If the source doesn't say which is right, ask the person, or list the slide as **needs review**.
 
 ### When nothing fits
 

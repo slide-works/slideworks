@@ -8,6 +8,7 @@ using SlideWorks.WebApi.Features.Look.Views;
 using SlideWorks.WebApi.Features.OpenResponses;
 using SlideWorks.WebApi.Features.Polls;
 using SlideWorks.WebApi.Features.Qa;
+using SlideWorks.WebApi.Features.Quiz;
 using SlideWorks.WebApi.Features.Sharing;
 using SlideWorks.WebApi.Features.Translations;
 using SlideWorks.WebApi.Infrastructure;
@@ -34,6 +35,8 @@ public class LiveCommands(
     IPresentations presentations,
     IJoinUrls joinUrls,
     IPolls polls,
+    IQuizRounds quizRounds,
+    QuizArrivals quizArrivals,
     IQaRounds qaRounds,
     IReactions reactions,
     OpenResponseControls openResponses,
@@ -55,6 +58,11 @@ public class LiveCommands(
         // row is written, so a failure here leaves no open session behind.
         await presentations.StartAsync(deckId);
         var open = await OpenSessionAsync(deckId);
+        if (open == null)
+        {
+            // A talk that starts, or starts again, with a quiz on screen starts it at its start screen, before its run is made.
+            await presentations.ToQuizStartAsync(deckId);
+        }
         var (sessionId, opened) = open == null ? await OpenAsync(deckId) : (open.Value, false);
         if (opened)
         {
@@ -63,6 +71,8 @@ public class LiveCommands(
             await qaRounds.OpenAsync(deckId, sessionId);
             await relay.StartedAsync(deckId);
             await roster.OpenedAsync(deckId, sessionId.ToString());
+            // A presentation already on a quiz changed before there was a session, and nothing will say so again.
+            await quizArrivals.ArriveAsync(deckId);
             readingIn.Changed(deckId);
             await activity.RecordAsync(deckId, ActivityEntry.By(actor, tool: null, "went live"));
             await events.PublishAsync(new LiveChanged(deckId));
@@ -80,12 +90,17 @@ public class LiveCommands(
         }
         // Before the session ends: an open poll round is closed with its final result, and a draft round is discarded (V4).
         await polls.EndSessionAsync(deckId, session.Id);
+        await quizRounds.EndSessionAsync(deckId, session.Id);
         // Then the session's Q&A round is closed, and the reactions still in memory are written (SW-9 Q6, Q7).
         await qaRounds.CloseAsync(deckId, session.Id);
         await reactions.EndSessionAsync(session.Id);
         await openResponses.EndSessionAsync(deckId, session.Id, CancellationToken.None);
         session.EndedAt = clock.GetUtcNow();
         await db.SaveChangesAsync();
+        // Again, now that the session has ended and before its roster closes: a move or a due opening that was under the
+        // deck's lock when the first call ran saw a live session, and this takes the lock after it. Whatever takes it later
+        // sees the session ended.
+        await quizRounds.EndSessionAsync(deckId, session.Id);
         await roster.ClosedAsync(deckId, session.Id.ToString());
         readingIn.Changed(deckId);
         await relay.EndedAsync(deckId);

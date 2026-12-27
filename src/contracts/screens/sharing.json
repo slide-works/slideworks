@@ -29,5 +29,7 @@
   "teams": [
     { "id": "grp_Pm4tQx8Vn2Ra", "name": "Payments platform", "access": "read", "people": 14, "peopleWhenShared": 12, "gone": false }
   ],
-  "directory": { "name": "Team directory", "lastRead": "20 minutes ago", "stale": false }
+  "directory": { "name": "Team directory", "lastRead": "20 minutes ago", "stale": false },
+  "decksInside": 0,
+  "inside": { "title": "Planning series", "sharing": { "level": "named", "viewerCount": 3, "teamCount": 1 } }
 }

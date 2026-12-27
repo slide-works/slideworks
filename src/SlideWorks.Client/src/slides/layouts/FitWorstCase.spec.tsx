@@ -158,3 +158,53 @@ for (const [name, cases] of byFixture) {
     ).toEqual(known.sort());
   });
 }
+
+// Step 99, above, is a quiz's winners step, which draws none of its slots' text, and the server estimates no quiz's
+// height. So its cases are drawn at the start screen (the title) and at the first question too.
+const QUIZ_STEPS = [
+  { step: 0, shows: 'quiz-headline' },
+  { step: 1, shows: 'quiz-question' },
+];
+
+test('worst legal quiz text fits its start and question steps', async ({ mount, page }) => {
+  await stubApi(page, {});
+  const cases = CASES.filter((c) => c.layout === 'quiz' && c.legal);
+  // The server refuses a title of W's alone, as more than the start screen's three lines (HeadingRules).
+  expect(cases.map(labelOf)).toContain('title capitals');
+  const bad: string[] = [];
+  for (const c of cases) {
+    for (const { step, shows } of QUIZ_STEPS) {
+      const component = await mount(
+        <SlideRenderer
+          slide={slideOf(c)}
+          deck={deck}
+          total={sampleDeck.slides.length}
+          step={step}
+        />,
+      );
+      await expect(page.getByTestId(shows)).toBeVisible();
+      // The title and the question are fitted after the first paint: wait for the fit to settle.
+      await page.evaluate(
+        () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+      );
+      const drawn = await drawnInLayoutPx(page, c.layout);
+      const label = `${c.fixture} ${labelOf(c)} step ${step}`;
+      const size = await page
+        .getByTestId(shows)
+        .evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+      console.log(`${label}: ${round(drawn)}, ${size} px`);
+      // Nothing is cut: no text runs wider than its own box.
+      const cut = await page
+        .getByTestId('layout-quiz')
+        .evaluate(
+          (root) =>
+            [...root.querySelectorAll<HTMLElement>('h2, li, li span, p')].filter(
+              (el) => el.scrollWidth > el.clientWidth + 1,
+            ).length,
+        );
+      if (!inside(drawn) || cut > 0) bad.push(label);
+      await component.unmount();
+    }
+  }
+  expect(bad, 'overflowing or cut').toEqual([]);
+});

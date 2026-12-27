@@ -1,5 +1,6 @@
 import { Fragment } from 'react';
 import { Link } from 'react-router-dom';
+import { MoreMenu, type MoreMenuItem } from '../../components/MoreMenu';
 import { OPTIONAL_CELL } from '../../pages/decks/LedgerHead';
 import { SharingPill } from '../../pages/decks/SharingPill';
 import { SHARING_TONE } from '../../pages/decks/sharingTone';
@@ -37,8 +38,12 @@ function Sharing({ row, kind }: { row: TemplateRow; kind: RowKind }) {
 }
 
 const CELL = 'px-3 py-2 align-middle';
-const NAME = 'block font-semibold text-ink';
-const ACTION = 'btn-ghost px-2 py-1 no-underline';
+// Two lines at most; a long word breaks rather than widening the column.
+const NAME = 'line-clamp-2 font-semibold text-ink [overflow-wrap:anywhere]';
+const ACTION = 'btn-ghost px-2 py-1 no-underline whitespace-nowrap';
+// The widest a Type line or a Palette pill gets before it is cut short. The page stops growing at about 1100 px, so no
+// wider screen gives them more.
+const CLIP = 'block min-w-0 truncate md:max-w-28 min-[68.75rem]:max-w-36';
 
 // One template of the list. Every string the row shows is the template's own and is drawn as text.
 export function TemplateRowView({
@@ -57,6 +62,24 @@ export function TemplateRowView({
   const statuses = statusesOf(row, kind);
   const editUrl = `/templates/${encodeURIComponent(row.id)}/edit`;
   const viewUrl = `/t/${encodeURIComponent(row.id)}`;
+  // The server words the type as "heading font / body font".
+  const fonts = row.type.split(' / ');
+  const palette = row.paletteLocked ? `${row.palette} · locked` : row.palette;
+  const more: MoreMenuItem[] = [
+    {
+      label: 'Download',
+      testId: TEMPLATES_TEST_IDS.rowDownload,
+      ariaLabel: `Download ${row.name} as a bundle`,
+      href: bundleUrl(row.id),
+    },
+  ];
+  if (row.status !== 'archived')
+    more.push({
+      label: 'Archive',
+      testId: TEMPLATES_TEST_IDS.rowArchive,
+      ariaLabel: `Archive ${row.name}`,
+      onSelect: () => onArchive(row),
+    });
   // A built-in has no page of its own, so its name is not a link.
   const href = kind === 'mine' ? editUrl : kind === 'shared' ? viewUrl : null;
   return (
@@ -66,18 +89,20 @@ export function TemplateRowView({
       // No line under the table's last row: the panel's own border is there.
       className="border-b border-edge [tbody:last-child>&:last-child]:border-b-0 hover:bg-ground/50"
     >
-      <td className={`${CELL} card-title`}>
+      {/* From md up this column takes the width the others leave, and its text is cut to fit. */}
+      <td className={`${CELL} card-title md:w-full md:max-w-0`}>
         <span className="flex items-center gap-3">
           <TemplateThumb row={row} kind={kind} />
-          <span className="min-w-0">
+          <span className="min-w-0 md:min-w-24">
             {href === null ? (
-              <span data-testid={TEMPLATES_TEST_IDS.rowName} className={NAME}>
+              <span data-testid={TEMPLATES_TEST_IDS.rowName} title={row.name} className={NAME}>
                 {row.name}
               </span>
             ) : (
               <Link
                 to={href}
                 data-testid={TEMPLATES_TEST_IDS.rowName}
+                title={row.name}
                 className={`${NAME} no-underline hover:text-accent`}
               >
                 {row.name}
@@ -85,21 +110,31 @@ export function TemplateRowView({
             )}
             <span
               data-testid={TEMPLATES_TEST_IDS.rowShortName}
-              className="block font-mono text-[12px] text-ink-muted md:whitespace-nowrap"
+              title={row.shortName}
+              className="block font-mono text-[12px] text-ink-muted max-md:[overflow-wrap:anywhere] md:truncate"
             >
               {row.shortName}
             </span>
             {kind === 'shared' && row.owner !== null && (
-              <span className="block text-[12px] text-ink-muted">by {row.owner}</span>
+              <span title={row.owner} className="block truncate text-[12px] text-ink-muted">
+                by {row.owner}
+              </span>
             )}
           </span>
         </span>
       </td>
-      <td className={`${CELL} ${OPTIONAL_CELL} text-ink-muted`}>{row.type}</td>
+      <td title={row.type} className={`${CELL} ${OPTIONAL_CELL} text-ink-muted`}>
+        {fonts.map((font, index) => (
+          <Fragment key={index}>
+            {/* Read out and copied as one "heading / body", drawn as two lines. */}
+            {index > 0 && <span className="sr-only"> / </span>}
+            <span className={CLIP}>{font}</span>
+          </Fragment>
+        ))}
+      </td>
       <td data-label="Palette" className={`${CELL} ${OPTIONAL_CELL} text-ink-muted`}>
-        <span className="pill pill-neutral">
-          {row.palette}
-          {row.paletteLocked && ' · locked'}
+        <span title={palette} className="pill pill-neutral max-w-full">
+          <span className={CLIP}>{palette}</span>
         </span>
       </td>
       <td className={CELL}>
@@ -126,8 +161,10 @@ export function TemplateRowView({
           ))}
         </span>
       </td>
-      <td className={`${CELL} card-actions text-right lg:whitespace-nowrap`}>
-        <span className="inline-flex flex-wrap items-center justify-end gap-2 max-md:justify-start">
+      <td
+        className={`${CELL} card-actions text-right md:whitespace-nowrap max-md:[&_[role=menuitem]]:justify-start!`}
+      >
+        <span className="inline-flex items-center justify-end gap-2 max-md:flex-wrap max-md:justify-start">
           {kind === 'mine' && (
             <>
               <Link to={editUrl} aria-label={`Edit ${row.name}`} className={ACTION}>
@@ -143,25 +180,12 @@ export function TemplateRowView({
               >
                 Share
               </button>
-              <a
-                href={bundleUrl(row.id)}
-                download
-                aria-label={`Download ${row.name} as a bundle`}
-                className={ACTION}
-              >
-                Download
-              </a>
-              {row.status !== 'archived' && (
-                <button
-                  type="button"
-                  aria-haspopup="dialog"
-                  aria-label={`Archive ${row.name}`}
-                  className={ACTION}
-                  onClick={() => onArchive(row)}
-                >
-                  Archive
-                </button>
-              )}
+              <MoreMenu
+                testId={TEMPLATES_TEST_IDS.rowMore}
+                label={`More actions for ${row.name}`}
+                toggleClassName="px-2 py-1"
+                items={more}
+              />
             </>
           )}
           {kind === 'shared' && (

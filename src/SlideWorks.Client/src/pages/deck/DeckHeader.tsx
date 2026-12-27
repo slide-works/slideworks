@@ -12,6 +12,8 @@ type DeckHeaderProps = {
   view: DeckPageView;
   onShare(): void;
   onDeleted(): void;
+  reread(): Promise<void>;
+  onDeleteClosed(): void;
   onTalkLengthSaved(): void;
 };
 
@@ -38,7 +40,14 @@ function useStacked() {
 
 // The deck's title row: slide count, who can open it, the controls later
 // Features bring, Share and Present.
-export function DeckHeader({ view, onShare, onDeleted, onTalkLengthSaved }: DeckHeaderProps) {
+export function DeckHeader({
+  view,
+  onShare,
+  onDeleted,
+  reread,
+  onDeleteClosed,
+  onTalkLengthSaved,
+}: DeckHeaderProps) {
   const count = view.slides.length;
   const stacked = useStacked();
   const share = view.isOwner && (
@@ -55,7 +64,16 @@ export function DeckHeader({ view, onShare, onDeleted, onTalkLengthSaved }: Deck
   // Apart from Share when stacked, so a finger aiming for one can't hit the other.
   const remove = view.isOwner && (
     <div key="delete" className="flex max-sm:ml-auto">
-      <DeleteDeckButton key={view.id} id={view.id} title={view.title} onDeleted={onDeleted} />
+      <DeleteDeckButton
+        key={view.id}
+        id={view.id}
+        title={view.title}
+        decksInside={view.decksInside}
+        source={view}
+        reread={reread}
+        onDeleted={onDeleted}
+        onClosed={onDeleteClosed}
+      />
     </div>
   );
   const talk = view.canEdit && (

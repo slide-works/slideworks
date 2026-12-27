@@ -1,13 +1,13 @@
 using Agoda.IoC.Core;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
-using SlideWorks.Core.Polls;
-using SlideWorks.Core.Slides;
 using SlideWorks.Core.Slides.Layouts;
+using SlideWorks.Core.Slides;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Decks.Views;
 using SlideWorks.WebApi.Features.Polls;
 using SlideWorks.WebApi.Features.Qa;
+using SlideWorks.WebApi.Features.Quiz;
 using SlideWorks.WebApi.Features.Slides;
 using SlideWorks.WebApi.Features.Translations;
 using SlideWorks.WebApi.Realtime.LiveState;
@@ -204,7 +204,7 @@ public sealed class AudienceFeed : IDisposable
     // A state may have been composed a while ago (other languages, or a cached one going out again): its clock's now is
     // the moment it is sent.
     private AudienceState Restamped(AudienceState state)
-        => state with { Activity = RoundClocks.Restamp(state.Activity, _clock.GetUtcNow()) };
+        => state with { Activity = ActivityClocks.Restamp(state.Activity, _clock.GetUtcNow()) };
 
     // The one source of seq for every answer and push of every deck: strictly increasing, floored to the clock so it also rises
     // across a restart. One source (not one per deck entry, which comes and goes with the session) means a deck's seq keeps
@@ -284,6 +284,12 @@ public sealed class AudienceFeed : IDisposable
     {
         var settings = live.Snapshot.Settings;
         var (current, fallbackLines) = Project(live.Snapshot, live.Presentation, language);
+        // After the language merge (SW-11 C10): a phone gets of a quiz's slots only what it may know. Every state a guest
+        // is sent or reads is composed here.
+        if (current is not null)
+        {
+            current = await services.GetRequiredService<IQuizViews>().SlotsForGuestsAsync(deckId, current);
+        }
         var state = new AudienceState(
             deckId,
             seq,

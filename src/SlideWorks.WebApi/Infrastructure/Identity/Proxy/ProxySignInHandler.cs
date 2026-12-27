@@ -3,6 +3,7 @@ using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.Extensions.Options;
+using SlideWorks.Core.People;
 using SlideWorks.WebApi.Infrastructure.Identity;
 using SlideWorks.WebApi.Infrastructure.Identity.Google;
 
@@ -111,9 +112,12 @@ public sealed class ProxySignInHandler(
         return identity with { Email = identity.Email.Trim().ToLowerInvariant() };
     }
 
+    // The name is compared as AdoptByEmailAsync would store it, so a proxy that sends a handle doesn't sign the person in
+    // again on every request.
     private static bool IssuedFor(ClaimsPrincipal? principal, ProxyIdentity identity)
         => string.Equals(principal?.FindFirstValue(SlideWorksClaims.EMAIL), identity.Email, StringComparison.Ordinal)
-           && (identity.Name == null || string.Equals(principal?.FindFirstValue(SlideWorksClaims.NAME), identity.Name, StringComparison.Ordinal));
+           && (DisplayName.UsableName(FreeText.WithoutNul(identity.Name)) is not { } name
+               || string.Equals(principal?.FindFirstValue(SlideWorksClaims.NAME), name, StringComparison.Ordinal));
 
     private static bool IsDocumentGet(HttpRequest request)
         => HttpMethods.IsGet(request.Method)

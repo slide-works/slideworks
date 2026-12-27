@@ -1,9 +1,11 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
+import type { DeckPlayView } from '../api/types';
 import type { LiveView } from '../live/liveView';
 import type { PresentationConnection, PresentationState } from '../presentation/types';
 import { JoinProvider } from '../slides/JoinContext';
 import { guestView } from '../test-support/fixtures/guestStates';
+import { SLOTS as QUIZ_SLOTS } from '../test-support/fixtures/layoutSlots/quiz';
 import { presentationState } from '../test-support/fixtures/presenting';
 import { deckPlay } from '../test-support/fixtures/screens';
 import { stubDeckHub, type StubPresentationState } from '../test-support/stubDeckHub';
@@ -63,7 +65,12 @@ async function mountLivePlayer(
   page: Page,
   state: StubPresentationState,
   hash = '',
-  options: { holdUpdates?: boolean; holdJoin?: boolean } = {},
+  options: {
+    holdUpdates?: boolean;
+    holdJoin?: boolean;
+    quizLeftAt?: { slide: number; step: number };
+  } = {},
+  shown: DeckPlayView = deck,
 ) {
   await page.evaluate((h) => (window.location.hash = h), hash);
   await page.route(`**/api/decks/${deckPlay.id}/live`, (request) =>
@@ -75,7 +82,7 @@ async function mountLivePlayer(
   });
   await mount(
     <JoinProvider deckId={deckPlay.id} join={join} owner>
-      <Player deck={deck} />
+      <Player deck={shown} />
     </JoinProvider>,
   );
   await expect(page.getByTestId('live-chip-end')).toBeVisible();
@@ -455,4 +462,115 @@ test('LivePlayer_WhenThePresentationRefusesTheJoin_ShouldNotShowTheConnectingNot
   await expect(page.getByTestId('live-chip-error')).toContainText('refused');
   await settle(page, 400);
   await expect(page.getByTestId('player-connecting')).toHaveCount(0);
+});
+
+// A quiz on slide 3, left at step 4 of 8 (SW-11 C7): a move onto it from another slide lands there, whatever it sends.
+const quizDeck = {
+  ...deck,
+  slides: deck.slides.map((slide, i) => {
+    if (i === 2) {
+      return {
+        ...slide,
+        layout: 'quiz' as const,
+        slots: QUIZ_SLOTS,
+        surface: 'dark' as const,
+        steps: 8,
+      };
+    }
+    return { ...slide, steps: 0 };
+  }),
+} as DeckPlayView;
+
+const address = (page: Page) => page.evaluate(() => window.location.hash);
+
+async function mountOnAQuiz(
+  mount: (component: React.JSX.Element) => Promise<unknown>,
+  page: Page,
+  from: number,
+  options: { holdUpdates?: boolean } = {},
+) {
+  const hub = await mountLivePlayer(
+    mount,
+    page,
+    stateAt(from, { connected: [window1] }),
+    '',
+    { ...options, quizLeftAt: { slide: 3, step: 4 } },
+    quizDeck,
+  );
+  await expect(page.getByTestId(`slide-${from}`)).toBeVisible();
+  return hub;
+}
+
+for (const [from, key, sent] of [
+  [4, 'ArrowLeft', 8],
+  [2, 'ArrowRight', 0],
+] as const) {
+  for (const presses of [1, 2]) {
+    test(`LivePlayer_When${key}IsPressed${presses}TimesOntoAQuiz_ShouldDrawNothingNewAndSendOnce (from slide ${from})`, async ({
+      mount,
+      page,
+    }) => {
+      const hub = await mountOnAQuiz(mount, page, from, { holdUpdates: true });
+
+      for (let press = 0; press < presses; press++) await page.keyboard.press(key);
+
+      await expect.poll(() => hub.updates.length).toBe(1);
+      await settle(page, 300);
+      expect(hub.updates.map((update) => [update.slide, update.step])).toEqual([[3, sent]]);
+      await expect(page.getByTestId(`slide-${from}`)).toBeVisible();
+      await expect(page.getByTestId('slide-3')).toBeHidden();
+      expect(await address(page)).toBe(`#${from}`);
+
+      hub.releaseUpdates();
+
+      await expect(page.getByTestId('slide-3')).toBeVisible();
+      await expect.poll(() => address(page)).toBe('#3.4');
+    });
+  }
+}
+
+test('LivePlayer_WhenTheAnswerToAMoveOntoAQuizHasCome_ShouldGoOnFromTheStepItSays', async ({
+  mount,
+  page,
+}) => {
+  const hub = await mountOnAQuiz(mount, page, 4);
+  await page.keyboard.press('ArrowLeft');
+  await expect.poll(() => address(page)).toBe('#3.4');
+
+  await page.keyboard.press('ArrowRight');
+
+  await expect.poll(() => address(page)).toBe('#3.5');
+  expect(hub.updates.map((update) => [update.slide, update.step])).toEqual([
+    [3, 8],
+    [3, 5],
+  ]);
+});
+
+test('LivePlayer_WhenAMoveOntoAQuizFails_ShouldFreeTheKeys', async ({ mount, page }) => {
+  const hub = await mountOnAQuiz(mount, page, 4);
+  hub.fail('UpdatePresentation', 'The server failed.');
+  await page.keyboard.press('ArrowLeft');
+  await expect.poll(() => hub.updates.length).toBe(1);
+  await expect(page.getByTestId('slide-4')).toBeVisible();
+
+  await page.keyboard.press('ArrowLeft');
+
+  await expect.poll(() => address(page)).toBe('#3.4');
+  expect(hub.updates).toHaveLength(2);
+});
+
+test('LivePlayer_WhenTheConnectionIsLostDuringAMoveOntoAQuiz_ShouldNotStayLocked', async ({
+  mount,
+  page,
+}) => {
+  const hub = await mountOnAQuiz(mount, page, 4, { holdUpdates: true });
+  await page.keyboard.press('ArrowLeft');
+  await expect.poll(() => hub.updates.length).toBe(1);
+
+  hub.drop();
+  await expect.poll(() => hub.presentationJoins.length).toBe(2);
+  await expect(page.getByTestId('player-reconnecting')).toHaveCount(0);
+  await page.keyboard.press('ArrowLeft');
+
+  await expect.poll(() => hub.updates.length).toBe(2);
 });

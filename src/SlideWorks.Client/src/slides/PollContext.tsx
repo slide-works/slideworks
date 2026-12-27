@@ -1,5 +1,6 @@
 import { createContext, useContext, type ReactNode } from 'react';
 import type { PollControlView, PollPhase, PollPick } from '../polls/types';
+import { answerShown, roomQuizOf, type RoomQuiz } from '../quiz/slides/roomQuiz';
 import type { QuestionAsk, QuestionResults } from '../questions/types';
 import type { RoundClock } from '../time/types';
 import { useSlideNumber } from './slideNumber';
@@ -30,6 +31,8 @@ export type PollScreen = {
   results?: QuestionResults;
   // Only while the round is open with a time limit: the slide then draws the ring.
   clock?: RoundClock;
+  // On a quiz slide only (SW-11): the quiz as the room may see it, its arrival stamp included.
+  quiz?: RoomQuiz;
 };
 
 // What a provider gives: the live screen of one poll slide, the one the presenter is on, by its 1-based number. Every
@@ -60,6 +63,7 @@ export function usePollScreen(): PollScreen | null {
 // The big screen's view of the presenter's poll view. Counts and a question's results only while the room sees them,
 // and the correct option only once the answer is shown: the room watches this screen.
 export function pollScreenOf(control: PollControlView): PollScreenSource {
+  if (control.quiz) return quizScreenOf(control, control.quiz);
   return {
     slide: control.slide,
     screen: {
@@ -80,6 +84,29 @@ export function pollScreenOf(control: PollControlView): PollScreenSource {
       ...(control.ask ? { ask: control.ask } : {}),
       ...(control.roomSeesCounts && control.results ? { results: control.results } : {}),
       ...(control.clock ? { clock: control.clock } : {}),
+    },
+  };
+}
+
+// A quiz's counts show once its answer is shown, whatever the poll's own fields say, and its correct option travels in
+// `quiz` alone.
+function quizScreenOf(
+  control: PollControlView,
+  quiz: NonNullable<PollControlView['quiz']>,
+): PollScreenSource {
+  return {
+    slide: control.slide,
+    screen: {
+      phase: control.phase,
+      number: control.number,
+      answered: control.answered,
+      counts: answerShown(quiz) ? control.counts : null,
+      answerShown: answerShown(quiz),
+      correct: null,
+      pick: control.settings.pick,
+      max: control.settings.max,
+      ...(control.clock ? { clock: control.clock } : {}),
+      quiz: roomQuizOf(quiz),
     },
   };
 }

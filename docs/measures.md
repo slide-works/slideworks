@@ -218,10 +218,10 @@ get to it, or the poll wasn't worth answering.
 
 **Where it reads from:**
 
-- `PollRounds` has one row for each round of a poll or question slide in one audience session, and one for each of the session's Q&A
-  rounds (SW-9). `Kind` tells them apart: it is stored as the enum's name, `Slide` or `Qa`, and a check constraint holds it
-  to those. This measure is about those slides, so the query keeps `Kind = 'Slide'` only; a Q&A round's `Final` counts
-  upvotes, not answers. A round is closed when `ClosedAt` is set and `OpenedAt` is set. In the same transaction, closing
+- `PollRounds` has one row for each round of a poll or question slide in one audience session, one for each of the session's Q&A
+  rounds (SW-9), and one for each round of a quiz question (SW-11). `Kind` tells them apart: it is stored as the enum's name,
+  `Slide`, `Qa` or `Quiz`. This measure is about poll and question slides, so the query keeps `Kind = 'Slide'` only; a Q&A
+  round's `Final` counts upvotes, not answers, and a quiz has its own rounds. A round is closed when `ClosedAt` is set and `OpenedAt` is set. In the same transaction, closing
   writes `JoinedAtClose`, the number of guests in the session's roster at that moment, and `Final`, a JSON snapshot of
   the result. `Final.answered` is how many guests had an answer in the round.
 - A round with `ClosedAt` set and `OpenedAt` null is a draft that was discarded, never a round that ran, and has no
@@ -266,8 +266,52 @@ ORDER BY r.ClosedAt DESC, r.SessionId, r.Number;
 ```
 
 **Keep in step:** the query reads these columns, so a change to them changes the query. From `PollRounds`: `Kind` (stored as
-the enum's name, `Slide` or `Qa`), `SessionId`, `SlideId`, `Number`, `OpenedAt`, `ClosedAt`, `JoinedAtClose` and `Final`
+the enum's name, `Slide`, `Qa` or `Quiz`), `SessionId`, `SlideId`, `Number`, `OpenedAt`, `ClosedAt`, `JoinedAtClose` and `Final`
 (JSON with an `answered` key). From `AudienceSessions`: `Id` and `DeckId`. `PollResponseRateQueryTests` runs this query as written and fails when they drift.
+
+## Quiz answer rate (SW-11)
+
+**What it counts:** the share of the guests in the room who answered a quiz question, beside the same share for polls. A
+higher share for `quiz` than for `poll` means a timed quiz gets more of the room answering than a plain poll does.
+
+**Where it reads from:**
+
+- The rows of the Poll response rate above. `PollRounds` with `Kind = 'Quiz'` is one round of one quiz question, and closing
+  writes its `JoinedAtClose` and `Final.answered` as it does for a poll's.
+- `poll` is `Kind = 'Slide'`: polls and question slides, as in the Measure above.
+- A quiz question that was run again counts once, by its last round that opened. Each time the whole quiz is played counts.
+- A round nobody had joined has no rate and is left out.
+
+**Parameters:** `@from` (inclusive) and `@to` (exclusive), as for the Poll response rate.
+
+**Columns:** `kind` (`poll` or `quiz`), `sessions` (talks with such a round), `rounds`, and `share`, the Measure: the average
+over those rounds of `answered` over `joined`, each capped at 1.
+
+```sql
+WITH bounds AS (
+  SELECT ((CAST(strftime('%s', @from) AS INTEGER) * 10000000 + 621355968000000000) / 1000) << 11 AS lo,
+         ((CAST(strftime('%s', @to) AS INTEGER) * 10000000 + 621355968000000000) / 1000) << 11 AS hi
+)
+SELECT CASE r.Kind WHEN 'Quiz' THEN 'quiz' ELSE 'poll' END AS kind,
+       COUNT(DISTINCT r.SessionId) AS sessions,
+       COUNT(*) AS rounds,
+       ROUND(AVG(MIN(1.0, json_extract(r.Final, '$.answered') * 1.0 / r.JoinedAtClose)), 4) AS share
+FROM PollRounds r, bounds b
+WHERE r.Kind IN ('Slide', 'Quiz')
+  AND r.OpenedAt IS NOT NULL
+  AND r.ClosedAt IS NOT NULL
+  AND r.Final IS NOT NULL
+  AND r.JoinedAtClose > 0
+  AND r.ClosedAt >= b.lo AND r.ClosedAt < b.hi
+  AND (r.Kind = 'Slide' OR r.Number = (SELECT MAX(again.Number) FROM PollRounds again
+                                      WHERE again.QuizRunId = r.QuizRunId AND again.Question = r.Question
+                                        AND again.OpenedAt IS NOT NULL))
+GROUP BY r.Kind
+ORDER BY kind;
+```
+
+**Keep in step:** the query reads `Kind`, `SessionId`, `QuizRunId`, `Question`, `Number`, `OpenedAt`, `ClosedAt`,
+`JoinedAtClose` and `Final` from `PollRounds`.
 
 ## Q&A and reactions (SW-9)
 
@@ -362,7 +406,7 @@ ORDER BY started DESC, session_id;
 
 **Keep in step:** the queries read these columns, so a change to them changes the queries. From `AudienceSessions`: `Id`,
 `DeckId` and `StartedAt`. From `AudienceJoins`: `SessionId` and `GuestId`. From `PollRounds`: `Id`, `SessionId` and `Kind`
-(stored as the enum's name, `Slide` or `Qa`). From `Questions`: `RoundId` and `GuestId`. From `PollAnswers`: `RoundId`,
+(stored as the enum's name, `Slide`, `Qa` or `Quiz`). From `Questions`: `RoundId` and `GuestId`. From `PollAnswers`: `RoundId`,
 `GuestId` and `Picks`. From `ReactionGuests`: `SessionId` and `GuestId`. `QaMeasuresSqlTests` runs both queries as written
 and fails when they drift.
 

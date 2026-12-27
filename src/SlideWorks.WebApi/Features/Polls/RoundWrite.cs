@@ -8,8 +8,9 @@ public abstract record RoundWrite
     {
     }
 
-    // The answer committed: its picks, ascending, and its new revision.
-    public sealed record Written(IReadOnlyList<int> Picks, int Revision, string? Text = null) : RoundWrite;
+    // The answer committed: its picks, ascending, and its new revision. In a quiz round (SW-11 C8) it is the guest's first
+    // answer, which this one may not be: then nothing was written for it. ElapsedMs is set only there.
+    public sealed record Written(IReadOnlyList<int> Picks, int Revision, string? Text = null, int? ElapsedMs = null) : RoundWrite;
 
     // The round is open but the guest's revision was no longer the expected one when its group committed, which includes a
     // second answer from the same guest in one group.

@@ -332,5 +332,7 @@ public class LanguagePlacementTests : ApiTestFixture
         }
 
         public Task<PollActivity?> ForCodeAsync(string code, string? language) => Task.FromResult<PollActivity?>(null);
+
+        public Task<PollActivity?> ForSessionAsync(string deckId, Guid sessionId, string? language) => Task.FromResult<PollActivity?>(null);
     }
 }

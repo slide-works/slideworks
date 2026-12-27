@@ -1,0 +1,97 @@
+/* The quiz's start screen (SW-11 C12), on the dark surface, in canvas px. */
+
+.body {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--sw-space-5);
+}
+
+.body:global(.sw-body) {
+  margin-top: var(--sw-space-4);
+}
+
+.rules {
+  display: flex;
+  gap: 60px;
+  color: var(--sw-muted);
+  font: 500 32px/1.35 var(--sw-font-body);
+}
+
+.rules p {
+  min-width: 0;
+  margin: 0;
+}
+
+.rules b {
+  display: block;
+  color: var(--sw-ink);
+  font: 800 50px/1.1 var(--sw-font-head);
+}
+
+/* As tall as a full wall from the first name on, and for the text before it, so the rules and the names never move as
+   rows fill: six rows of 52 px with 10 px between. */
+.seats {
+  height: 362px;
+}
+
+/* Cells of one size, so a name that arrives takes a free cell and no other name moves. */
+.wall {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: 52px;
+  gap: 10px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.name,
+.more,
+.empty {
+  justify-self: start;
+  max-width: 100%;
+  margin: 0;
+  padding: 7px 28px;
+  overflow: hidden;
+  border-radius: var(--sw-radius-pill);
+  background: var(--sw-chip);
+  color: var(--sw-ink);
+  font: 600 31px/38px var(--sw-font-body);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.empty {
+  display: inline-block;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .name {
+    animation: arrive 0.4s ease-out;
+  }
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (forced-colors: active) {
+  .name,
+  .more,
+  .empty {
+    border: 2px solid CanvasText;
+  }
+}
+
+/* The footer: how many have a name, and how many are here. */
+
+.foot {
+  composes: foot from '../../slides/layouts/PollLayout.module.css';
+}
+
+.people {
+  composes: answered from '../../slides/layouts/PollLayout.module.css';
+}

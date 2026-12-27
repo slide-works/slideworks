@@ -2,16 +2,16 @@ import { test, expect } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
 import type { DecksLibraryView } from '../../api/types';
 import { AppRoutes } from '../../AppRoutes';
-import { deckCover, decksLibrary, me, profile } from '../../test-support/fixtures/screens';
+import { deckCover, flatLibrary, me, profile } from '../../test-support/fixtures/screens';
 import { stubApi } from '../../test-support/stubApi';
 import { DecksPage } from '../DecksPage';
 
 const route = { hooksConfig: { route: '/decks' } };
-const [deck] = decksLibrary.decks;
+const [deck] = flatLibrary.decks;
 const covers = '**/api/decks/*/cover';
 
 // Records which decks' covers are read, and answers each with the same one.
-async function stubCovers(page: Page, view: DecksLibraryView = decksLibrary) {
+async function stubCovers(page: Page, view: DecksLibraryView = flatLibrary) {
   const asked: string[] = [];
   await stubApi(page, { '/api/decks': { json: view } });
   await page.route(covers, (request) => {
@@ -36,7 +36,7 @@ test('every row starts with its first slide, shared ones too', async ({ mount, p
 });
 
 test('the picture wears the deck look the cover carries', async ({ mount, page }) => {
-  await stubApi(page, { '/api/decks': { json: decksLibrary } });
+  await stubApi(page, { '/api/decks': { json: flatLibrary } });
   const paper = '#102030';
   const look = {
     ...deckCover.look,
@@ -51,7 +51,7 @@ test('the picture wears the deck look the cover carries', async ({ mount, page }
 });
 
 test('a deck with no slides says so and reads nothing', async ({ mount, page }) => {
-  const view = { ...decksLibrary, decks: [{ ...deck, slideCount: 0 }], sharedWithMe: [] };
+  const view = { ...flatLibrary, decks: [{ ...deck, slideCount: 0 }], sharedWithMe: [] };
   const asked = await stubCovers(page, view);
   await mount(<DecksPage />, route);
 
@@ -62,7 +62,7 @@ test('a deck with no slides says so and reads nothing', async ({ mount, page }) 
 
 test('a picture that is loading looks unlike one that failed', async ({ mount, page }) => {
   await stubApi(page, {
-    '/api/decks': { json: { ...decksLibrary, decks: [deck], sharedWithMe: [] } },
+    '/api/decks': { json: { ...flatLibrary, decks: [deck], sharedWithMe: [] } },
   });
   let fail = () => {};
   const held = new Promise<void>((resolve) => (fail = resolve));
@@ -87,7 +87,7 @@ test('in a long library only the rows on screen are read and drawn', async ({ mo
     id: `Deck${i}`,
     title: `Deck ${i}`,
   }));
-  const asked = await stubCovers(page, { ...decksLibrary, decks, sharedWithMe: [] });
+  const asked = await stubCovers(page, { ...flatLibrary, decks, sharedWithMe: [] });
   await mount(<DecksPage />, route);
 
   const rows = page.getByTestId('deck-row');
@@ -170,9 +170,9 @@ test('the deck page says it is loading', async ({ mount, page }) => {
 });
 
 test('a shared row shows the owner avatar and the access as a pill', async ({ mount, page }) => {
-  const [shared] = decksLibrary.sharedWithMe;
+  const [shared] = flatLibrary.sharedWithMe;
   const ownerAvatar = { ...shared.ownerAvatar, pictureUrl: null };
-  await stubCovers(page, { ...decksLibrary, sharedWithMe: [{ ...shared, ownerAvatar }] });
+  await stubCovers(page, { ...flatLibrary, sharedWithMe: [{ ...shared, ownerAvatar }] });
   await mount(<DecksPage />, route);
 
   const row = page.getByTestId('shared-row');
@@ -200,12 +200,12 @@ test('the profile keeps the MCP address once agents are connected', async ({
 // Tall enough for every row: a row's picture is drawn only while the row is on screen.
 test('screenshot: decks library on a phone', async ({ mount, page }) => {
   await page.setViewportSize({ width: 360, height: 1400 });
-  const [shared] = decksLibrary.sharedWithMe;
+  const [shared] = flatLibrary.sharedWithMe;
   const view = {
-    ...decksLibrary,
+    ...flatLibrary,
     decks: [
       { ...deck, title: 'Platform reliability and capacity: the plan for the next four quarters' },
-      ...decksLibrary.decks.slice(1),
+      ...flatLibrary.decks.slice(1),
     ],
     sharedWithMe: [{ ...shared, ownerAvatar: { ...shared.ownerAvatar, pictureUrl: null } }],
   };

@@ -24,10 +24,10 @@ public sealed record Template
     public string? Palette { get; init; }
     public required bool LockPalette { get; init; }
 
-    // The layouts of the live room, which belong to a talk whatever its template: the join slide, the poll, the questions slide, the open responses and the other question types. A template
+    // The layouts of the live room, which belong to a talk whatever its template: the join slide, the poll, the questions slide, the open responses, the other question types and the quiz. A template
     // lists the layouts it is about, so these are in none of them, and Allows is the one place that lets them through (the
     // layout warning and list_layouts both ask it).
-    private static readonly string[] EveryTemplate = [JoinLayout.NAME, "poll", "qa", "word-cloud", "open-text", "scales", "ranking", "points", "grid", "guess", "pin"];
+    private static readonly string[] EveryTemplate = [JoinLayout.NAME, "poll", "qa", "word-cloud", "open-text", "scales", "ranking", "points", "grid", "guess", "pin", "quiz"];
 
     public bool Allows(string layout) => EveryTemplate.Contains(layout, StringComparer.Ordinal) || Layouts.Contains(layout, StringComparer.Ordinal);
 }

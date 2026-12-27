@@ -30,6 +30,7 @@ public sealed record CompactSlot(
         YouTubeSlot => new(name, "youtube", required, LinkSlot.MAX_LENGTH),
         IconSlot => new(name, "icon", required, null),
         NumberSlot => new(name, "number", required, null),
+        BooleanSlot => new(name, "boolean", required, null),
         TextOrObjectSlot either => new(name, "text-or-object", required, either.Text.MaxLength, Slots: FieldsOf(either.Richer.Fields)),
         BlockSlot block => new(name, "block", required, null, Block: block.Block.Name),
         EmphasisSlot => new(name, "block", required, null, Block: "emphasis"),

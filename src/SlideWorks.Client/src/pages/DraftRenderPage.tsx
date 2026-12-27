@@ -121,7 +121,7 @@ function DraftSlide({ view, deck, slide, total, onSettled }: SlideProps) {
       className="overflow-hidden"
       style={{ width: 1920, height: 1080 }}
     >
-      <SlideRenderer slide={slide} deck={deck} total={total} step={slide.steps} />
+      <SlideRenderer slide={slide} deck={deck} total={total} step={slide.steps} still />
     </div>
   );
 }

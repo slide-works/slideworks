@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react';
 import type { AudienceControl } from '../player/Player';
 import type { PlayerPosition } from '../player/parseHash';
 import type { PresentationState, PresentationUpdate } from '../presentation/types';
@@ -32,6 +40,10 @@ function isUntouchedAndAlone(state: PresentationState): boolean {
 // - a join that is not answered within a second freezes the moves and shows a Connecting notice: until then a press
 //   moves the view as before, and the seed reads it
 // - after a reconnect the player adopts the state it finds and publishes nothing, and its moves are frozen meanwhile
+// One exception: a move from another slide onto a quiz slide lands on the step the quiz was left at, not the one sent
+// (SW-11 C7). Until the hub answers it, its target isn't drawn (from the slide after, that is the winners) and further moves
+// are ignored (worked out from the target, they would take the quiz from where it was left to there). A failure or a lost
+// connection ends the wait.
 // While not active it joins nothing and returns undefined, so the player keeps its own position as before.
 // seed holds the player's own position (it changes with every render, so a ref), read once for the first publish.
 //
@@ -43,6 +55,7 @@ export function useLiveDrive(
   active: boolean,
   seed: RefObject<PlayerPosition>,
   onError: (message: string) => void,
+  isQuiz: (slide: number) => boolean,
 ): AudienceControl | undefined {
   const presentation = usePresentation(active ? deckId : '', 'presenter', 'Player');
   const { status, state, update } = presentation;
@@ -59,6 +72,11 @@ export function useLiveDrive(
   const [target, setTarget] = useState<PlayerPosition | null>(null);
   const [inFlight, setInFlight] = useState(0);
   if (inFlight === 0 && target !== null) setTarget(null);
+
+  // The position drawn while a move onto a quiz is unanswered: the one it was made from. The ref is for the key handlers.
+  const enteringRef = useRef<PlayerPosition | null>(null);
+  const [entering, setEntering] = useState<PlayerPosition | null>(null);
+  if (entering !== null && status !== 'live') setEntering(null);
 
   // A first join that takes longer than a second freezes the moves and a notice says the player is connecting. A press
   // inside the first second moves the view and the seed reads it, so Go live doesn't flash a notice or drop keys.
@@ -79,6 +97,16 @@ export function useLiveDrive(
 
   const slide = state?.slide;
   const step = state?.step;
+  // The state's position, for publish.
+  const stateRef = useRef<PlayerPosition | null>(null);
+  useLayoutEffect(() => {
+    stateRef.current = slide === undefined || step === undefined ? null : { slide, step };
+  }, [slide, step]);
+
+  useEffect(() => {
+    if (status !== 'live') enteringRef.current = null;
+  }, [status]);
+
   useEffect(() => {
     // The state is the position again once every publish has settled, and a connection that is down has none.
     if (inFlight === 0 || status !== 'live') targetRef.current = null;
@@ -86,6 +114,13 @@ export function useLiveDrive(
 
   const publish = useCallback(
     (to: PresentationUpdate): Promise<void> => {
+      if (enteringRef.current !== null) return Promise.resolve();
+      const from = targetRef.current ?? stateRef.current;
+      const entry = from !== null && from.slide !== to.slide && isQuiz(to.slide) ? from : null;
+      if (entry !== null) {
+        enteringRef.current = entry;
+        setEntering(entry);
+      }
       targetRef.current = { slide: to.slide, step: to.step };
       setTarget(targetRef.current);
       inFlightRef.current += 1;
@@ -93,11 +128,18 @@ export function useLiveDrive(
       return update(to)
         .catch(() => onError(PUBLISH_FAILED))
         .finally(() => {
+          if (entry !== null && enteringRef.current === entry) {
+            // The answer's state says where the quiz is: the target that was sent is not it.
+            enteringRef.current = null;
+            setEntering(null);
+            targetRef.current = null;
+            setTarget(null);
+          }
           inFlightRef.current -= 1;
           setInFlight(inFlightRef.current);
         });
     },
-    [update, onError],
+    [update, onError, isQuiz],
   );
 
   // Adopt the state: somebody else's talk (adjusted while rendering).
@@ -141,7 +183,7 @@ export function useLiveDrive(
         ? {
             position:
               decided && slide !== undefined && step !== undefined
-                ? (live && target) || { slide, step }
+                ? (live && (entering ?? target)) || { slide, step }
                 : null,
             live: decided && live,
             frozen: (waiting && slow) || (decided && !live),
@@ -161,6 +203,7 @@ export function useLiveDrive(
       live,
       waiting,
       slow,
+      entering,
       target,
       slide,
       step,

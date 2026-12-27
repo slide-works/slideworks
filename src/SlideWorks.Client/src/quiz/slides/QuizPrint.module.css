@@ -1,0 +1,87 @@
+/* The printed leaderboard: ten compact rows on the light surface. */
+
+.body {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.body:global(.sw-body) {
+  margin-top: var(--sw-space-4);
+}
+
+.rows {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 90px 620px minmax(0, 1fr) 280px;
+  gap: 26px;
+  align-items: center;
+  font: 600 29px/1.5 var(--sw-font-body);
+}
+
+.place {
+  color: var(--sw-accent-text);
+  font: 800 32px/1 var(--sw-font-head);
+}
+
+/* One line, cut at the name's own end, and still in the column's left edge when it reads right to left. The line is
+   tall enough for marks above and below, which the cut would otherwise clip. */
+.name {
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.track {
+  height: 46px;
+  overflow: hidden;
+  border: 2px solid var(--sw-grid);
+  border-radius: 9px;
+  background: var(--sw-chip);
+}
+
+.track i {
+  display: block;
+  height: 100%;
+  background: var(--sw-accent-light);
+}
+
+.points {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.points b {
+  font: 800 32px/1 var(--sw-font-head);
+}
+
+.points small {
+  min-width: 100px;
+  color: var(--sw-muted);
+  font-size: 23px;
+  text-align: right;
+}
+
+.more {
+  margin: var(--sw-space-3) 0 0;
+  color: var(--sw-muted);
+  font: 500 24px/1.2 var(--sw-font-body);
+  text-align: end;
+}
+
+.nobody {
+  margin: 0;
+  font: 800 50px/1.2 var(--sw-font-head);
+  text-align: center;
+}

@@ -16,7 +16,7 @@ public class GetDeckLinesTests : ApiTestFixture
         { "headline": "Small steps win", "items": ["Ship daily", "Merge often"], "emphasis": [{ "text": "Small steps", "tone": "accent" }] }
         """;
 
-    private static readonly string[] _deckKeys = ["id", "slug", "title", "subtitle", "author", "parts", "sharing", "url", "look", "talk_minutes", "slides", "qa", "reactions"];
+    private static readonly string[] _deckKeys = ["id", "slug", "title", "subtitle", "author", "parts", "sharing", "url", "look", "talk_minutes", "slides", "qa", "reactions", "parent", "folder", "pinned", "hidden_parent"];
 
     [Test]
     public async Task GetDeck_WhenLanguageGiven_ShouldListEveryLineWithState()

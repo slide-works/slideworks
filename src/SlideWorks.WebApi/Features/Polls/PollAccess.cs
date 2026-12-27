@@ -17,10 +17,10 @@ public class PollAccess(IDeckAccess access, ICurrentActor actor)
     // The slide is not a poll (ControlAsync answered null). Clients go by the status, not this text.
     public const string NOT_A_POLL = "Poll not found";
 
-    // Runs a poll action once the caller may present the deck.
-    public async Task<T> RunAsync<T>(string deckId, Func<Task<T>> action)
+    // Runs a poll action once the caller may present the deck. forbidden is what someone who can only view it reads.
+    public async Task<T> RunAsync<T>(string deckId, Func<Task<T>> action, string forbidden = FORBIDDEN)
     {
-        await RequirePresenterAsync(deckId);
+        await RequirePresenterAsync(deckId, forbidden);
         return await action();
     }
 
@@ -28,7 +28,7 @@ public class PollAccess(IDeckAccess access, ICurrentActor actor)
     public async Task<T> ReadAsync<T>(string deckId, Func<Task<T?>> read) where T : class
         => await RunAsync(deckId, read) ?? throw new NotFoundException(NOT_A_POLL);
 
-    private async Task RequirePresenterAsync(string deckId)
+    private async Task RequirePresenterAsync(string deckId, string forbidden)
     {
         if (!await access.CanViewAsync(deckId, actor))
         {
@@ -36,7 +36,7 @@ public class PollAccess(IDeckAccess access, ICurrentActor actor)
         }
         if (!await access.CanPresentAsync(deckId, actor))
         {
-            throw new ForbiddenException(FORBIDDEN);
+            throw new ForbiddenException(forbidden);
         }
     }
 }

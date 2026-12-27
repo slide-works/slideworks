@@ -5,6 +5,7 @@ using SlideWorks.Core.Polls.Questions;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Polls.Contracts;
 using SlideWorks.WebApi.Features.Polls.Data;
+using SlideWorks.WebApi.Features.Quiz;
 using SlideWorks.WebApi.Features.Translations;
 using SlideWorks.WebApi.Realtime;
 using SlideWorks.WebApi.Realtime.Presenting;
@@ -13,7 +14,7 @@ namespace SlideWorks.WebApi.Features.Polls;
 
 // The only place a PollActivity is built (V3, V5): from the deck's live audience session, the presenter's slide in SW-4's
 // presentation state (past the end of the deck, the last slide, as the feed shows it), and the poll's rounds on that slide
-// in the session. Null outside phase live, with no presentation, and on a slide that is not a poll. The phase follows the presenter's view (PollReader): the unclosed round's (draft or
+// in the session. Null outside phase live, with no presentation, and on a slide that is not a poll. A quiz slide's activity is IQuizViews' (SW-11 C10). The phase follows the presenter's view (PollReader): the unclosed round's (draft or
 // open), else closed when the last round opened is still current (PollReader.IsCurrent, SW-10 C4), else draft. In draft, Round is null and Number is the number the round will
 // get. A closed round shows the option texts from its Final. Correct, and a guess's real number (Answer, SW-10
 // C6), are the settings only once the answer is shown.
@@ -22,7 +23,7 @@ namespace SlideWorks.WebApi.Features.Polls;
 // The feed calls it under its per-deck gate on every compose, so it only reads, with indexed reads, and never publishes.
 // Per request, because it uses the database.
 [RegisterPerRequest(For = typeof(IAudienceActivity))]
-public class AudienceActivity(AppDbContext db, IAudienceSessions sessions, IPresentations presentations, PollReader reader, GuestSlideLanguage languages, IDeckTranslations deckTranslations, ClosedRounds closedRounds, TimeProvider clock) : IAudienceActivity
+public class AudienceActivity(AppDbContext db, IAudienceSessions sessions, IPresentations presentations, PollReader reader, GuestSlideLanguage languages, IDeckTranslations deckTranslations, ClosedRounds closedRounds, TimeProvider clock, IQuizViews quizzes) : IAudienceActivity
 {
     public async Task<PollActivity?> ForDeckAsync(string deckId, string? language)
         => await sessions.ForDeckAsync(deckId) is { Phase: AudiencePhase.Live, SessionId: { } session }
@@ -34,12 +35,18 @@ public class AudienceActivity(AppDbContext db, IAudienceSessions sessions, IPres
             ? await BuildAsync(found.DeckId, Guid.Parse(session), language)
             : null;
 
+    public Task<PollActivity?> ForSessionAsync(string deckId, Guid sessionId, string? language) => BuildAsync(deckId, sessionId, language);
+
     private async Task<PollActivity?> BuildAsync(string deckId, Guid session, string? language)
     {
-        if (await presentations.GetAsync(deckId) is not { } presentation || await ShownAsync(deckId, presentation.Slide) is not { } shown
-            || await reader.SlideAsync(deckId, shown) is not { } found)
+        if (await presentations.GetAsync(deckId) is not { } presentation || await ShownAsync(deckId, presentation.Slide) is not { } shown)
         {
             return null;
+        }
+        if (await reader.SlideAsync(deckId, shown) is not { } found)
+        {
+            // A quiz has its own activity (SW-11 C10); null for every other slide.
+            return await quizzes.ActivityAsync(deckId, session, shown, language);
         }
         var (slide, settings) = found;
         var translationSettings = await deckTranslations.ForDeckAsync(deckId);

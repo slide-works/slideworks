@@ -1,5 +1,6 @@
 using Agoda.IoC.Core;
 using Microsoft.EntityFrameworkCore;
+using SlideWorks.Core.People;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Accounts;
 using SlideWorks.WebApi.Infrastructure;
@@ -69,6 +70,7 @@ public class EfUserDirectory(AppDbContext db, TimeProvider clock, IConfiguration
     private async Task<ProxyAccount> AdoptOnceAsync(string email, string? name)
     {
         var normalisedEmail = Normalise(email);
+        var usable = DisplayName.UsableName(name);
         var user = await db.Users.SingleOrDefaultAsync(u => u.Email == normalisedEmail);
         if (user != null)
         {
@@ -77,9 +79,13 @@ public class EfUserDirectory(AppDbContext db, TimeProvider clock, IConfiguration
                 return new ProxyAccount(user, MaySignIn: false);
             }
 
-            if (name != null && !user.NameSetByPerson)
+            // With no usable name, a stored name that is still the raw email prefix (how people were named before
+            // names were tidied) becomes the tidied one. Any other stored name stays.
+            var signInName = usable
+                ?? (user.Name == DisplayName.EmailPrefix(normalisedEmail) ? DisplayName.NameFromEmail(normalisedEmail) : null);
+            if (signInName != null && !user.NameSetByPerson)
             {
-                user.Name = name;
+                user.Name = signInName;
             }
 
             await db.SaveChangesAsync();
@@ -91,12 +97,11 @@ public class EfUserDirectory(AppDbContext db, TimeProvider clock, IConfiguration
             return new ProxyAccount(user, user.Access == UserAccess.Approved);
         }
 
-        var at = normalisedEmail.IndexOf('@');
         user = new User
         {
             Id = Guid.NewGuid(),
             Email = normalisedEmail,
-            Name = name ?? normalisedEmail[..at],
+            Name = usable ?? DisplayName.NameFromEmail(normalisedEmail),
             GoogleSubject = null,
             PictureUrl = null,
             Access = UserAccess.Approved,

@@ -12,6 +12,7 @@ import qaAsk from './source/qa-ask.json' with { type: 'json' };
 import qaList from './source/qa-list.json' with { type: 'json' };
 import qaRow from './source/qa-row.json' with { type: 'json' };
 import questions from './source/questions.json' with { type: 'json' };
+import quiz from './source/quiz.json' with { type: 'json' };
 import screen from './source/screen.json' with { type: 'json' };
 import time from './source/time.json' with { type: 'json' };
 
@@ -42,6 +43,7 @@ export const sourceFiles = [
   qaList,
   qaRow,
   questions,
+  quiz,
   screen,
   time,
 ];

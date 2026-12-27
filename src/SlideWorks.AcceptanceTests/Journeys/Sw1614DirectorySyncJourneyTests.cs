@@ -61,8 +61,9 @@ public class Sw1614DirectorySyncJourneyTests : AcceptanceTest
         now.Select(t => t.Id).ShouldNotContain(gone.Id);
         now.Single(t => t.Id == own[0].Id).Emails.ShouldBe(own[0].Emails, ignoreOrder: true);
         var people = new AdminUsersPage(Page);
-        await people.GotoAsync();
+        await people.GotoAsync(TestUser.Alex.Email);
         await Expect(people.Row(TestUser.Alex.Email)).ToHaveCountAsync(1);
+        await people.GotoAsync(TestUser.Mira.Email);
         await Expect(people.Row(TestUser.Mira.Email)).ToHaveCountAsync(1);
     }
 

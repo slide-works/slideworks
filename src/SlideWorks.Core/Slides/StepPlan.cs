@@ -4,7 +4,7 @@ namespace SlideWorks.Core.Slides;
 
 // What a layout reveals step by step (K16): an ordered list of sources, each counting its steps
 // from the slots and saying so in a phrase for the docs. Sources count only when the slide's reveal
-// is on. A callout that reveals last adds one step whatever reveal is.
+// is on, except one made with Always. A callout that reveals last adds one step whatever reveal is.
 public sealed class StepPlan
 {
     private const string WHEN_ON = "when `reveal` is `one-by-one`";
@@ -45,6 +45,9 @@ public sealed class StepPlan
         return Of(null, element => slots.Any(s => IsSet(element, s)) ? count : 0, $"{count} for {phrase} when {names} is set and `reveal` is `one-by-one`");
     }
 
+    // As many steps as the slots make, whatever the slide's reveal is.
+    public static StepPlan Always(Func<JsonElement, int> count, string phrase) => new([new Source(null, count, phrase, true)]);
+
     // One for a callout whose reveal is "last", else none. It counts whatever the slide's reveal is.
     public static int CalloutStep(JsonElement slots) =>
         Find(slots, "callout.reveal") is { ValueKind: JsonValueKind.String } reveal
@@ -54,9 +57,9 @@ public sealed class StepPlan
     public StepPlan Then(StepPlan next) => new([.. _sources, .. next._sources]);
 
     public int Count(JsonElement slots) =>
-        (IsOn(slots) ? _sources.Sum(s => s.CountOf(slots)) : 0) + CalloutStep(slots);
+        _sources.Where(s => s.WhateverReveal || IsOn(slots)).Sum(s => s.CountOf(slots)) + CalloutStep(slots);
 
-    private static StepPlan Of(string? list, Func<JsonElement, int> count, string phrase) => new([new Source(list, count, phrase)]);
+    private static StepPlan Of(string? list, Func<JsonElement, int> count, string phrase) => new([new Source(list, count, phrase, false)]);
 
     // "strike-and-answer" is the table's second way of revealing one row per step.
     private static bool IsOn(JsonElement slots) =>
@@ -83,5 +86,5 @@ public sealed class StepPlan
         return current.ValueKind == JsonValueKind.Null ? null : current;
     }
 
-    private sealed record Source(string? ListName, Func<JsonElement, int> CountOf, string Words);
+    private sealed record Source(string? ListName, Func<JsonElement, int> CountOf, string Words, bool WhateverReveal);
 }

@@ -9,4 +9,5 @@ public record DeckPrintView(
     IReadOnlyList<PrintPoll> Polls,
     IReadOnlyList<WordCloudTally> WordClouds,
     IReadOnlyList<OpenTextTally> OpenTexts,
-    PrintQa? Qa);
+    PrintQa? Qa,
+    IReadOnlyList<PrintQuiz> Quizzes);

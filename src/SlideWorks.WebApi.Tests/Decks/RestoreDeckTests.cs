@@ -123,7 +123,7 @@ public class RestoreDeckTests : ApiTestFixture
         {
             var result = await RestoreOnWireAsync(owner, deck, ",\"confirmed\":true");
             IsError(result).ShouldBeFalse(result.GetRawText());
-            result.GetProperty("structuredContent").GetRawText().ShouldBe("""{"restored":true}""");
+            result.GetProperty("structuredContent").GetRawText().ShouldBe("""{"restored":true,"decks_inside":0}""");
         }
         else
         {

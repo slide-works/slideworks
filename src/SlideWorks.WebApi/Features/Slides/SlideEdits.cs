@@ -2,6 +2,7 @@ using Agoda.IoC.Core;
 using Microsoft.EntityFrameworkCore;
 using SlideWorks.Core.Polls;
 using SlideWorks.Core.Polls.Questions;
+using SlideWorks.Core.Polls.Quiz;
 using SlideWorks.Core.Slides;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Activity;
@@ -12,6 +13,7 @@ using SlideWorks.WebApi.Features.Images.Drafts.Adopt;
 using SlideWorks.WebApi.Features.Look;
 using SlideWorks.WebApi.Features.Polls;
 using SlideWorks.WebApi.Features.Polls.Data;
+using SlideWorks.WebApi.Features.Quiz;
 using SlideWorks.WebApi.Features.Sharing;
 using SlideWorks.WebApi.Features.Templates;
 using SlideWorks.WebApi.Features.Translations;
@@ -39,6 +41,8 @@ public class SlideEdits(
     ITemplates templates,
     PollRows pollRows,
     PollEdits pollEdits,
+    QuizEdits quizEdits,
+    IQuizChanges quizChanges,
     IDeckTranslations translations,
     TimeProvider clock,
     ILogger<SlideEdits> logger)
@@ -57,6 +61,7 @@ public class SlideEdits(
     public async Task<UpdateSlideResult> UpdateAsync(UpdateSlideRequest request)
     {
         var announce = false;
+        var corrected = false;
         var adopted = new AdoptedPictures(drafts, request.Deck, logger);
         var result = await EditAsync(request.Deck, UPDATE_TOOL, async deck =>
         {
@@ -77,7 +82,12 @@ public class SlideEdits(
                 && slide.Surface == SlideChecks.SurfaceToStore(template, slide.Layout, null);
             var kept = autoFilled ? null : slide.Surface;
             var surface = request.Surface is { } given ? given.Value : kept;
-            var definition = await SlideChecks.ValidateAsync(drafts.Over(images), deck.Id, template, layout, slots, surface);
+            var keptTitle = slide.Layout == QuizContent.LAYOUT ? QuizContent.TitleOf(SlideJson.Slots(slide)) : null;
+            var (definition, report) = await SlideChecks.ReportAsync(drafts.Over(images), deck.Id, template, layout, slots, surface, keptTitle);
+            if (!report.IsValid)
+            {
+                throw new BadRequestException(QuizDrafts.WithSlotErrors(slide.Layout, layout, slots, request.Quiz, report.Errors));
+            }
             SlideChecks.CheckPart(request.Part, DeckParts.Read(deck).Count);
             // After every check of the slide itself. A layout an open round already refuses is turned away before anything is
             // copied. The round's full check comes after the copy, because it takes the lock that answers wait for; a refusal
@@ -85,6 +95,7 @@ public class SlideEdits(
             await pollEdits.RefuseNewLayoutOfOpenRoundAsync(deck.Id, slide, layout);
             adopted.Add(await drafts.AdoptAsync(deck.Id, layout, slots, CancellationToken.None));
             announce = await pollEdits.CheckSlideEditAsync(deck.Id, slide, layout, slots);
+            var quiz = await quizEdits.CheckSlideEditAsync(deck.Id, slide, layout, slots, request.Quiz);
 
             var was = slide.Layout;
             slide.Layout = layout;
@@ -124,11 +135,22 @@ public class SlideEdits(
             {
                 await pollEdits.HideAnswerAsync(deck.Id, slide.Id);
             }
+            // After the poll's writes, which keep the row a slide that was a quiz has.
+            if (quiz is not null)
+            {
+                corrected = await quizEdits.ApplyAsync(deck.Id, slide.Id, quiz);
+                announce |= quiz.Announce || corrected;
+            }
             var warnings = LayoutWarnings.For(template, request.Slide, layout).Concat(translationWarnings).ToList();
-            var updated = new UpdateSlideResult(request.Slide, slide.Steps, slide.Revision, urls.Deck(deck.Id, deck.Slug, request.Slide), warnings);
+            var updated = new UpdateSlideResult(request.Slide, slide.Steps, slide.Revision, urls.Deck(deck.Id, deck.Slug, request.Slide), warnings, quiz?.Settings);
             return (updated, $"updated slide {request.Slide} ({layout}){deepDive}");
         }, adopted);
 
+        if (corrected)
+        {
+            quizChanges.Changed(request.Deck, request.Slide);
+        }
+        // The audience is refreshed as well as the presenter, so a corrected answer that is already shown reaches the phones.
         if (announce)
         {
             await pollEdits.AnnounceAsync(request.Deck, request.Slide);
@@ -171,6 +193,7 @@ public class SlideEdits(
             var position = slide - 1;
             var deleted = await Live(deck.Id).SingleAsync(s => s.Position == position);
             await pollEdits.RequireNoOpenRoundAsync(deck.Id, deleted, "deleted");
+            await quizEdits.RequireNotRunningAsync(deck.Id, deleted);
             deleted.DeletedAt = clock.GetUtcNow();
             deleted.Revision = deck.Revision;
             await db.SaveChangesAsync();

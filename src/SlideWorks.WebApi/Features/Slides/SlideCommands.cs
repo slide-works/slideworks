@@ -3,6 +3,7 @@ using Agoda.IoC.Core;
 using Microsoft.EntityFrameworkCore;
 using SlideWorks.Core.Polls;
 using SlideWorks.Core.Polls.Questions;
+using SlideWorks.Core.Polls.Quiz;
 using SlideWorks.Core.Slides;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Activity;
@@ -13,6 +14,7 @@ using SlideWorks.WebApi.Features.Images.Drafts.Adopt;
 using SlideWorks.WebApi.Features.Look;
 using SlideWorks.WebApi.Features.Polls;
 using SlideWorks.WebApi.Features.Polls.Data;
+using SlideWorks.WebApi.Features.Quiz;
 using SlideWorks.WebApi.Features.Sharing;
 using SlideWorks.WebApi.Features.Templates;
 using SlideWorks.WebApi.Infrastructure;
@@ -35,6 +37,7 @@ public class SlideCommands(
     IPublicUrls urls,
     ITemplates templates,
     PollRows pollRows,
+    QuizEdits quizEdits,
     TimeProvider clock,
     ILogger<SlideCommands> logger)
 {
@@ -52,6 +55,7 @@ public class SlideCommands(
         Deck deck;
         ResolvedTemplate template;
         PollSettings? storedPoll = null;
+        QuizSettings? quiz;
         var adopted = new AdoptedPictures(drafts, request.Deck, logger);
         await using (var transaction = await db.Database.BeginTransactionAsync())
         {
@@ -66,8 +70,13 @@ public class SlideCommands(
 
                 // Checked inside the transaction, against the template the deck has now. A refusal rolls the revision back.
                 template = await templates.ForDeckAsync(deck, CancellationToken.None);
-                var definition = await SlideChecks.ValidateAsync(drafts.Over(images), deck.Id, template, request.Layout, slots, request.Surface);
+                var (definition, report) = await SlideChecks.ReportAsync(drafts.Over(images), deck.Id, template, request.Layout, slots, request.Surface);
+                if (!report.IsValid)
+                {
+                    throw new BadRequestException(QuizDrafts.WithSlotErrors(null, request.Layout, slots, request.Quiz, report.Errors));
+                }
                 var pollSettings = ResolvePoll(request.Layout, slots, request.Poll);
+                quiz = QuizDrafts.ForNewSlide(request.Layout, slots, request.Quiz);
                 if (request.Notes is { Length: > SlideChecks.NOTES_MAX_LENGTH })
                 {
                     throw new BadRequestException($"notes: at most {SlideChecks.NOTES_MAX_LENGTH} characters");
@@ -103,6 +112,7 @@ public class SlideCommands(
                     await pollRows.EnsureAsync(slide.Id, deck.Id, pollSettings);
                     storedPoll = pollSettings;
                 }
+                await quizEdits.StoreAsync(slide.Id, deck.Id, quiz);
                 await activity.RecordAsync(deck.Id, ActivityEntry.By(actor, ADD_TOOL, $"added slide {position + 1} ({slide.Layout}){(slide.DeepDive ? " as a deep dive" : "")}"));
                 await adopted.CommitAsync(transaction);
             }
@@ -116,7 +126,7 @@ public class SlideCommands(
         await events.PublishAsync(new DeckChanged(deck.Id));
         var number = slide.Position + 1;
         var warnings = LayoutWarnings.For(template, number, slide.Layout);
-        return new AddSlideResult(number, slide.Steps, slide.Revision, urls.Deck(deck.Id, deck.Slug, number), warnings, storedPoll);
+        return new AddSlideResult(number, slide.Steps, slide.Revision, urls.Deck(deck.Id, deck.Slug, number), warnings, storedPoll, quiz);
     }
 
     public const string ADD_MANY_TOOL = "add_slides";
@@ -194,6 +204,11 @@ public class SlideCommands(
                         await db.SaveChangesAsync();
                         await pollRows.EnsureAsync(slide.Id, deck.Id, item.Poll);
                     }
+                    if (item.Quiz is not null)
+                    {
+                        await db.SaveChangesAsync();
+                        await quizEdits.StoreAsync(slide.Id, deck.Id, item.Quiz);
+                    }
 
                     item.Stored(number, deck.Revision, urls.Deck(deck.Id, deck.Slug, number), LayoutWarnings.For(template, number, slide.Layout));
                     number++;
@@ -228,13 +243,14 @@ public class SlideCommands(
             var (definition, result) = await SlideChecks.ReportAsync(drafts.Over(images), deckId, template, draft.Layout, draft.Slots, draft.Surface);
             if (!result.IsValid)
             {
-                return new PreparedSlide(index, draft, 0, result.Regions, result.Error);
+                return new PreparedSlide(index, draft, 0, result.Regions, QuizDrafts.WithSlotErrors(null, draft.Layout, draft.Slots, draft.Quiz, result.Errors));
             }
 
             var pollSettings = ResolvePoll(draft.Layout, draft.Slots, draft.Poll);
+            var quiz = QuizDrafts.ForNewSlide(draft.Layout, draft.Slots, draft.Quiz);
             // After every other check of this slide, so a refused slide leaves the drafts it names.
             adopted.Add(await drafts.AdoptAsync(deckId, draft.Layout, draft.Slots, CancellationToken.None));
-            return new PreparedSlide(index, draft, SlideSteps.Count(definition, draft.Slots), result.Regions, poll: pollSettings);
+            return new PreparedSlide(index, draft, SlideSteps.Count(definition, draft.Slots), result.Regions, poll: pollSettings, quiz: quiz);
         }
         catch (BadRequestException exception)
         {
@@ -290,7 +306,7 @@ public class SlideCommands(
         private string? url;
         private IReadOnlyList<string> warnings = [];
 
-        public PreparedSlide(int index, SlideDraft draft, int steps, IReadOnlyList<FitRegion> fit, string? error = null, PollSettings? poll = null)
+        public PreparedSlide(int index, SlideDraft draft, int steps, IReadOnlyList<FitRegion> fit, string? error = null, PollSettings? poll = null, QuizSettings? quiz = null)
         {
             this.index = index;
             Draft = draft;
@@ -298,11 +314,14 @@ public class SlideCommands(
             this.fit = fit;
             this.error = error;
             Poll = poll;
+            Quiz = quiz;
         }
 
         public SlideDraft Draft { get; }
 
         public PollSettings? Poll { get; }
+
+        public QuizSettings? Quiz { get; }
 
         public string? Error => error;
 
@@ -326,6 +345,7 @@ public class SlideCommands(
             warnings,
             error,
             fit,
-            slide is null ? null : Poll);
+            slide is null ? null : Poll,
+            slide is null ? null : Quiz);
     }
 }

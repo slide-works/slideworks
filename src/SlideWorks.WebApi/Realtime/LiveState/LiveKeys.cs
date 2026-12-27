@@ -38,6 +38,8 @@ public static class LiveKeys
 
     public static string PollArrivalLock(string deckId) => $"poll-arrival:{deckId}";
 
+    public static string QuizArrivalLock(string deckId) => $"quiz-arrival:{deckId}";
+
     public static string QaRevision(string roundId) => $"qa-rev:{roundId}";
 
     public static string QaPublishLock(string deckId) => $"qa-publish:{deckId}";

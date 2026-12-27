@@ -30,7 +30,7 @@ export function AdminUserRow({ user, disabled, error, onAction }: Props) {
       data-testid="admin-user-row"
       data-user-id={user.id}
       tabIndex={-1}
-      className="border-b border-edge align-top outline-none last:border-b-0"
+      className="border-b border-edge align-top outline-none last:border-b-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent focus-visible:outline-solid"
     >
       <td className="card-title px-3 py-2.5">
         <div className="flex items-center gap-2.5">

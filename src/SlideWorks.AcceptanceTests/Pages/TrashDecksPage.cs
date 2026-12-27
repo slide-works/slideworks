@@ -17,4 +17,7 @@ public sealed class TrashDecksPage(IPage page)
     public ILocator Row(string title) => Rows.Filter(new LocatorFilterOptions { HasText = title });
 
     public static ILocator Restore(ILocator row) => row.GetByTestId("deck-restore");
+
+    // "with 2 decks inside", on a parent that went to Trash with them.
+    public static ILocator Inside(ILocator row) => row.GetByTestId("deck-deleted-inside");
 }

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { ApiError, api } from '../../api/client';
 import type { DeletedDeckRow } from '../../api/types';
 import { ModalDialog } from '../../components/sharing/ModalDialog';
+import { DeckTitleList } from '../deck/DeleteDeckDialog';
 
 export function RestoreDeckDialog({ deck, onClose }: { deck: DeletedDeckRow; onClose(): void }) {
   const navigate = useNavigate();
@@ -13,6 +14,7 @@ export function RestoreDeckDialog({ deck, onClose }: { deck: DeletedDeckRow; onC
   const submitting = useRef(false);
   const mounted = useRef(false);
   const errorMessage = useRef<HTMLParagraphElement>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
 
   useLayoutEffect(() => {
     mounted.current = true;
@@ -21,9 +23,21 @@ export function RestoreDeckDialog({ deck, onClose }: { deck: DeletedDeckRow; onC
     };
   }, []);
 
+  // The browser focuses the first thing that can take it, which is the list when there is one. This runs after the
+  // modal has opened.
+  useLayoutEffect(() => {
+    cancel.current?.focus();
+  }, []);
+
   useEffect(() => {
     if (error !== null) errorMessage.current?.focus();
   }, [error]);
+
+  const inside = deck.decksInside.length;
+  const confirmName =
+    inside === 0
+      ? `Restore deck "${deck.title}"`
+      : `Restore all ${inside + 1}: "${deck.title}" and the decks inside it`;
 
   const close = () => {
     if (!submitting.current) onClose();
@@ -65,9 +79,13 @@ export function RestoreDeckDialog({ deck, onClose }: { deck: DeletedDeckRow; onC
           Restore &quot;{deck.title}&quot;?
         </h2>
         <p id={descriptionId} className="text-meta text-ink-muted">
-          This deck will return to your library. Restoring also restores this deck’s previous
-          sharing and links.
+          {inside === 0
+            ? 'This deck will return to your library. Restoring also restores this deck’s previous sharing and links.'
+            : `These ${inside + 1} decks will return to your library. Restoring also restores their previous sharing and links.`}
         </p>
+        {inside > 0 && (
+          <DeckTitleList label="Decks inside that will be restored" titles={deck.decksInside} />
+        )}
         {error !== null && (
           <p
             ref={errorMessage}
@@ -82,10 +100,10 @@ export function RestoreDeckDialog({ deck, onClose }: { deck: DeletedDeckRow; onC
         <div className="flex justify-end gap-2">
           <button
             type="button"
+            ref={cancel}
             data-testid="deck-restore-cancel"
             className="btn-ghost"
             aria-label={`Cancel restoring deck "${deck.title}"`}
-            autoFocus
             disabled={pending}
             onClick={close}
           >
@@ -95,11 +113,11 @@ export function RestoreDeckDialog({ deck, onClose }: { deck: DeletedDeckRow; onC
             type="button"
             data-testid="deck-restore-confirm"
             className="btn-primary"
-            aria-label={`Restore deck "${deck.title}"`}
+            aria-label={confirmName}
             disabled={pending}
             onClick={restore}
           >
-            {pending ? 'Restoring…' : 'Restore deck'}
+            {pending ? 'Restoring…' : inside === 0 ? 'Restore deck' : `Restore all ${inside + 1}`}
           </button>
         </div>
       </div>

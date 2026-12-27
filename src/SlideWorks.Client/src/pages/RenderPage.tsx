@@ -160,6 +160,7 @@ export function RenderPage() {
             deck={slideDeck}
             total={view.slides.length}
             step={slide.steps}
+            still
           />
         </JoinProvider>
       )}

@@ -73,6 +73,23 @@ function PresentationView({
       </button>
       <button
         type="button"
+        data-testid="forward"
+        onClick={() =>
+          state &&
+          void presentation
+            .update({
+              slide: state.slide,
+              step: state.step + 1,
+              black: state.black,
+              skipDeepDives: state.skipDeepDives,
+            })
+            .catch(failed)
+        }
+      >
+        Next step
+      </button>
+      <button
+        type="button"
         data-testid="pause"
         onClick={() => void presentation.timer('pause').catch(failed)}
       >

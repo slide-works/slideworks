@@ -8,6 +8,7 @@ using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Decks;
 using SlideWorks.WebApi.Features.Images;
 using SlideWorks.WebApi.Features.Polls.Data;
+using SlideWorks.WebApi.Features.Quiz;
 using SlideWorks.WebApi.Features.Slides;
 using SlideWorks.WebApi.Features.Templates;
 using SlideWorks.WebApi.Infrastructure;
@@ -28,7 +29,7 @@ namespace SlideWorks.WebApi.Features.Polls;
 // A question slide (SW-10 C4) has only results and opens to change, and a guess its real number (C6); none has options to append.
 // Per request.
 [RegisterPerRequest]
-public class PollSettingsCommands(SlideEdits edits, AppDbContext db, PollReader reader, PollEdits pollEdits, IDeckImages images, ITemplates templates)
+public class PollSettingsCommands(SlideEdits edits, AppDbContext db, PollReader reader, PollEdits pollEdits, IDeckImages images, ITemplates templates, IQuizSlides quizzes)
 {
     public const string UPDATE_TOOL = "update_poll";
     public const string ADD_OPTION_TOOL = "add_poll_option";
@@ -105,6 +106,10 @@ public class PollSettingsCommands(SlideEdits edits, AppDbContext db, PollReader 
         if (slide < 1 || slide > count)
         {
             throw new BadRequestException(count == 0 ? "slide: the deck has no slides" : $"slide: must be between 1 and {count}");
+        }
+        if (await quizzes.FindAsync(deckId, slide) is not null)
+        {
+            throw new BadRequestException(QuizDrafts.ChangedByUpdateSlide(slide));
         }
         await RefuseSlideWithoutSettingsAsync(deckId, slide);
         return await reader.SlideAsync(deckId, slide) ?? throw new BadRequestException($"slide: slide {slide} is not a poll; add one with add_slide and the poll layout");

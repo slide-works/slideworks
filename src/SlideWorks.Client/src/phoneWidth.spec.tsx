@@ -1,9 +1,11 @@
 import { test, expect } from '@playwright/experimental-ct-react';
-import { deckPage } from './test-support/fixtures/screens';
+import { AppRoutes } from './AppRoutes';
+import { deckPage, decksLibrary } from './test-support/fixtures/screens';
 import { playbookEditor } from './test-support/fixtures/playbooks';
 import { templateEditor } from './test-support/fixtures/templates';
 import { fontsLoaded, pageWidth } from './test-support/phone';
-import { inside, openRoute } from './test-support/phoneRoutes';
+import { admin, inside, LONG, openRoute, TITLE } from './test-support/phoneRoutes';
+import { stubApi } from './test-support/stubApi';
 
 // No signed-in page may be wider than a phone, whatever the names in it (test-support/phoneRoutes.tsx).
 
@@ -98,3 +100,47 @@ test('a long deck title takes two lines at most', async ({ mount, page }) => {
 
   expect(Math.round(lines)).toBeLessThanOrEqual(2);
 });
+
+// Folders, pins, a family and shared rows among own ones, with names that have nowhere to break.
+const grouped = {
+  ...decksLibrary,
+  folders: decksLibrary.folders.map((folder) => ({ ...folder, name: LONG })),
+  decks: decksLibrary.decks.map((row) => ({ ...row, title: TITLE, subtitle: LONG })),
+  sharedWithMe: decksLibrary.sharedWithMe.map((row) => ({
+    ...row,
+    title: TITLE,
+    ownerName: LONG,
+    through: LONG,
+  })),
+};
+
+for (const width of [360, 320]) {
+  for (const text of [100, 200]) {
+    test(`/decks grouped, with a family open, fits ${width} px at ${text}% text`, async ({
+      mount,
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 740 });
+      await stubApi(page, { '/api/me': { json: admin }, '/api/decks': { json: grouped } });
+      await mount(<AppRoutes />, { hooksConfig: { route: '/decks' } });
+      await page.addStyleTag({ content: `html { font-size: ${text}% }` });
+      await fontsLoaded(page);
+
+      await page.getByTestId('family-toggle').click();
+      await expect(page.locator('tr[data-deck-id]')).toHaveCount(7);
+      expect(await pageWidth(page)).toBeLessThanOrEqual(width);
+      // No title is squeezed away by the toggle and the picture beside it.
+      const titles = await page
+        .getByTestId('deck-title')
+        .evaluateAll((all) => all.map((title) => title.getBoundingClientRect().width));
+      expect(titles).toHaveLength(7);
+      expect(Math.min(...titles)).toBeGreaterThan(100);
+      await page.getByTestId('decks-search').fill('quarterly');
+      await expect(page.getByTestId('deck-folder').first()).toBeVisible();
+      expect(await pageWidth(page)).toBeLessThanOrEqual(width);
+
+      await page.getByTestId('row-menu-toggle').first().click();
+      await inside(page.getByTestId('row-menu'), width);
+    });
+  }
+}

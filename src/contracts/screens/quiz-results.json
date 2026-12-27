@@ -1,0 +1,137 @@
+{
+  "list": {
+    "sessions": [
+      {
+        "run": "3a8f5c1e-9b2d-4e7a-a6c4-0d1f8b2e5a93",
+        "title": "On-call basics: what did you learn?",
+        "playedOn": "2026-12-26 15:46 UTC"
+      },
+      {
+        "run": "c2e7a914-5d3b-4f08-9a61-7b4c0e2d8f35",
+        "title": "On-call basics: what did you learn?",
+        "playedOn": "2026-12-26 11:46 UTC"
+      }
+    ]
+  },
+  "run": {
+    "title": "On-call basics: what did you learn?",
+    "playedOn": "2026-12-26 15:46 UTC",
+    "scoring": "speed",
+    "questions": [
+      {
+        "number": 1,
+        "question": "What do you do first when a deploy breaks the site?",
+        "options": [
+          "Find out who wrote it",
+          "Roll it back",
+          "Fix it forward",
+          "Wait and watch"
+        ],
+        "correct": 2,
+        "counts": [
+          0,
+          2,
+          1,
+          0
+        ]
+      },
+      {
+        "number": 2,
+        "question": "An alert that needs no action should be deleted.",
+        "options": [
+          "True",
+          "False"
+        ],
+        "correct": 1,
+        "counts": [
+          2,
+          0
+        ]
+      },
+      {
+        "number": 3,
+        "question": "Who do you page when the database is full?",
+        "options": [
+          "The whole team",
+          "Whoever is on call"
+        ],
+        "correct": 2,
+        "counts": [
+          0,
+          2
+        ]
+      }
+    ],
+    "people": [
+      {
+        "name": "Captain Rollback",
+        "place": 1,
+        "points": 2550,
+        "timeMs": 9000,
+        "answers": [
+          {
+            "pick": 1,
+            "right": true,
+            "elapsedMs": 3000
+          },
+          {
+            "pick": 0,
+            "right": true,
+            "elapsedMs": 2000
+          },
+          {
+            "pick": 1,
+            "right": true,
+            "elapsedMs": 4000
+          }
+        ]
+      },
+      {
+        "name": "กิตติพงษ์ ศรีสุวรรณวงศ์ดีนะ",
+        "place": 2,
+        "points": 1700,
+        "timeMs": 26000,
+        "answers": [
+          {
+            "pick": 1,
+            "right": true,
+            "elapsedMs": 3000
+          },
+          {
+            "pick": null,
+            "right": false,
+            "elapsedMs": null
+          },
+          {
+            "pick": 1,
+            "right": true,
+            "elapsedMs": 3000
+          }
+        ]
+      },
+      {
+        "name": "عبدالرحمن بن يوسف اد",
+        "place": 3,
+        "points": 850,
+        "timeMs": 26000,
+        "answers": [
+          {
+            "pick": 2,
+            "right": false,
+            "elapsedMs": 3000
+          },
+          {
+            "pick": 0,
+            "right": true,
+            "elapsedMs": 3000
+          },
+          {
+            "pick": null,
+            "right": false,
+            "elapsedMs": null
+          }
+        ]
+      }
+    ]
+  }
+}

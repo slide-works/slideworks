@@ -1,0 +1,9 @@
+/* The quiz slide's frame: the layout's root and the join pill. Each stage has a stylesheet of its own. */
+
+.quiz {
+  position: relative;
+}
+
+.join {
+  composes: join from '../../slides/layouts/PollLayout.module.css';
+}

@@ -34,6 +34,29 @@ public abstract class LiveLocksContract
         order.ShouldBe(["holder", "waiter"]);
     }
 
+    // A presenter's move waits for the same lock as every guest who is joining, so it must not lose its turn to joins that
+    // asked after it.
+    [Test]
+    public async Task Acquire_WhenSeveralWait_ShouldServeThemInTheOrderTheyAsked()
+    {
+        var locks = CreateLocks(new LiveLockTiming(TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(60)));
+        var name = Name();
+        var served = new List<int>();
+        var holder = await locks.AcquireAsync(name);
+
+        var waiters = Enumerable.Range(0, 20).Select(ServeAsync).ToList();
+        await holder.DisposeAsync();
+        await Task.WhenAll(waiters).BoundedAsync();
+
+        served.ShouldBe(Enumerable.Range(0, 20));
+
+        async Task ServeAsync(int n)
+        {
+            await using var _ = await locks.AcquireAsync(name);
+            served.Add(n);
+        }
+    }
+
     [Test]
     public async Task Acquire_WhenTokenIsAlreadyCancelled_ShouldThrowEvenIfTheLockIsFree()
     {

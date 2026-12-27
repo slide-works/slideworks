@@ -34,9 +34,10 @@ public static class SlideValidator
 
     // The same check for a layout already found, with the glyph widths of the deck's fonts. The
     // surface is the slide's own: "light", "dark" or null. One the layout cannot take is refused.
-    public static SlideValidationResult Validate(LayoutDefinition definition, JsonElement slots, FitWidths widths, string? surface = null)
+    // keptTitle is the title an edited quiz slide already has (SlotValidation.KeptTitle).
+    public static SlideValidationResult Validate(LayoutDefinition definition, JsonElement slots, FitWidths widths, string? surface = null, string? keptTitle = null)
     {
-        var validation = new SlotValidation { Widths = widths };
+        var validation = new SlotValidation { Widths = widths, KeptTitle = keptTitle };
         SlideSurface.Resolve(definition, surface, validation);
         if (!IsValidUtf16(slots))
         {

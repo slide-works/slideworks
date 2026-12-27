@@ -7,7 +7,7 @@ using SlideWorks.WebApi.Features.Accounts;
 using SlideWorks.WebApi.Features.Decks;
 using SlideWorks.WebApi.Features.Render;
 using SlideWorks.WebApi.Features.Sharing;
-using SlideWorks.WebApi.Features.TeamDirectory;
+using SlideWorks.WebApi.Features.Sharing.Sources;
 using SlideWorks.WebApi.Features.Templates.Data;
 using SlideWorks.WebApi.Infrastructure;
 using SlideWorks.WebApi.Infrastructure.Database;
@@ -41,7 +41,7 @@ public class TemplateAssets(
     IAudienceSessions audienceSessions,
     TimeProvider clock,
     ILogger<TemplateAssets> logger,
-    IGroupMembership membership) : ITemplateAssets
+    IDeckSources sources) : ITemplateAssets
 {
     public const string TEMPLATE_NOT_FOUND = "Template not found";
     public const string UPLOAD_NOT_FOUND = "Upload not found";
@@ -369,25 +369,26 @@ public class TemplateAssets(
                 .Exists(e => ViewerEmails.Normalize(e) == email);
 
     // A deck on the template always renders (D3): whoever may view such a deck may read the template's files. That is
-    // the deck's owner, anyone for a deck shared by link, a named viewer or a member of a team on it, and a headless render page holding a render
-    // token for the deck. A guest (guestId, from the sw_guest cookie) may read them too while a deck on the template
-    // has a live session, exactly as a guest may read that deck's images: the files are on the slides they follow.
+    // the deck's owner, and whoever its sources open it to (IDeckSources: its own sharing or its parent's, SW-1922 C2):
+    // anyone by link, a named viewer, a member of a team, a foreign parent's owner. So too a headless render page holding
+    // a render token for the deck, and a guest (guestId, from the sw_guest cookie) while a deck on the template has a
+    // live session, exactly as a guest may read that deck's images: the files are on the slides they follow. A parent
+    // on another template opens nothing here.
     private async Task<bool> MayViewADeckOnAsync(string templateId, string? email, string? guestId)
     {
+        var onTemplate = db.Decks.AsNoTracking().Where(d => d.Template == templateId);
         var presenterId = currentActor.PresenterId;
-        var teams = membership.GroupIdsOf(email);
-        var decks = db.Decks.AsNoTracking().Where(d => d.Template == templateId);
-        var shared = await decks.AnyAsync(d =>
-            d.Sharing == DeckSharing.Link
-            || (presenterId != null && d.OwnerId == presenterId)
-            || (email != null && d.Sharing == DeckSharing.Named
-                && (db.DeckViewers.Any(v => v.DeckId == d.Id && v.Email == email)
-                    || db.DeckGroupGrants.Any(g => g.DeckId == d.Id && g.RemovedAt == null && teams.Contains(g.GroupId)))));
-        if (shared)
+        if ((presenterId != null && await onTemplate.AnyAsync(d => d.OwnerId == presenterId))
+            || await sources.AnyOpenToAsync(onTemplate, email))
         {
             return true;
         }
-        var deckIds = await decks.Select(d => d.Id).ToListAsync();
+        // Only these two ask about each deck, so the ids are read only for a request that could pass one of them.
+        if (!renderSessions.CarriesToken && guestId is null)
+        {
+            return false;
+        }
+        var deckIds = await onTemplate.Select(d => d.Id).ToListAsync();
         return deckIds.Exists(renderSessions.AllowsImagesOf) || (guestId is not null && await audienceSessions.AnyLiveAsync(deckIds));
     }
 

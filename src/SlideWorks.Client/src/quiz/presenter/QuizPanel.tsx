@@ -1,0 +1,147 @@
+import { useEffect, useRef } from 'react';
+import { usePresenterPollKeys } from '../../presentation/presenter/usePresenterKeys';
+import { TimeLeft } from '../../time/presenter/TimeLeft';
+import { BoardPanel } from './panel/BoardPanel';
+import { NamesToggle } from './panel/NamesToggle';
+import { QuestionPanel } from './panel/QuestionPanel';
+import { StartPanel } from './panel/StartPanel';
+import { QUIZ_PANEL_STAGE_TEST_IDS } from './panel/testIds';
+import { WinnersPanel } from './panel/WinnersPanel';
+import { QuizConfirm } from './QuizConfirm';
+import { QuizHeldContext } from './QuizHeldContext';
+import { QuizKeyHint } from './QuizKeyHint';
+import { quizSettingsWords, quizStateWord, QUIZ_IDLE } from './quizWords';
+import type { QuizPanelStageProps } from './stageProps';
+import { QUIZ_PANEL_TEST_IDS as IDS } from './testIds';
+import { useQuizControl } from './useQuizControl';
+
+const STAGES = {
+  start: StartPanel,
+  question: QuestionPanel,
+  board: BoardPanel,
+  winners: WinnersPanel,
+} satisfies Record<string, (props: QuizPanelStageProps) => unknown>;
+
+// The quiz panel in the presenter window (SW-11 C13), where PollPanel is on a poll: the state and the time left, the
+// settings, the stage of the step the quiz is on (which places the key hint) and a refused call's message. The keys are
+// P to start or close and A to show the answer; → is the window's own.
+export function QuizPanel({
+  deckId,
+  overlayOpen = false,
+}: {
+  deckId: string;
+  overlayOpen?: boolean;
+}) {
+  const control = useQuizControl(deckId);
+  const { view, quiz, buttons, busy, pending, error } = control;
+  const { togglePoll, showAnswer } = control.keys;
+  usePresenterPollKeys(
+    {
+      togglePoll: togglePoll && (() => control.run(togglePoll)),
+      showAnswer: showAnswer && (() => control.run(showAnswer)),
+    },
+    overlayOpen,
+  );
+
+  // A button that had focus goes when the quiz moves on: focus stays in the panel, not on the page.
+  const root = useRef<HTMLElement>(null);
+  const focusInside = useRef(false);
+  const at = quiz === null ? '' : `${quiz.step}:${quiz.phase}`;
+  useEffect(() => {
+    if (focusInside.current && document.activeElement === document.body) root.current?.focus();
+  }, [at]);
+
+  if (view === null) return null;
+  const Stage = quiz === null ? null : STAGES[quiz.stage];
+
+  return (
+    <section
+      ref={root}
+      data-testid={IDS.panel}
+      aria-label="Quiz"
+      tabIndex={-1}
+      onFocus={() => {
+        focusInside.current = true;
+      }}
+      onBlur={(event) => {
+        if (
+          (event.relatedTarget === null ? event.target.isConnected : true) &&
+          !(
+            event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)
+          )
+        )
+          focusInside.current = false;
+      }}
+      className="grid min-w-0 content-start gap-2 outline-none"
+    >
+      <h2 className="text-[11px] font-semibold tracking-[0.12em] text-[#94a3b8] uppercase">Quiz</h2>
+      <div className="grid gap-3 rounded-lg border border-[#1f2937] bg-[#111827] px-4 py-3">
+        {quiz === null || Stage === null ? (
+          <p data-testid={IDS.idle} className="text-[#94a3b8] italic">
+            {QUIZ_IDLE}
+          </p>
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span
+                data-testid={IDS.state}
+                data-phase={quiz.phase ?? quiz.stage}
+                className="rounded-full bg-white/5 px-2 py-0.5 text-[11px] font-semibold tracking-[0.08em] uppercase forced-colors:border forced-colors:border-[CanvasText]"
+              >
+                {quizStateWord(quiz)}
+              </span>
+              {view.clock && <TimeLeft clock={view.clock} />}
+              <span data-testid={IDS.settings} className="ml-auto text-xs text-[#94a3b8]">
+                {quizSettingsWords(quiz)}
+              </span>
+            </div>
+            <QuizHeldContext value={control.held}>
+              <Stage
+                deckId={deckId}
+                slide={view.slide}
+                view={view}
+                quiz={quiz}
+                buttons={buttons}
+                busy={busy}
+                pending={pending}
+                onPress={control.press}
+                onRename={control.rename}
+                keyHint={<QuizKeyHint keys={control.keys} waiting={quiz.phase === 'waiting'} />}
+              />
+            </QuizHeldContext>
+            {/* The start screen lists the names itself. */}
+            {quiz.stage !== 'start' && (
+              <NamesToggle
+                key={view.slide}
+                deckId={deckId}
+                slide={view.slide}
+                count={quiz.ready}
+                wall={quiz.wall}
+                busy={busy}
+                onRename={control.rename}
+                testIds={QUIZ_PANEL_STAGE_TEST_IDS}
+                toggleTestId={QUIZ_PANEL_STAGE_TEST_IDS.namesToggle}
+              />
+            )}
+          </>
+        )}
+        {error !== null && (
+          <p
+            data-testid={IDS.error}
+            role="alert"
+            className="rounded-md bg-[#c0362c]/25 px-3 py-2 text-sm text-[#fca5a5]"
+          >
+            {error}
+          </p>
+        )}
+      </div>
+      {control.asking !== null && (
+        <QuizConfirm
+          asking={control.asking}
+          onConfirm={control.confirm}
+          onCancel={control.cancel}
+        />
+      )}
+    </section>
+  );
+}

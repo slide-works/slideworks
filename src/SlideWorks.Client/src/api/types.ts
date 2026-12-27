@@ -35,7 +35,7 @@ export type SignInOptionsView = {
 // POST /api/signin/password: where to go now the session cookie is set.
 export type PasswordSignInView = { returnTo: string };
 
-// GET /api/admin/users
+// GET /api/admin/users?q=&page=
 export type AdminUserRow = {
   id: string;
   name: string;
@@ -50,7 +50,15 @@ export type AdminUserRow = {
   changedBy: string | null;
 };
 
-export type AdminUsersView = { users: AdminUserRow[]; pendingCount: number; adminCount: number };
+// One page of the matches: total counts them all, pendingCount and adminCount count everyone.
+export type AdminUsersView = {
+  users: AdminUserRow[];
+  pendingCount: number;
+  adminCount: number;
+  total: number;
+  page: number;
+  pageSize: number;
+};
 
 export type LastChange = { actor: string; actorKind: ActorKind; via: Via; summary: string };
 
@@ -66,19 +74,36 @@ export type DeckRow = {
   teamCount: number;
   updatedLabel: string;
   playUrl: string;
+  // Set only when the parent is a row in the same answer.
+  parentId: string | null;
+  // Null when parentId is set: a family's folder is its parent's.
+  folderId: string | null;
+  pinned: boolean;
+  // ISO, UTC. Only for ordering a family that mixes own and shared rows, compared as text; labels come from the server.
+  updatedAt: string;
+  // The caller's deck is inside a parent that is no longer shared with them.
+  hiddenParentId: string | null;
 };
 
 export type DeckAccessLevel = 'read' | 'write';
 
 // through is a team's name when the access comes from that team and no email grant is as high, else null.
-export type SharedDeckRow = DeckRow & {
+// canTakeOut says the caller owns the parent this deck is inside.
+export type SharedDeckRow = Omit<DeckRow, 'hiddenParentId'> & {
   ownerName: string;
   ownerAvatar: AvatarView;
   access: DeckAccessLevel;
   through: string | null;
+  canTakeOut: boolean;
 };
 
-export type DeletedDeckRow = { id: string; title: string; deletedLabel: string };
+// decksInside is the titles that come back with the deck, newest first.
+export type DeletedDeckRow = {
+  id: string;
+  title: string;
+  deletedLabel: string;
+  decksInside: string[];
+};
 
 export type DeckTrashView = { decks: DeletedDeckRow[] };
 
@@ -94,12 +119,64 @@ export type DeckCoverView = {
   deepDives: DeckPlaySlide[];
 };
 
+// One of the caller's own folders on the decks page.
+export type DeckFolderView = { id: string; name: string };
+
 // GET /api/decks
 export type DecksLibraryView = {
   decks: DeckRow[];
   sharedWithMe: SharedDeckRow[];
+  folders: DeckFolderView[];
   connect: { show: boolean; mcpUrl: string };
 };
+
+// A row on the decks page, own or shared: what every slot's `deck` prop is.
+export type LibraryRow = (DeckRow & { own: true }) | (SharedDeckRow & { own: false });
+
+// One flagged row for each row read, so it stays the same object for as long as that row does (DeckThumb keys a cover
+// by it).
+const flagged = new WeakMap<DeckRow | SharedDeckRow, LibraryRow>();
+
+function once(row: DeckRow | SharedDeckRow, make: () => LibraryRow) {
+  let made = flagged.get(row);
+  if (!made) flagged.set(row, (made = make()));
+  return made;
+}
+
+// The rows of the library, each saying whose it is, in the server's order. The one place the flag is set.
+export function libraryLists(view: DecksLibraryView | null) {
+  return {
+    own: (view?.decks ?? []).map((row) => once(row, () => ({ ...row, own: true }))),
+    shared: (view?.sharedWithMe ?? []).map((row) => once(row, () => ({ ...row, own: false }))),
+  };
+}
+
+// Every row of the library, own then shared.
+export function libraryRows(view: DecksLibraryView): LibraryRow[] {
+  const { own, shared } = libraryLists(view);
+  return [...own, ...shared];
+}
+
+// PUT /api/decks/{id}/parent. All three fields are sent: fromParentId is the parent the caller last saw.
+export type DeckMoveRequest = {
+  parentId: string | null;
+  folderId: string | null;
+  fromParentId: string | null;
+};
+
+// previousParentId and previousFolderId are what Undo sends back; newAccess is set when the move opened the deck to more
+// people (deck-move.json).
+export type DeckMoveResult = {
+  parentId: string | null;
+  previousParentId: string | null;
+  previousFolderId: string | null;
+  newAccess: SharingSummary | null;
+};
+
+// A deck inside a parent, on the parent's deck page. mine is false for another person's deck.
+export type DeckInsideRow = { id: string; title: string; mine: boolean };
+
+export type SharingSummary = { level: SharingLevel; viewerCount: number; teamCount: number };
 
 // One variant per layout, so narrowing on `layout` narrows `slots`.
 type WithSlots<Common> = {
@@ -143,7 +220,7 @@ export type DeckPageView = {
   access: 'owner' | DeckAccessLevel;
   playUrl: string;
   join: JoinView;
-  sharing: { level: SharingLevel; viewerCount: number; teamCount: number };
+  sharing: SharingSummary;
   revision: number;
   look: DeckPageLook;
   parts: DeckPart[];
@@ -153,6 +230,8 @@ export type DeckPageView = {
   talkMinutes: number | null;
   ownerName: string;
   ownerAvatar: AvatarView;
+  // Empty for anyone but the owner.
+  decksInside: DeckInsideRow[];
 };
 
 // Never carries speaker notes.
@@ -207,6 +286,10 @@ export type SharingView = {
   teams: SharingTeamView[];
   // Null when no team directory is set up.
   directory: DirectoryView | null;
+  // How many live decks are inside this one.
+  decksInside: number;
+  // What the deck's parent adds, when it opens the deck to anyone. title is null when the parent is hidden from the owner.
+  inside: { title: string | null; sharing: SharingSummary } | null;
 };
 
 // name and avatar are null for an email with no account.
@@ -708,6 +791,14 @@ export type DeckPrintQaQuestion = { number: number; text: string; votes: number 
 // The newest Q&A round: phase is closed once the round has been closed, else open; top is the five with most votes.
 export type DeckPrintQa = { phase: 'open' | 'closed'; total: number; top: DeckPrintQaQuestion[] };
 
+// One quiz slide's final leaderboard in the last talk: the first ten rows, best first, and `more` players after them.
+export type DeckPrintQuiz = {
+  slide: number;
+  scoring: 'speed' | 'accuracy';
+  rows: { place: number; name: string; points: number; timeMs: number }[];
+  more: number;
+};
+
 // GET /api/render/{id}/print (a Print render token): the play view and the last talk's results.
 export type DeckPrintView = {
   deck: DeckPlayView;
@@ -715,4 +806,5 @@ export type DeckPrintView = {
   wordClouds: WordCloudEvent[];
   openTexts: OpenTextEvent[];
   qa: DeckPrintQa | null;
+  quizzes: DeckPrintQuiz[];
 };

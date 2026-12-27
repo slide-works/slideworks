@@ -16,6 +16,7 @@ import { useTemplateDraft, type ChangeOutcome } from '../useTemplateDraft';
 import { DiscardDraftDialog } from './DiscardDraftDialog';
 import { EditorColumns } from './EditorColumns';
 import { EditorPreview } from './EditorPreview';
+import { EditorSlideTypes } from './EditorSlideTypes';
 import { PublishChecklist } from './PublishChecklist';
 import { EDITOR_TABS, TAB_PARAM, panelId, tabOf, type EditorTabProps } from './tabProps';
 import { BasicsTab } from './tabs/BasicsTab';
@@ -416,6 +417,8 @@ function OpenEditor({ id }: { id: string }) {
         preview={<EditorPreview draft={preview} saved={draft} />}
         checklist={<PublishChecklist {...props} headerSlot={publishSlot} unsaved={unsaved} />}
       />
+
+      <EditorSlideTypes draft={preview} saved={draft} />
 
       {discarding && (
         <DiscardDraftDialog

@@ -24,7 +24,7 @@ public sealed class ValidateSlideTool
     public const string NAME = "validate_slide";
 
     [McpServerTool(Name = NAME, ReadOnly = true)]
-    [Description("Check whether a slide would fit, without creating or changing one. Pass the deck, the layout and the slots as you would to add_slide. Returns ok, the step count when it fits, and the fit of each region: its height, its budget, and each item's height. A slide that cannot render comes back with ok false and the same error add_slide would give.")]
+    [Description("Check whether a slide would fit, without creating or changing one. Pass the deck, the layout and the slots as you would to add_slide. Returns ok, the step count when it fits, and the fit of each region: its height, its budget, and each item's height. A slide that cannot render comes back with ok false and the same error add_slide would give for the slots. A quiz slide's quiz object (the correct answers and settings) is not taken here: only add_slide, add_slides and update_slide check it, so ok does not say it is right or present.")]
     public Task<CallToolResult> ValidateSlide(
         ICurrentActor actor,
         IDeckAccess access,

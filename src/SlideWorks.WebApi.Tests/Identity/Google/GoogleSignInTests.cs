@@ -39,6 +39,17 @@ public class GoogleSignInTests : GoogleSignInFixture
         (await MeAsync(browser)).GetProperty("name").GetString().ShouldBe("Quinn Ames");
     }
 
+    [Test]
+    public async Task SignIn_WhenGoogleSendsNoName_ShouldNameFromTheEmail()
+    {
+        using var browser = Browser();
+
+        using var response = await SignInAsync(browser, "sub-nameless", "Nameless.Person@example.test", name: null);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+        (await MeAsync(browser)).GetProperty("name").GetString().ShouldBe("Nameless Person");
+    }
+
     // A first sign-in asks for access: the person is stored Pending and still gets a session, so the app can show them
     // the waiting page and let them sign out.
     [Test]

@@ -1,10 +1,12 @@
 using Agoda.IoC.Core;
 using Microsoft.EntityFrameworkCore;
+using SlideWorks.Core.Polls;
 using SlideWorks.Core.Polls.Questions;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Decks;
 using SlideWorks.WebApi.Features.Polls.Contracts;
 using SlideWorks.WebApi.Features.Polls.Data;
+using SlideWorks.WebApi.Features.Quiz;
 using SlideWorks.WebApi.Features.Sharing;
 using SlideWorks.WebApi.Infrastructure;
 using SlideWorks.WebApi.Infrastructure.Identity;
@@ -23,12 +25,14 @@ namespace SlideWorks.WebApi.Features.Polls;
 // joined (joined is the roster's count when the round closed, or now for an open round). Totals only: no answer row is read,
 // so who picked what never leaves the database (D5), and neither does the correct answer or a guess's real number, which are
 // not in the view. Needs
-// edit access (404 "Deck not found" otherwise). Per request. Not named PollResults: that is the results setting's enum, in
+// edit access (404 "Deck not found" otherwise). A quiz slide goes to QuizAgentResultsReader (SW-11 C14). Per request. Not named PollResults: that is the results setting's enum, in
 // SlideWorks.Core.
 [RegisterPerRequest]
-public class PollResultsReader(AppDbContext db, PollReader reader, IPollTallies tallies, IAudienceRoster roster, IDeckAccess access, ICurrentActor actor)
+public class PollResultsReader(AppDbContext db, PollReader reader, IPollTallies tallies, IAudienceRoster roster, IDeckAccess access, ICurrentActor actor,
+    IQuizSlides quizzes, QuizAgentResultsReader quizResults)
 {
-    public async Task<PollResultsView> ReadAsync(string deckId, int slide)
+    // A PollResultsView, or QuizAgentResults on a quiz slide.
+    public async Task<object> ReadAsync(string deckId, int slide)
     {
         if (!await access.CanEditAsync(deckId, actor))
         {
@@ -39,11 +43,15 @@ public class PollResultsReader(AppDbContext db, PollReader reader, IPollTallies 
         {
             throw new BadRequestException(count == 0 ? "slide: the deck has no slides" : $"slide: must be between 1 and {count}");
         }
+        if (await quizzes.FindAsync(deckId, slide) is { } quiz)
+        {
+            return await quizResults.ReadAsync(deckId, quiz);
+        }
         var (row, _) = await reader.SlideAsync(deckId, slide) ?? throw new BadRequestException($"slide: slide {slide} is not a poll");
         var (question, options) = PollReader.ContentOf(row.Layout, row.SlotsJson);
 
         var rounds = await db.PollRounds.AsNoTracking()
-            .Where(r => r.SlideId == row.Id && r.OpenedAt != null)
+            .Where(r => r.SlideId == row.Id && r.Kind == PollKind.Slide && r.OpenedAt != null)
             .ToListAsync();
         var sessionIds = rounds.Select(r => r.SessionId).Distinct().ToList();
         var starts = await db.AudienceSessions.AsNoTracking().Where(s => sessionIds.Contains(s.Id)).Select(s => new { s.Id, s.StartedAt }).ToListAsync();

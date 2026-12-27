@@ -23,9 +23,13 @@ public sealed record GetDeckSummary(
     IReadOnlyList<GetDeckSummarySlide> Slides,
     QaSettings Qa,
     IReadOnlyList<GetDeckReactionSession> Reactions,
+    string? Parent,
+    string? Folder,
+    bool Pinned,
+    [property: JsonPropertyName("hidden_parent")] bool HiddenParent,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TranslationsSettingsView? Translations = null)
 {
-    public static GetDeckSummary From(Deck deck, IEnumerable<Slide> slides, ResolvedTemplate template, string url, QaSettings qa, IReadOnlyList<GetDeckReactionSession> reactions, TranslationsSettingsView? translations, Func<Slide, IReadOnlyList<LineView>?> linesOf)
+    public static GetDeckSummary From(Deck deck, DeckStanding standing, IEnumerable<Slide> slides, ResolvedTemplate template, string url, QaSettings qa, IReadOnlyList<GetDeckReactionSession> reactions, TranslationsSettingsView? translations, Func<Slide, IReadOnlyList<LineView>?> linesOf)
         => new(
             deck.Id,
             deck.Slug,
@@ -33,13 +37,17 @@ public sealed record GetDeckSummary(
             deck.Subtitle,
             deck.Author,
             DeckParts.Read(deck),
-            deck.Sharing,
+            standing.Sharing.Level,
             url,
             GetDeckLook.From(deck, template),
             deck.TalkMinutes,
             slides.Select(slide => GetDeckSummarySlide.From(slide, linesOf(slide))).ToList(),
             qa,
             reactions,
+            standing.Parent,
+            standing.Folder,
+            standing.Pinned,
+            standing.HiddenParent,
             translations);
 }
 

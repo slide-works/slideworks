@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import { AppRoutes } from '../AppRoutes';
 import { LocationProbe } from '../test-support/LocationProbe';
-import { decksLibrary, me } from '../test-support/fixtures/screens';
+import { flatLibrary, me } from '../test-support/fixtures/screens';
 import { stubApi } from '../test-support/stubApi';
 
 test('user menu signs out and goes to sign-in', async ({ mount, page }) => {
@@ -103,7 +103,7 @@ test.describe('user menu panel', () => {
   test.beforeEach(async ({ mount, page }) => {
     await stubApi(page, {
       '/api/me': { json: me },
-      '/api/decks': { json: decksLibrary },
+      '/api/decks': { json: flatLibrary },
     });
     await mount(
       <LocationProbe>
@@ -163,7 +163,7 @@ test('user menu button shows the avatar and takes a name saved on the profile pa
   page,
 }) => {
   const noPicture = { ...me, avatar: { ...me.avatar, pictureUrl: null } };
-  await stubApi(page, { '/api/me': { json: noPicture }, '/api/decks': { json: decksLibrary } });
+  await stubApi(page, { '/api/me': { json: noPicture }, '/api/decks': { json: flatLibrary } });
   await mount(<AppRoutes />, { hooksConfig: { route: '/decks' } });
   await expect(page.getByTestId('user-menu-avatar-initials')).toHaveText(me.avatar.initials);
   await expect(page.getByTestId('user-menu-avatar')).toHaveAttribute(
@@ -201,7 +201,7 @@ test('screenshot: the menu open on a phone', async ({ mount, page }) => {
   };
   await stubApi(page, {
     '/api/me': { json: admin },
-    '/api/decks': { json: { ...decksLibrary, decks: [], sharedWithMe: [] } },
+    '/api/decks': { json: { ...flatLibrary, decks: [], sharedWithMe: [] } },
     '/api/signin/options': { json: { google: true } },
   });
   await mount(<AppRoutes />, { hooksConfig: { route: '/decks' } });
