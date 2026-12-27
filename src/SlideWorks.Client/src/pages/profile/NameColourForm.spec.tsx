@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import { AppRoutes } from '../../AppRoutes';
 import { me, profile } from '../../test-support/fixtures/screens';
+import { PHONE } from '../../test-support/phone';
 import { stubApi } from '../../test-support/stubApi';
 
 const route = { hooksConfig: { route: '/profile' } };
@@ -114,4 +115,27 @@ test('at 360 px with 200% text the footer stays inside the panel', async ({ moun
     expect(box.x, id).toBeGreaterThanOrEqual(form.x);
     expect(box.x + box.width, id).toBeLessThanOrEqual(form.x + form.width);
   }
+});
+
+test.describe('on a phone', () => {
+  test.use(PHONE);
+
+  test('AvatarColours_OnAPhone_ShouldMakeEvenRows', async ({ mount, page }) => {
+    await stubApi(page, { '/api/me': { json: me }, '/api/me/profile': { json: profile } });
+    await mount(<AppRoutes />, route);
+    const colours = page.getByRole('radio');
+    await expect(colours).toHaveCount(profile.identity.colours.length);
+
+    for (const width of [320, 360]) {
+      await page.setViewportSize({ width, height: 740 });
+      const tops = await colours.evaluateAll((all) =>
+        all.map((colour) => Math.round(colour.getBoundingClientRect().top)),
+      );
+      const rows = [...new Set(tops)].map((top) => tops.filter((y) => y === top).length);
+      expect(rows).toEqual([
+        profile.identity.colours.length / 2,
+        profile.identity.colours.length / 2,
+      ]);
+    }
+  });
 });

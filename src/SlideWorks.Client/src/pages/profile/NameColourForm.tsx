@@ -117,7 +117,7 @@ export function NameColourForm({
               role="radiogroup"
               aria-labelledby="profile-colour-label"
               aria-describedby="profile-colour-hint"
-              className="flex flex-wrap gap-2"
+              className="flex flex-wrap gap-2 max-sm:grid max-sm:w-fit max-sm:grid-cols-4"
             >
               {saved.colours.map((key) => (
                 <button
