@@ -50,6 +50,31 @@ public class ScimUserTests : ApiTestFixture
         row.GetProperty("isAdmin").GetBoolean().ShouldBeFalse();
     }
 
+    [TestCase(null)]
+    [TestCase("")]
+    [TestCase("prefix")]
+    public async Task CreateUser_WhenDisplayNameIsMissingOrThePrefix_ShouldNameFromTheEmail(string? sent)
+    {
+        var prefix = $"robin.vale.{Guid.NewGuid():N}";
+        var email = $"{prefix}@team.example";
+
+        var id = await _scim.CreateAsync(email, displayName: sent == "prefix" ? prefix : sent);
+
+        var name = (await _scim.UserAsync(id)).GetProperty("displayName").GetString().ShouldNotBeNull();
+        name.ShouldStartWith("Robin Vale ");
+    }
+
+    [Test]
+    public async Task ReplaceUser_WhenDisplayNameIsAHandle_ShouldStoreTheReadableName()
+    {
+        var email = NewEmail();
+        var id = await _scim.CreateAsync(email);
+
+        using var response = await _scim.PutAsync($"Users/{id}", new { userName = email, displayName = "robin.ames" });
+
+        (await ScimClient.ReadAsync(response)).GetProperty("displayName").GetString().ShouldBe("Robin Ames");
+    }
+
     [Test]
     public async Task Post_WhenTheEmailIsKnownInAnotherCase_ShouldRefuseAndKeepThePerson()
     {

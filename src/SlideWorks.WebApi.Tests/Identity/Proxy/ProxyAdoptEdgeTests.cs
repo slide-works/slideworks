@@ -43,18 +43,51 @@ public class ProxyAdoptEdgeTests : ApiTestFixture
     }
 
     [Test]
-    public async Task AdoptByEmail_WhenNameMissing_ShouldUseLocalPartOnCreateAndLeaveStoredName()
+    public async Task AdoptByEmail_WhenNameMissing_ShouldNameFromTheEmailAndKeepIt()
     {
         const string email = "proxy.localpart@approved.test";
 
         var created = await AdoptAsync(email, name: null);
 
-        created.User.Name.ShouldBe("proxy.localpart");
+        created.User.Name.ShouldBe("Proxy Localpart");
 
         var again = await AdoptAsync(email, name: null);
 
         again.User.Id.ShouldBe(created.User.Id);
-        again.User.Name.ShouldBe("proxy.localpart");
+        again.User.Name.ShouldBe("Proxy Localpart");
+    }
+
+    [TestCase("prefix.sent@approved.test", "prefix.sent", "Prefix Sent")]
+    [TestCase("address.sent@approved.test", "address.sent@approved.test", "Address Sent")]
+    [TestCase("blank.sent@approved.test", "   ", "Blank Sent")]
+    public async Task AdoptByEmail_WhenNewAndNameIsNotAName_ShouldStoreAReadableOne(string email, string sent, string expected)
+    {
+        var account = await AdoptAsync(email, sent);
+
+        account.User.Name.ShouldBe(expected);
+    }
+
+    [TestCase("old.nameless@approved.test", null, "Old Nameless")]
+    [TestCase("old.handle@approved.test", "old.handle", "Old Handle")]
+    [TestCase("old.sent@approved.test", "Real Sent Name", "Real Sent Name")]
+    public async Task AdoptByEmail_WhenStoredNameIsTheEmailPrefix_ShouldReplaceIt(string email, string? sent, string expected)
+    {
+        await SeedAsync(email, email.Split('@')[0], nameSetByPerson: false);
+
+        var account = await AdoptAsync(email, sent);
+
+        account.User.Name.ShouldBe(expected);
+    }
+
+    [TestCase("kept.prefix@approved.test", "kept.prefix", true)]
+    [TestCase("kept.other@approved.test", "Stored Earlier", false)]
+    public async Task AdoptByEmail_WhenNoNameAndStoredNameIsNotARawUnsetPrefix_ShouldKeepIt(string email, string stored, bool nameSetByPerson)
+    {
+        await SeedAsync(email, stored, nameSetByPerson);
+
+        var account = await AdoptAsync(email, name: null);
+
+        account.User.Name.ShouldBe(stored);
     }
 
     [Test]
@@ -140,6 +173,22 @@ public class ProxyAdoptEdgeTests : ApiTestFixture
     {
         using var scope = Factory.Services.CreateScope();
         return await scope.ServiceProvider.GetRequiredService<IUserDirectory>().AdoptByEmailAsync(email, name);
+    }
+
+    private async Task SeedAsync(string email, string name, bool nameSetByPerson)
+    {
+        using var scope = Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        db.Users.Add(new User
+        {
+            Id = Guid.NewGuid(),
+            Email = email,
+            Name = name,
+            Access = UserAccess.Approved,
+            NameSetByPerson = nameSetByPerson,
+            CreatedAt = scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow(),
+        });
+        await db.SaveChangesAsync();
     }
 
     private async Task<int> CountUsersAsync(string email)

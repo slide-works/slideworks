@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Agoda.IoC.Core;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using SlideWorks.Core.People;
 using SlideWorks.WebApi.Features.Accounts;
 
 namespace SlideWorks.WebApi.Infrastructure.Identity.Google;
@@ -90,12 +91,17 @@ public sealed class GoogleSignInEvents(IUserDirectory users, ILogger<GoogleSignI
         return Task.CompletedTask;
     }
 
+    // Google's name, or one made from the email when the token has none.
+    private static string NameOf(ClaimsPrincipal claims, string email)
+        => DisplayName.UsableName(FreeText.WithoutNul(claims.FindFirstValue(NAME_CLAIM)))
+            ?? DisplayName.NameFromEmail(email.ToLowerInvariant());
+
     // Null when the email was free at TicketReceived's email check, but another Google subject's first sign-in took it in between.
     private async Task<User?> UpsertAsync(string subject, string email, ClaimsPrincipal claims)
     {
         try
         {
-            return await users.UpsertAsync(subject, email, claims.FindFirstValue(NAME_CLAIM) ?? email, claims.FindFirstValue(PICTURE_CLAIM));
+            return await users.UpsertAsync(subject, email, NameOf(claims, email), claims.FindFirstValue(PICTURE_CLAIM));
         }
         catch (EmailLinkedException)
         {

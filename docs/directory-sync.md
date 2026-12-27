@@ -171,7 +171,7 @@ The endpoints under `/scim/v2` follow SCIM 2.0 (RFC 7643 and 7644) closely enoug
 
 ### People
 
-`slideworks-directory-sync` sends teams only. If you also want to manage people, your script can call `/scim/v2/Users` on `$SLIDEWORKS_DIRECTORY_URL`, or on `http://127.0.0.1:$SLIDEWORKS_DIRECTORY_PORT/scim/v2` when you run it by hand. A `POST` creates an approved account, which the person's first Google sign-in with that address uses. `active: false` turns a person off, and `active: true` approves a waiting person or brings back one the directory turned off. It never brings back someone an admin rejected, and the only admin can't be turned off.
+`slideworks-directory-sync` sends teams only. If you also want to manage people, your script can call `/scim/v2/Users` on `$SLIDEWORKS_DIRECTORY_URL`, or on `http://127.0.0.1:$SLIDEWORKS_DIRECTORY_PORT/scim/v2` when you run it by hand. A `POST` creates an approved account, which the person's first Google sign-in with that address uses. A `displayName` without a space, such as `jordan.lee`, is stored and answered as `Jordan Lee`. One that is missing, an email address, over 100 characters or has control characters is ignored: a `POST` then names the person from their email in the same way, and an update leaves the stored name. `active: false` turns a person off, and `active: true` approves a waiting person or brings back one the directory turned off. It never brings back someone an admin rejected, and the only admin can't be turned off.
 
 An admin who wants to keep out someone the directory turned off approves them and then revokes them.
 
