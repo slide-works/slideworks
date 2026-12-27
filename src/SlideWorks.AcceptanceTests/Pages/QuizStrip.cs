@@ -6,6 +6,9 @@ public sealed class QuizStrip(IPage page)
 {
     public ILocator Root => page.GetByTestId("quiz-strip");
 
+    // The folded line. The strip starts folded, and everything below but Root and Error is inside it.
+    public ILocator Fold => Root.GetByTestId("quiz-strip-fold");
+
     public ILocator State => Root.GetByTestId("quiz-strip-state");
 
     public ILocator Idle => Root.GetByTestId("quiz-strip-idle");

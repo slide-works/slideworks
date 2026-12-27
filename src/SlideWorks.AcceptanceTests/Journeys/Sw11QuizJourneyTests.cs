@@ -172,6 +172,7 @@ public class Sw11QuizJourneyTests : AcceptanceTest
         await Expect(remote.Count).ToHaveTextAsync($"{QUIZ} / {SLIDES}", PushedText);
         await NameAsync(noor, "Noor");
         await NameAsync(ploy, "Ploy");
+        await strip.Fold.ClickAsync();
         await Expect(strip.Ready).ToHaveTextAsync("2 ready", PushedText);
 
         // Question 1: the presenter starts it, and Noor answers well after Ploy.
