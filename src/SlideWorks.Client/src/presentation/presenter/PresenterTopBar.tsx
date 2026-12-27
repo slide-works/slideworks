@@ -30,13 +30,17 @@ type Props = {
   // The Reading in counter (SW-886 K11), drawn just before the live chip. Its wrapper renders only when given.
   readingIn?: ReactNode;
   tablet?: TopBarTablet;
-  // On a tablet liveChip is the status alone, in the bar: these are the More panel's live controls, and the live
-  // error, shown on a line under the bar while the panel is closed.
-  liveControls?: ReactNode;
+  // On a tablet liveChip is the status alone, in the bar: these are the More panel's live controls, which call onEnded
+  // once they have ended the session, and the live error, shown in the panel while that is open, else on a line under
+  // the bar.
+  liveControls?(onEnded: () => void): ReactNode;
   liveError?: ReactNode;
 };
 
 const FIVE_MINUTES_MS = 5 * 60 * 1000;
+
+const TABLET_BUTTON =
+  'inline-flex items-center justify-center rounded-lg bg-white/[.07] text-slate-200 hover:bg-white/[.14] focus-visible:outline-2 focus-visible:outline-indigo-300';
 
 type Tone = 'plain' | 'amber' | 'red';
 
@@ -106,6 +110,8 @@ export function PresenterTopBar({
   liveError,
 }: Props) {
   const [moreOpen, setMoreOpen] = useState(false);
+  // A screen folded to a phone size has no panel, and unfolding it doesn't bring one back.
+  if (!tablet && moreOpen) setMoreOpen(false);
   const running = state.timer.state === 'running';
   const paused = state.timer.state === 'paused';
   const startName = paused ? 'Resume timer' : 'Start timer';
@@ -145,6 +151,18 @@ export function PresenterTopBar({
       )}
     </div>
   );
+  const pauseIcon = (
+    <svg aria-hidden viewBox="0 0 24 24" fill="currentColor" className="size-3.5">
+      {running ? (
+        <>
+          <rect x="6" y="5" width="4" height="14" rx="1" />
+          <rect x="14" y="5" width="4" height="14" rx="1" />
+        </>
+      ) : (
+        <path d="M7 5l12 7-12 7z" />
+      )}
+    </svg>
+  );
   const pause = (
     <button
       type="button"
@@ -154,16 +172,7 @@ export function PresenterTopBar({
       title={running ? 'Pause timer' : startName}
       onClick={() => onTimer(running ? 'pause' : 'resume')}
     >
-      <svg aria-hidden viewBox="0 0 24 24" fill="currentColor" className="size-3.5">
-        {running ? (
-          <>
-            <rect x="6" y="5" width="4" height="14" rx="1" />
-            <rect x="14" y="5" width="4" height="14" rx="1" />
-          </>
-        ) : (
-          <path d="M7 5l12 7-12 7z" />
-        )}
-      </svg>
+      {pauseIcon}
     </button>
   );
   const devices = (
@@ -187,44 +196,77 @@ export function PresenterTopBar({
 
   if (tablet) {
     const { moreRef, ...panel } = tablet;
-    const position = `${state.slide}${state.step > 0 ? `.${state.step}` : ''} / ${view.slides.length}`;
+    const position = `${state.slide}${state.step > 0 ? `.${state.step}` : ''}`;
+    // One row from 600 px wide. Sizes of text are in rem, so that they grow with it; the gaps are not, to leave it
+    // the room. What gives way as room gets short (the container is in rem too): the word "joined" and a subtitles
+    // chip that is all well, then the number of slides, and last the subtitles chip and the live status, which scroll
+    // sideways between the timer and More.
     return (
       <>
         <header
           data-testid="presenter-top-bar"
-          className="flex h-14 shrink-0 items-center gap-3 border-b border-slate-800 px-3 text-[13px] whitespace-nowrap text-slate-200"
+          className="@container/topbar flex h-14 shrink-0 items-center gap-[8px] border-b border-slate-800 px-[10px] text-[0.8125rem] whitespace-nowrap text-slate-200"
         >
-          <span data-testid="presenter-position" className="font-mono text-sm">
+          <span data-testid="presenter-position" className="relative shrink-0 font-mono text-sm">
             {position}
+            <span className="@max-[36rem]/topbar:sr-only"> / {view.slides.length}</span>
           </span>
-          {timer}
-          {timeLeft !== null && (
-            <span data-testid="presenter-time-left" className="text-[11.5px] text-slate-400">
-              {timeLeft}
+          <div className="grid shrink-0 justify-items-center gap-px leading-none">
+            <span
+              data-testid="presenter-timer"
+              data-state={state.timer.state}
+              data-tone={tone}
+              className={`font-mono text-[1.375rem] font-medium tabular-nums tracking-[.02em] ${TONE_CLASS[tone]} ${paused ? 'opacity-60' : ''}`}
+            >
+              {formatElapsed(elapsedMs)}
             </span>
-          )}
-          {pause}
-          <div className="ml-auto flex items-center gap-2">
+            {paused && (
+              <span
+                data-testid="presenter-timer-paused"
+                className="text-[0.625rem] font-semibold uppercase tracking-[.08em] text-slate-300"
+              >
+                Paused
+              </span>
+            )}
+            {timeLeft !== null && (
+              <span data-testid="presenter-time-left" className="text-[0.71875rem] text-slate-400">
+                {timeLeft}
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            data-testid="presenter-timer-pause"
+            className={`${TABLET_BUTTON} size-[44px] shrink-0`}
+            aria-label={running ? 'Pause timer' : startName}
+            title={running ? 'Pause timer' : startName}
+            onClick={() => onTimer(running ? 'pause' : 'resume')}
+          >
+            {pauseIcon}
+          </button>
+          {/* Holds what is read out but not seen (relative), and a focus ring (the padding). */}
+          <div className="relative ml-auto flex min-w-[44px] items-center gap-[8px] overflow-x-auto p-[3px]">
+            {isRenderable(captionsChip) && captionsChip}
             {isRenderable(liveChip) && (
-              <div data-testid="presenter-live-chip" className="flex items-center gap-2">
+              <div data-testid="presenter-live-chip" className="flex items-center gap-[8px]">
                 {liveChip}
               </div>
             )}
-            <button
-              ref={moreRef}
-              type="button"
-              data-testid="presenter-more"
-              aria-haspopup="dialog"
-              className="h-9 rounded-lg bg-white/[.07] px-3 font-semibold hover:bg-white/[.14] focus-visible:outline-2 focus-visible:outline-indigo-300"
-              onClick={(event) => {
-                // A tap doesn't focus a button in every browser, and the panel gives the focus back to what had it.
-                event.currentTarget.focus();
-                setMoreOpen(true);
-              }}
-            >
-              More
-            </button>
           </div>
+          <button
+            ref={moreRef}
+            type="button"
+            data-testid="presenter-more"
+            aria-haspopup="dialog"
+            className={`${TABLET_BUTTON} h-[44px] min-w-[44px] shrink-0 px-[10px] font-semibold`}
+            onClick={(event) => {
+              // A tap doesn't focus a button in every browser, and the panel gives the focus back to what had it.
+              event.currentTarget.focus();
+              setMoreOpen(true);
+            }}
+          >
+            More
+          </button>
         </header>
         {!moreOpen && liveError && <div className="bg-[#c0362c]/25 px-4 py-2">{liveError}</div>}
         {moreOpen && (
@@ -235,9 +277,8 @@ export function PresenterTopBar({
             onTimer={onTimer}
             tablet={panel}
             readingIn={readingIn}
-            captionsChip={captionsChip}
-            liveControls={liveControls}
-            devices={devices}
+            liveControls={liveControls?.(() => setMoreOpen(false))}
+            liveError={liveError}
             onClose={() => setMoreOpen(false)}
           />
         )}

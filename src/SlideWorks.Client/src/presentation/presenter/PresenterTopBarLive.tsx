@@ -34,22 +34,25 @@ export function PresenterTopBarLive({
   const captionsChoice = useCaptionsChoice(captions, lookRead);
   const { error } = useLiveSessionContext();
 
-  // On a tablet the status is in the bar and the controls are in the More panel, which shows the error while open.
+  // On a tablet the status and the subtitles chip are in the bar and the controls are in the More panel, which shows the
+  // error while open.
   if (bar.tablet) {
     return (
       <PresenterTopBar
         {...bar}
-        readingIn={<ReadingIn />}
-        captionsChip={showCaptionsChip ? <ContainedCaptionsChip /> : null}
-        liveChip={<LiveStatus deckTitle={deckTitle} compact hideError />}
-        liveControls={
+        readingIn={<ReadingIn tablet />}
+        captionsChip={showCaptionsChip ? <ContainedCaptionsChip tablet /> : null}
+        liveChip={<LiveStatus deckTitle={deckTitle} tablet hideError />}
+        liveControls={(onEnded) => (
           <LiveControls
             deckTitle={deckTitle}
             joinBar={joinBar}
             captionsChoice={captionsChoice}
-            compact
+            tablet
+            hideError
+            onEnded={onEnded}
           />
-        }
+        )}
         liveError={error && <LiveError message={error} />}
       />
     );
@@ -64,7 +67,9 @@ export function PresenterTopBarLive({
         <LiveChip
           deckTitle={deckTitle}
           joinBar={joinBar}
-          captions={captions}
+          // A change made in the More panel still shows when the screen folds to a phone size before the look is read
+          // again.
+          captions={captionsChoice.pressed}
           captionsRead={lookRead}
           compact
         />
