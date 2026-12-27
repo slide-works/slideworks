@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useT } from '../../../i18n/useT';
 import { questionClosed } from '../../../questions/guest/texts';
 import type { QuizScoring } from '../../types';
@@ -17,6 +17,7 @@ import {
 } from '../texts';
 import type { QuizVerdictState } from './quizVerdict';
 import { QUIZ_QUESTION_TEST_IDS as IDS } from './testIds';
+import { useHiddenUnder } from './useHiddenUnder';
 
 export type QuizQuestionFootProps = {
   row: QuizQuestionRow;
@@ -26,6 +27,8 @@ export type QuizQuestionFootProps = {
   refusal: string | null;
   // Once shown and read.
   verdict: QuizVerdictState | null;
+  // The last answer's button, or null while there are no answers.
+  lastAnswer: HTMLElement | null;
 };
 
 // Amber for a miss, as on a poll: it isn't an error.
@@ -45,8 +48,11 @@ export function QuizQuestionFoot({
   tap,
   refusal,
   verdict,
+  lastAnswer,
 }: QuizQuestionFootProps) {
   const t = useT();
+  const [foot, setFoot] = useState<HTMLDivElement | null>(null);
+  const more = useHiddenUnder(lastAnswer, foot);
   const late = (
     <p
       role="alert"
@@ -138,9 +144,33 @@ export function QuizQuestionFoot({
   // verdict. With large text on a short screen it would hide the answers, so there it scrolls with them.
   return (
     <div
+      ref={setFoot}
       data-testid={IDS.foot}
-      className="bottom-0 mt-auto grid gap-[0.4375rem] bg-white py-1 text-xs text-(--sw-muted) [@media(min-height:32rem)]:sticky"
+      // 34rem: 20 px browser text on a 640 px phone is 32rem tall, and doesn't stick.
+      className="bottom-0 mt-auto grid gap-[0.4375rem] bg-white py-1 text-xs text-(--sw-muted) [@media(min-height:34rem)]:sticky"
     >
+      {/* More answers are under the foot. It takes no tap: that goes to the answer beneath. */}
+      {more && (
+        <div
+          aria-hidden
+          data-testid={IDS.more}
+          className="pointer-events-none absolute inset-x-0 bottom-full flex h-9 items-end justify-center bg-linear-to-t from-white to-transparent"
+        >
+          <svg
+            width="22"
+            height="22"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="rounded-full bg-white text-(--sw-accent-dark) shadow-[0_1px_4px_rgb(0_0_0/.3)]"
+          >
+            <path d="M12 6v12M7 13l5 5 5-5" />
+          </svg>
+        </div>
+      )}
       {content}
     </div>
   );

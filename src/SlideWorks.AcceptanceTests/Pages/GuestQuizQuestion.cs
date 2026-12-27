@@ -34,6 +34,9 @@ public sealed class GuestQuizQuestion(IPage page)
 
     public ILocator Foot => page.GetByTestId("quiz-question-foot");
 
+    // The arrow on the foot's top edge while the last answer is under it
+    public ILocator More => page.GetByTestId("quiz-question-more");
+
     // "Your first tap counts. …"
     public ILocator FirstTap => page.GetByTestId("quiz-question-first-tap");
 

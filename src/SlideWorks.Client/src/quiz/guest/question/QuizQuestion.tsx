@@ -5,19 +5,15 @@ import { CardClock } from '../../../time/guest/CardClock';
 import { readyClock } from '../../readyClock';
 import type { QuizActivity, QuizGuest } from '../../types';
 import type { QuizQuestionRow, QuizTap } from '../quizState';
-import {
-  changeMyName,
-  falseAnswer,
-  pickOneKicker,
-  trueAnswer,
-  trueFalseKicker,
-  willStartClock,
-} from '../texts';
+import { falseAnswer, pickOneKicker, trueAnswer, trueFalseKicker, willStartClock } from '../texts';
+import { announcement } from './announcement';
 import { QuizAnswers } from './QuizAnswers';
+import { QuizChangeName } from './QuizChangeName';
 import { QuizQuestionFoot } from './QuizQuestionFoot';
 import { QuizReadyCount } from './QuizReadyCount';
 import { quizVerdict } from './quizVerdict';
 import { QUIZ_QUESTION_TEST_IDS as IDS } from './testIds';
+import { useSaidOnce } from './useSaidOnce';
 
 export type QuizQuestionProps = {
   row: QuizQuestionRow;
@@ -71,10 +67,16 @@ export function QuizQuestion({
   const verdict =
     correct !== null && standing !== null ? quizVerdict(t, correct, answers, standing) : null;
 
-  // Read out once for a round's outcome: not again for a new place in the room or another language.
-  const outcome = verdict && `${activity.round}/${verdict.outcome}`;
-  const [said, setSaid] = useState<{ outcome: string; words: string } | null>(null);
-  if (verdict && outcome !== said?.outcome) setSaid({ outcome: outcome!, words: verdict.words });
+  const said = useSaidOnce(
+    announcement(t, {
+      round: activity.round,
+      row,
+      presenter,
+      scoring: quiz.scoring,
+      verdict,
+    }),
+  );
+  const [lastAnswer, setLastAnswer] = useState<HTMLButtonElement | null>(null);
 
   return (
     <div data-testid={IDS.root} data-state={row} className="flex flex-1 flex-col gap-[0.5625rem]">
@@ -88,6 +90,9 @@ export function QuizQuestion({
         {clock && <CardClock key={activity.round} clock={clock} />}
       </div>
       <h2
+        // The sideways hint and a button that goes hand their focus here.
+        tabIndex={-1}
+        data-question-heading
         id={headingId}
         data-testid={IDS.heading}
         className="font-head text-[1.0625rem] leading-snug font-bold"
@@ -102,14 +107,7 @@ export function QuizQuestion({
           >
             {willStartClock(t, presenter)}
           </p>
-          <button
-            type="button"
-            data-testid={IDS.change}
-            onClick={onChangeName}
-            className="min-h-11 rounded-xl border-[1.5px] border-(--sw-grid) bg-(--sw-paper) px-3 text-[0.84375rem] font-bold"
-          >
-            {changeMyName(t)}
-          </button>
+          <QuizChangeName onClick={onChangeName} />
         </>
       ) : row === 'ready' ? (
         ready && <QuizReadyCount key={ready.closesAt} clock={ready} />
@@ -121,6 +119,7 @@ export function QuizQuestion({
           correct={correct === null ? null : correct - 1}
           locked={locked}
           onChoose={onChoose}
+          lastRef={setLastAnswer}
         />
       )}
       <QuizQuestionFoot
@@ -130,9 +129,10 @@ export function QuizQuestion({
         tap={tap}
         refusal={refusal}
         verdict={verdict}
+        lastAnswer={lastAnswer}
       />
       <p aria-live="polite" data-testid={IDS.announce} className="sr-only">
-        {row === 'shown' && said?.outcome.startsWith(`${activity.round}/`) ? said.words : ''}
+        {said}
       </p>
     </div>
   );

@@ -1,7 +1,8 @@
-import { useId } from 'react';
+import { useId, useRef } from 'react';
 import { useT } from '../../../i18n/useT';
 import { answerLabel, correctTag, youTag } from '../texts';
 import { QUIZ_QUESTION_TEST_IDS as IDS } from './testIds';
+import { useFocusHandOn } from './useFocusHandOn';
 
 export type QuizAnswersProps = {
   // The question's heading, which names the group.
@@ -15,6 +16,8 @@ export type QuizAnswersProps = {
   // No tap counts any more.
   locked: boolean;
   onChoose(pick: number): void;
+  // Given the last answer's button, and null when it goes.
+  lastRef(node: HTMLButtonElement | null): void;
 };
 
 const TAG = 'rounded-[4px] px-[0.3125rem] py-1 text-[0.59375rem] leading-none font-bold uppercase';
@@ -28,11 +31,15 @@ export function QuizAnswers({
   correct,
   locked,
   onChoose,
+  lastRef,
 }: QuizAnswersProps) {
   const t = useT();
   const id = useId();
+  const group = useRef<HTMLDivElement>(null);
+  useFocusHandOn(group);
   return (
     <div
+      ref={group}
       role="group"
       aria-labelledby={headingId}
       data-testid={IDS.answers}
@@ -51,6 +58,7 @@ export function QuizAnswers({
           <button
             // Answers are known by their position, which keeps the tapped button and its focus.
             key={position}
+            ref={position === answers.length - 1 ? lastRef : undefined}
             type="button"
             data-testid={IDS.answer(position)}
             aria-label={answerLabel(t, String.fromCharCode(65 + position), text)}

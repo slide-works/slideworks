@@ -19,6 +19,8 @@ export const QUIZ_QUESTION_TEST_IDS = {
   you: 'quiz-question-you',
   correct: 'quiz-question-correct',
   foot: 'quiz-question-foot',
+  // The arrow on the foot's top edge while the last answer is under it
+  more: 'quiz-question-more',
   // "Your first tap counts. …"
   firstTap: 'quiz-question-first-tap',
   sending: 'quiz-question-sending',

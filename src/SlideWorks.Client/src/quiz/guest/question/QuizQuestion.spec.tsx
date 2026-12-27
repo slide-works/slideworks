@@ -343,7 +343,7 @@ test('says nothing about right or wrong before the answer is shown', async ({ mo
     expect(html).toContain('aria-pressed="true"');
     expect(html).not.toMatch(/correct|right|miss|sw-good|sw-warn|sw-bad/i);
     await expect(at(page, IDS.verdict)).toHaveCount(0);
-    await expect(at(page, IDS.announce)).toHaveText('');
+    await expect(at(page, IDS.announce)).not.toHaveText(/got it|not this time|points/i);
   }
 });
 
@@ -405,32 +405,6 @@ test('says right or wrong with no place when the server gives none', async ({ mo
   await expect(at(page, IDS.verdict)).toHaveText('Not this time. The answer was “Roll it back”.');
 });
 
-test('reads the verdict out once', async ({ mount, page }) => {
-  const { move, api } = await phone(page, mount, 'closedAnswered');
-  await expect(row(page)).toHaveAttribute('data-row', 'closedAnswered');
-  await at(page, IDS.announce).evaluate((region) => {
-    const said: string[] = [];
-    (window as unknown as { said: string[] }).said = said;
-    new MutationObserver(() => said.push(region.textContent ?? '')).observe(region, {
-      childList: true,
-      characterData: true,
-      subtree: true,
-    });
-  });
-
-  move('shownRight');
-
-  const words = 'You got it. +850 points. You’re 3rd of 38.';
-  await expect(at(page, IDS.announce)).toHaveText(words, { timeout: 10_000 });
-  const reads = api.gets;
-  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-  await expect.poll(() => api.gets).toBeGreaterThan(reads);
-  await expect(at(page, IDS.verdict)).toHaveText(words);
-  expect(await page.evaluate(() => (window as unknown as { said: string[] }).said)).toEqual([
-    words,
-  ]);
-});
-
 test('forgets the old answer when a question is played again', async ({ mount, page }) => {
   const { move } = await phone(page, mount, 'openSent');
   await expect(answer(page, 1)).toHaveAttribute('aria-pressed', 'true');
@@ -460,44 +434,187 @@ test('can be answered with the keyboard alone, keeping the focus', async ({ moun
   expect(api.answers).toHaveLength(1);
 });
 
-test('keeps the clock and an answer in view on a short phone', async ({ mount, page }) => {
-  await page.setViewportSize({ width: 360, height: 640 });
-  expect(SIXTY.map((text) => text.length)).toEqual([60, 60, 60, 60]);
-  await phone(page, mount, 'open', {
-    activity: quizActivity('open', { question: QUESTION, options: SIXTY }),
+// Four answers of 60 characters under two lines of question don't fit a short phone's card: the foot says so.
+const long = quizActivity('open', { question: QUESTION, options: SIXTY });
+
+for (const [width, height] of [
+  [390, 664],
+  [360, 640],
+] as const) {
+  test(`keeps the clock and an answer in view at ${width}x${height} and says there are more`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    expect(SIXTY.map((text) => text.length)).toEqual([60, 60, 60, 60]);
+    await phone(page, mount, 'open', { activity: long });
+
+    await expect(at(page, GUEST_CLOCK_TEST_IDS.seconds)).toBeInViewport({ ratio: 1 });
+    await expect(answer(page, 0)).toBeInViewport({ ratio: 1 });
+    const first = (await answer(page, 0).boundingBox())!;
+    const foot = (await at(page, IDS.foot).boundingBox())!;
+    expect(first.y + first.height).toBeLessThanOrEqual(foot.y);
+    await expect(at(page, IDS.more)).toBeVisible();
+    await expect(at(page, IDS.more)).toHaveAttribute('aria-hidden', 'true');
+
+    await answer(page, 3).scrollIntoViewIfNeeded();
+    await at(page, QUIZ_CARD_TEST_IDS.scroll).evaluate((box) => (box.scrollTop = box.scrollHeight));
+
+    await expect(at(page, IDS.more)).toHaveCount(0);
+    await expect(answer(page, 3)).toBeInViewport({ ratio: 1 });
   });
+}
 
-  await expect(at(page, GUEST_CLOCK_TEST_IDS.seconds)).toBeInViewport({ ratio: 1 });
-  await expect(answer(page, 0)).toBeInViewport({ ratio: 1 });
-  const first = (await answer(page, 0).boundingBox())!;
-  const foot = (await at(page, IDS.foot).boundingBox())!;
-  expect(first.y + first.height).toBeLessThanOrEqual(foot.y);
+test('lets a tap on the arrow’s fade reach the answer under it', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  const { api } = await phone(page, mount, 'open', { activity: long });
+  const fade = (await at(page, IDS.more).boundingBox())!;
+  const third = (await answer(page, 2).boundingBox())!;
+  // A point of the third answer that the fade lies over.
+  const y =
+    (Math.max(fade.y, third.y) + Math.min(fade.y + fade.height, third.y + third.height)) / 2;
+  expect(y).toBeGreaterThan(fade.y);
+  expect(y).toBeLessThan(third.y + third.height);
+  api.queueAnswer(accepted(2));
 
-  const measured = await page.evaluate(
-    ({ scroll, heading, answers }) => {
-      const box = document.querySelector<HTMLElement>(`[data-testid="${scroll}"]`)!;
-      const top = box.getBoundingClientRect().top;
-      const h2 = document.querySelector<HTMLElement>(`[data-testid="${heading}"]`)!;
-      return {
-        visible: box.clientHeight,
-        content: box.scrollHeight,
-        questionLines: Math.round(
-          h2.getBoundingClientRect().height / parseFloat(getComputedStyle(h2).lineHeight),
-        ),
-        answers: answers.map((id) => {
-          const rect = document.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect();
-          return [Math.round(rect.height), Math.round(rect.bottom - top)];
-        }),
-      };
-    },
-    {
-      scroll: QUIZ_CARD_TEST_IDS.scroll,
-      heading: IDS.heading,
-      answers: [0, 1, 2, 3].map(IDS.answer),
-    },
-  );
-  console.log('measured at 360x640', JSON.stringify(measured));
-  expect(measured.questionLines).toBeGreaterThanOrEqual(2);
+  await page.mouse.click(fade.x + fade.width / 2, y);
+
+  await expect(answer(page, 2)).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('shows no arrow when every answer is in view', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  await phone(page, mount, 'open');
+
+  await expect(answer(page, 3)).toBeInViewport({ ratio: 1 });
+  await expect(at(page, IDS.foot)).toBeVisible();
+  await expect(at(page, IDS.more)).toHaveCount(0);
+});
+
+for (const [size, position] of [
+  [16, 'sticky'],
+  [20, 'static'],
+] as const) {
+  test(`has a ${position} foot at 360x640 with ${size} px browser text`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 640 });
+    const session = await page.context().newCDPSession(page);
+    const textSize = (standard: number) =>
+      session.send('Page.setFontSizes', { fontSizes: { standard } });
+    await textSize(size);
+    // The setting outlives the test in this browser, so it is put back whatever happens.
+    try {
+      await phone(page, mount, 'open', { activity: long });
+
+      await expect(at(page, IDS.foot)).toHaveCSS('position', position);
+      await expect(at(page, IDS.more)).toHaveCount(position === 'sticky' ? 1 : 0);
+    } finally {
+      await textSize(16);
+    }
+  });
+}
+
+test('moves the focus to the question when the focused button goes', async ({ mount, page }) => {
+  const { move } = await phone(page, mount, 'waiting');
+  await at(page, IDS.change).focus();
+  await expect(at(page, IDS.change)).toBeFocused();
+
+  move('ready');
+
+  await expect(at(page, IDS.change)).toHaveCount(0);
+  await expect(at(page, IDS.heading)).toBeFocused();
+});
+
+test('puts the sideways hint off on every screen of a question', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  const { move } = await phone(page, mount, 'waiting');
+  const hint = at(page, GUEST_TEST_IDS.portraitHint);
+  for (const sample of ['waiting', 'ready', 'open', 'closedNotAnswered', 'shownRight'] as const) {
+    move(sample);
+    await expect(row(page)).toHaveAttribute(
+      'data-row',
+      sample === 'open' ? 'open' : sample === 'shownRight' ? 'shown' : sample,
+    );
+    await expect(hint).toBeAttached();
+    await expect(hint).toBeHidden();
+  }
+
+  move('boardUp');
+
+  await expect(hint).toBeVisible();
+});
+
+// Every change to the announce region from here on, emptying left out.
+async function listen(page: Page) {
+  await at(page, IDS.announce).evaluate((region) => {
+    const said: string[] = [];
+    (window as unknown as { said: string[] }).said = said;
+    new MutationObserver(() => {
+      if (region.textContent) said.push(region.textContent);
+    }).observe(region, { childList: true, characterData: true, subtree: true });
+  });
+  return () => page.evaluate(() => (window as unknown as { said: string[] }).said);
+}
+
+test('says when it opens, that the answer counted, that it closed and the verdict', async ({
+  mount,
+  page,
+}) => {
+  const { move, api } = await phone(page, mount, 'ready');
+  const said = await listen(page);
+  const opened = 'Your first tap counts. Sam Rivera can see it.';
+  const closed = 'Question closed. Sam Rivera will show the answer.';
+  const verdict = 'You got it. +850 points. You’re 3rd of 38.';
+
+  move('open');
+  await expect(at(page, IDS.announce)).toHaveText(opened);
+  api.queueAnswer(accepted(1));
+  await answer(page, 1).click();
+  await expect(at(page, IDS.announce)).toHaveText('Answer sent');
+  move('closedAnswered');
+  await expect(at(page, IDS.announce)).toHaveText(closed);
+  move('shownRight');
+  await expect(at(page, IDS.announce)).toHaveText(verdict, { timeout: 10_000 });
+
+  const reads = api.gets;
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect.poll(() => api.gets).toBeGreaterThan(reads);
+  expect(await said()).toEqual([opened, 'Answer sent', closed, verdict]);
+});
+
+test('says that a question closed without an answer', async ({ mount, page }) => {
+  await phone(page, mount, 'closedNotAnswered');
+
+  await expect(at(page, IDS.announce)).toHaveText('Question closed. You didn’t send an answer.');
+});
+
+test('leaves a failed and a late answer to their own alerts', async ({ mount, page }) => {
+  const { api } = await phone(page, mount, 'open');
+  await expect(at(page, IDS.announce)).not.toHaveText('');
+  api.queueAnswer({ status: 429, json: { error: 'too_many_attempts' } });
+  await answer(page, 1).click();
+  await expect(at(page, IDS.failed)).toHaveAttribute('role', 'alert');
+  await expect(at(page, IDS.announce)).toHaveText('');
+
+  api.queueAnswer({ status: 409, json: quizAnswer().late });
+  await answer(page, 1).click();
+
+  await expect(at(page, IDS.late)).toHaveAttribute('role', 'alert');
+  await expect(at(page, IDS.announce)).toHaveText('');
+});
+
+test('does not read the verdict again after a board', async ({ mount, page }) => {
+  const { move } = await phone(page, mount, 'shownRight');
+  await expect(at(page, IDS.announce)).toHaveText('You got it. +850 points. You’re 3rd of 38.');
+  move('boardUp');
+  await expect(at(page, IDS.root)).toHaveCount(0);
+
+  move('shownRight');
+
+  await expect(at(page, IDS.verdict)).toBeVisible();
+  await expect(at(page, IDS.announce)).toHaveText('');
 });
 
 // The sheet: every state, with the clock and the countdown held still.
