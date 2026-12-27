@@ -69,6 +69,8 @@ export default [
       await remote.getByTestId('poll-strip').waitFor();
       await t.shot('', { of: remote });
       await question(t);
+      // The strips start folded.
+      await remote.getByTestId('qa-strip-fold').click();
       await remote.getByTestId('qa-strip-text').waitFor();
       await t.shot('with-question', { of: remote });
       await remote.getByTestId('qa-strip-all').click();
@@ -90,6 +92,7 @@ export default [
         );
       await guest.getByTestId('open-response-submit').click();
       const remote = await t.live.remote();
+      await remote.getByTestId('open-strip-fold').click();
       await remote.getByTestId('open-response-hide-1').waitFor();
       await t.shot('', { of: remote });
     },
