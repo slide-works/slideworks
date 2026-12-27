@@ -9,6 +9,7 @@ using SlideWorks.WebApi.Features.Join;
 using SlideWorks.WebApi.Features.Polls;
 using SlideWorks.WebApi.Features.Polls.Contracts;
 using SlideWorks.WebApi.Features.Polls.Data;
+using SlideWorks.WebApi.Features.Quiz.Data;
 using SlideWorks.WebApi.Infrastructure.Database;
 using SlideWorks.WebApi.Tests.Support;
 using SlideWorks.WebApi.Tests.Support.Storage;
@@ -39,7 +40,6 @@ public class QuizAnswerRaceTests : PollTestFixture
 
     protected override void ConfigurePollServices(IServiceCollection services)
     {
-        FakeQuizPlayers.AddTo(services);
         FakePollTallies.AddTo(services);
         foreach (var source in services.Where(d => d.ServiceType == typeof(IRoundDeadlineSource)).ToList())
         {
@@ -145,7 +145,7 @@ public class QuizAnswerRaceTests : PollTestFixture
         result.ShouldBeOfType<RoundWrite.Written>().ElapsedMs.ShouldBe(25000);
     }
 
-    // A room of 1,000 answers at once, through the answers' own checks.
+    // A room of 1,000 named guests answers at once, through the answers' own checks.
     [Test]
     public async Task Answers_WhenAThousandArriveAtOnce_ShouldAllBeStored()
     {
@@ -155,6 +155,7 @@ public class QuizAnswerRaceTests : PollTestFixture
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             db.AudienceJoins.AddRange(guests.Select(guest => new SlideWorks.WebApi.Features.Live.AudienceJoin { SessionId = poll.SessionId, GuestId = guest, JoinedAt = Clock.GetUtcNow() }));
+            db.QuizPlayers.AddRange(guests.Select((guest, i) => new QuizPlayer { Id = Guid.NewGuid(), SessionId = poll.SessionId, GuestId = guest, Name = $"Ploy {i}", NameKey = $"ploy {i}", CreatedAt = Clock.GetUtcNow() }));
             await db.SaveChangesAsync();
         }
         var arrived = Clock.GetUtcNow();

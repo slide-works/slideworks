@@ -14,7 +14,6 @@ using SlideWorks.WebApi.Features.Live;
 using SlideWorks.WebApi.Features.Polls;
 using SlideWorks.WebApi.Features.Polls.Contracts;
 using SlideWorks.WebApi.Features.Polls.Data;
-using SlideWorks.WebApi.Features.Quiz;
 using SlideWorks.WebApi.Infrastructure.Database;
 using SlideWorks.WebApi.Features.Quiz.Data;
 using SlideWorks.WebApi.Tests.Support;
@@ -24,7 +23,7 @@ namespace SlideWorks.WebApi.Tests.Quiz;
 
 // A quiz answer on PUT /api/join/{code}/poll/answer (C8): the first one counts, with the time it arrived. The quiz is
 // QuizRowSeed's (20 seconds, question 1 has three options), its rounds are written by the seed and the clock is the test's.
-// Names are a fake's, the tally is a fake's (so nothing publishes) and the deadlines are taken out.
+// The tally is a fake's (so nothing publishes) and the deadlines are taken out.
 [TestFixture]
 [CancelAfter(60000)]
 public class QuizAnswerTests : PollTestFixture
@@ -37,13 +36,10 @@ public class QuizAnswerTests : PollTestFixture
 
     private QuizRowSeed Quiz => new(Factory.Services);
 
-    private FakeQuizPlayers Players => Factory.Services.GetRequiredService<FakeQuizPlayers>();
-
     private FakePollTallies Tallies => Factory.Services.GetRequiredService<FakePollTallies>();
 
     protected override void ConfigurePollServices(IServiceCollection services)
     {
-        FakeQuizPlayers.AddTo(services);
         FakePollTallies.AddTo(services);
         foreach (var source in services.Where(d => d.ServiceType == typeof(IRoundDeadlineSource)).ToList())
         {
@@ -215,14 +211,13 @@ public class QuizAnswerTests : PollTestFixture
         negative.Body.GetProperty("error").GetString().ShouldBe("picks: unknown option -1");
         values.Body.GetProperty("error").GetString().ShouldBe("picks: required");
         (await AnswersAsync(round.Id)).ShouldBeEmpty();
-        Players.CallsFor(guest.GuestId).ShouldBeEmpty();
+        (await PlayersAsync(poll)).ShouldBeEmpty();
     }
 
     [Test]
     public async Task Answer_WhenTheGuestHasNoName_ShouldGiveOne()
     {
-        var (poll, run, _) = await OpenQuestionAsync(question: 2);
-        var round = await UnclosedAsync(poll);
+        var (poll, _, round) = await OpenQuestionAsync(question: 2);
         await using var unnamed = await JoinAsync(poll);
         await using var named = await JoinAsync(poll);
         await Quiz.PlayerAsync(poll.SessionId, named.GuestId, "Noor");
@@ -230,9 +225,12 @@ public class QuizAnswerTests : PollTestFixture
         (await AnswerAsync(unnamed, poll, round.Id, [1])).Status.ShouldBe(HttpStatusCode.OK);
         (await AnswerAsync(named, poll, round.Id, [1])).Status.ShouldBe(HttpStatusCode.OK);
 
-        Players.CallsFor(unnamed.GuestId).ShouldBe(["Ensure 2"]);
-        Players.CallsFor(named.GuestId).ShouldBeEmpty();
-        run.SessionId.ShouldBe(poll.SessionId);
+        var players = await PlayersAsync(poll);
+        players.Count.ShouldBe(2);
+        var given = players.Single(p => p.GuestId == unnamed.GuestId);
+        given.Assigned.ShouldBeTrue();
+        given.FromQuestion.ShouldBe(2);
+        players.Single(p => p.GuestId == named.GuestId).Name.ShouldBe("Noor");
     }
 
     // Question 2 is true or false, so it has two options; broken slots leave only the most a question can have.
@@ -327,10 +325,10 @@ public class QuizAnswerTests : PollTestFixture
         return (poll, run, await Quiz.OpenAsync(run, question));
     }
 
-    private async Task<PollRound> UnclosedAsync(SeededPoll poll)
+    private async Task<List<QuizPlayer>> PlayersAsync(SeededPoll poll)
     {
         await using var scope = Factory.Services.CreateAsyncScope();
-        return (await scope.ServiceProvider.GetRequiredService<QuizRoundRows>().UnclosedAsync(poll.SessionId))!;
+        return await scope.ServiceProvider.GetRequiredService<AppDbContext>().QuizPlayers.AsNoTracking().Where(p => p.SessionId == poll.SessionId).ToListAsync();
     }
 
     private async Task<List<PollAnswer>> AnswersAsync(Guid roundId)
