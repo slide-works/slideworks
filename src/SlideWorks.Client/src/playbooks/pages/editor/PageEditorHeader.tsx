@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { MoreMenu } from '../../../components/MoreMenu';
+import { askAgain, askToLeave } from '../../../components/unsaved/askToLeave';
 import { duplicatePage, getPage, pageFailure } from '../api';
 import { PageShare, type PageShared } from '../sharing/PageShare';
 import type { PageEditorView, PageUsedIn } from '../types';
@@ -34,6 +35,8 @@ export function PageEditorHeader(props: PageEditorHeaderProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const duplicate = async () => {
+    // Asked first: a copy made before "Stay" would be left behind.
+    if (!(await askToLeave())) return;
     setBusy(true);
     setError(null);
     try {
@@ -41,6 +44,7 @@ export function PageEditorHeader(props: PageEditorHeaderProps) {
       void navigate(`/playbooks/pages/${encodeURIComponent(copy.id)}`);
     } catch (failure) {
       setError(pageFailure(failure).message);
+      askAgain();
     } finally {
       setBusy(false);
     }
