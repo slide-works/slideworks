@@ -98,9 +98,8 @@ describe('quizActionFailed', () => {
     expect(quizActionFailed('start', new ApiError('Not Found', 404))).toBe(
       'This slide is no longer a quiz.',
     );
-    expect(quizActionFailed('close', new ApiError('wrong_phase', 409))).toBe(
-      'The quiz has moved on. Try again.',
-    );
+    // The quiz had moved, likely by another device: the new state is shown without a word.
+    expect(quizActionFailed('close', new ApiError('wrong_phase', 409))).toBeNull();
     expect(quizActionFailed('time', new ApiError('not_live', 409))).toBe(
       'Go live to run the quiz.',
     );
