@@ -405,7 +405,7 @@ test.describe('saves with no answer, on a phone', () => {
 
     await bar(page).getByRole('button', { name: 'Reload' }).tap();
     await expect(state(page)).toHaveText('Saved');
-    await page.getByTestId(editorTabButtonTestId('look')).tap();
+    await page.getByTestId(editorTabButtonTestId('fonts')).tap();
     await page.getByTestId(editorTabButtonTestId('basics')).tap();
 
     await expect(tracker(page)).toBeChecked({ checked: chrome.tracker });
