@@ -10,6 +10,6 @@ export type FolderRailProps = {
   reload(): Promise<void>;
 };
 
-// The folders beside the list, above it on a phone. Draws nothing yet. The page puts it in a column from `md` up, so
-// it sets its own width there.
+// The folders: beside the list from 68rem up (`min-[68rem]:`), above it below that. Draws nothing yet. The page only places it, so it
+// sets its own width beside the list (13rem fits).
 export const FolderRail: FunctionComponent<FolderRailProps> = () => null;

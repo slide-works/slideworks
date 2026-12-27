@@ -47,7 +47,7 @@ export function rowAttributes(row: LibraryRow, menuOpen: boolean | undefined) {
 }
 
 export function rowClass(indented: boolean | undefined) {
-  return `border-b border-edge last:border-b-0 hover:bg-ground/50 ${indented ? 'max-md:pl-6!' : ''}`;
+  return `border-b border-edge hover:bg-ground/50 [tbody:last-of-type>&:last-child]:border-b-0 ${indented ? 'max-md:pl-6!' : ''}`;
 }
 
 const PILL = 'rounded-md bg-accent-soft px-1.5 text-xs text-accent-dark wrap-anywhere';

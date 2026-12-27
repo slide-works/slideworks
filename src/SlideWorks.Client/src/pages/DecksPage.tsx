@@ -273,7 +273,7 @@ export function DecksPage() {
       {view === null && failure === null && <DecksLoading />}
 
       {view && (
-        <div className="flex flex-col gap-5 md:flex-row md:items-start">
+        <div className="flex flex-col gap-5 min-[68rem]:flex-row min-[68rem]:items-start">
           {(everyRow.length > 0 || view.folders.length > 0) && (
             <FolderRail
               library={view}
@@ -283,7 +283,7 @@ export function DecksPage() {
               reload={reload}
             />
           )}
-          <div className="grid min-w-0 grid-cols-1 gap-5 md:flex-1">
+          <div className="grid min-w-0 grid-cols-1 gap-5 min-[68rem]:flex-1">
             {view.decks.length === 0 && place === 'all' && !noMatch && <DecksEmpty />}
             {sections.length > 0 && <DecksTable sections={sections} list={list} />}
             {nothing && !searching && place !== 'all' && (

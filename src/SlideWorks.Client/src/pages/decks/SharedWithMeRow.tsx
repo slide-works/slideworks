@@ -49,7 +49,11 @@ export function SharedWithMeRow({
         indented={indented}
         notes={
           <>
-            {columns === 'own' && <span className="block text-xs text-ink-muted">{owner}</span>}
+            {columns === 'own' && (
+              <span data-testid="shared-owner" className="block text-xs text-ink-muted">
+                {row.ownerName}
+              </span>
+            )}
             {notes}
           </>
         }
@@ -78,7 +82,7 @@ export function SharedWithMeRow({
         {row.updatedLabel}
       </td>
       <td className="card-actions px-3 py-2">
-        <div className="flex items-center gap-1 md:justify-end">
+        <div className="flex flex-wrap items-center gap-1 md:justify-end">
           {actions}
           <PresentLink playUrl={row.playUrl} />
         </div>
