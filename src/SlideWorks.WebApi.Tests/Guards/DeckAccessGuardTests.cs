@@ -33,12 +33,9 @@ public class DeckAccessGuardTests
         // Compare DeckForRender.Sharing, which is already the level of the deck's reach.
         "Features/Render/RenderViews.cs",
         "Infrastructure/Rendering/CachingCardRenderer.cs",
-        // TODO: move to IDeckSources.
+        // Read the tables to list decks, not to decide who may open one.
         "Features/Decks/DeckQueries.cs",
         "Features/Sharing/Lists/ShareList.cs",
-        "Features/Render/LinkDecks.cs",
-        "Features/Join/GuestViews.cs",
-        "Features/Templates/Assets/TemplateAssets.cs",
     ];
 
     [Test]

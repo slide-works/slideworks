@@ -4,8 +4,8 @@ using Microsoft.EntityFrameworkCore;
 using SlideWorks.Core.Look;
 using SlideWorks.Core.Polls;
 using SlideWorks.WebApi.Data;
-using SlideWorks.WebApi.Features.Decks;
 using SlideWorks.WebApi.Features.Look;
+using SlideWorks.WebApi.Features.Render;
 using SlideWorks.WebApi.Features.Templates;
 using SlideWorks.WebApi.Features.Translations;
 using SlideWorks.WebApi.Infrastructure;
@@ -30,6 +30,7 @@ public class GuestViews(
     IPublicUrls publicUrls,
     IJoinUrls joinUrls,
     IDeckLooks looks,
+    LinkDecks links,
     GuestTranslationsBuilder translations,
     TimeProvider clock)
 {
@@ -52,11 +53,12 @@ public class GuestViews(
             ?? throw new InvalidOperationException($"The relay has no state for deck {found.DeckId}, which has a session.");
         var look = await looks.ForAsync(deck, CancellationToken.None);
         var guestTranslations = found.Phase == AudiencePhase.Live ? await translations.ForDeckAsync(found.DeckId) : null;
+        var deckUrl = await links.IsLinkSharedAsync(deck.Id) ? publicUrls.Deck(deck.Id, deck.Slug) : null;
         return new GuestView(
             deck.Title,
             presenter,
             look,
-            deck.Sharing == DeckSharing.Link ? publicUrls.Deck(deck.Id, deck.Slug) : null,
+            deckUrl,
             joinUrls.JoinUrl(code),
             joinUrls.HostLabel(),
             // Restamped last, after every read, so the clock's now is the moment of sending.
