@@ -6,6 +6,7 @@ using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Accounts.Avatars;
 using SlideWorks.WebApi.Features.Activity;
 using SlideWorks.WebApi.Features.Checks;
+using SlideWorks.WebApi.Features.Decks.Folders.Views;
 using SlideWorks.WebApi.Features.Decks.Mcp;
 using SlideWorks.WebApi.Features.Decks.Views;
 using SlideWorks.WebApi.Features.Live;
@@ -47,11 +48,12 @@ public class DeckQueries(
     {
         var presenterId = PresenterId();
         var connected = await db.AgentTokens.AsNoTracking().AnyAsync(t => t.PresenterId == presenterId && t.RevokedAt == null);
+        var folders = await FoldersAsync(presenterId);
+        var placements = await PlacementsAsync(presenterId, folders);
         return new DecksLibraryView(
-            await OwnDecksAsync(presenterId),
-            await SharedWithMeAsync(presenterId),
-            // TODO(S4): the caller's folders.
-            Folders: [],
+            await OwnDecksAsync(presenterId, placements),
+            await SharedWithMeAsync(presenterId, placements),
+            folders,
             new ConnectAgent(!connected, urls.AdvertisedMcp));
     }
 
@@ -107,8 +109,9 @@ public class DeckQueries(
     public async Task<ListDecksResult> ListForAgentAsync()
     {
         var presenterId = PresenterId();
-        var own = (await OwnDecksAsync(presenterId)).Select(row => ListedDeck.From(row, urls.Deck(row.Id, row.Slug), "owner"));
-        var shared = (await SharedWithMeAsync(presenterId)).Where(row => row.Access == "write")
+        var placements = await PlacementsAsync(presenterId, await FoldersAsync(presenterId));
+        var own = (await OwnDecksAsync(presenterId, placements)).Select(row => ListedDeck.From(row, urls.Deck(row.Id, row.Slug), "owner"));
+        var shared = (await SharedWithMeAsync(presenterId, placements)).Where(row => row.Access == "write")
             .Select(row => ListedDeck.From(
                 new DeckRow(row.Id, row.Slug, row.Title, row.Subtitle, row.SlideCount, row.LastChange, row.Sharing, row.ViewerCount, row.UpdatedLabel, row.PlayUrl, row.TeamCount, row.ParentId, row.FolderId, row.Pinned, row.UpdatedAt, HiddenParentId: null),
                 urls.Deck(row.Id, row.Slug),
@@ -156,7 +159,28 @@ public class DeckQueries(
     private IQueryable<DeckGroupGrant> ListedTeams()
         => db.DeckGroupGrants.Where(g => g.RemovedAt == null && db.DirectoryGroups.Any(t => t.Id == g.GroupId && t.DeletedAt == null));
 
-    private async Task<IReadOnlyList<DeckRow>> OwnDecksAsync(Guid presenterId)
+    // The caller's live folders, by name ignoring case, then id (C3).
+    private async Task<IReadOnlyList<DeckFolderView>> FoldersAsync(Guid presenterId)
+    {
+        var folders = await db.DeckFolders.AsNoTracking()
+            .Where(f => f.OwnerId == presenterId && f.DeletedAt == null)
+            .Select(f => new DeckFolderView(f.Id, f.Name))
+            .ToListAsync();
+        return [.. folders.OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase).ThenBy(f => f.Id, StringComparer.Ordinal)];
+    }
+
+    // Where the caller keeps each deck they have filed or pinned, by deck id. A folder that isn't one of their live ones reads
+    // as no folder.
+    private async Task<IReadOnlyDictionary<string, (string? FolderId, bool Pinned)>> PlacementsAsync(Guid presenterId, IReadOnlyList<DeckFolderView> folders)
+    {
+        var live = folders.Select(f => f.Id).ToHashSet(StringComparer.Ordinal);
+        var placements = await db.DeckPlacements.AsNoTracking().Where(p => p.UserId == presenterId).ToListAsync();
+        return placements.ToDictionary(
+            p => p.DeckId,
+            p => (p.FolderId != null && live.Contains(p.FolderId) ? p.FolderId : null, p.PinnedAt != null));
+    }
+
+    private async Task<IReadOnlyList<DeckRow>> OwnDecksAsync(Guid presenterId, IReadOnlyDictionary<string, (string? FolderId, bool Pinned)> placements)
     {
         var listedTeams = ListedTeams();
         var decks = await db.Decks.AsNoTracking()
@@ -170,38 +194,47 @@ public class DeckQueries(
                 d.Subtitle,
                 d.Sharing,
                 d.UpdatedAt,
+                d.ParentId,
                 SlideCount = db.Slides.Count(s => s.DeckId == d.Id && s.DeletedAt == null),
                 ViewerCount = db.DeckViewers.Count(v => v.DeckId == d.Id),
                 TeamCount = listedTeams.Count(g => g.DeckId == d.Id),
                 LastChange = db.ActivityEntries.Where(e => e.DeckId == d.Id).OrderByDescending(e => e.At).ThenByDescending(e => e.Id).FirstOrDefault(),
             })
             .ToListAsync();
+        // A parent in Trash isn't in this answer, so the deck inside it reads as top level.
+        var ownIds = decks.Select(d => d.Id).ToHashSet(StringComparer.Ordinal);
         return decks
-            .Select(d => new DeckRow(
-                d.Id,
-                d.Slug,
-                d.Title,
-                d.Subtitle,
-                d.SlideCount,
-                d.LastChange == null ? null : LastChange.From(d.LastChange, isOwner: true),
-                d.Sharing,
-                d.ViewerCount,
-                dates.Ago(d.UpdatedAt),
-                DeckLinks.Play(d.Id, d.Slug),
-                d.TeamCount,
-                // TODO(S4): the caller's placement and the deck's parent. TODO(A2): HiddenParentId.
-                ParentId: null,
-                FolderId: null,
-                Pinned: false,
-                d.UpdatedAt,
-                HiddenParentId: null))
+            .Select(d =>
+            {
+                // TODO(A2): a parent owned by someone else, and HiddenParentId.
+                var parentId = d.ParentId != null && ownIds.Contains(d.ParentId) ? d.ParentId : null;
+                var placement = placements.GetValueOrDefault(d.Id);
+                return new DeckRow(
+                    d.Id,
+                    d.Slug,
+                    d.Title,
+                    d.Subtitle,
+                    d.SlideCount,
+                    d.LastChange == null ? null : LastChange.From(d.LastChange, isOwner: true),
+                    d.Sharing,
+                    d.ViewerCount,
+                    dates.Ago(d.UpdatedAt),
+                    DeckLinks.Play(d.Id, d.Slug),
+                    d.TeamCount,
+                    parentId,
+                    // The family's folder is the parent's (C3).
+                    FolderId: parentId == null ? placement.FolderId : null,
+                    placement.Pinned,
+                    d.UpdatedAt,
+                    HiddenParentId: null);
+            })
             .ToList();
     }
 
     // Decks that someone else owns and that list the caller's email, compared case-insensitively, or a team the caller is
     // on, at level named or link (C5: at private the list is kept but the deck is paused for them, D12). A deck appears
     // once, with the higher of the caller's accesses, the team's name when only it gives that much, and a link to the player.
-    private async Task<IReadOnlyList<SharedDeckRow>> SharedWithMeAsync(Guid presenterId)
+    private async Task<IReadOnlyList<SharedDeckRow>> SharedWithMeAsync(Guid presenterId, IReadOnlyDictionary<string, (string? FolderId, bool Pinned)> placements)
     {
         if (string.IsNullOrWhiteSpace(actor.Email))
         {
@@ -250,10 +283,10 @@ public class DeckQueries(
                     dates.Ago(d.UpdatedAt),
                     DeckLinks.Play(d.Id, d.Slug),
                     d.TeamCount,
-                    // TODO(S4): the caller's placement. TODO(A2): ParentId.
+                    // TODO(A2): ParentId, and no FolderId when it is set.
                     ParentId: null,
-                    FolderId: null,
-                    Pinned: false,
+                    placements.GetValueOrDefault(d.Id).FolderId,
+                    placements.GetValueOrDefault(d.Id).Pinned,
                     d.UpdatedAt,
                     HiddenParentId: null),
                 owners[d.OwnerId].Name,
