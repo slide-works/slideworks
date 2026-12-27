@@ -12,9 +12,17 @@ export type MoreMenuItem = {
 const ITEM =
   'flex min-h-11 w-full cursor-pointer items-center rounded-md px-2.5 text-left text-meta hover:bg-panel-2 focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-default disabled:opacity-50';
 
-// The ⋯ button and its menu. Opening focuses the first item; Up, Down, Home and End move between them; Esc goes back to
+// The ⋯ button and its menu, both named `label`. Opening focuses the first item; Up, Down, Home and End move between them; Esc goes back to
 // the button, and a click or Tab outside closes it.
-export function MoreMenu({ testId, items }: { testId: string; items: MoreMenuItem[] }) {
+export function MoreMenu({
+  testId,
+  items,
+  label = 'More',
+}: {
+  testId: string;
+  items: MoreMenuItem[];
+  label?: string;
+}) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
@@ -82,7 +90,7 @@ export function MoreMenu({ testId, items }: { testId: string; items: MoreMenuIte
         ref={toggleRef}
         type="button"
         className="btn-ghost"
-        aria-label="More"
+        aria-label={label}
         data-testid={testId}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -94,7 +102,7 @@ export function MoreMenu({ testId, items }: { testId: string; items: MoreMenuIte
         <div
           ref={menuRef}
           role="menu"
-          aria-label="More"
+          aria-label={label}
           className="absolute right-0 z-20 mt-1 grid w-44 max-w-[calc(100vw-1rem)] gap-0.5 rounded-panel border border-edge bg-panel p-1.5 shadow-lg"
         >
           {items.map((item) => (
