@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useAnchoredPopover } from './useAnchoredPopover';
 
 export type MoreMenuItem = {
   label: string;
@@ -30,30 +31,7 @@ export function MoreMenu({
   const toggleRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
-  // Drawn in the top layer, so no scroll box around it can cut it off: from the button's right edge, under it, or over
-  // it when there is no room below, and always inside the screen.
-  useLayoutEffect(() => {
-    const menu = menuRef.current;
-    if (!open || !menu) return;
-    menu.showPopover();
-    const place = () => {
-      const button = toggleRef.current!.getBoundingClientRect();
-      const { offsetWidth: width, offsetHeight: height } = menu;
-      const right = document.documentElement.clientWidth - 8;
-      const bottom = window.innerHeight - 8;
-      const below = button.bottom + 4;
-      const top = below + height <= bottom ? below : Math.min(button.top - 4, bottom) - height;
-      menu.style.left = `${Math.max(8, Math.min(button.right, right) - width)}px`;
-      menu.style.top = `${Math.max(8, top)}px`;
-    };
-    place();
-    window.addEventListener('resize', place);
-    document.addEventListener('scroll', place, true);
-    return () => {
-      window.removeEventListener('resize', place);
-      document.removeEventListener('scroll', place, true);
-    };
-  }, [open]);
+  useAnchoredPopover(open, toggleRef, menuRef);
 
   useEffect(() => {
     if (!open) return;

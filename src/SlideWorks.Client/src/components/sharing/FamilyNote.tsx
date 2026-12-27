@@ -1,6 +1,6 @@
 import type { SharingView } from '../../api/types';
 import { countOf } from './countOf';
-import { shareLabel } from './shareLabel';
+import { openTo } from './openTo';
 
 // What sharing means for a family: on a parent, that it covers the decks inside; on a deck inside, who already gets in
 // through the parent. Any other deck shows nothing.
@@ -22,8 +22,7 @@ function parentWords(count: number): string {
 }
 
 function insideWords({ title, sharing }: NonNullable<SharingView['inside']>): string {
-  const { level, viewerCount: people, teamCount: teams } = sharing;
-  const who = shareLabel({ level, shared: { people, teams } }).toLowerCase();
+  const who = openTo(sharing);
   if (title === null) {
     return `This deck is inside a deck that is no longer shared with you, so it is also open to ${who}. To stop that, take it out on the Decks page.`;
   }

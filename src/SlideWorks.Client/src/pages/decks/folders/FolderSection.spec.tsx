@@ -73,6 +73,8 @@ test('filing a deck into a folder closes the popover and returns to its ⋯', as
   const server = await stubFiling(page);
   await mount(<DecksPage />, route);
   await open(page, DECK.shipSmaller);
+  await expect(page.getByTestId('row-menu')).toBeFocused();
+  await page.keyboard.press('Tab');
   await expect(selectOf(page)).toBeFocused();
   await expect(selectOf(page)).toHaveAccessibleName('Folder for Ship smaller');
   await expect(selectOf(page).locator('option')).toHaveText([
@@ -265,4 +267,16 @@ test('a 60-character folder name stays inside the popover on a phone', async ({ 
   );
   expect((await selectOf(page).boundingBox())!.height).toBeGreaterThanOrEqual(44);
   expect((await fieldOf(page).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+});
+
+test('a deck whose parent isn’t in the answer still opens its ⋯', async ({ mount, page }) => {
+  await stubFiling(page, changedLibrary({ [DECK.shipSmaller]: { parentId: 'Gone00000000' } }));
+  await mount(<DecksPage />, route);
+
+  await open(page, DECK.shipSmaller);
+
+  await expect(section(page)).toHaveText('FolderFollows the deck it is inside.');
+  const inside = page.getByRole('combobox', { name: 'Inside a deck' });
+  await expect(inside).toHaveValue('Gone00000000');
+  await expect(inside.locator('option:checked')).toHaveText('The deck it is inside');
 });

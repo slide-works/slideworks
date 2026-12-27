@@ -221,6 +221,33 @@ test('a 120-character title fits the notice on a phone', async ({ mount, page })
   }
 });
 
+for (const width of [360, 320]) {
+  test(`with 200 % text at ${width} px, Undo and ✕ stay in view and the words scroll`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 740 });
+    const long = { [DECK.board]: { title: ''.padEnd(120, 'quarterly review ') } };
+    await move(mount, page, {
+      before: changedLibrary(long),
+      then: changedLibrary(long, after),
+    });
+    await expect(notice(page)).toBeVisible();
+
+    await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+
+    for (const button of [undo(page), page.getByRole('button', { name: 'Dismiss' })]) {
+      await expect(button).toBeInViewport({ ratio: 1 });
+    }
+    expect((await notice(page).boundingBox())!.height).toBeLessThanOrEqual(740 * 0.6 + 1);
+    const words = await page
+      .getByTestId('shared-notice-words')
+      .evaluate((element) => ({ all: element.scrollHeight, shown: element.clientHeight }));
+    expect(words.all).toBeGreaterThan(words.shown);
+    expect(words.shown).toBeGreaterThan(60);
+  });
+}
+
 test('screenshot: the shared notice on a phone', async ({ mount, page }) => {
   await page.setViewportSize({ width: 360, height: 640 });
   await move(mount, page);

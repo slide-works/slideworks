@@ -1,6 +1,6 @@
 import { useId, type FunctionComponent } from 'react';
+import { openTo } from '../../../components/sharing/openTo';
 import type { MoveNotice } from '../useMoves';
-import { openTo } from './openTo';
 
 export type SharedNoticeProps = {
   notice: MoveNotice;
@@ -29,9 +29,14 @@ export const SharedNotice: FunctionComponent<SharedNoticeProps> = ({
     <div
       role="status"
       data-testid="shared-notice"
-      className="flex max-w-130 items-center gap-2.5 rounded-panel border border-l-3 border-edge-strong border-l-accent bg-panel px-3 py-2.5 text-meta text-ink-muted shadow-lg"
+      className="flex max-w-130 items-center gap-2.5 max-md:max-h-[60dvh] max-md:flex-col max-md:items-stretch rounded-panel border border-l-3 border-edge-strong border-l-accent bg-panel px-3 py-2.5 text-meta text-ink-muted shadow-lg"
     >
-      <div id={words} className="min-w-0 flex-1 wrap-anywhere">
+      {/* On a phone the buttons go under the words, which scroll when large text makes them tall. */}
+      <div
+        id={words}
+        data-testid="shared-notice-words"
+        className="min-w-0 wrap-anywhere max-md:min-h-0 max-md:overflow-y-auto md:flex-1"
+      >
         <p className="m-0 font-semibold text-ink">
           “{notice.deckTitle}” is now shared with {openTo(notice.newAccess)}
         </p>
@@ -43,27 +48,29 @@ export const SharedNotice: FunctionComponent<SharedNoticeProps> = ({
           </p>
         )}
       </div>
-      <button
-        type="button"
-        className="btn-primary max-md:min-h-11"
-        aria-describedby={words}
-        aria-disabled={busy}
-        data-testid="shared-notice-undo"
-        onClick={unlessBusy(undo)}
-      >
-        Undo
-      </button>
-      <button
-        type="button"
-        className="btn-ghost min-w-8 border-transparent px-1.5 max-md:min-h-11 max-md:min-w-11"
-        aria-label="Dismiss"
-        aria-describedby={words}
-        aria-disabled={busy}
-        data-testid="shared-notice-dismiss"
-        onClick={unlessBusy(dismiss)}
-      >
-        ✕
-      </button>
+      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2.5">
+        <button
+          type="button"
+          className="btn-primary max-md:min-h-11"
+          aria-describedby={words}
+          aria-disabled={busy}
+          data-testid="shared-notice-undo"
+          onClick={unlessBusy(undo)}
+        >
+          Undo
+        </button>
+        <button
+          type="button"
+          className="btn-ghost min-w-8 border-transparent px-1.5 max-md:min-h-11 max-md:min-w-11"
+          aria-label="Dismiss"
+          aria-describedby={words}
+          aria-disabled={busy}
+          data-testid="shared-notice-dismiss"
+          onClick={unlessBusy(dismiss)}
+        >
+          ✕
+        </button>
+      </div>
     </div>
   );
 };

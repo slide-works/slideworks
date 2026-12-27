@@ -43,7 +43,7 @@ export const InsideSection: FunctionComponent<InsideSectionProps> = ({
           disabled={moves.busy}
           onClick={() => move('')}
         >
-          Take it out of “{parent?.title}”
+          Take it out of {parent ? `“${parent.title}”` : 'the deck it is inside'}
         </button>
       );
     }
@@ -59,7 +59,7 @@ export const InsideSection: FunctionComponent<InsideSectionProps> = ({
     return (
       <MoveSelect
         aria-labelledby={heading}
-        current={parent?.id ?? hiddenParentId ?? ''}
+        current={deck.parentId ?? hiddenParentId ?? ''}
         busy={moves.busy}
         moveName={(chosen) =>
           chosen === ''
@@ -69,6 +69,9 @@ export const InsideSection: FunctionComponent<InsideSectionProps> = ({
         move={move}
       >
         <option value="">Not inside a deck</option>
+        {deck.parentId !== null && !parent && (
+          <option value={deck.parentId}>The deck it is inside</option>
+        )}
         {hiddenParentId !== null && (
           <option value={hiddenParentId}>A deck that is no longer shared with you</option>
         )}

@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/experimental-ct-react';
-import type { Page } from 'playwright/test';
+import type { Locator, Page } from 'playwright/test';
+import { settle } from '../../../test-support/gate';
 import { DECK, stubLibrary } from '../../../test-support/stubLibrary';
 import { DecksPage } from '../../DecksPage';
 
@@ -105,3 +106,107 @@ for (const [width, height] of [
     ).toBe(true);
   });
 }
+
+// Every request that would change something.
+async function watchWrites(page: Page) {
+  const sent: string[] = [];
+  await page.route('**/api/{decks,folders}{,/**}', (request) => {
+    const method = request.request().method();
+    if (method === 'GET') return request.fallback();
+    sent.push(`${method} ${new URL(request.request().url()).pathname}`);
+    return request.fulfill({ json: {} });
+  });
+  return sent;
+}
+
+async function mountRows(
+  mount: (component: React.ReactElement, options: object) => Promise<unknown>,
+  page: Page,
+) {
+  await stubLibrary(page);
+  const sent = await watchWrites(page);
+  await mount(<DecksPage />, route);
+  await page.getByRole('button', { name: 'Decks inside Q4 platform review' }).click();
+  return sent;
+}
+
+const ROWS = [
+  ['an own row', DECK.shipSmaller],
+  ['someone else’s deck inside mine', DECK.stories],
+] as const;
+
+for (const [name, id] of ROWS) {
+  test(`two quick Enters on the ⋯ of ${name} send nothing`, async ({ mount, page }) => {
+    const sent = await mountRows(mount, page);
+    await toggleOf(page, id).focus();
+
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter');
+
+    await expect(page.getByTestId('row-menu')).toBeFocused();
+    await settle(page);
+    expect(sent).toEqual([]);
+  });
+
+  test(`Enter held on the ⋯ of ${name} sends nothing`, async ({ mount, page }) => {
+    const sent = await mountRows(mount, page);
+    await toggleOf(page, id).focus();
+
+    await page.keyboard.down('Enter');
+    await page.keyboard.down('Enter');
+    await page.keyboard.down('Enter');
+    await page.keyboard.up('Enter');
+
+    await expect(page.getByTestId('row-menu')).toBeFocused();
+    await settle(page);
+    expect(sent).toEqual([]);
+  });
+}
+
+test('Tab goes from the popover to its first control', async ({ mount, page }) => {
+  await mountRows(mount, page);
+  await toggleOf(page, DECK.stories).click();
+  await expect(page.getByRole('dialog', { name: 'Group Q4 customer stories' })).toBeFocused();
+
+  await page.keyboard.press('Tab');
+
+  await expect(page.locator('[data-testid="row-menu"] select:focus')).toHaveCount(1);
+});
+
+// A key still down when the focus reaches an action repeats on it.
+async function repeatOn(page: Page, action: Locator) {
+  await page.keyboard.down('Enter');
+  await action.focus();
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+}
+
+test('a repeated Enter runs no action in the popover', async ({ mount, page }) => {
+  const sent = await mountRows(mount, page);
+  const menu = page.getByTestId('row-menu');
+  const still = async () => {
+    await settle(page);
+    expect(sent).toEqual([]);
+    await expect(menu).toHaveCount(1);
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  };
+
+  await toggleOf(page, DECK.stories).click();
+  await repeatOn(page, menu.getByRole('button', { name: /^Take it out of/ }));
+  await still();
+  await page.keyboard.press('Escape');
+
+  await toggleOf(page, DECK.shipSmaller).click();
+  await menu.getByRole('combobox', { name: 'Folder for Ship smaller' }).selectOption({ index: 1 });
+  await repeatOn(page, menu.getByRole('button', { name: 'Move Ship smaller to the folder' }));
+  await still();
+  await menu.getByTestId('folder-name').fill('Talks');
+  await repeatOn(page, menu.getByTestId('folder-name'));
+  await still();
+  await menu.getByRole('combobox', { name: 'Inside a deck' }).selectOption(DECK.review);
+  await repeatOn(page, menu.getByRole('button', { name: 'Move Ship smaller inside the deck' }));
+  await still();
+  await repeatOn(page, menu.getByRole('button', { name: 'Delete deck "Ship smaller"' }));
+  await still();
+  await expect(page.getByRole('dialog')).toHaveCount(1);
+});

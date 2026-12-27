@@ -33,14 +33,15 @@ export const FolderSection: FunctionComponent<FolderSectionProps> = ({
   });
 
   if (deck.parentId !== null) {
-    // The server sets parentId only when the parent is in the same answer (contract C3).
-    const parent = rows.find((row) => row.id === deck.parentId)!;
-    const folder = library.folders.find((known) => known.id === parent.folderId);
+    // Own and shared rows are read apart, so a change between the reads can leave the parent out.
+    const parent = rows.find((row) => row.id === deck.parentId);
+    const folder = library.folders.find((known) => known.id === parent?.folderId);
     return (
       <div data-testid="row-folder" className="grid gap-1">
         <p className="font-semibold">Folder</p>
         <p className="text-ink-muted wrap-anywhere">
-          Follows “{parent.title}”{folder ? `, in ${folder.name}` : ''}.
+          Follows {parent ? `“${parent.title}”` : 'the deck it is inside'}
+          {folder ? `, in ${folder.name}` : ''}.
         </p>
       </div>
     );
