@@ -34,12 +34,14 @@ type Page = {
   reload(): Promise<void>;
   titleOf(deckId: string): string;
   openFamily(parentId: string): void;
+  // Told of each failure whether it was Undo's.
+  failed(undo: boolean): void;
 };
 
 const parentOf = (deck: LibraryRow) =>
   deck.parentId ?? (deck.own ? deck.hiddenParentId : null) ?? null;
 
-export function useMoves({ reload, titleOf, openFamily }: Page): Moves {
+export function useMoves({ reload, titleOf, openFamily, failed }: Page): Moves {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [moved, setMoved] = useState<{ notice: MoveNotice; back: Back } | null>(null);
@@ -48,7 +50,7 @@ export function useMoves({ reload, titleOf, openFamily }: Page): Moves {
 
   // A change hands `later` what to do once the list has been read again, as the controls come back: a notice that
   // showed any sooner would offer an Undo that does nothing yet.
-  async function run(change: Change): Promise<boolean> {
+  async function run(change: Change, undo = false): Promise<boolean> {
     if (out.current) return false;
     out.current = true;
     setBusy(true);
@@ -57,9 +59,10 @@ export function useMoves({ reload, titleOf, openFamily }: Page): Moves {
     let afterwards = () => {};
     try {
       await change((then) => (afterwards = then));
-    } catch (failed) {
+    } catch (failure) {
       made = false;
-      setError(failureWords(failed));
+      failed(undo);
+      setError(failureWords(failure));
     }
     await reload();
     afterwards();
@@ -112,7 +115,7 @@ export function useMoves({ reload, titleOf, openFamily }: Page): Moves {
             await moveDeck(moved.notice.deckId, moved.back);
             if (moved.back.parentId !== null) openFamily(moved.back.parentId);
             later(() => setMoved(null));
-          }),
+          }, true),
     dismiss: () => {
       setMoved(null);
       setError(null);

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { LibraryRow } from '../api/types';
 import { NewDeckDialog } from '../look/NewDeckDialog';
-import { arrange, type Entry, type Place } from './decks/arrange';
+import { arrange, titleMatches, type Entry, type Place } from './decks/arrange';
 import { ConnectBanner } from './decks/ConnectBanner';
 import { DecksEmpty } from './decks/DecksEmpty';
 import { DecksHeader } from './decks/DecksHeader';
@@ -52,11 +52,21 @@ export function DecksPage() {
     setSearchParams(rest, { replace: true });
   }, [searchParams, setSearchParams]);
 
+  // Whether the last failed change was Undo: its words go to the notice, beside the button that failed.
+  const [undoFailed, setUndoFailed] = useState(false);
   const everyRow = [...rows.own, ...rows.shared];
   const moves = useMoves({
     reload,
     titleOf: (deckId) => everyRow.find((row) => row.id === deckId)?.title ?? '',
-    openFamily: (deckId) => setOpenFamilies((was) => new Set(was).add(deckId)),
+    openFamily: (deckId) => {
+      setOpenFamilies((was) => new Set(was).add(deckId));
+      setSearchToggles((was) => {
+        const next = new Map(was);
+        next.delete(deckId);
+        return next;
+      });
+    },
+    failed: setUndoFailed,
   });
   useDeckDrag(rootRef, view, moves);
 
@@ -80,6 +90,12 @@ export function DecksPage() {
         Number(a.closest('[data-section="pinned"]') !== null) -
         Number(b.closest('[data-section="pinned"]') !== null),
     );
+    // Someone who has moved on since (to the search box, to another row) keeps their place. A control that went with
+    // its popover or notice leaves the focus on the body.
+    const active = document.activeElement;
+    const ours = [...found, rootRef.current?.querySelector('[data-testid="notice-place"]')];
+    if (active && active !== document.body && !ours.some((place) => place?.contains(active)))
+      return;
     const control = found
       .map((row) => row.querySelector<HTMLElement>(`[data-testid="${testId}"]`))
       .find((element) => element !== null);
@@ -136,7 +152,7 @@ export function DecksPage() {
       <SharedNotice
         notice={moves.notice}
         busy={moves.busy}
-        error={moves.error}
+        error={undoFailed ? moves.error : null}
         undo={() => {
           const { deckId } = moves.notice!;
           void moves.undo().then((undone) => undone && focusRow(deckId, 'menu'));
@@ -220,13 +236,7 @@ export function DecksPage() {
       {view?.connect.show && <ConnectBanner mcpUrl={view.connect.mcpUrl} />}
 
       <DecksHeader
-        deckCount={
-          view
-            ? rows.own.filter((row) =>
-                row.title.toLowerCase().includes(search.trim().toLowerCase()),
-              ).length
-            : null
-        }
+        deckCount={view ? rows.own.filter((row) => titleMatches(row, search)).length : null}
         search={search}
         searchRef={searchBox}
         onSearch={changeSearch}
@@ -260,7 +270,7 @@ export function DecksPage() {
           {failure}
         </p>
       )}
-      {moves.error !== null && (
+      {moves.error !== null && !(undoFailed && moves.notice) && (
         <p
           role="alert"
           data-testid="decks-move-error"

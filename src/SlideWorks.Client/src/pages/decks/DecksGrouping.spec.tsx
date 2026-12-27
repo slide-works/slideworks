@@ -40,6 +40,34 @@ test('a family opens and closes, and says when a deck inside is newer', async ({
   await expect(rowOf(page, DECK.appendix)).toHaveCount(0);
 });
 
+for (const width of [1200, 360]) {
+  test(`a deck inside starts to the right of its parent at ${width} px`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await stubLibrary(page);
+    await mount(<DecksPage />, at('/decks'));
+    await toggleOf(page, 'Q4 platform review').click();
+    await expect(rowOf(page, DECK.appendix)).toBeVisible();
+
+    const startOf = async (id: string, testId: string) =>
+      (await rowOf(page, id).getByTestId(testId).boundingBox())!.x;
+    for (const part of ['deck-title', 'deck-cover']) {
+      expect(await startOf(DECK.appendix, part)).toBeGreaterThan(await startOf(DECK.review, part));
+    }
+  });
+}
+
+test('in a mixed table the owner shares the subtitle’s line', async ({ mount, page }) => {
+  await stubLibrary(page);
+  await mount(<DecksPage />, at('/decks'));
+
+  const owner = rowOf(page, DECK.checklist).getByTestId('shared-owner');
+  await expect(owner).toHaveText('Alex Chen');
+  await expect(owner.locator('..')).toHaveText('Alex Chen · Before every release');
+});
+
 test('a family with nothing newer inside says only how many', async ({ mount, page }) => {
   await stubLibrary(page);
   await mount(<DecksPage />, at('/decks'));

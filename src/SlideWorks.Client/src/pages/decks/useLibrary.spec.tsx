@@ -92,3 +92,21 @@ test('a failed re-read says so and keeps the list', async ({ mount, page }) => {
   await expect(page.getByRole('alert')).toHaveText('Something went wrong.');
   await expect(page.locator('tr[data-deck-id]')).toHaveCount(5);
 });
+
+test('a move re-reads the library without blanking it', async ({ mount, page }) => {
+  await stubLibrary(page);
+  await mount(<DecksPage />, route);
+  await expect(page.locator('tr[data-deck-id]')).toHaveCount(5);
+  const held: Route[] = [];
+  await page.route('**/api/decks', (request) => void held.push(request));
+  await page.route('**/api/decks/*/folder', (request) => request.fulfill({ status: 204 }));
+  const board = { name: 'PinButton', deckId: DECK.board };
+
+  await callProp(page, board, 'moves.moveToFolder', '$deck', null);
+
+  await expect.poll(() => held.length).toBe(1);
+  await expect(page.locator('tr[data-deck-id]')).toHaveCount(5);
+  await expect(page.getByTestId('decks-loading')).toHaveCount(0);
+  await held[0]!.fulfill({ json: changedLibrary({ [DECK.board]: { title: 'Filed' } }) });
+  await expect(page.getByTestId('deck-title').filter({ hasText: 'Filed' })).toBeVisible();
+});

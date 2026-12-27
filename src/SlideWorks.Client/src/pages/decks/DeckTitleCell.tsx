@@ -26,8 +26,9 @@ export function DeckTitleCell({
 }: DeckTitleCellProps) {
   return (
     <td className="card-title px-3 py-2">
+      {/* A deck inside starts past the toggle its parent has; a phone's row is padded further in too. */}
       <div
-        className={`flex items-center gap-3 ${indented ? 'ml-2 border-l-2 border-edge-strong pl-3' : ''}`}
+        className={`flex items-center gap-3 ${indented ? 'ml-9 border-l-2 border-edge-strong pl-3 max-md:ml-6' : ''}`}
       >
         {toggle}
         {thumb}

@@ -52,6 +52,11 @@ interface Family<T> {
   inside: T[];
 }
 
+/** Whether a search finds a deck: its title holds it, ignoring case and the spaces around it. */
+export function titleMatches({ title }: { title: string }, search: string): boolean {
+  return title.toLowerCase().includes(search.trim().toLowerCase());
+}
+
 export function arrange<T extends ArrangeRow>(
   { own, shared }: Library<T>,
   { place, search }: { place: Place; search: string },
@@ -62,8 +67,8 @@ export function arrange<T extends ArrangeRow>(
   // Newest first, so a family is added where its newest deck is.
   for (const row of rows) families.add(familyOf.get(row.id)!);
 
-  const needle = search.trim().toLowerCase();
-  const matches = (row: T) => row.title.toLowerCase().includes(needle);
+  const needle = search.trim();
+  const matches = (row: T) => titleMatches(row, search);
   const inPlace = (family: Family<T>) => {
     if (needle || place === 'all') return true;
     if (place === 'none') return family.own && family.deck.folderId === null;

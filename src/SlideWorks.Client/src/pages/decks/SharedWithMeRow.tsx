@@ -38,25 +38,29 @@ export function SharedWithMeRow({
       )}
     </td>
   );
+  const described = alone === undefined ? row.subtitle : null;
+  // Among the presenter's own decks no column says whose this is, so the line under the title does.
+  const subtitle =
+    columns === 'own' ? (
+      <>
+        <span data-testid="shared-owner" className="text-ink-muted">
+          {row.ownerName}
+        </span>
+        {described && ` · ${described}`}
+      </>
+    ) : (
+      described
+    );
   return (
     <tr data-testid="shared-row" {...rowAttributes(row, menuOpen)} className={rowClass(indented)}>
       <DeckTitleCell
         title={row.title}
-        subtitle={alone === undefined ? row.subtitle : null}
+        subtitle={subtitle}
         thumb={<DeckThumb row={row} />}
         to={row.access === 'write' ? `/decks/${row.id}` : row.playUrl}
         toggle={toggle}
         indented={indented}
-        notes={
-          <>
-            {columns === 'own' && (
-              <span data-testid="shared-owner" className="block text-xs text-ink-muted">
-                {row.ownerName}
-              </span>
-            )}
-            {notes}
-          </>
-        }
+        notes={notes}
       />
       {columns === 'shared' && (
         <>

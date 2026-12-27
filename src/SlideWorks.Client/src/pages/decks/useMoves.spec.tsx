@@ -38,6 +38,8 @@ async function open(
   return { library, sent };
 }
 
+const blur = (page: Page) => page.evaluate(() => (document.activeElement as HTMLElement).blur());
+
 const movesOf = async (page: Page) =>
   (await propsOf(page, 'RowMenu', DECK.board))[0]!.moves as Record<string, unknown>;
 
@@ -97,7 +99,12 @@ test('Undo sends the deck back and clears the notice', async ({ mount, page }) =
   ).toBeFocused();
 });
 
-test('an Undo that fails keeps the notice and says why', async ({ mount, page }) => {
+const noticeError = async (page: Page) => (await propsOf(page, 'SharedNotice'))[0]?.error;
+
+test('an Undo that fails keeps the notice, and its error goes to the notice alone', async ({
+  mount,
+  page,
+}) => {
   await open(mount, page);
   await callProp(page, boardMenu, 'moves.putInside', '$deck', DECK.review);
   await expect.poll(async () => (await propsOf(page, 'SharedNotice')).length).toBe(1);
@@ -107,10 +114,25 @@ test('an Undo that fails keeps the notice and says why', async ({ mount, page })
 
   await callProp(page, { name: 'SharedNotice' }, 'undo');
 
-  await expect(page.getByRole('alert')).toHaveText('Folder not found');
-  await expect
-    .poll(async () => (await propsOf(page, 'SharedNotice'))[0]!.error)
-    .toBe('Folder not found');
+  await expect.poll(() => noticeError(page)).toBe('Folder not found');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('another change that fails while the notice shows says so in the page, not beside Undo', async ({
+  mount,
+  page,
+}) => {
+  await open(mount, page);
+  await callProp(page, boardMenu, 'moves.putInside', '$deck', DECK.review);
+  await expect.poll(async () => (await propsOf(page, 'SharedNotice')).length).toBe(1);
+  await page.route('**/api/decks/*/pin', (request) =>
+    request.fulfill({ status: 404, json: { error: 'Deck not found' } }),
+  );
+
+  await callProp(page, boardMenu, 'moves.setPinned', '$deck', true);
+
+  await expect(page.getByRole('alert')).toHaveText('Deck not found');
+  expect(await noticeError(page)).toBeNull();
 });
 
 test('Dismiss clears the notice, and the next move does too', async ({ mount, page }) => {
@@ -239,8 +261,10 @@ test('focusRow takes the row outside Pinned, then Pinned, then the search box', 
   await callProp(page, pinButton, 'focusRow', DECK.appendix, 'menu');
   await expect(toggleIn('pinned', DECK.appendix)).toBeFocused();
   await page.getByRole('button', { name: 'Decks inside Q4 platform review' }).click();
+  await blur(page);
   await callProp(page, pinButton, 'focusRow', DECK.appendix, 'menu');
   await expect(toggleIn('rest', DECK.appendix)).toBeFocused();
+  await blur(page);
   await callProp(page, pinButton, 'focusRow', 'Nowhere00000', 'menu');
   await expect(page.getByTestId('decks-search')).toBeFocused();
 
@@ -251,6 +275,43 @@ test('focusRow takes the row outside Pinned, then Pinned, then the search box', 
     button.dataset.testid = 'pin-toggle';
     element.lastElementChild!.append(button);
   });
+  await blur(page);
   await callProp(page, pinButton, 'focusRow', DECK.board, 'pin');
   await expect(row.getByTestId('pin-toggle').first()).toBeFocused();
+});
+
+test('focusRow leaves someone who has moved on where they are', async ({ mount, page }) => {
+  await open(mount, page);
+  const held: Route[] = [];
+  await page.route('**/api/decks/*/pin', (request) => void held.push(request));
+  const pinButton = { name: 'PinButton', deckId: DECK.board };
+
+  await callProp(page, pinButton, 'moves.setPinned', '$deck', true);
+  await callProp(page, pinButton, 'focusRow', DECK.board, 'menu');
+  await expect.poll(() => held.length).toBe(1);
+  await page.getByTestId('decks-search').fill('board');
+  await held[0]!.fulfill({ status: 204 });
+  await expect.poll(async () => (await movesOf(page)).busy).toBe(false);
+
+  await expect(page.getByTestId('decks-search')).toBeFocused();
+  // Asked after they have moved on: a section that closes late must not pull them back either.
+  await callProp(page, pinButton, 'focusRow', DECK.board, 'menu');
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => done(null))));
+  await expect(page.getByTestId('decks-search')).toBeFocused();
+});
+
+test('a family closed during a search opens again when a deck is put inside it', async ({
+  mount,
+  page,
+}) => {
+  await open(mount, page);
+  await page.getByTestId('decks-search').fill('a');
+  const toggle = page.getByRole('button', { name: 'Decks inside Q4 platform review' });
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+
+  await callProp(page, boardMenu, 'moves.putInside', '$deck', DECK.review);
+
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
 });
