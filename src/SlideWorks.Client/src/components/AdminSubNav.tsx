@@ -40,7 +40,7 @@ export function AdminSubNav() {
     <nav
       ref={rowRef}
       aria-label="Admin"
-      className="flex min-w-0 flex-wrap items-center gap-1 max-sm:-m-0.5 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:p-0.5 pointer-coarse:-m-0.5 pointer-coarse:flex-nowrap pointer-coarse:overflow-x-auto pointer-coarse:p-0.5"
+      className="flex min-w-0 flex-wrap items-center gap-1 max-sm:-my-0.5 max-sm:-ml-0.5 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:p-0.5 pointer-coarse:-my-0.5 pointer-coarse:-ml-0.5 pointer-coarse:flex-nowrap pointer-coarse:overflow-x-auto pointer-coarse:p-0.5"
     >
       <span className="mr-1.5 text-[11px] font-semibold tracking-widest text-ink-faint uppercase">
         Admin
