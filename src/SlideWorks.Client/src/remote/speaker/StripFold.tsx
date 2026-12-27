@@ -1,7 +1,7 @@
 import { createContext, useContext, useState, type ReactNode } from 'react';
 
 // The strips of the phone remote (polls, open responses, questions) fold to one line each, so the speaker's notes stay
-// on screen (C5). `strip-fold` marks a strip that folds; StripRow gives any other child the whole width.
+// on screen (C5). `strip-fold` marks a strip that folds.
 
 // The look of a strip's button while another phone has control: dashed, unfilled and grey, unlike the faded look of a
 // call in flight.
@@ -72,10 +72,9 @@ export function StripFoldButton({
 // too. With no strip on the slide it takes no room.
 export function StripRow({ disabled, children }: { disabled: boolean; children: ReactNode }) {
   return (
-    // TODO: the overrides for a child without `strip-fold` go once every strip folds and sets no margins of its own.
     <fieldset
       disabled={disabled}
-      className="mx-4 mt-3 flex min-w-0 flex-wrap gap-2 border-0 p-0 empty:hidden [@media(max-height:600px)]:mt-1 [&>:not(.strip-fold)]:mx-0 [&>:not(.strip-fold)]:mt-0 [&>:not(.strip-fold)]:w-full"
+      className="mx-4 mt-3 flex min-w-0 flex-wrap gap-2 border-0 p-0 empty:hidden [@media(max-height:600px)]:mt-1"
     >
       <RowOff value={disabled}>{children}</RowOff>
     </fieldset>

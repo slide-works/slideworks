@@ -54,6 +54,9 @@ const PAGE_CLASS =
 const SIDEWAYS_CLASS =
   'sideways:grid sideways:grid-cols-2 sideways:grid-rows-[auto_minmax(0,1fr)_auto] sideways:px-0';
 
+// On a short touch screen the space between the parts closes up, so two lines of notes stay in view with two strips
+// folded at 320x568. No button gets smaller.
+
 // /remote/:id, the phone's speaker mode (P8): signed in, with no Shell chrome. One request (P3) for the deck and its
 // notes, and the presentation (P6) joined as a phone. The slide comes first, the notes underneath (D6), then Next and
 // Previous, Slides, Skip deep dives and Blackout, and Join code while the deck is live (SW-609). Every button sends a
@@ -394,7 +397,7 @@ function SpeakerMode({
       )}
       {/* Hidden, not removed, behind the slides sheet: a strip stays folded or open as the speaker left it. */}
       <div ref={remoteRef} hidden={showSheet} className="contents">
-        <div className="min-w-0 sideways:col-start-1 sideways:row-start-1">
+        <div className="min-w-0 sideways:col-start-1 sideways:row-start-1 pointer-coarse:[@media(max-height:600px)]:[&>div]:pt-2">
           <StatusBar
             status={status}
             timerState={state.timer.state}
@@ -415,7 +418,7 @@ function SpeakerMode({
           data-testid="speaker-middle"
           className="flex min-h-0 flex-1 flex-col overflow-y-auto sideways:contents"
         >
-          <div className="mt-2 grid shrink-0 gap-3 sideways:col-start-1 sideways:row-span-2 sideways:row-start-2 sideways:min-h-0 sideways:content-start sideways:overflow-y-auto">
+          <div className="mt-2 grid shrink-0 gap-3 pointer-coarse:[@media(max-height:600px)]:mt-1 pointer-coarse:[@media(max-height:600px)]:gap-1 sideways:col-start-1 sideways:row-span-2 sideways:row-start-2 sideways:min-h-0 sideways:content-start sideways:overflow-y-auto">
             <PresenterWindowNote
               onClosed={() => (other ? focusTakeControl() : nextRef.current?.focus())}
             />
@@ -457,14 +460,15 @@ function SpeakerMode({
               <SpeakerOpenStrip deckId={id} />
               <QaStrip deckId={id} />
             </StripRow>
-            <div className="relative mt-3 min-h-32 shrink-0 grow">
+            <div className="relative mt-3 min-h-32 shrink-0 grow pointer-coarse:[@media(max-height:600px)]:mt-1">
               <div className="absolute inset-0 flex flex-col">
                 <SpeakerNotes view={view} slide={state.slide} step={state.step} lastKnown={!live} />
               </div>
             </div>
           </div>
         </div>
-        <div className="min-w-0 sideways:col-start-2 sideways:row-start-3">
+        {/* The second from last is the row of Previous and Next. */}
+        <div className="min-w-0 sideways:col-start-2 sideways:row-start-3 pointer-coarse:[@media(max-height:600px)]:[&>:nth-last-child(2)]:pt-1">
           {(error || refreshFailed) && (
             <p data-testid="speaker-error" role="alert" className="mx-4 mt-2 text-sm text-red-300">
               {error || REFRESH_FAILED}
