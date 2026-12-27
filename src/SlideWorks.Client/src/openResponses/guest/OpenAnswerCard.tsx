@@ -44,15 +44,15 @@ export function OpenAnswerCard({
   // What was typed for a round that closed and isn't stored, once nothing is on its way.
   const left =
     closed && !response.sending && draft.trim() !== '' && !holdsText(view.mineText, draft);
-  // The text a Send failed for, until it is changed.
+  // The text in the box when a Send failed, until it is changed.
   const [refused, setRefused] = useState<string | null>(null);
   // Time running out, or a failed Send, is said as such. A late answer has its own line.
   const failed = left && !response.late && (response.timedOut || refused === draft);
   const offline = !!view?.clock && status !== 'live';
   // The round the last send got through for, until the guest types again.
   const [sentFor, setSentFor] = useState<string | null>(null);
-  // Counts the changes to what is typed, so a Send can tell whether its reply came after another one.
-  const edits = useRef(0);
+  // What is typed now, for a Send whose reply comes after more was typed.
+  const newest = useRef(draft);
   const focus = useClosedFocus(closed);
 
   const open = view?.phase === 'open';
@@ -69,13 +69,13 @@ export function OpenAnswerCard({
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const round = view && view.phase !== 'draft' ? view.round : null;
-    const typed = edits.current;
     setSentFor(null);
     const sent = await response.sendText(draft);
-    if (!sent) setRefused(draft);
+    if (!sent) setRefused(newest.current);
     // Typed on while it was on its way: the newer text stays, unsent, with the cursor where it is.
-    if (edits.current !== typed) return;
+    if (newest.current !== draft) return;
     if (sent) {
+      newest.current = '';
       setDraft('');
       setSentFor(round);
     }
@@ -124,7 +124,7 @@ export function OpenAnswerCard({
                 value={draft}
                 disabled={view.phase !== 'open'}
                 onChange={(change) => {
-                  edits.current += 1;
+                  newest.current = change.target.value;
                   setSentFor(null);
                   setDraft(change.target.value);
                 }}

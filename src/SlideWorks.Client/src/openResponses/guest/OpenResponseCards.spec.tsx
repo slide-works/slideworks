@@ -833,6 +833,31 @@ for (const [kind, view] of [
       ? hub.pushWordCloud({ ...CLOUD, ...round, words: [] })
       : hub.pushOpenText({ ...WALL, ...round, answers: [] });
 
+  test(`${kind}_WhenTheGuestTypesOnDuringARefusedSendAndTheRoundCloses_ShouldNotSayTheyNeverTappedSend`, async ({
+    mount,
+    page,
+  }) => {
+    const { hub } = await following(page, mount, view);
+    const put = await hold(
+      page,
+      view.kind === 'word-cloud' ? 'slides/3/words' : 'slides/3/answer',
+      1,
+    );
+    const box = page.getByTestId(IDS.input).first();
+    await box.fill('rude');
+    await page.getByTestId(IDS.submit).click();
+    await put.reached;
+    await box.fill('ruder');
+    put.release(PROFANE);
+    await expect(page.getByTestId(IDS.error)).toBeVisible();
+
+    push(hub, CLOSED);
+
+    await expect(page.getByTestId(IDS.error)).toHaveText(NOT_SENT);
+    await expect(page.locator('blockquote')).toHaveText('ruder');
+    await expect(page.getByText(NEVER_SENT)).toHaveCount(0);
+  });
+
   test(`${kind}_WhenTheRoundReopensUnderTheClosedLine_ShouldFocusTheQuestion`, async ({
     mount,
     page,
