@@ -119,12 +119,12 @@ public class QuizEditTests : PollTestFixture
         var quiz = await CreateAsync();
         var run = await Quiz.RunAsync(quiz.SlideId, quiz.SessionId);
         var round = open ? await Quiz.OpenAsync(run, 1) : await Quiz.ScheduledAsync(run, 1, Clock.GetUtcNow().AddSeconds(3));
-        const string Refusal = "poll_open: the quiz is being played, so the slide can't be changed while question 1 is on; try again when the presenter has closed it";
+        const string Refusal = "poll_open: the quiz is being played, so nothing on the slide can change while question 1 is on; try again when the presenter has closed it";
 
         (await quiz.EditAsync(Slots(root => root["title"] = TITLE))).ShouldBe(Refusal);
         await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
         (await SlideCalls.ErrorAsync(agent, "delete_slide", new { deck = quiz.Deck, slide = LiveQuestion.SLIDE }))
-            .ShouldBe(Refusal.Replace("be changed", "be deleted", StringComparison.Ordinal));
+            .ShouldBe(Refusal.Replace("nothing on the slide can change", "the slide can't be deleted", StringComparison.Ordinal));
         Published.PublishedFor(quiz.Deck).ShouldBeEmpty();
 
         await Quiz.CloseAsync(round.Id);

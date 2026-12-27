@@ -20,8 +20,6 @@ namespace SlideWorks.WebApi.Features.Quiz;
 [RegisterPerRequest]
 public class QuizEdits(AppDbContext db, PollReader reader, PollRows rows, QuizRoundRows quizRounds)
 {
-    private const string DELETED = "deleted";
-
     // Stores a quiz slide's settings inside the caller's transaction. Does nothing for a slide that isn't a quiz (null).
     public async Task StoreAsync(Guid slideId, string deckId, QuizSettings? settings)
     {
@@ -47,7 +45,7 @@ public class QuizEdits(AppDbContext db, PollReader reader, PollRows rows, QuizRo
         await db.LockAsync(Polls.Polls.DeckLock(deckId));
         if (await reader.LiveSessionAsync(deckId) is { } session)
         {
-            await RefuseRunningAsync(session, slide.Id, DELETED);
+            await RefuseRunningAsync(session, slide.Id, "the slide can't be deleted");
         }
     }
 
@@ -73,7 +71,7 @@ public class QuizEdits(AppDbContext db, PollReader reader, PollRows rows, QuizRo
         var played = false;
         if (live is { } session)
         {
-            await RefuseRunningAsync(session, slide.Id, "changed");
+            await RefuseRunningAsync(session, slide.Id, "nothing on the slide can change");
             played = await db.PollRounds.AnyAsync(r => r.SlideId == slide.Id && r.SessionId == session && r.Kind == PollKind.Quiz && r.OpenedAt != null);
         }
 
@@ -160,12 +158,12 @@ public class QuizEdits(AppDbContext db, PollReader reader, PollRows rows, QuizRo
         return true;
     }
 
-    private async Task RefuseRunningAsync(Guid session, Guid slideId, string change)
+    private async Task RefuseRunningAsync(Guid session, Guid slideId, string what)
     {
         if (await quizRounds.UnclosedAsync(session) is { } round && round.SlideId == slideId)
         {
             throw new ConflictException(
-                $"{PollEdits.POLL_OPEN}: the quiz is being played, so the slide can't be {change} while question {round.Question} is on; try again when the presenter has closed it");
+                $"{PollEdits.POLL_OPEN}: the quiz is being played, so {what} while question {round.Question} is on; try again when the presenter has closed it");
         }
     }
 
