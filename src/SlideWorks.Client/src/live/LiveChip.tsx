@@ -166,7 +166,7 @@ export function LiveStatus({
 // The controls of a live session: the join bar, the captions and their language, and End. Nothing but the error while
 // the deck is not live. It has no box of its own, like LiveStatus. captionsChoice comes from useCaptionsChoice, called
 // by a component that stays on the page while this one may not. On a tablet each control is a row of its own and End
-// asks first; onEnded is called there once the session it was asked to end has ended.
+// asks first; onEnded is called there once the session has ended with that question open or its call still out.
 export function LiveControls({
   deckTitle,
   joinBar,
@@ -294,7 +294,7 @@ function TabletControls({
   const { live, liveView, error } = session;
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
-  // Set by "End session", so that onEnded isn't called for a session ended from another window.
+  // Set by "End session" until the session has ended: its call may be out with the question closed.
   const ending = useRef(false);
   const asked = useRef(false);
   const endButton = useRef<HTMLButtonElement>(null);
@@ -303,17 +303,19 @@ function TabletControls({
   const consequenceId = useId();
   if (asking && !live) setAsking(false);
 
+  // Also for a session ended elsewhere while the question was open: it leaves with the session. Before the effect
+  // below, which forgets that it was asked.
+  useEffect(() => {
+    if (live || !(ending.current || asked.current)) return;
+    ending.current = false;
+    onEnded?.();
+  }, [live, onEnded]);
+
   useEffect(() => {
     if (asking) keepButton.current?.focus();
     else if (asked.current) endButton.current?.focus();
     asked.current = asking;
   }, [asking]);
-
-  useEffect(() => {
-    if (live || !ending.current) return;
-    ending.current = false;
-    onEnded?.();
-  }, [live, onEnded]);
 
   const shownError = !hideError && error && <LiveError message={error} />;
   if (liveView === null || !live) return <>{shownError}</>;

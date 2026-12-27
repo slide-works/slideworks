@@ -89,7 +89,7 @@ async function open(
     await expect.poll(() => window.hub.watches).toContain(deckId);
   }
   await fontsLoaded(page);
-  return { ...window, ends };
+  return { ...window, ends, liveView };
 }
 
 // The media queries answer, and the window draws itself again, a frame after the size changes.
@@ -320,8 +320,8 @@ test('MorePanel_WhenClosed_ShouldGiveFocusBackToMore', async ({ mount, page }) =
   }
 });
 
-test('MorePanel_WhenEndingSucceeds_ShouldCloseAndSayItOutsideThePanel', async ({ mount, page }) => {
-  const { ends } = await open(mount, page);
+// Call before More is opened. heard() then lists what the live status said from here on.
+async function listen(page: Page) {
   // Notes whether a modal dialog had the page inert as the words were written: nobody hears them then.
   await page.getByTestId('live-chip-announcement').evaluate((region) => {
     const heard: string[] = [];
@@ -332,6 +332,47 @@ test('MorePanel_WhenEndingSucceeds_ShouldCloseAndSayItOutsideThePanel', async ({
       ),
     ).observe(region, { childList: true, characterData: true, subtree: true });
   });
+  return () => page.evaluate(() => (globalThis as unknown as { heard: string[] }).heard);
+}
+
+// The session is ended on another device: the next read of it, after a reconnect, finds it over.
+function endElsewhere({ hub, liveView }: Awaited<ReturnType<typeof open>>) {
+  liveView.live = false;
+  hub.drop();
+}
+
+test('MorePanel_WhenEndedElsewhereWithTheQuestionOpen_ShouldCloseAndSayItOutsideThePanel', async ({
+  mount,
+  page,
+}) => {
+  const window = await open(mount, page);
+  const heard = await listen(page);
+  await more(page).tap();
+  await page.getByTestId('live-chip-end').tap();
+  await expect(page.getByTestId('live-chip-end-question')).toBeVisible();
+
+  endElsewhere(window);
+
+  await expect(panelOf(page)).toHaveCount(0);
+  await expect(more(page)).toBeFocused();
+  await expect.poll(heard).toEqual(['Live session ended']);
+  expect(window.ends).toEqual([]);
+});
+
+test('MorePanel_WhenEndedElsewhereWithNothingAsked_ShouldStayOpen', async ({ mount, page }) => {
+  const window = await open(mount, page);
+  await more(page).tap();
+
+  endElsewhere(window);
+
+  await expect(page.getByTestId('live-chip-go-live')).toBeVisible();
+  await expect(page.getByTestId('live-chip-end')).toHaveCount(0);
+  await expect(panelOf(page)).toBeVisible();
+});
+
+test('MorePanel_WhenEndingSucceeds_ShouldCloseAndSayItOutsideThePanel', async ({ mount, page }) => {
+  const { ends } = await open(mount, page);
+  const heard = await listen(page);
   await more(page).tap();
   await page.getByTestId('live-chip-end').tap();
 
@@ -340,9 +381,7 @@ test('MorePanel_WhenEndingSucceeds_ShouldCloseAndSayItOutsideThePanel', async ({
   await expect(panelOf(page)).toHaveCount(0);
   await expect(more(page)).toBeFocused();
   await expect(page.getByTestId('live-chip-go-live')).toBeVisible();
-  await expect
-    .poll(() => page.evaluate(() => (globalThis as unknown as { heard: string[] }).heard))
-    .toEqual(['Live session ended']);
+  await expect.poll(heard).toEqual(['Live session ended']);
   expect(ends).toEqual(['DELETE']);
 });
 
