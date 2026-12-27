@@ -354,8 +354,8 @@ public class QuizAnswerTests : PollTestFixture
         _namesWait = release.Task;
         Clock.Advance(TimeSpan.FromSeconds(19));
 
-        var one = await AnswerAsync(first, poll, round.Id, [0]);
-        var two = await AnswerAsync(second, poll, round.Id, [1]);
+        var one = await BoundedAsync(AnswerAsync(first, poll, round.Id, [0]));
+        var two = await BoundedAsync(AnswerAsync(second, poll, round.Id, [1]));
         var unnamed = await PlayersAsync(poll);
         Clock.Advance(TimeSpan.FromSeconds(30));
         await using (var scope = Factory.Services.CreateAsyncScope())
