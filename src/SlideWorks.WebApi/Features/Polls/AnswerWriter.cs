@@ -1,6 +1,7 @@
 using System.Threading.Channels;
 using Agoda.IoC.Core;
 using Microsoft.EntityFrameworkCore;
+using SlideWorks.Core.Polls;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Polls.Contracts;
 using SlideWorks.WebApi.Features.Polls.Data;
@@ -19,6 +20,11 @@ namespace SlideWorks.WebApi.Features.Polls;
 // answer is replaced, revision + 1, never deleted. An answer that carries the time its request arrived is Late, and not
 // written, when that is after its round's ClosesAt (SW-11 C1); when the group commits doesn't matter. Every kind of round goes through it the same way (SW-9 Q3): it is
 // IRoundAnswerWriter, which IPollAnswers calls for a slide poll and SW-9's asking and voting seams call for a Q&A round.
+//
+// A quiz round (SW-11 C8) differs in that an answer is never replaced, whatever revision is expected: a guest who has one
+// gets it back as it was written, even once the round is closed or the time has run out, so a repeat hears what the first
+// send heard. Its first answer is written with ElapsedMs, from the round's opening to the request's arrival, 0 to the limit;
+// one that arrived before the opening is Stale.
 //
 // Tallies are counted from the database when read (D18), so nothing is loaded before the write. After the commit: IPollTallies.ApplyAsync
 // once per written answer, in order, then each waiter gets its result. A group that fails to commit fails every waiter in it, and nothing of it is applied. Disposing the writer
@@ -56,7 +62,14 @@ public sealed class AnswerWriter : IRoundAnswerWriter, IRoundValuesWriter, IDisp
     // with the answer as written (its picks and new revision), Closed when the round was not open at commit time, or Stale when the guest's revision
     // was no longer expectedRevision. Throws what the group's commit threw when it failed.
     public Task<RoundWrite> ReplaceAsync(PollRoundRef round, string guestId, IReadOnlyList<int> picks, int expectedRevision, string? text = null, DateTimeOffset? arrived = null)
-        => Queue(new Queued(round, Guid.Parse(round.RoundId), guestId, expectedRevision, [.. picks.Order()], text, null, arrived));
+    {
+        // A quiz's points come from when the answer arrived, so it can't be written without it.
+        if (round.Kind == PollKind.Quiz && arrived is null)
+        {
+            throw new ArgumentNullException(nameof(arrived), "A quiz answer needs the time it arrived.");
+        }
+        return Queue(new Queued(round, Guid.Parse(round.RoundId), guestId, expectedRevision, [.. picks.Order()], text, null, arrived));
+    }
 
     public Task<RoundWrite> ReplaceValuesAsync(PollRoundRef round, string guestId, IReadOnlyList<int> values, int expectedRevision, DateTimeOffset? arrived = null)
         => Queue(new Queued(round, Guid.Parse(round.RoundId), guestId, expectedRevision, [], null, [.. values], arrived));
@@ -138,11 +151,12 @@ public sealed class AnswerWriter : IRoundAnswerWriter, IRoundValuesWriter, IDisp
     private async Task CommitAsync(List<Queued> group, CancellationToken stopping)
     {
         List<Written> written;
+        List<Kept> kept;
         HashSet<Guid> open;
         HashSet<Queued> late;
         try
         {
-            (written, open, late) = await WriteGroupAsync(group, stopping);
+            (written, kept, open, late) = await WriteGroupAsync(group, stopping);
         }
         catch (Exception ex)
         {
@@ -172,6 +186,10 @@ public sealed class AnswerWriter : IRoundAnswerWriter, IRoundValuesWriter, IDisp
         {
             write.Queued.Done.TrySetResult(write.Answer);
         }
+        foreach (var keep in kept)
+        {
+            keep.Queued.Done.TrySetResult(keep.Answer);
+        }
         foreach (var queued in late)
         {
             queued.Done.TrySetResult(new RoundWrite.Late());
@@ -183,8 +201,9 @@ public sealed class AnswerWriter : IRoundAnswerWriter, IRoundValuesWriter, IDisp
         }
     }
 
-    // The answers written, the group's rounds that were open inside the transaction, and the answers that came too late.
-    private async Task<(List<Written> Written, HashSet<Guid> Open, HashSet<Queued> Late)> WriteGroupAsync(List<Queued> group, CancellationToken stopping)
+    // The answers written, the quiz answers already there, the group's rounds that were open inside the transaction, and
+    // the answers that came too late.
+    private async Task<(List<Written> Written, List<Kept> Kept, HashSet<Guid> Open, HashSet<Queued> Late)> WriteGroupAsync(List<Queued> group, CancellationToken stopping)
     {
         await using var scope = _scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -207,30 +226,50 @@ public sealed class AnswerWriter : IRoundAnswerWriter, IRoundValuesWriter, IDisp
         }
         var rounds = await db.PollRounds.AsNoTracking()
             .Where(r => roundIds.Contains(r.Id))
-            .Select(r => new { r.Id, r.OpenedAt, r.ClosedAt, r.ClosesAt })
+            .Select(r => new { r.Id, r.OpenedAt, r.ClosedAt, r.ClosesAt, r.LimitMs })
             .ToDictionaryAsync(r => r.Id, stopping);
         var open = rounds.Values.Where(r => r.OpenedAt != null && r.ClosedAt == null).Select(r => r.Id).ToHashSet();
         var late = group.Where(q => q.Arrived is { } arrived && rounds.TryGetValue(q.RoundId, out var r) && RanOut(r.ClosesAt, r.ClosedAt, arrived)).ToHashSet();
-        var guestIds = group.Where(q => open.Contains(q.RoundId)).Select(q => q.GuestId).Distinct().ToList();
+        // A quiz's stored answer is read even when its round has closed, to hand it back.
+        var read = open.Union(group.Where(q => q.Round.Kind == PollKind.Quiz).Select(q => q.RoundId)).ToList();
+        var guestIds = group.Where(q => read.Contains(q.RoundId)).Select(q => q.GuestId).Distinct().ToList();
         var current = await db.PollAnswers
-            .Where(a => open.Contains(a.RoundId) && guestIds.Contains(a.GuestId))
+            .Where(a => read.Contains(a.RoundId) && guestIds.Contains(a.GuestId))
             .ToDictionaryAsync(a => (a.RoundId, a.GuestId), stopping);
 
         var now = _clock.GetUtcNow();
         var written = new List<Written>();
-        foreach (var queued in group.Where(q => open.Contains(q.RoundId) && !late.Contains(q)))
+        var kept = new List<Kept>();
+        foreach (var queued in group)
         {
             var key = (queued.RoundId, queued.GuestId);
             var answer = current.GetValueOrDefault(key);
-            if ((answer?.Revision ?? 0) != queued.ExpectedRevision)
+            var quiz = queued.Round.Kind == PollKind.Quiz;
+            if (quiz && answer is not null)
+            {
+                kept.Add(new Kept(queued, new RoundWrite.Written([.. answer.Picks], answer.Revision, answer.Text, answer.ElapsedMs)));
+                continue;
+            }
+            if (!open.Contains(queued.RoundId) || late.Contains(queued) || (answer?.Revision ?? 0) != queued.ExpectedRevision)
             {
                 continue;
+            }
+            int? elapsedMs = null;
+            if (quiz)
+            {
+                var round = rounds[queued.RoundId];
+                var elapsed = queued.Arrived!.Value - round.OpenedAt!.Value;
+                if (elapsed < TimeSpan.Zero)
+                {
+                    continue;
+                }
+                elapsedMs = (int)Math.Min(elapsed.TotalMilliseconds, round.LimitMs!.Value);
             }
             IReadOnlyList<int> oldPicks = answer is null ? [] : [.. answer.Picks];
             var hadText = !string.IsNullOrEmpty(answer?.Text);
             if (answer is null)
             {
-                answer = new PollAnswer { RoundId = queued.RoundId, GuestId = queued.GuestId, Picks = [.. queued.Picks], Text = queued.Text, Values = queued.Values, Revision = 1, UpdatedAt = now };
+                answer = new PollAnswer { RoundId = queued.RoundId, GuestId = queued.GuestId, Picks = [.. queued.Picks], Text = queued.Text, Values = queued.Values, Revision = 1, ElapsedMs = elapsedMs, UpdatedAt = now };
                 db.PollAnswers.Add(answer);
                 current[key] = answer;
             }
@@ -242,14 +281,14 @@ public sealed class AnswerWriter : IRoundAnswerWriter, IRoundValuesWriter, IDisp
                 answer.Revision++;
                 answer.UpdatedAt = now;
             }
-            written.Add(new Written(queued, oldPicks, hadText, new RoundWrite.Written(queued.Picks, answer.Revision, queued.Text)));
+            written.Add(new Written(queued, oldPicks, hadText, new RoundWrite.Written(queued.Picks, answer.Revision, queued.Text, elapsedMs)));
         }
         if (written.Count > 0)
         {
             await db.SaveChangesAsync(stopping);
         }
         await transaction.CommitAsync(stopping);
-        return (written, open, late);
+        return (written, kept, open, late);
     }
 
     private sealed record Queued(PollRoundRef Round, Guid RoundId, string GuestId, int ExpectedRevision, IReadOnlyList<int> Picks, string? Text, IReadOnlyList<int>? Values, DateTimeOffset? Arrived)
@@ -258,6 +297,8 @@ public sealed class AnswerWriter : IRoundAnswerWriter, IRoundValuesWriter, IDisp
     }
 
     private sealed record Written(Queued Queued, IReadOnlyList<int> OldPicks, bool HadText, RoundWrite.Written Answer);
+
+    private sealed record Kept(Queued Queued, RoundWrite.Written Answer);
 
     // Resolves IRoundAnswerWriter to the app's one AnswerWriter.
     public sealed class Seam : IComponentFactory<IRoundAnswerWriter>
