@@ -172,7 +172,7 @@ test('a hidden parent is the current choice, and leaving it keeps the deck’s f
   const { sent } = await open(mount, page);
   await toggleOf(page, DECK.board).click();
   await expect(select(page)).toHaveValue(HIDDEN);
-  await expect(select(page).locator('option:checked')).toHaveText('A deck you can no longer open');
+  await expect(select(page).locator('option:checked')).toHaveText('A deck that is no longer shared with you');
 
   await moveTo(page, '');
 

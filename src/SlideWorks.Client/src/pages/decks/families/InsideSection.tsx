@@ -70,7 +70,7 @@ export const InsideSection: FunctionComponent<InsideSectionProps> = ({
       >
         <option value="">Not inside a deck</option>
         {hiddenParentId !== null && (
-          <option value={hiddenParentId}>A deck you can no longer open</option>
+          <option value={hiddenParentId}>A deck that is no longer shared with you</option>
         )}
         {parents.map((row) => (
           <option key={row.id} value={row.id}>
