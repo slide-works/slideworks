@@ -74,7 +74,8 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
     const answered = api.get<DeckPageView>(`/api/decks/${encodeURIComponent(id)}`).then(
       (view) => {
         if (seq === latest.current) keepShown.current = null;
-        show({ kind: 'loaded', view });
+        // During a rolling upgrade a server without parents can answer: it has no decks inside.
+        show({ kind: 'loaded', view: { ...view, decksInside: view.decksInside ?? [] } });
       },
       (error: unknown) => {
         if (error instanceof ApiError && error.status === 404) show({ kind: 'notFound' });

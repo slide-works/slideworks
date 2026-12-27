@@ -367,3 +367,69 @@ test('Library_WhenTheListChangesUnderTheDialog_ShouldTakeANewPressToDelete', asy
   await expect(dialog).toHaveCount(0);
   expect(bodies).toEqual([{ confirmed: true, inside: [DECK.appendix] }]);
 });
+
+test('DeckPage_WhenAnOlderServerLeavesOutDecksInside_ShouldStillOfferDelete', async ({
+  mount,
+  page,
+}) => {
+  await stubApi(page, {
+    '/api/me': { json: me },
+    '/api/looks': { json: looks },
+    [deckPath]: { json: { ...deckPage, decksInside: undefined } },
+  });
+  await mount(<AppRoutes />, { hooksConfig: { route: `/decks/${deckPage.id}` } });
+
+  await page.getByTestId('deck-delete').click();
+
+  await expect(page.getByTestId('deck-delete-confirm')).toHaveText('Delete deck');
+});
+
+test('Library_WhenTheListChangesWhileADeleteIsRefused_ShouldSayBoth', async ({ mount, page }) => {
+  const library = await stubLibrary(page);
+  const held = gate();
+  const bodies: unknown[] = [];
+  const reason = '"Q4 platform review" is being presented.';
+  await page.route(`**/api/decks/${DECK.review}`, async (route) => {
+    bodies.push(route.request().postDataJSON());
+    if (bodies.length > 1) return route.fulfill({ status: 204 });
+    await held.opened;
+    return route.fulfill({ status: 409, json: { error: reason } });
+  });
+  await mount(<DecksPage />, { hooksConfig: { route: '/decks' } });
+  await page.locator(`tr[data-deck-id="${DECK.review}"]`).getByTestId('row-menu-toggle').click();
+  await page.getByTestId('row-delete').getByRole('button').click();
+  const dialog = page.getByTestId('deck-delete-dialog');
+  const confirm = page.getByTestId('deck-delete-confirm');
+  const alert = dialog.getByRole('alert');
+
+  await confirm.click();
+  try {
+    await expect.poll(() => bodies.length).toBe(1);
+    library.view = changedLibrary({ [DECK.appendix]: { parentId: null } });
+    await callProp(page, { name: 'DeleteHost' }, 'reload');
+    await expect(dialog.getByRole('listitem')).toHaveCount(0);
+  } finally {
+    held.release();
+  }
+
+  await expect(alert.locator('p')).toHaveText([
+    reason,
+    'None of your decks are inside this one any more. Look again and confirm.',
+  ]);
+  await expect(alert).toBeFocused();
+
+  // A second change with the same words is a new message, so that it is announced.
+  library.view = changedLibrary({});
+  await callProp(page, { name: 'DeleteHost' }, 'reload');
+  await expect(dialog.getByRole('listitem')).toHaveCount(1);
+  const before = await alert.elementHandle();
+  library.view = changedLibrary({ [DECK.appendix]: { id: 'Other000Deck', title: 'Another' } });
+  await callProp(page, { name: 'DeleteHost' }, 'reload');
+  await expect(dialog.getByRole('listitem')).toHaveText(['Another']);
+  expect(await before!.evaluate((element) => element.isConnected)).toBe(false);
+  await expect(alert).toBeFocused();
+
+  await confirm.click();
+  await expect(dialog).toHaveCount(0);
+  expect(bodies.at(-1)).toEqual({ confirmed: true, inside: ['Other000Deck'] });
+});

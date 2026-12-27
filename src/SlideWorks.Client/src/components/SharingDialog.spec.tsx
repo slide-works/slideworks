@@ -646,3 +646,14 @@ test('SharingDialog_WhenTheParentTitleIsLong_ShouldWrapAt360px', async ({ mount,
   expect(await note.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
   expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
 });
+
+test('an older server’s answer without the family fields still opens', async ({ mount, page }) => {
+  await stubSharing(page, { ...sharing, decksInside: undefined, inside: undefined } as never);
+  await mount(<SharingDialogHarness deckId={deckId} />);
+
+  await page.getByTestId('open-sharing').click();
+
+  const dialog = page.getByRole('dialog', { name: 'Share this deck' });
+  await expect(dialog.getByTestId('sharing-person-email')).toHaveCount(2);
+  await expect(dialog.getByTestId('sharing-family-note')).toHaveCount(0);
+});

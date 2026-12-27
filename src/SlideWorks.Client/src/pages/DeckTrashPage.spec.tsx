@@ -371,3 +371,15 @@ test('Trash_WhenDecksCameTogether_ShouldShowOneRowAndRestoreThemAsOne', async ({
   await expect(page.getByTestId('location')).toHaveText('/decks/RestoreDeck01');
   expect(posts).toEqual([restorePath]);
 });
+
+test('Trash_WhenAnOlderServerLeavesOutDecksInside_ShouldShowEachDeckAlone', async ({
+  mount,
+  page,
+}) => {
+  const decks = trash.decks.map((deck) => ({ ...deck, decksInside: undefined }));
+  await stubApi(page, { '/api/decks/trash': { json: { decks } } });
+  await mount(subject(), at);
+
+  await expect(page.getByTestId('deleted-deck-row')).toHaveCount(2);
+  await expect(page.getByTestId('deck-restore').first()).toHaveText('Restore');
+});

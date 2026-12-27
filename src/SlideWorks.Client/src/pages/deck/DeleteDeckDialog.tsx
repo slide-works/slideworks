@@ -58,7 +58,8 @@ export function DeleteDeckDialog({
   const titleId = useId();
   const descriptionId = useId();
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // Why the last delete failed. A refusal about the list gives way to the words for the list now shown.
+  const [error, setError] = useState<{ text: string; aboutList: boolean } | null>(null);
   // The list the server refused, and whether it is being read again.
   const [refused, setRefused] = useState<{ source: object; reading: boolean } | null>(null);
   const retry = useRef<HTMLButtonElement>(null);
@@ -67,8 +68,8 @@ export function DeleteDeckDialog({
     .map((deck) => deck.id)
     .sort()
     .join();
-  const [seen, setSeen] = useState({ listed, changes: 0, armed: true });
-  const errorMessage = useRef<HTMLParagraphElement>(null);
+  const [seen, setSeen] = useState({ listed, changes: 0, armed: true, noted: false });
+  const errorMessage = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   const submitting = useRef(false);
@@ -89,8 +90,7 @@ export function DeleteDeckDialog({
 
   // Once a delete is out the server judges what was sent, so a change is looked for when it has answered.
   if (!pending && seen.listed !== listed) {
-    setSeen({ listed, changes: seen.changes + 1, armed: false });
-    setError(changedWords(inside.length));
+    setSeen({ listed, changes: seen.changes + 1, armed: false, noted: true });
   }
   const arming = !seen.armed || seen.listed !== listed;
 
@@ -104,7 +104,10 @@ export function DeleteDeckDialog({
 
   // A delete that is out takes the deck from the list itself.
   const missing = gone && !pending;
-  const message = missing ? 'Deck not found' : error;
+  const changed = seen.noted ? changedWords(inside.length) : null;
+  const reason = error && !(error.aboutList && changed) ? error.text : null;
+  const lines = missing ? ['Deck not found'] : [reason, changed].filter((line) => line !== null);
+  const message = lines.join(' ') || null;
 
   useEffect(() => {
     if (message !== null) errorMessage.current?.focus();
@@ -138,6 +141,7 @@ export function DeleteDeckDialog({
     setPending(true);
     setError(null);
     setRefused(null);
+    setSeen((was) => ({ ...was, noted: false }));
     try {
       await api.del<void>(`/api/decks/${encodeURIComponent(id)}`, {
         body: { confirmed: true, ...(count > 0 && { inside: inside.map((deck) => deck.id) }) },
@@ -146,12 +150,15 @@ export function DeleteDeckDialog({
       if (!mounted.current) return;
       submitting.current = false;
       setPending(false);
-      setError(
-        failure instanceof ApiError
-          ? (failure.detail ?? failure.message)
-          : "Couldn't delete this deck. Check your connection and try again.",
-      );
-      if (failure instanceof ApiError && failure.code === 'decksInsideChanged') {
+      const aboutList = failure instanceof ApiError && failure.code === 'decksInsideChanged';
+      setError({
+        text:
+          failure instanceof ApiError
+            ? (failure.detail ?? failure.message)
+            : "Couldn't delete this deck. Check your connection and try again.",
+        aboutList,
+      });
+      if (aboutList) {
         await readAgain(source);
       }
       return;
@@ -198,9 +205,18 @@ export function DeleteDeckDialog({
           />
         )}
         {message !== null && (
-          <p ref={errorMessage} role="alert" tabIndex={-1} className="text-meta text-bad">
-            {message}
-          </p>
+          // A new element for each change, so that the same words are announced again.
+          <div
+            key={seen.changes}
+            ref={errorMessage}
+            role="alert"
+            tabIndex={-1}
+            className="grid gap-2 text-meta text-bad"
+          >
+            {lines.map((line) => (
+              <p key={line}>{line}</p>
+            ))}
+          </div>
         )}
         {unread && (
           <div className="flex flex-wrap items-center justify-between gap-2">

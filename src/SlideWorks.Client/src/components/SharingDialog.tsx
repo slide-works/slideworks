@@ -30,7 +30,13 @@ function OpenSharingDialog({ deckId, onClose, onSaved }: Omit<SharingDialogProps
   useEffect(() => {
     let active = true;
     api.get<SharingView>(`/api/decks/${encodeURIComponent(deckId)}/sharing`).then(
-      (view) => active && setLoad({ kind: 'loaded', view }),
+      // During a rolling upgrade a server without parents can answer: the deck is in no family.
+      (view) =>
+        active &&
+        setLoad({
+          kind: 'loaded',
+          view: { ...view, decksInside: view.decksInside ?? 0, inside: view.inside ?? null },
+        }),
       (error: unknown) =>
         active &&
         setLoad({
