@@ -43,6 +43,12 @@ public static class McpWireCases
         ["move_slide"] = Plain(c => Json(new { deck = c.Deck, slide = 1, to = 2 })),
         ["delete_slide"] = Plain(c => Json(new { deck = c.Deck, slide = 1 })),
         ["set_notes"] = Plain(c => Json(new { deck = c.Deck, notes = new[] { new { slide = 1, text = "Open with the story." } } })),
+        ["set_parent"] = Plain(async c =>
+        {
+            var parent = await c.SetUpAsync("create_deck", new { title = "Parent on the wire" });
+            var made = await c.SetUpAsync("create_deck", new { title = "Inside on the wire" });
+            return Json(new { deck = made.GetProperty("deck").GetString(), parent = parent.GetProperty("deck").GetString() });
+        }),
         ["set_parts"] = Plain(c => Json(new { deck = c.Deck, parts = new[] { "Open", "Close" } })),
         ["set_title"] = Plain(c => Json(new { deck = c.Deck, title = "Renamed" })),
         ["validate_slide"] = Plain(c => $$"""{"deck":"{{c.Deck}}","layout":"quote","slots":{{QUOTE}},"surface":"dark"}"""),
