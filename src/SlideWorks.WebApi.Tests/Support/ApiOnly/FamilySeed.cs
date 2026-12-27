@@ -16,6 +16,8 @@ public static class FamilySeed
     public static Task PutInsideAsync(WebApplicationFactory<ApiMarker> factory, string deckId, string parentId)
         => WriteAsync(factory, async (db, _) =>
         {
+            // ParentId has no foreign key, so this is what stops a wrong id from seeding a family that isn't one.
+            await DeckAsync(db, parentId);
             (await DeckAsync(db, deckId)).ParentId = parentId;
             return 0;
         });

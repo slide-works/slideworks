@@ -62,6 +62,16 @@ public class DeckGroupTablesTests : ApiTestFixture
     }
 
     [Test]
+    public async Task PutInside_WhenTheParentIsUnknown_ShouldThrowAndWriteNothing()
+    {
+        var deck = await SharingApi.CreateDeckAsync(Client, "Part one");
+
+        await Should.ThrowAsync<InvalidOperationException>(() => FamilySeed.PutInsideAsync(Factory, deck, DeckIds.New()));
+
+        (await ParentOfAsync(deck)).ShouldBeNull();
+    }
+
+    [Test]
     public async Task TakeOut_WhenTheDeckIsInNoParent_ShouldLeaveItAsItIs()
     {
         var deck = await SharingApi.CreateDeckAsync(Client, "On its own");
