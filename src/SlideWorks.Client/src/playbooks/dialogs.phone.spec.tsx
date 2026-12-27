@@ -215,6 +215,9 @@ for (const [size, phone, large] of SIZES) {
       const search = dialog.getByTestId(PICKER_TEST_IDS.search);
       // By keyboard: focus scrolls the row clear of the search box and the foot, which a click's own scroll does not.
       const choice = dialog.getByTestId(PICKER_TEST_IDS.row('pg_9')).getByRole('radio');
+      // The rows reflow when the web font arrives, which can move a row that already has the focus under the search box.
+      await expect(choice).toBeVisible();
+      await fontsLoaded(page);
       await choice.focus();
       await expectUncovered(choice);
       await page.keyboard.press('Space');
