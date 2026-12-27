@@ -268,15 +268,13 @@ test('keeps what is left in view while the card scrolls', async ({ mount, page }
   await expect(values(page)).toHaveCount(8);
   await page.evaluate(() => document.fonts.ready);
   const top = () => left(page).evaluate((el) => el.getBoundingClientRect().top);
-  const scroll = page.getByTestId(CARD.scroll);
 
+  // On a phone the page scrolls the card.
   await more(page, 4).focus();
-  await expect.poll(() => scroll.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
 
   await expect(left(page)).toBeInViewport({ ratio: 1 });
-  expect(await top()).toBeGreaterThanOrEqual(
-    await scroll.evaluate((el) => el.getBoundingClientRect().top),
-  );
+  expect(await top()).toBeGreaterThanOrEqual(0);
   // A button reached backwards stops below it, not under it.
   await fewer(page, 2).focus();
   const under = await fewer(page, 2).evaluate((el) => el.getBoundingClientRect().top);
@@ -380,7 +378,7 @@ const allLeft = {
 };
 
 for (const lang of ['en', 'de', 'fr'] as const) {
-  test(`covers at most a quarter of the card with what is left, at 200% in ${lang}`, async ({
+  test(`covers at most a quarter of the screen with what is left, at 200% in ${lang}`, async ({
     mount,
     page,
   }) => {
@@ -390,9 +388,8 @@ for (const lang of ['en', 'de', 'fr'] as const) {
     const header = await page
       .getByTestId(IDS.bar)
       .evaluate((bar) => (bar.parentElement!.parentElement as HTMLElement).offsetHeight);
-    const scroll = await page.getByTestId(CARD.scroll).evaluate((el) => el.clientHeight);
     expect(header).toBeGreaterThan(0);
-    expect(header / scroll).toBeLessThanOrEqual(0.25);
+    expect(header / page.viewportSize()!.height).toBeLessThanOrEqual(0.25);
   });
 }
 

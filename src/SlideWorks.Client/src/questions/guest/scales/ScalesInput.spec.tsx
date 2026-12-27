@@ -251,12 +251,12 @@ test('lets the end labels scroll away with text at 200 % on 320 px', async ({ mo
   await page.setViewportSize({ width: 320, height: 640 });
   await guestPage(page, mount, viewOf(hard()));
   await largeText(page);
-  const scroller = id(page, CARD.scroll);
-  const top = (await box(scroller)).y;
+  // On a phone the page scrolls the card: past the labels and 200 px on.
+  const at = (await box(id(page, IDS.ends))).y;
 
-  await scroller.evaluate((el) => (el.scrollTop = el.scrollHeight / 2));
+  await page.evaluate((by) => window.scrollBy(0, by), at + 200);
 
-  expect((await box(id(page, IDS.ends))).y).toBeLessThan(top - 100);
+  expect((await box(id(page, IDS.ends))).y).toBeLessThan(-100);
 });
 
 test('tells a screen reader what the ends mean, when they have names', async ({ mount, page }) => {
@@ -420,16 +420,14 @@ test('keeps the end labels in view and clear of a button focused beneath them', 
   page,
 }) => {
   await guestPage(page, mount, viewOf(hard()));
-  const scroller = id(page, CARD.scroll);
-  const top = (await box(scroller)).y;
-  // Scrolls until a button sits at the very top of what scrolls, under the labels, then Tabs back to it.
+  // Scrolls the page until a button sits at the very top of the screen, under the labels, then Tabs back to it.
   for (const statement of [5, 2]) {
-    const above = (await box(score(page, statement, 1))).y - top;
-    await scroller.evaluate((el, by) => (el.scrollTop += by), above);
+    const above = (await box(score(page, statement, 1))).y;
+    await page.evaluate((by) => window.scrollBy(0, by), above);
     await score(page, statement + 1, 1).evaluate((el) =>
       (el as HTMLElement).focus({ preventScroll: true }),
     );
-    expect(Math.round((await box(id(page, IDS.ends))).y)).toBe(Math.round(top));
+    expect(Math.round((await box(id(page, IDS.ends))).y)).toBe(0);
 
     await page.keyboard.press('Shift+Tab');
 

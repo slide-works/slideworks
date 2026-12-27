@@ -348,9 +348,10 @@ test('stays on the idea when a touch is cancelled', async ({ mount, page }) => {
 test('scrolls the card from a label and places nothing', async ({ mount, page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await guestPage(page, mount, choosing);
-  const scroll = id(page, CARD.scroll);
+  // On a phone the page scrolls the card.
+  const scrollY = () => page.evaluate(() => window.scrollY);
   await id(page, IDS.bottom).scrollIntoViewIfNeeded();
-  const before = await scroll.evaluate((el) => el.scrollTop);
+  const before = await scrollY();
   const label = (await id(page, IDS.bottom).boundingBox())!;
   const [x, y] = [label.x + label.width / 2, label.y + label.height / 2];
 
@@ -359,7 +360,7 @@ test('scrolls the card from a label and places nothing', async ({ mount, page })
   for (let step = 1; step <= 10; step++) await send('touchMove', [x, y - step * 12]);
   await send('touchEnd');
 
-  await expect.poll(() => scroll.evaluate((el) => el.scrollTop)).toBeGreaterThan(before);
+  await expect.poll(scrollY).toBeGreaterThan(before);
   await expect(marks(page)).toHaveCount(0);
 });
 
@@ -467,12 +468,13 @@ for (const [width, height] of [
     await page.setViewportSize({ width, height });
     await guestPage(page, mount, choosing);
     await page.evaluate(() => document.fonts.ready);
-    // The pad's lower edge at the card's.
-    await id(page, CARD.scroll).evaluate((card, surface) => {
-      card.scrollIntoView({ block: 'end' });
-      const pad = card.querySelector(surface)!;
-      card.scrollTop += pad.getBoundingClientRect().bottom - card.getBoundingClientRect().bottom;
-    }, `[data-testid="${PAD.surface}"]`);
+    // The pad's lower edge just clear of the pinned reactions and tabs.
+    const clear = await id(page, PAD.surface).evaluate((pad) => {
+      const root = getComputedStyle(document.documentElement);
+      const bottom = window.innerHeight - parseFloat(root.scrollPaddingBottom);
+      window.scrollBy(0, pad.getBoundingClientRect().bottom - bottom);
+      return bottom;
+    });
     const rect = async (testId: string) => (await id(page, testId).boundingBox())!;
     const before = await rect(PAD.surface);
 
@@ -482,15 +484,11 @@ for (const [width, height] of [
     await expect(id(page, IDS.idea)).toBeInViewport({ ratio: 1 });
     await expect(id(page, IDS.count)).toBeInViewport({ ratio: 1 });
     await expect(id(page, PAD.surface)).toBeInViewport({ ratio: 0.99 });
-    const [card, words, pad] = [
-      await rect(CARD.scroll),
-      await rect(IDS.words),
-      await rect(PAD.surface),
-    ];
+    const [words, pad] = [await rect(IDS.words), await rect(PAD.surface)];
     expect(pad).toEqual(before);
-    expect(words.y).toBeGreaterThanOrEqual(card.y - 0.5);
+    expect(words.y).toBeGreaterThanOrEqual(-0.5);
     expect(words.y + words.height).toBeLessThanOrEqual(pad.y + 0.5);
-    expect(pad.y + pad.height).toBeLessThanOrEqual(card.y + card.height + 0.5);
+    expect(pad.y + pad.height).toBeLessThanOrEqual(clear + 0.5);
     // Narrower where the card is short, and never too small for a thumb.
     expect(pad.width).toBeGreaterThanOrEqual(176);
     expect(pad.width).toBeLessThanOrEqual(240);
@@ -500,15 +498,16 @@ for (const [width, height] of [
 test('draws the words over the marks they stick above', async ({ mount, page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await guestPage(page, mount, choosing);
+  // Room under the page, so that it scrolls a mark up to the top of the screen.
+  await page.addStyleTag({ content: 'body { padding-bottom: 100vh }' });
   await tap(page, 0.5, 0.99);
   await expect(marks(page)).toHaveCount(1);
   await id(page, IDS.previous).click();
   // The mark at the pad's top edge, half under the words.
-  await id(page, CARD.scroll).evaluate((card, mark) => {
-    card.scrollIntoView({ block: 'end' });
-    const at = card.querySelector(mark)!.getBoundingClientRect();
-    card.scrollTop += at.y + at.height / 2 - card.getBoundingClientRect().y - 20;
-  }, `[data-testid="${IDS.mark}"]`);
+  await marks(page).evaluate((mark) => {
+    const at = mark.getBoundingClientRect();
+    window.scrollBy(0, at.y + at.height / 2 - 20);
+  });
   const words = (await id(page, IDS.words).boundingBox())!;
   const mark = (await marks(page).boundingBox())!;
   expect(mark.y).toBeLessThan(words.y + words.height);

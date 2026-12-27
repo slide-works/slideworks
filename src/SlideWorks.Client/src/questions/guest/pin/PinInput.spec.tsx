@@ -527,23 +527,20 @@ for (const [width, height] of [
     }) => {
       await page.setViewportSize({ width, height });
       await guestPage(page, mount, choosing, { picture });
-      // The picture's lower edge at the card's.
-      await id(page, CARD.scroll).evaluate((card, surface) => {
-        card.scrollIntoView({ block: 'end' });
-        const pad = card.querySelector(surface)!;
-        card.scrollTop += pad.getBoundingClientRect().bottom - card.getBoundingClientRect().bottom;
-      }, `[data-testid="${PAD.surface}"]`);
+      // The picture's lower edge just clear of the pinned reactions and tabs.
+      const clear = await id(page, PAD.surface).evaluate((pad) => {
+        const root = getComputedStyle(document.documentElement);
+        const bottom = window.innerHeight - parseFloat(root.scrollPaddingBottom);
+        window.scrollBy(0, pad.getBoundingClientRect().bottom - bottom);
+        return bottom;
+      });
 
       await expect(id(page, IDS.hint)).toBeInViewport({ ratio: 1 });
       await expect(id(page, PAD.box)).toBeInViewport({ ratio: 0.99 });
-      const [card, hint, box] = [
-        await rect(page, CARD.scroll),
-        await rect(page, IDS.hint),
-        await rect(page, PAD.box),
-      ];
-      expect(hint.y).toBeGreaterThanOrEqual(card.y - 0.5);
+      const [hint, box] = [await rect(page, IDS.hint), await rect(page, PAD.box)];
+      expect(hint.y).toBeGreaterThanOrEqual(-0.5);
       expect(hint.y + hint.height).toBeLessThanOrEqual(box.y);
-      expect(box.y + box.height).toBeLessThanOrEqual(card.y + card.height + 0.5);
+      expect(box.y + box.height).toBeLessThanOrEqual(clear + 0.5);
     });
   }
 }
