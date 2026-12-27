@@ -198,6 +198,16 @@ test('DeckPage_WhenTheListCantBeReadAgain_ShouldKeepTheDialogUntilARetryShowsIt'
   await expect(dialog.getByRole('listitem')).toHaveText(['Old']);
   await expect(page.getByTestId('deck-error')).toHaveCount(0);
 
+  // Another change while Try again shows, and its read fails too.
+  const failures = failed;
+  const answered = page.waitForResponse(`**${deckPath}`);
+  hub.push({ type: 'deckChanged', deckId: deckPage.id });
+  await answered;
+  await settle(page);
+  expect(failed).toBeGreaterThan(failures);
+  await expect(retry).toBeVisible();
+  await expect(page.getByTestId('deck-error')).toHaveCount(0);
+
   down = false;
   await retry.click();
 
@@ -208,4 +218,36 @@ test('DeckPage_WhenTheListCantBeReadAgain_ShouldKeepTheDialogUntilARetryShowsIt'
     { confirmed: true, inside: ['Old'] },
     { confirmed: true, inside: ['Old', 'Newer'] },
   ]);
+});
+
+test('DeckPage_WhenTheDeleteDialogClosesUnread_ShouldShowALaterFailedRead', async ({
+  mount,
+  page,
+}) => {
+  const hub = await stubDeckHub(page);
+  let down = false;
+  await stubApi(page, { '/api/me': { json: me }, '/api/looks': { json: looks } });
+  await page.route(`**${deckPath}`, async (route) => {
+    if (route.request().method() === 'DELETE') {
+      down = true;
+      return route.fulfill({
+        status: 409,
+        json: { error: 'decksInsideChanged', message: 'Look at the list and confirm again.' },
+      });
+    }
+    return down
+      ? route.fulfill({ status: 500, json: { error: 'The deck can’t be read.' } })
+      : route.fulfill({ json: deckPage });
+  });
+  await mount(<AppRoutes />, { hooksConfig: { route: `/decks/${deckPage.id}` } });
+  await expect.poll(() => hub.joined).toContain(deckPage.id);
+  await page.getByTestId('deck-delete').click();
+  await page.getByTestId('deck-delete-confirm').click();
+  await expect(page.getByTestId('deck-delete-dialog')).toContainText("Couldn't read the list");
+
+  await page.getByTestId('deck-delete-cancel').click();
+  await expect(page.getByTestId('deck-title')).toBeVisible();
+  hub.push({ type: 'deckChanged', deckId: deckPage.id });
+
+  await expect(page.getByTestId('deck-error')).toHaveText('The deck can’t be read.');
 });

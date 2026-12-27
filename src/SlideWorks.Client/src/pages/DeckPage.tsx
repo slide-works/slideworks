@@ -62,8 +62,8 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
   // A read overtaken by another settles when that one does.
   const latest = useRef(0);
   const newest = useRef({ seq: 0, settled: Promise.resolve() });
-  // The deck whose delete dialog is reading its list again: a read of it that fails then leaves it shown, and the dialog
-  // with it. A deck that is gone still says so.
+  // The deck whose delete dialog asked for its list again. Until a read of it works or the dialog closes, one that fails
+  // leaves it shown, and the dialog with it. A deck that is gone still says so.
   const keepShown = useRef<string | null>(null);
 
   const read = useCallback(() => {
@@ -72,7 +72,10 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
       if (seq === latest.current) setResult({ id, load: next });
     };
     const answered = api.get<DeckPageView>(`/api/decks/${encodeURIComponent(id)}`).then(
-      (view) => show({ kind: 'loaded', view }),
+      (view) => {
+        if (seq === latest.current) keepShown.current = null;
+        show({ kind: 'loaded', view });
+      },
       (error: unknown) => {
         if (error instanceof ApiError && error.status === 404) show({ kind: 'notFound' });
         else if (keepShown.current !== id)
@@ -89,11 +92,13 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
     return settled;
   }, [id]);
 
-  const readForDelete = useCallback(async () => {
+  const readForDelete = useCallback(() => {
     keepShown.current = id;
-    await read();
-    keepShown.current = null;
+    return read();
   }, [id, read]);
+  const onDeleteClosed = useCallback(() => {
+    keepShown.current = null;
+  }, []);
 
   const reReadOnJoin = useReReadOnJoin(read, latest);
 
@@ -224,6 +229,7 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
         onShare={() => setSharing(true)}
         onDeleted={onDeleted}
         reread={readForDelete}
+        onDeleteClosed={onDeleteClosed}
         onTalkLengthSaved={() => void read()}
       />
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_18rem]">

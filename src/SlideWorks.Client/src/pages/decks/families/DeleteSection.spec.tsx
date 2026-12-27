@@ -2,7 +2,8 @@ import { test, expect } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
 import type { DeckRow, DecksLibraryView } from '../../../api/types';
 import { decksLibrary } from '../../../test-support/fixtures/screens';
-import { gate } from '../../../test-support/gate';
+import { gate, settle } from '../../../test-support/gate';
+import { callProp } from '../../../test-support/slotProbe';
 import { DECK, changedLibrary, stubLibrary } from '../../../test-support/stubLibrary';
 import { DecksPage } from '../../DecksPage';
 
@@ -249,4 +250,54 @@ test('a list that can’t be read again keeps Delete off until Try again brings 
     { confirmed: true, inside: ['Inside0'] },
     { confirmed: true, inside: ['Inside0', 'Inside1'] },
   ]);
+});
+
+test('a deck gone from the list says so, and Cancel goes to the search box', async ({
+  mount,
+  page,
+}) => {
+  const library = await stubLibrary(page, withInside(1));
+  await page.route(`**/api/decks/${DECK.review}`, (request) => {
+    const view = withInside(0);
+    library.view = { ...view, decks: view.decks.filter((row) => row.id !== DECK.review) };
+    return request.fulfill({
+      status: 409,
+      json: { error: 'decksInsideChanged', message: 'Look at the list and confirm again.' },
+    });
+  });
+  await mount(<DecksPage />, route);
+  await openDialog(page);
+
+  await confirm(page).click();
+
+  await expect(dialog(page).getByRole('alert')).toHaveText('Deck not found');
+  await expect(dialog(page).getByRole('alert')).toBeFocused();
+  await expect(confirm(page)).toBeDisabled();
+  await page.getByTestId('deck-delete-cancel').click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(page.getByTestId('decks-search')).toBeFocused();
+});
+
+test('a list read while the delete is out doesn’t say the deck is missing', async ({
+  mount,
+  page,
+}) => {
+  const { library, sent, release } = await open(mount, page);
+  await openDialog(page);
+  await confirm(page).click();
+  try {
+    await expect.poll(() => sent.length).toBe(1);
+    library.view = {
+      ...decksLibrary,
+      decks: decksLibrary.decks.filter((row) => row.id !== DECK.review),
+    };
+    await callProp(page, { name: 'DeleteHost' }, 'reload');
+    await expect.poll(() => library.reads).toBe(2);
+    await settle(page);
+    await expect(confirm(page)).toHaveText('Deleting…');
+    await expect(dialog(page)).not.toContainText('Deck not found');
+  } finally {
+    release();
+  }
+  await expect(dialog(page)).toHaveCount(0);
 });

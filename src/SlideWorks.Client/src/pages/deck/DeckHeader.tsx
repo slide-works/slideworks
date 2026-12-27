@@ -12,6 +12,7 @@ type DeckHeaderProps = {
   onShare(): void;
   onDeleted(): void;
   reread(): Promise<void>;
+  onDeleteClosed(): void;
   onTalkLengthSaved(): void;
 };
 
@@ -22,6 +23,7 @@ export function DeckHeader({
   onShare,
   onDeleted,
   reread,
+  onDeleteClosed,
   onTalkLengthSaved,
 }: DeckHeaderProps) {
   const count = view.slides.length;
@@ -72,6 +74,7 @@ export function DeckHeader({
             source={view}
             reread={reread}
             onDeleted={onDeleted}
+            onClosed={onDeleteClosed}
           />
         )}
         {view.canEdit && (

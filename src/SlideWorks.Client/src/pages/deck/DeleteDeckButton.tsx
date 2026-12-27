@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { DeckInsideRow } from '../../api/types';
 import { DeleteDeckDialog } from './DeleteDeckDialog';
 
@@ -10,6 +10,8 @@ type DeleteDeckButtonProps = {
   source: object;
   reread(): Promise<void>;
   onDeleted(): void;
+  // The dialog closed, or went with the button.
+  onClosed?(): void;
 };
 
 export function DeleteDeckButton({
@@ -19,8 +21,11 @@ export function DeleteDeckButton({
   source,
   reread,
   onDeleted,
+  onClosed,
 }: DeleteDeckButtonProps) {
   const [open, setOpen] = useState(false);
+
+  useEffect(() => (open ? onClosed : undefined), [open, onClosed]);
 
   return (
     <>

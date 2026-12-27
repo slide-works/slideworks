@@ -11,6 +11,8 @@ type DeleteDeckDialogProps = {
   others: number;
   // What the list came from. It is another object only once a new answer is shown.
   source: object;
+  // The deck is no longer in the list, so there is nothing to delete.
+  gone?: boolean;
   // Reads the list again; resolves once the read is over, whether or not it worked.
   reread(): Promise<void>;
   onDeleted(): void;
@@ -38,6 +40,7 @@ export function DeleteDeckDialog({
   inside,
   others,
   source,
+  gone = false,
   reread,
   onDeleted,
   onClose,
@@ -68,9 +71,13 @@ export function DeleteDeckDialog({
     cancel.current?.focus();
   }, []);
 
+  // A delete that is out takes the deck from the list itself.
+  const missing = gone && !pending;
+  const message = missing ? 'Deck not found' : error;
+
   useEffect(() => {
-    if (error !== null) errorMessage.current?.focus();
-  }, [error]);
+    if (message !== null) errorMessage.current?.focus();
+  }, [message]);
 
   // Nothing to confirm until the read is over and has brought a new list.
   const stale = refused !== null && (refused.reading || refused.source === source);
@@ -159,9 +166,9 @@ export function DeleteDeckDialog({
             titles={inside.map((deck) => deck.title)}
           />
         )}
-        {error !== null && (
+        {message !== null && (
           <p ref={errorMessage} role="alert" tabIndex={-1} className="text-meta text-bad">
-            {error}
+            {message}
           </p>
         )}
         {unread && (
@@ -203,7 +210,7 @@ export function DeleteDeckDialog({
                 ? `Delete deck "${title}"`
                 : `${confirmText}: "${title}" and the decks inside it`
             }
-            disabled={pending || stale}
+            disabled={pending || stale || missing}
             onClick={remove}
           >
             {pending ? 'Deleting…' : confirmText}
