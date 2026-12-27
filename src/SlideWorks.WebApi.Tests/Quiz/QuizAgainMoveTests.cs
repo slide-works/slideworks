@@ -18,7 +18,7 @@ namespace SlideWorks.WebApi.Tests.Quiz;
 
 // Play again moves the presentation from the winners to the quiz's start (C7), through the route, the hub, the real registry
 // and the arrival rule. The deck is a quote (slide 1), the quiz (slide 2, QuizRowSeed.SLOTS: steps 5 to 8 are the winners)
-// and a quote (slide 3).
+// and a quote (slide 3), given as many steps as the quiz so that a step number alone doesn't say it is the winners.
 [TestFixture]
 [CancelAfter(60000)]
 public class QuizAgainMoveTests : ApiTestFixture
@@ -69,8 +69,9 @@ public class QuizAgainMoveTests : ApiTestFixture
         (await RoundsAsync(deck)).ShouldBe(0);
     }
 
-    // The presenter moves on after the new run is committed and before the presentation is moved.
-    [TestCase(AFTER, 0)]
+    // The presenter moves on after the new run is committed and before the presentation is moved. On the slide after, to a
+    // step number that is a winners step of the quiz.
+    [TestCase(AFTER, WINNERS)]
     [TestCase(QUIZ, 4)]
     public async Task Again_WhenThePresenterMovedSince_ShouldLeaveThemThere(int slide, int step)
     {
@@ -223,7 +224,8 @@ public class QuizAgainMoveTests : ApiTestFixture
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var slideId = await db.Slides.Where(s => s.DeckId == deck && s.Position == QUIZ - 1).Select(s => s.Id).SingleAsync();
         await new QuizRowSeed(services).QuizAsync(slideId);
-        await db.Slides.Where(s => s.Id == slideId).ExecuteUpdateAsync(set => set.SetProperty(s => s.Steps, LAST_STEP));
+        await db.Slides.Where(s => s.DeckId == deck && (s.Position == QUIZ - 1 || s.Position == AFTER - 1))
+            .ExecuteUpdateAsync(set => set.SetProperty(s => s.Steps, LAST_STEP));
         return deck;
     }
 
