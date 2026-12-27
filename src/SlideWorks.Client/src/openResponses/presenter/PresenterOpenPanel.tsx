@@ -1,6 +1,7 @@
 import { usePresenterOpenKeys } from '../../presentation/presenter/usePresenterKeys';
 import type { OpenResponseControlView, OpenResponsePhase } from '../types';
 import { TimeLeft } from '../../time/presenter/TimeLeft';
+import { usePresenterTablet } from '../../presentation/presenter/presenterLayout';
 import { PRESENTER_CLOCK_TEST_IDS } from '../../time/testIds';
 import { OPEN_PRESENTER_IDS as IDS } from './testIds';
 import { useKeptFocus } from './useKeptFocus';
@@ -53,6 +54,7 @@ export function PresenterOpenPanel({ deckId, overlayOpen = false }: Props) {
   const value = useOpenResponsePanel(deckId);
   const { control, error } = value;
   const { root, busy, run } = useKeptFocus(control?.phase);
+  const tablet = usePresenterTablet() !== null;
 
   const used = () =>
     document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -142,7 +144,7 @@ export function PresenterOpenPanel({ deckId, overlayOpen = false }: Props) {
                     data-testid={entry.hidden ? IDS.restore(entry.number) : IDS.hide(entry.number)}
                     aria-label={entry.hidden ? `Restore ${entry.text}` : `Hide ${entry.text}`}
                     aria-disabled={busy || undefined}
-                    className={`${BUTTON} bg-white/10 text-[#e2e8f0]`}
+                    className={`${BUTTON} bg-white/10 text-[#e2e8f0] pointer-coarse:scroll-mb-20`}
                     onClick={(event) =>
                       void run(
                         () =>
@@ -156,72 +158,86 @@ export function PresenterOpenPanel({ deckId, overlayOpen = false }: Props) {
                 </li>
               ))}
             </ul>
-            <div className="flex flex-wrap gap-2">
-              {control.phase === 'draft' && (
-                <button
-                  type="button"
-                  data-testid={IDS.open}
-                  aria-label={`Open ${name}`}
-                  aria-disabled={busy || undefined}
-                  className={`${BUTTON} bg-[#2f5bea] text-white`}
-                  onClick={(event) => void run(() => value.open(), event.currentTarget)}
-                >
-                  Open
-                </button>
-              )}
-              {control.phase === 'open' && (
-                <button
-                  type="button"
-                  data-testid={IDS.close}
-                  aria-label={`Close ${name}`}
-                  aria-disabled={busy || undefined}
-                  className={`${BUTTON} bg-[#4a1d24] text-[#fecaca]`}
-                  onClick={(event) => void run(() => value.close(), event.currentTarget)}
-                >
-                  Close
-                </button>
-              )}
-              {control.phase === 'open' && control.clock && (
-                <button
-                  type="button"
-                  data-testid={PRESENTER_CLOCK_TEST_IDS.add}
-                  aria-label={`Add 10 seconds: ${name}`}
-                  aria-disabled={busy || undefined}
-                  className={`${BUTTON} bg-white/10 text-[#e2e8f0]`}
-                  onClick={(event) => void run(() => value.addTime(), event.currentTarget)}
-                >
-                  Add 10 seconds
-                </button>
-              )}
-              {control.phase === 'closed' && (
-                <button
-                  type="button"
-                  data-testid={IDS.newRound}
-                  aria-label={`New round: ${name}`}
-                  aria-disabled={busy || undefined}
-                  className={`${BUTTON} bg-white/10 text-[#e2e8f0]`}
-                  onClick={(event) => void run(() => value.newRound(), event.currentTarget)}
-                >
-                  New round
-                </button>
-              )}
-            </div>
-            <p className="text-[11px] text-[#94a3b8] pointer-coarse:hidden">
-              <kbd className="rounded border border-[#334155] px-1 font-mono">P</kbd> open or close
-              · <kbd className="rounded border border-[#334155] px-1 font-mono">H</kbd> hide the
-              focused entry
-            </p>
           </>
         )}
-        {error !== null && (
-          <p
-            data-testid={IDS.error}
-            role="alert"
-            className="rounded-md bg-[#c0362c]/25 px-3 py-2 text-sm text-[#fca5a5]"
-          >
-            {error}
-          </p>
-        )}
+        {/* On a tablet the panel is low and scrolls: what runs the round stays at its foot. With a mouse the wrapper
+            takes no part in the layout. */}
+        <div
+          className={
+            tablet
+              ? 'sticky bottom-0 -mx-4 grid gap-2 border-t border-[#1f2937] bg-[#111827] px-4 py-2'
+              : 'contents'
+          }
+        >
+          {control !== null && (
+            <>
+              <div className="flex flex-wrap gap-2">
+                {control.phase === 'draft' && (
+                  <button
+                    type="button"
+                    data-testid={IDS.open}
+                    aria-label={`Open ${name}`}
+                    aria-disabled={busy || undefined}
+                    className={`${BUTTON} bg-[#2f5bea] text-white`}
+                    onClick={(event) => void run(() => value.open(), event.currentTarget)}
+                  >
+                    Open
+                  </button>
+                )}
+                {control.phase === 'open' && (
+                  <button
+                    type="button"
+                    data-testid={IDS.close}
+                    aria-label={`Close ${name}`}
+                    aria-disabled={busy || undefined}
+                    className={`${BUTTON} bg-[#4a1d24] text-[#fecaca]`}
+                    onClick={(event) => void run(() => value.close(), event.currentTarget)}
+                  >
+                    Close
+                  </button>
+                )}
+                {control.phase === 'open' && control.clock && (
+                  <button
+                    type="button"
+                    data-testid={PRESENTER_CLOCK_TEST_IDS.add}
+                    aria-label={`Add 10 seconds: ${name}`}
+                    aria-disabled={busy || undefined}
+                    className={`${BUTTON} bg-white/10 text-[#e2e8f0]`}
+                    onClick={(event) => void run(() => value.addTime(), event.currentTarget)}
+                  >
+                    Add 10 seconds
+                  </button>
+                )}
+                {control.phase === 'closed' && (
+                  <button
+                    type="button"
+                    data-testid={IDS.newRound}
+                    aria-label={`New round: ${name}`}
+                    aria-disabled={busy || undefined}
+                    className={`${BUTTON} bg-white/10 text-[#e2e8f0]`}
+                    onClick={(event) => void run(() => value.newRound(), event.currentTarget)}
+                  >
+                    New round
+                  </button>
+                )}
+              </div>
+              <p className="text-[11px] text-[#94a3b8] pointer-coarse:hidden">
+                <kbd className="rounded border border-[#334155] px-1 font-mono">P</kbd> open or
+                close · <kbd className="rounded border border-[#334155] px-1 font-mono">H</kbd> hide
+                the focused entry
+              </p>
+            </>
+          )}
+          {error !== null && (
+            <p
+              data-testid={IDS.error}
+              role="alert"
+              className="rounded-md bg-[#c0362c]/25 px-3 py-2 text-sm text-[#fca5a5]"
+            >
+              {error}
+            </p>
+          )}
+        </div>
       </div>
     </section>
   );

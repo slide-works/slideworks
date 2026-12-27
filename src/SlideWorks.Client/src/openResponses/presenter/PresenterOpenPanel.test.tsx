@@ -160,6 +160,12 @@ let host: HTMLDivElement;
 let page: FetchPage;
 
 beforeEach(() => {
+  // jsdom has no matchMedia: the panel asks it whether this is a tablet, and here it is not.
+  vi.stubGlobal('matchMedia', () => ({
+    matches: false,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
   page = installFetchPage();
   host = document.createElement('div');
   document.body.appendChild(host);
@@ -170,6 +176,7 @@ afterEach(async () => {
   await act(() => root.unmount());
   host.remove();
   page.restore();
+  vi.unstubAllGlobals();
 });
 
 function PollKeys({ onToggle }: { onToggle: () => void }) {
