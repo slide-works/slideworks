@@ -663,6 +663,96 @@ for (const [name, round, errors] of [
   });
 }
 
+for (const [card, path, view, stored, Card] of [
+  ['WordCard', 'words', wordsView([]), wordsView(['Ready']), WordCard],
+  ['OpenAnswerCard', 'answer', textView(''), textView('Ready'), OpenAnswerCard],
+] as const) {
+  const element = (status: 'live' | 'reconnecting') => (
+    <Card code="482913" slide={3} status={status} />
+  );
+  const entry = view.kind === 'word-cloud' ? IDS.mineEntry : IDS.mine;
+
+  // Drops the connection and brings it back, with read as the answer to the card's next GETs.
+  async function reconnect(
+    page: Page,
+    card: Awaited<ReturnType<Mount>>,
+    read: () => Reply | { json: GuestResponseView },
+  ) {
+    await card.update(element('reconnecting'));
+    await page.route(joinRoute('slides/3/response'), (route) => route.fulfill(read()));
+    const answered = page.waitForResponse(joinRoute('slides/3/response'));
+    await card.update(element('live'));
+    await painted(page, answered);
+  }
+
+  async function send(page: Page) {
+    await page.getByTestId(IDS.input).first().fill('Ready');
+    await page.getByTestId(IDS.submit).click();
+  }
+
+  test(`${card}_WhenAReadShowsTheAnswerWhoseReplyWasLost_ShouldDropTheError`, async ({
+    mount,
+    page,
+  }) => {
+    await stubOpenResponses(page, { slide: 3, view });
+    await page.route(joinRoute(`slides/3/${path}`), (route) => route.abort());
+    const component = await mount(element('live'));
+    await send(page);
+    await expect(page.getByTestId(IDS.error)).toHaveText(WENT_WRONG);
+
+    await reconnect(page, component, () => ({ json: stored }));
+
+    await expect(page.getByTestId(entry)).toHaveText('Ready');
+    await expect(page.getByTestId(IDS.error)).toHaveCount(0);
+  });
+
+  test(`${card}_WhenASendSucceedsAfterAReconnect_ShouldDropTheEarlierError`, async ({
+    mount,
+    page,
+  }) => {
+    const stub = await stubOpenResponses(page, { slide: 3, view });
+    stub.reply(PROFANE);
+    const put = await hold(page, `slides/3/${path}`, 2);
+    const component = await mount(element('live'));
+    await send(page);
+    await expect(page.getByTestId(IDS.error)).toHaveText(NOT_ALLOWED);
+    await page.getByTestId(IDS.submit).click();
+    await put.reached;
+    await reconnect(page, component, () => ({ json: view }));
+
+    put.release();
+
+    await expect(page.getByTestId(entry)).toHaveText('Ready');
+    await expect(page.getByTestId(IDS.error)).toHaveCount(0);
+  });
+
+  test(`${card}_WhenTheReadAfterAReconnectFails_ShouldShowWhyTheReadFailed`, async ({
+    mount,
+    page,
+  }) => {
+    const stub = await stubOpenResponses(page, { slide: 3, view });
+    stub.reply(PROFANE);
+    const component = await mount(element('live'));
+    await send(page);
+    await expect(page.getByTestId(IDS.error)).toHaveText(NOT_ALLOWED);
+
+    await reconnect(page, component, () => ({
+      status: 429,
+      json: { error: 'too_many_answers', message: 'Slow down.' },
+    }));
+
+    await expect(page.getByTestId(IDS.input)).toHaveCount(0);
+    await expect(page.getByTestId(IDS.error)).toHaveText(
+      'You’re sending too fast. Wait a moment and try again.',
+    );
+
+    // The send's error is still due once the card is back.
+    await reconnect(page, component, () => ({ json: view }));
+
+    await expect(page.getByTestId(IDS.error)).toHaveText(NOT_ALLOWED);
+  });
+}
+
 for (const [kind, view] of [
   ['WordCard', wordsView([])],
   ['OpenAnswerCard', textView('')],
