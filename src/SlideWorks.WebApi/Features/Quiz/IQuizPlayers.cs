@@ -13,7 +13,8 @@ namespace SlideWorks.WebApi.Features.Quiz;
 // Revision + 1" in the database, never a tracked save) and calls IQuizChanges.Changed for their quiz slides, found from the
 // session where a method isn't given them. It never publishes. A refusal writes nothing, raises nothing and marks nothing.
 //
-// Row order, as IQuizRounds: in every transaction that writes both, QuizPlayer rows before the QuizRun row.
+// The player's row is committed first; each current run is then raised on its own, so no write here holds a run row beside
+// anything else. A failure in between loses that raise until the next change, or until the guest sends the name again.
 //
 // FromQuestion is set for every player when the row is made, however the name came: 1 on the start screen, k on question k,
 // null on a board or the winners, and null when no quiz is on screen.

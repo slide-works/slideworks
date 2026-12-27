@@ -1,8 +1,10 @@
+using System.Data.Common;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.Core.Polls.Quiz;
 using SlideWorks.WebApi.Data;
@@ -10,6 +12,7 @@ using SlideWorks.WebApi.Features.Quiz;
 using SlideWorks.WebApi.Features.Quiz.Data;
 using SlideWorks.WebApi.Tests.Realtime;
 using SlideWorks.WebApi.Tests.Support;
+using SlideWorks.WebApi.Tests.Support.Storage;
 
 namespace SlideWorks.WebApi.Tests.Quiz;
 
@@ -21,7 +24,13 @@ public class QuizNameTests : PollTestFixture
 
     private QuizRowSeed Quiz => new(Factory.Services);
 
-    protected override void ConfigurePollServices(IServiceCollection services) => FakeQuizChanges.AddTo(services);
+    private readonly FailingRaise _failing = new();
+
+    protected override void ConfigurePollServices(IServiceCollection services)
+    {
+        FakeQuizChanges.AddTo(services);
+        services.ConfigureAppDbContext(options => options.AddInterceptors(_failing));
+    }
 
     // Every request comes from the same address, so each test gets new windows of the limits.
     [SetUp]
@@ -77,12 +86,29 @@ public class QuizNameTests : PollTestFixture
         await using var guest = await SeatedAsync(seeded);
 
         await NameAsync(guest, seeded, "Ploy");
-        await NameAsync(guest, seeded, "Ploy");
         await NameAsync(guest, seeded, "Noor");
 
         (await RevisionAsync(current.Id)).ShouldBe(current.Revision + 2);
         (await RevisionAsync(earlier.Id)).ShouldBe(earlier.Revision);
         Changes.MarkedFor(seeded.DeckId).ShouldBe([seeded.Slide, seeded.Slide]);
+    }
+
+    [Test]
+    public async Task Name_WhenTellingTheRoomFails_ShouldTellItOnTheNextTry()
+    {
+        var seeded = await SeedQuizAsync();
+        var run = await Quiz.RunAsync(seeded.SlideId, seeded.SessionId);
+        await using var guest = await SeatedAsync(seeded);
+        _failing.Once();
+
+        var failed = await SendNameAsync(guest, seeded, "Ploy");
+
+        failed.StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
+        (await PlayersAsync(seeded)).ShouldHaveSingleItem().Name.ShouldBe("Ploy");
+        Changes.MarkedFor(seeded.DeckId).ShouldBeEmpty();
+        await NameAsync(guest, seeded, "Ploy");
+        (await RevisionAsync(run.Id)).ShouldBe(run.Revision + 1);
+        Changes.MarkedFor(seeded.DeckId).ShouldBe([seeded.Slide]);
     }
 
     // QuizRowSeed's steps: 0 the start, 2 question 2, 3 the leaderboard.
@@ -364,4 +390,17 @@ public class QuizNameTests : PollTestFixture
         var players = await db.QuizPlayers.AsNoTracking().Where(p => p.SessionId == seeded.SessionId).ToListAsync();
         return QuizStandings.Of(QuizCounting.Rounds(rounds, answers, players), QuizCounting.Entrants(players), QuizScoringMode.Speed).Single();
     });
+    // Fails the next write of a run, once armed: what comes after a name's commit.
+    private sealed class FailingRaise : DbCommandInterceptor
+    {
+        private int _armed;
+
+        public void Once() => _armed = 1;
+
+        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+            => command.CommandText.Contains("UPDATE \"QuizRuns\"", StringComparison.Ordinal) && Interlocked.Exchange(ref _armed, 0) == 1
+                ? throw new InvalidOperationException("The raise failed.")
+                : ValueTask.FromResult(result);
+    }
 }

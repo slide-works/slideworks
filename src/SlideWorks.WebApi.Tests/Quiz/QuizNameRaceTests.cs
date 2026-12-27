@@ -6,6 +6,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using SlideWorks.Core.Polls.Quiz;
 using SlideWorks.WebApi.Data;
+using SlideWorks.WebApi.Features.Polls.Data;
+using SlideWorks.WebApi.Infrastructure.Database;
 using SlideWorks.WebApi.Features.Quiz;
 using SlideWorks.WebApi.Features.Quiz.Data;
 using SlideWorks.WebApi.Tests.Support;
@@ -14,8 +16,8 @@ using SlideWorks.WebApi.Tests.Support.Timing;
 
 namespace SlideWorks.WebApi.Tests.Quiz;
 
-// Names taken at the same moment (C8). The writers are held after their reads, as their transactions start, so both decide
-// on what was there before either wrote: the race is made, not hoped for. The app's warnings and errors are captured.
+// Names taken at the same moment (C8). The writers are held after their reads, as they ask for their turn to write, so both
+// decide on what was there before either wrote: the race is made, not hoped for. The app's warnings and errors are captured.
 [TestFixture]
 public class QuizNameRaceTests : PollTestFixture
 {
@@ -27,6 +29,7 @@ public class QuizNameRaceTests : PollTestFixture
     protected override void ConfigurePollServices(IServiceCollection services)
     {
         services.ConfigureAppDbContext(options => options.AddInterceptors(_rendezvous));
+        services.AddSingleton<IQuizNameGate>(provider => new MeetingGate(_rendezvous, ActivatorUtilities.CreateInstance<QuizNameGate>(provider)));
         // Warnings and errors, where a clash is told: capturing every command would be most of the burst's time.
         services.AddSingleton<ILoggerFactory>(new LoggerFactory([_log], new LoggerFilterOptions { MinLevel = LogLevel.Warning }));
     }
@@ -143,6 +146,55 @@ public class QuizNameRaceTests : PollTestFixture
         (await RevisionAsync(run.Id)).ShouldBe(run.Revision + room);
     }
 
+    // Two quizzes in one talk: every name raises both runs, and no writer may hold one while it waits for the other.
+    [Test]
+    public async Task Ensure_WhenTwoQuizzesHaveARun_ShouldFailNobody()
+    {
+        const int room = 400;
+        var seeded = await SeedQuizAsync();
+        var other = await DbAsync(db => db.Slides.AsNoTracking()
+            .Where(s => s.DeckId == seeded.DeckId && s.Position == seeded.OtherSlide - 1 && s.DeletedAt == null)
+            .Select(s => s.Id).SingleAsync());
+        await Quiz.QuizAsync(other);
+        var first = await Quiz.RunAsync(seeded.SlideId, seeded.SessionId);
+        var second = await Quiz.RunAsync(other, seeded.SessionId);
+
+        var assigning = Task.WhenAll(Enumerable.Range(0, room).Select(i => Task.Run(() => EnsureAsync(seeded, $"guest-{i}"))));
+        await Bounded.AwaitAsync(assigning, "assigning the room's names", TimeSpan.FromSeconds(90));
+        var players = await assigning;
+
+        players.Select(p => p.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count().ShouldBe(room);
+        (await RevisionAsync(first.Id)).ShouldBe(first.Revision + room);
+        (await RevisionAsync(second.Id)).ShouldBe(second.Revision + room);
+    }
+
+    // The answer writer's transaction, open: the round's lock and the answer row written, not yet committed.
+    [Test]
+    [NeedsPostgres]
+    public async Task Rename_WhileThePlayersAnswerIsBeingWritten_ShouldGoThroughAndKeepTheAnswer()
+    {
+        var seeded = await SeedQuizAsync();
+        var run = await Quiz.RunAsync(seeded.SlideId, seeded.SessionId, step: 1);
+        var player = await Quiz.PlayerAsync(seeded.SessionId, "guest-ploy", "Ploy");
+        var round = await Quiz.OpenAsync(run, 1);
+        await using var writing = Factory.Services.CreateAsyncScope();
+        var db = writing.ServiceProvider.GetRequiredService<AppDbContext>();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        await db.LockAsync(Features.Polls.Polls.RoundLock(round.Id));
+        db.PollAnswers.Add(new PollAnswer { RoundId = round.Id, GuestId = "guest-ploy", Picks = [0], ElapsedMs = 100, Revision = 1, UpdatedAt = Clock.GetUtcNow() });
+        await db.SaveChangesAsync();
+
+        var renaming = WithPlayersAsync(players => players.RenameAsync(seeded.DeckId, seeded.Slide, player.Id.ToString()));
+        await Bounded.AwaitAsync(renaming, "the rename beside an open answer", Gate.DefaultLimit);
+        await transaction.CommitAsync();
+
+        var row = (await PlayersAsync(seeded)).ShouldHaveSingleItem();
+        row.Id.ShouldBe(player.Id);
+        row.Name.ShouldNotBe("Ploy");
+        (await DbAsync(read => read.PollAnswers.AsNoTracking().CountAsync(a => a.RoundId == round.Id && a.GuestId == row.GuestId))).ShouldBe(1);
+        (await RevisionAsync(run.Id)).ShouldBe(run.Revision + 1);
+    }
+
     private async Task<SeededPoll> SeedQuizAsync()
     {
         var seeded = await SeedPollAsync();
@@ -174,8 +226,18 @@ public class QuizNameRaceTests : PollTestFixture
     private Task<int> RevisionAsync(Guid runId)
         => DbAsync(db => db.QuizRuns.AsNoTracking().Where(r => r.Id == runId).Select(r => r.Revision).SingleAsync());
 
-    // Holds the first transaction of each call made through HeldAsync, until as many as expected have got there. Nothing
-    // else the app does is held.
+    // The app's gate, with the meeting before it: a turn held while waiting for the other writer would never let it come.
+    private sealed class MeetingGate(Rendezvous rendezvous, IQuizNameGate gate) : IQuizNameGate
+    {
+        public async Task<IDisposable> EnterAsync()
+        {
+            await rendezvous.MeetAsync();
+            return await gate.EnterAsync();
+        }
+    }
+
+    // Holds each call made through HeldAsync before its first write, until as many as expected have got there. Nothing else
+    // the app does is held. BeforeWrite acts once, as such a call's transaction starts.
     private sealed class Rendezvous : DbTransactionInterceptor
     {
         private readonly AsyncLocal<Held?> _held = new();
@@ -204,30 +266,34 @@ public class QuizNameRaceTests : PollTestFixture
             return await call();
         }
 
-        public override async ValueTask<InterceptionResult<DbTransaction>> TransactionStartingAsync(
-            DbConnection connection, TransactionStartingEventData eventData, InterceptionResult<DbTransaction> result, CancellationToken cancellationToken = default)
+        public async Task MeetAsync()
         {
-            if (_held.Value is { Passed: false } held)
+            if (_held.Value is { Met: false } held)
             {
-                held.Passed = true;
+                held.Met = true;
                 if (Interlocked.Increment(ref _arrived) == _expected)
                 {
                     _all.TrySetResult();
                 }
                 await Bounded.AwaitAsync(_all.Task, "the writers meeting", Gate.DefaultLimit);
-                if (Interlocked.Exchange(ref _beforeWrite, null) is { } act)
-                {
-                    var pending = eventData.Context!.ChangeTracker.Entries<QuizPlayer>().Single().Entity;
-                    _held.Value = null;
-                    await act(pending);
-                }
+            }
+        }
+
+        public override async ValueTask<InterceptionResult<DbTransaction>> TransactionStartingAsync(
+            DbConnection connection, TransactionStartingEventData eventData, InterceptionResult<DbTransaction> result, CancellationToken cancellationToken = default)
+        {
+            if (_held.Value is not null && Interlocked.Exchange(ref _beforeWrite, null) is { } act)
+            {
+                var pending = eventData.Context!.ChangeTracker.Entries<QuizPlayer>().Single().Entity;
+                _held.Value = null;
+                await act(pending);
             }
             return result;
         }
 
         private sealed class Held
         {
-            public bool Passed { get; set; }
+            public bool Met { get; set; }
         }
     }
 }

@@ -16,9 +16,9 @@ namespace SlideWorks.WebApi.Features.Quiz;
 // publisher's when it calls. A LiveUnavailableException (503) from the refresh or publish can escape after the commit; the
 // change then stands.
 //
-// Row order, in every transaction that writes both: QuizPlayer rows before the QuizRun row, as IQuizPlayers does. So
-// opening a question clears the players' Renamed first and raises the run's Revision after it, and nothing that writes
-// players has updated the run before them.
+// Row order, in every transaction that writes both: QuizPlayer rows before the QuizRun row. So opening a question clears
+// the players' Renamed first and raises the run's Revision after it, and nothing that writes players has updated the run
+// before them. (IQuizPlayers never holds both: it commits the player, then raises each run on its own.)
 //
 // The presenter's actions check, in order: the slide is a quiz (else NotFoundException, 404), the deck is live (else
 // ConflictException not_live), the live presentation is on this slide (IPresentations.GetAsync, which takes no lock; no

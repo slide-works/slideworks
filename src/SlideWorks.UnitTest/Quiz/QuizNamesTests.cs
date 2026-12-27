@@ -249,6 +249,67 @@ public class QuizNamesTests
         QuizNames.Check("Pl\U000E0067oy\U000E007F").ShouldBe(new QuizNameCheck.Accepted("Ploy", "ploy"));
     }
 
+    // Only the three nations' flags have tags: any other run of them is unseen text that would make a second name.
+    [TestCase("gbxyz")]
+    [TestCase("gbengx")]
+    [TestCase("usca")]
+    public void Check_WhenAFlagHasOtherTags_ShouldRemoveThem(string region)
+    {
+        QuizNames.Check("Ploy" + Flag(region)).ShouldBe(new QuizNameCheck.Accepted("Ploy\U0001F3F4", "ploy\U0001F3F4"));
+    }
+
+    [TestCase("\u0301", TestName = "Check_WhenNothingIsVisible_ShouldBeRequired(lone accent)")]
+    [TestCase("\u0336\u0336 \u0301", TestName = "Check_WhenNothingIsVisible_ShouldBeRequired(marks)")]
+    [TestCase("!?.-_()", TestName = "Check_WhenNothingIsVisible_ShouldBeRequired(punctuation)")]
+    public void Check_WhenNothingIsVisible_ShouldBeRequired(string name)
+    {
+        QuizNames.Check(name).ShouldBe(new QuizNameCheck.Refused("name_required"));
+    }
+
+    [TestCase("7")]
+    [TestCase("\u00BD")]
+    [TestCase("+")]
+    [TestCase("\U0001F600")]
+    [TestCase("\u203C\uFE0F")]
+    [TestCase("1\uFE0F\u20E3")]
+    [TestCase("\U0001F1F9\U0001F1ED")]
+    public void Check_WhenOneCharacterIsVisible_ShouldBeAccepted(string name)
+    {
+        QuizNames.Check(name).ShouldBeOfType<QuizNameCheck.Accepted>().Name.ShouldBe(name);
+    }
+
+    [Test]
+    public void Check_WhenACharacterHasManyMarks_ShouldKeepFour()
+    {
+        var strokes = new string('\u0336', 79);
+
+        var accepted = QuizNames.Check("a" + strokes + "b\u0301").ShouldBeOfType<QuizNameCheck.Accepted>();
+
+        accepted.Name.ShouldBe("a\u0336\u0336\u0336\u0336b\u0301");
+    }
+
+    // A joiner or a selector between the marks starts no new count.
+    [Test]
+    public void Check_WhenMarksArePartedByJoiners_ShouldStillKeepFour()
+    {
+        var parted = "a" + string.Concat(Enumerable.Repeat("\u0336\u200D\u0336\uFE0F", 10));
+
+        var accepted = QuizNames.Check(parted).ShouldBeOfType<QuizNameCheck.Accepted>();
+
+        accepted.Name.Count(c => c == '\u0336').ShouldBe(4);
+    }
+
+    // Thai, Vietnamese (composed and decomposed), Hebrew with points and Devanagari.
+    [TestCase("\u0E1C\u0E39\u0E49\u0E43\u0E2B\u0E0D\u0E48\u0E19\u0E49\u0E33", TestName = "Check_WhenAScriptUsesMarks_ShouldKeepThem(Thai)")]
+    [TestCase("Nguy\u1EC5n Th\u1ECB Ph\u01B0\u1EE3ng", TestName = "Check_WhenAScriptUsesMarks_ShouldKeepThem(Vietnamese composed)")]
+    [TestCase("Nguye\u0302\u0303n Phu\u031Bo\u031B\u0323ng", TestName = "Check_WhenAScriptUsesMarks_ShouldKeepThem(Vietnamese decomposed)")]
+    [TestCase("\u05E9\u05C1\u05B8\u05DC\u05D5\u05B9\u05DD \u05E9\u05C1\u05BC\u05B7", TestName = "Check_WhenAScriptUsesMarks_ShouldKeepThem(Hebrew with points)")]
+    [TestCase("\u092A\u094D\u0930\u093F\u092F\u093E\u0902\u0936\u0941 \u0939\u0942\u0901", TestName = "Check_WhenAScriptUsesMarks_ShouldKeepThem(Devanagari)")]
+    public void Check_WhenAScriptUsesMarks_ShouldKeepThem(string name)
+    {
+        QuizNames.Check(name).ShouldBeOfType<QuizNameCheck.Accepted>().Name.ShouldBe(name);
+    }
+
     private static string Flag(string region)
         => "\U0001F3F4" + string.Concat(region.Select(letter => char.ConvertFromUtf32(0xE0000 + letter))) + "\U000E007F";
 }

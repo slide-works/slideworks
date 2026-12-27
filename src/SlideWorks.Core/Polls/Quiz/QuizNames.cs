@@ -28,11 +28,18 @@ public static class QuizNames
 
     private const int BLACK_FLAG = 0x1F3F4;
 
+    private const int MAX_MARKS = 4;
+
+    // The tags that make a black flag the flag of England, Scotland or Wales, each with the tag that ends them.
+    private static readonly string[] _nationTags = [.. new[] { "gbeng", "gbsct", "gbwls" }.Select(TagsOf)];
+
     public static QuizNameCheck Check(string name)
     {
         var clean = Clean(name);
         var key = KeyOf(clean);
-        if (key.Length == 0)
+        // A name of marks, punctuation or spaces alone would show as nothing, or nearly. Read from the name as shown, since
+        // NFKC turns some emoji into plain punctuation.
+        if (key.Length == 0 || !clean.EnumerateRunes().Any(IsVisible))
         {
             return new QuizNameCheck.Refused(REQUIRED);
         }
@@ -130,24 +137,63 @@ public static class QuizNames
     private static string Visible(string text) =>
         string.Concat(Legible(text).Where(rune => !IsSelector(rune) && !IsJoiner(rune)));
 
-    // Whitespace as a plain space, without the characters that draw nothing; joiners and emoji selectors are still in, and
-    // so are the tag characters after a black flag, which make it the flag of England, Scotland or Wales.
+    // Whitespace as a plain space, without the characters that draw nothing and without the combining marks past MAX_MARKS
+    // on one character; joiners and emoji selectors are still in, and so are a nation's flag's tags after the black flag.
     private static IEnumerable<Rune> Legible(string text)
     {
-        var inFlag = false;
+        var index = 0;
+        var tags = 0;
+        var marks = 0;
         foreach (var read in text.EnumerateRunes())
         {
+            index += read.Utf16SequenceLength;
             var rune = Rune.IsWhiteSpace(read) ? new Rune(' ') : read;
-            var tag = inFlag && IsTag(rune);
-            inFlag = tag || rune.Value == BLACK_FLAG;
-            if (tag || IsJoiner(rune) || IsSelector(rune) || !IsInvisible(rune))
+            var isTag = tags > 0;
+            if (isTag)
             {
-                yield return rune;
+                tags -= read.Utf16SequenceLength;
             }
+            else if (rune.Value == BLACK_FLAG)
+            {
+                tags = _nationTags.FirstOrDefault(nation => string.CompareOrdinal(text, index, nation, 0, nation.Length) == 0)?.Length ?? 0;
+            }
+
+            if (!isTag && !IsJoiner(rune) && !IsSelector(rune))
+            {
+                if (IsInvisible(rune))
+                {
+                    continue;
+                }
+
+                marks = IsMark(rune) ? marks + 1 : 0;
+                if (marks > MAX_MARKS)
+                {
+                    continue;
+                }
+            }
+
+            yield return rune;
         }
     }
 
-    private static bool IsTag(Rune rune) => rune.Value is >= 0xE0020 and <= 0xE007F;
+    private static string TagsOf(string region) =>
+        string.Concat(region.Select(letter => char.ConvertFromUtf32(0xE0000 + letter))) + char.ConvertFromUtf32(0xE007F);
+
+    private static bool IsMark(Rune rune) => Rune.GetUnicodeCategory(rune)
+        is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark;
+
+    // A letter, a digit, a symbol or an emoji. Three emoji are punctuation to Unicode, and the newest are not yet assigned
+    // in the runtime's tables.
+    private static bool IsVisible(Rune rune) => Rune.GetUnicodeCategory(rune) switch
+    {
+        UnicodeCategory.UppercaseLetter or UnicodeCategory.LowercaseLetter or UnicodeCategory.TitlecaseLetter
+            or UnicodeCategory.ModifierLetter or UnicodeCategory.OtherLetter => true,
+        UnicodeCategory.DecimalDigitNumber or UnicodeCategory.LetterNumber or UnicodeCategory.OtherNumber => true,
+        UnicodeCategory.MathSymbol or UnicodeCategory.CurrencySymbol or UnicodeCategory.ModifierSymbol
+            or UnicodeCategory.OtherSymbol => true,
+        UnicodeCategory.OtherNotAssigned => rune.Value is >= 0x1F000 and <= 0x1FAFF,
+        _ => rune.Value is 0x203C or 0x2049 or 0x3030,
+    };
 
     private static bool IsSolid(Rune rune) => rune.Value != ' ' && !IsJoiner(rune) && !IsSelector(rune);
 
