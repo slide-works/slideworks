@@ -14,7 +14,8 @@ namespace SlideWorks.Core.Slides;
 // Quote has its own headline fit (QuoteLayout) and close its own shrink (CloseLayout); image with
 // position "right" is checked at full size by ImageLayout, which is stricter than the floor.
 //
-// Kicker: one row, uppercase, with letter-spacing. Every letter is counted as a capital, as the client
+// Kicker: one row, uppercase, with letter-spacing. The client (Kicker) sets it at 32 px and shrinks it to
+// KICKER_SIZE to keep one row, so the row is checked at KICKER_SIZE. Every letter is counted as a capital, as the client
 // uppercases it, and the spacing folds into the em (em + spacing, in em units) because SlideFit.Lines
 // has no letter-spacing parameter.
 internal static class HeadingRules
