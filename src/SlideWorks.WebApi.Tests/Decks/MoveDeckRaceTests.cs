@@ -133,6 +133,8 @@ public class MoveDeckRaceTests : ApiTestFixture
 
         public Task<IReadOnlyDictionary<string, NamedGrant>> NamedToAsync(string email) => inner.NamedToAsync(email);
 
+        public Task<bool> IsNamedToAsync(string deckId, string email) => inner.IsNamedToAsync(deckId, email);
+
         public Task<DeckReach?> ThroughParentAsync(string deckId) => inner.ThroughParentAsync(deckId);
     }
 

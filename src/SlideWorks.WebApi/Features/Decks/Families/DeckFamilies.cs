@@ -146,7 +146,7 @@ public class DeckFamilies(AppDbContext db, ICurrentActor actor, IDeckAccess acce
     // In the caller's library (C2): they own it, or it is shared with them by name.
     private async Task<bool> InLibraryAsync(Deck deck, Guid me)
         => deck.OwnerId == me
-            || (!string.IsNullOrWhiteSpace(actor.Email) && (await sources.NamedToAsync(actor.Email)).ContainsKey(deck.Id));
+            || (!string.IsNullOrWhiteSpace(actor.Email) && await sources.IsNamedToAsync(deck.Id, actor.Email));
 
     // The folder the family was in for the caller; out of a parent hidden from them, the deck's own stored one.
     private async Task<string?> FamilyFolderAsync(Deck parent, Guid me, string? ownFolderId)
