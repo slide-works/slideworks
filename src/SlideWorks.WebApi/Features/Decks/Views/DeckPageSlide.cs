@@ -5,7 +5,7 @@ using SlideWorks.WebApi.Features.Templates;
 namespace SlideWorks.WebApi.Features.Decks.Views;
 
 // One slide on the deck page, notes included (the page is the owner's). Number is 1-based. Headline is the slide's
-// one-line name in the list: its headline slot where the layout has one, title.title, divider.title, or the first 80
+// one-line name in the list: its headline slot where the layout has one, title.title, divider.title, quiz.title, or the first 80
 // characters of quote.quote; null only when the layout has no text that fits. Link is root-relative:
 // /d/{id}/{slug}#{number}. Slots are the stored slots, whose shape depends on the layout. Notes read with the deep-dive
 // prefix while DeepDive is set (D16). Surface is the surface the slide is drawn on, "light" or "dark" (K6).
@@ -47,7 +47,7 @@ public sealed record DeckPageSlide(
     // Also the presenter view's headline (PresenterSlide), so the two lists name a slide the same way.
     public static string? HeadlineOf(string layout, JsonElement slots) => layout switch
     {
-        "title" or "divider" => Text(slots, "title"),
+        "title" or "divider" or "quiz" => Text(slots, "title"),
         "quote" => Shorten(Text(slots, "quote")),
         "poll" or "scales" or "ranking" or "points" or "grid" or "guess" or "pin" => Text(slots, "question"),
         "qa" => Text(slots, "title") is { Length: > 0 } title ? title : QA_TITLE,

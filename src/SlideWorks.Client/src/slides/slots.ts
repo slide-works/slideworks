@@ -43,6 +43,7 @@ import { KEYS as POINTS_KEYS, type PointsSlots } from './slots/points';
 import { KEYS as GRID_KEYS, type GridSlots } from './slots/grid';
 import { KEYS as GUESS_KEYS, type GuessSlots } from './slots/guess';
 import { KEYS as PIN_KEYS, type PinSlots } from './slots/pin';
+import { KEYS as QUIZ_KEYS, type QuizSlots } from './slots/quiz';
 import { KEYS as CODE_KEYS, type CodeSlots } from './slots/code';
 
 export type {
@@ -96,6 +97,7 @@ export type { PointsSlots } from './slots/points';
 export type { GridSlots } from './slots/grid';
 export type { GuessSlots } from './slots/guess';
 export type { PinSlots } from './slots/pin';
+export type { QuizKind, QuizQuestion, QuizSlots } from './slots/quiz';
 export type { CodeFocus, CodeLanguage, CodePanel, CodeSlots } from './slots/code';
 
 export const LAYOUT_NAMES = [
@@ -136,6 +138,7 @@ export const LAYOUT_NAMES = [
   'grid',
   'guess',
   'pin',
+  'quiz',
   'code',
 ] as const;
 
@@ -184,6 +187,7 @@ export const LAYOUT_SURFACE: Record<LayoutName, Surface | 'either'> = {
   grid: 'light',
   guess: 'light',
   pin: 'light',
+  quiz: 'dark',
   code: 'either',
 };
 
@@ -231,6 +235,7 @@ export type Slots = {
   grid: GridSlots;
   guess: GuessSlots;
   pin: PinSlots;
+  quiz: QuizSlots;
   code: CodeSlots;
 };
 
@@ -275,6 +280,7 @@ export const SLOT_KEYS = {
   grid: GRID_KEYS,
   guess: GUESS_KEYS,
   pin: PIN_KEYS,
+  quiz: QUIZ_KEYS,
   code: CODE_KEYS,
 } as const satisfies { [L in LayoutName]: readonly (keyof Slots[L])[] };
 

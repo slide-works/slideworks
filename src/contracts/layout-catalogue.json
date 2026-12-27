@@ -1341,6 +1341,23 @@
       ]
     },
     {
+      "name": "quiz",
+      "surface": "dark",
+      "tracker": true,
+      "slots": [
+        {
+          "name": "title",
+          "kind": "text",
+          "required": true
+        },
+        {
+          "name": "questions",
+          "kind": "list of object",
+          "required": true
+        }
+      ]
+    },
+    {
       "name": "code",
       "surface": "either",
       "tracker": true,

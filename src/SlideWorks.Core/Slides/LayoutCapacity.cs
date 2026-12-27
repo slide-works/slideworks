@@ -127,6 +127,7 @@ public static class LayoutCapacity
         CodeSlot => JsonValue.Create(TypicalCode),
         TextOrObjectSlot either => JsonValue.Create(TypicalText(either.Text)),
         EnumSlot choices => JsonValue.Create(choices.Values[0]),
+        BooleanSlot => JsonValue.Create(false),
         NumberSlot number => JsonValue.Create(number.WholeNumber ? (int)number.Minimum : number.Minimum),
         BlockSlot block => Value(block.Block.Type ?? throw new JsonException(block.Block.Name), null, 0),
         ImageSlot => new JsonObject { ["image"] = "img", ["alt"] = "A picture of the work" },

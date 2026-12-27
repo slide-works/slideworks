@@ -13,12 +13,13 @@ type DeepDiveSource = {
 }[LayoutName];
 
 // A slide's full name: its headline slot, or the title
-// of a title or divider slide, a quote slide's quote, a statement slide's statement, the question of a slide
+// of a title, divider or quiz slide, a quote slide's quote, a statement slide's statement, the question of a slide
 // the room answers (poll, word-cloud, open-text, scales, ranking, points, grid, guess, pin), or a qa slide's title.
 function headlineOf(slide: DeepDiveSource): string {
   switch (slide.layout) {
     case 'title':
     case 'divider':
+    case 'quiz':
       return slide.slots.title;
     case 'quote':
       return slide.slots.quote;

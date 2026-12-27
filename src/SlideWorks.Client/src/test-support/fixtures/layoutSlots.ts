@@ -52,6 +52,7 @@ import { REQUIRED as POINTS_REQUIRED, SLOTS as POINTS_SLOTS } from './layoutSlot
 import { REQUIRED as GRID_REQUIRED, SLOTS as GRID_SLOTS } from './layoutSlots/grid';
 import { REQUIRED as GUESS_REQUIRED, SLOTS as GUESS_SLOTS } from './layoutSlots/guess';
 import { REQUIRED as PIN_REQUIRED, SLOTS as PIN_SLOTS } from './layoutSlots/pin';
+import { REQUIRED as QUIZ_REQUIRED, SLOTS as QUIZ_SLOTS } from './layoutSlots/quiz';
 import { REQUIRED as CODE_REQUIRED, SLOTS as CODE_SLOTS } from './layoutSlots/code';
 
 export { SAMPLE_IMAGE_ID } from './layoutSlots/sampleImage';
@@ -96,6 +97,7 @@ export const LAYOUT_SLOTS: { [L in keyof Slots]: Slots[L] } = {
   grid: GRID_SLOTS,
   guess: GUESS_SLOTS,
   pin: PIN_SLOTS,
+  quiz: QUIZ_SLOTS,
   code: CODE_SLOTS,
 };
 
@@ -140,6 +142,7 @@ export const REQUIRED_SLOT_KEYS = {
   grid: GRID_REQUIRED,
   guess: GUESS_REQUIRED,
   pin: PIN_REQUIRED,
+  quiz: QUIZ_REQUIRED,
   code: CODE_REQUIRED,
 } as const satisfies { [L in LayoutName]: readonly RequiredKey<Slots[L]>[] };
 

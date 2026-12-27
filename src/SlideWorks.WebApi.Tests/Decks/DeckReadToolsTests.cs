@@ -84,7 +84,7 @@ public class DeckReadToolsTests : ApiTestFixture
             schema.GetProperty("type").GetString().ShouldBe("object");
             schema.GetProperty("properties").ValueKind.ShouldBe(JsonValueKind.Object);
         }
-        layouts.Where(l => l.GetProperty("dark").GetBoolean()).Select(l => l.GetProperty("name").GetString()).ShouldBe(["title", "divider", "close", "join"]);
+        layouts.Where(l => l.GetProperty("dark").GetBoolean()).Select(l => l.GetProperty("name").GetString()).ShouldBe(["title", "divider", "close", "join", "quiz"]);
         var practice = layouts.Single(l => l.GetProperty("name").GetString() == "practice").GetProperty("schema");
         practice.GetProperty("properties").EnumerateObject().Select(p => p.Name).ShouldBe(LayoutCatalogue.Find("practice")!.Slots.Fields.Select(f => f.Name), ignoreOrder: true);
         practice.GetProperty("required").EnumerateArray().Select(r => r.GetString()).ShouldContain("do");

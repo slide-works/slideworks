@@ -1,0 +1,238 @@
+{
+  "quizFull": {
+    "layout": "quiz",
+    "grow": [
+      "/title",
+      "/questions/0/question",
+      "/questions/0/options/0"
+    ],
+    "refusedBy": "length",
+    "slots": {
+      "title": "What One Thing Would Help Your Team Ship Smaller Changes Every Week While Keeping Review Fast And Feedback Close What On",
+      "questions": [
+        {
+          "question": "Which Change Would Help Your Team Ship Smaller Pieces Of Work Every Week While Review Stays Fast And Feedback Close Whic",
+          "options": [
+            "Page The Primary On Call Before Anyone Else In The Team Toda",
+            "Write Down What Changed Since The Last Good Release Went Out",
+            "Roll The Change Back First And Then Look For The Root Causes",
+            "Ask The Whole Team To Join The Incident Channel Straight Awa"
+          ],
+          "leaderboard": true
+        },
+        {
+          "question": "Which Change Would Help Your Team Ship Smaller Pieces Of Work Every Week While Review Stays Fast And Feedback Close Whic",
+          "options": [
+            "Page The Primary On Call Before Anyone Else In The Team Toda",
+            "Write Down What Changed Since The Last Good Release Went Out",
+            "Roll The Change Back First And Then Look For The Root Causes",
+            "Ask The Whole Team To Join The Incident Channel Straight Awa"
+          ],
+          "leaderboard": true
+        },
+        {
+          "question": "Which Change Would Help Your Team Ship Smaller Pieces Of Work Every Week While Review Stays Fast And Feedback Close Whic",
+          "options": [
+            "Page The Primary On Call Before Anyone Else In The Team Toda",
+            "Write Down What Changed Since The Last Good Release Went Out",
+            "Roll The Change Back First And Then Look For The Root Causes",
+            "Ask The Whole Team To Join The Incident Channel Straight Awa"
+          ],
+          "leaderboard": true
+        },
+        {
+          "question": "Which Change Would Help Your Team Ship Smaller Pieces Of Work Every Week While Review Stays Fast And Feedback Close Whic",
+          "options": [
+            "Page The Primary On Call Before Anyone Else In The Team Toda",
+            "Write Down What Changed Since The Last Good Release Went Out",
+            "Roll The Change Back First And Then Look For The Root Causes",
+            "Ask The Whole Team To Join The Incident Channel Straight Awa"
+          ],
+          "leaderboard": true
+        },
+        {
+          "question": "Which Change Would Help Your Team Ship Smaller Pieces Of Work Every Week While Review Stays Fast And Feedback Close Whic",
+          "options": [
+            "Page The Primary On Call Before Anyone Else In The Team Toda",
+            "Write Down What Changed Since The Last Good Release Went Out",
+            "Roll The Change Back First And Then Look For The Root Causes",
+            "Ask The Whole Team To Join The Incident Channel Straight Awa"
+          ],
+          "leaderboard": true
+        },
+        {
+          "question": "Which Change Would Help Your Team Ship Smaller Pieces Of Work Every Week While Review Stays Fast And Feedback Close Whic",
+          "options": [
+            "Page The Primary On Call Before Anyone Else In The Team Toda",
+            "Write Down What Changed Since The Last Good Release Went Out",
+            "Roll The Change Back First And Then Look For The Root Causes",
+            "Ask The Whole Team To Join The Incident Channel Straight Awa"
+          ],
+          "leaderboard": true
+        },
+        {
+          "question": "Which Change Would Help Your Team Ship Smaller Pieces Of Work Every Week While Review Stays Fast And Feedback Close Whic",
+          "options": [
+            "Page The Primary On Call Before Anyone Else In The Team Toda",
+            "Write Down What Changed Since The Last Good Release Went Out",
+            "Roll The Change Back First And Then Look For The Root Causes",
+            "Ask The Whole Team To Join The Incident Channel Straight Awa"
+          ],
+          "leaderboard": true
+        },
+        {
+          "question": "Which Change Would Help Your Team Ship Smaller Pieces Of Work Every Week While Review Stays Fast And Feedback Close Whic",
+          "options": [
+            "Page The Primary On Call Before Anyone Else In The Team Toda",
+            "Write Down What Changed Since The Last Good Release Went Out",
+            "Roll The Change Back First And Then Look For The Root Causes",
+            "Ask The Whole Team To Join The Incident Channel Straight Awa"
+          ],
+          "leaderboard": true
+        },
+        {
+          "question": "Which Change Would Help Your Team Ship Smaller Pieces Of Work Every Week While Review Stays Fast And Feedback Close Whic",
+          "options": [
+            "Page The Primary On Call Before Anyone Else In The Team Toda",
+            "Write Down What Changed Since The Last Good Release Went Out",
+            "Roll The Change Back First And Then Look For The Root Causes",
+            "Ask The Whole Team To Join The Incident Channel Straight Awa"
+          ],
+          "leaderboard": true
+        },
+        {
+          "question": "Which Change Would Help Your Team Ship Smaller Pieces Of Work Every Week While Review Stays Fast And Feedback Close Whic",
+          "options": [
+            "Page The Primary On Call Before Anyone Else In The Team Toda",
+            "Write Down What Changed Since The Last Good Release Went Out",
+            "Roll The Change Back First And Then Look For The Root Causes",
+            "Ask The Whole Team To Join The Incident Channel Straight Awa"
+          ],
+          "leaderboard": true
+        },
+        {
+          "question": "Which Change Would Help Your Team Ship Smaller Pieces Of Work Every Week While Review Stays Fast And Feedback Close Whic",
+          "options": [
+            "Page The Primary On Call Before Anyone Else In The Team Toda",
+            "Write Down What Changed Since The Last Good Release Went Out",
+            "Roll The Change Back First And Then Look For The Root Causes",
+            "Ask The Whole Team To Join The Incident Channel Straight Awa"
+          ],
+          "leaderboard": true
+        },
+        {
+          "question": "Which Change Would Help Your Team Ship Smaller Pieces Of Work Every Week While Review Stays Fast And Feedback Close Whic",
+          "options": [
+            "Page The Primary On Call Before Anyone Else In The Team Toda",
+            "Write Down What Changed Since The Last Good Release Went Out",
+            "Roll The Change Back First And Then Look For The Root Causes",
+            "Ask The Whole Team To Join The Incident Channel Straight Awa"
+          ],
+          "leaderboard": true
+        },
+        {
+          "question": "Which Change Would Help Your Team Ship Smaller Pieces Of Work Every Week While Review Stays Fast And Feedback Close Whic",
+          "options": [
+            "Page The Primary On Call Before Anyone Else In The Team Toda",
+            "Write Down What Changed Since The Last Good Release Went Out",
+            "Roll The Change Back First And Then Look For The Root Causes",
+            "Ask The Whole Team To Join The Incident Channel Straight Awa"
+          ],
+          "leaderboard": true
+        },
+        {
+          "question": "Which Change Would Help Your Team Ship Smaller Pieces Of Work Every Week While Review Stays Fast And Feedback Close Whic",
+          "options": [
+            "Page The Primary On Call Before Anyone Else In The Team Toda",
+            "Write Down What Changed Since The Last Good Release Went Out",
+            "Roll The Change Back First And Then Look For The Root Causes",
+            "Ask The Whole Team To Join The Incident Channel Straight Awa"
+          ],
+          "leaderboard": true
+        },
+        {
+          "question": "Which Change Would Help Your Team Ship Smaller Pieces Of Work Every Week While Review Stays Fast And Feedback Close Whic",
+          "options": [
+            "Page The Primary On Call Before Anyone Else In The Team Toda",
+            "Write Down What Changed Since The Last Good Release Went Out",
+            "Roll The Change Back First And Then Look For The Root Causes",
+            "Ask The Whole Team To Join The Incident Channel Straight Awa"
+          ],
+          "leaderboard": true
+        },
+        {
+          "question": "Which Change Would Help Your Team Ship Smaller Pieces Of Work Every Week While Review Stays Fast And Feedback Close Whic",
+          "options": [
+            "Page The Primary On Call Before Anyone Else In The Team Toda",
+            "Write Down What Changed Since The Last Good Release Went Out",
+            "Roll The Change Back First And Then Look For The Root Causes",
+            "Ask The Whole Team To Join The Incident Channel Straight Awa"
+          ],
+          "leaderboard": true
+        },
+        {
+          "question": "Which Change Would Help Your Team Ship Smaller Pieces Of Work Every Week While Review Stays Fast And Feedback Close Whic",
+          "options": [
+            "Page The Primary On Call Before Anyone Else In The Team Toda",
+            "Write Down What Changed Since The Last Good Release Went Out",
+            "Roll The Change Back First And Then Look For The Root Causes",
+            "Ask The Whole Team To Join The Incident Channel Straight Awa"
+          ],
+          "leaderboard": true
+        },
+        {
+          "question": "Which Change Would Help Your Team Ship Smaller Pieces Of Work Every Week While Review Stays Fast And Feedback Close Whic",
+          "options": [
+            "Page The Primary On Call Before Anyone Else In The Team Toda",
+            "Write Down What Changed Since The Last Good Release Went Out",
+            "Roll The Change Back First And Then Look For The Root Causes",
+            "Ask The Whole Team To Join The Incident Channel Straight Awa"
+          ],
+          "leaderboard": true
+        },
+        {
+          "question": "Which Change Would Help Your Team Ship Smaller Pieces Of Work Every Week While Review Stays Fast And Feedback Close Whic",
+          "options": [
+            "Page The Primary On Call Before Anyone Else In The Team Toda",
+            "Write Down What Changed Since The Last Good Release Went Out",
+            "Roll The Change Back First And Then Look For The Root Causes",
+            "Ask The Whole Team To Join The Incident Channel Straight Awa"
+          ],
+          "leaderboard": true
+        },
+        {
+          "question": "Which Change Would Help Your Team Ship Smaller Pieces Of Work Every Week While Review Stays Fast And Feedback Close Whic",
+          "options": [
+            "Page The Primary On Call Before Anyone Else In The Team Toda",
+            "Write Down What Changed Since The Last Good Release Went Out",
+            "Roll The Change Back First And Then Look For The Root Causes",
+            "Ask The Whole Team To Join The Incident Channel Straight Awa"
+          ]
+        }
+      ]
+    }
+  },
+  "quizWide": {
+    "layout": "quiz",
+    "grow": [
+      "/title",
+      "/questions/0/question",
+      "/questions/0/options/0"
+    ],
+    "refusedBy": "length",
+    "slots": {
+      "title": "What One Thing Would Help Your Team Ship Smaller Changes Every Week While Keeping Review Fast And Feedback Close What On",
+      "questions": [
+        {
+          "question": "Which Change Would Help Your Team Ship Smaller Pieces Of Work Every Week While Review Stays Fast And Feedback Close Whic",
+          "options": [
+            "Page The Primary On Call Before Anyone Else In The Team Toda",
+            "Write Down What Changed Since The Last Good Release Went Ou",
+            "Roll The Change Back First And Then Look For The Root Caus",
+            "Ask The Whole Team To Join The Incident Channel Straights"
+          ]
+        }
+      ]
+    }
+  }
+}

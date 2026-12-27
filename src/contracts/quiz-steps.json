@@ -1,0 +1,380 @@
+{
+  "cases": [
+    {
+      "name": "one pick question",
+      "slots": {
+        "title": "On-call basics: what did you learn?",
+        "questions": [
+          {
+            "question": "Who do you page first?",
+            "options": [
+              "The primary",
+              "The whole team"
+            ]
+          }
+        ]
+      },
+      "steps": [
+        {
+          "stage": "start",
+          "question": null,
+          "revealed": 0
+        },
+        {
+          "stage": "question",
+          "question": 1,
+          "revealed": 0
+        },
+        {
+          "stage": "winners",
+          "question": null,
+          "revealed": 0
+        },
+        {
+          "stage": "winners",
+          "question": null,
+          "revealed": 1
+        },
+        {
+          "stage": "winners",
+          "question": null,
+          "revealed": 2
+        },
+        {
+          "stage": "winners",
+          "question": null,
+          "revealed": 3
+        }
+      ]
+    },
+    {
+      "name": "one true-false question",
+      "slots": {
+        "title": "On-call basics: what did you learn?",
+        "questions": [
+          {
+            "question": "An incident ends when the alert stops.",
+            "kind": "true-false"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "stage": "start",
+          "question": null,
+          "revealed": 0
+        },
+        {
+          "stage": "question",
+          "question": 1,
+          "revealed": 0
+        },
+        {
+          "stage": "winners",
+          "question": null,
+          "revealed": 0
+        },
+        {
+          "stage": "winners",
+          "question": null,
+          "revealed": 1
+        },
+        {
+          "stage": "winners",
+          "question": null,
+          "revealed": 2
+        },
+        {
+          "stage": "winners",
+          "question": null,
+          "revealed": 3
+        }
+      ]
+    },
+    {
+      "name": "a leaderboard after the first of two",
+      "slots": {
+        "title": "On-call basics: what did you learn?",
+        "questions": [
+          {
+            "question": "Who do you page first?",
+            "options": [
+              "The primary",
+              "The whole team"
+            ],
+            "leaderboard": true
+          },
+          {
+            "question": "An incident ends when the alert stops.",
+            "kind": "true-false"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "stage": "start",
+          "question": null,
+          "revealed": 0
+        },
+        {
+          "stage": "question",
+          "question": 1,
+          "revealed": 0
+        },
+        {
+          "stage": "board",
+          "question": 1,
+          "revealed": 0
+        },
+        {
+          "stage": "question",
+          "question": 2,
+          "revealed": 0
+        },
+        {
+          "stage": "winners",
+          "question": null,
+          "revealed": 0
+        },
+        {
+          "stage": "winners",
+          "question": null,
+          "revealed": 1
+        },
+        {
+          "stage": "winners",
+          "question": null,
+          "revealed": 2
+        },
+        {
+          "stage": "winners",
+          "question": null,
+          "revealed": 3
+        }
+      ]
+    },
+    {
+      "name": "leaderboards after all but the last",
+      "slots": {
+        "title": "On-call basics: what did you learn?",
+        "questions": [
+          {
+            "question": "Who do you page first?",
+            "options": [
+              "The primary",
+              "The whole team"
+            ],
+            "leaderboard": true
+          },
+          {
+            "question": "An incident ends when the alert stops.",
+            "kind": "true-false",
+            "leaderboard": true
+          },
+          {
+            "question": "Who do you page first?",
+            "options": [
+              "The primary",
+              "The whole team"
+            ]
+          }
+        ]
+      },
+      "steps": [
+        {
+          "stage": "start",
+          "question": null,
+          "revealed": 0
+        },
+        {
+          "stage": "question",
+          "question": 1,
+          "revealed": 0
+        },
+        {
+          "stage": "board",
+          "question": 1,
+          "revealed": 0
+        },
+        {
+          "stage": "question",
+          "question": 2,
+          "revealed": 0
+        },
+        {
+          "stage": "board",
+          "question": 2,
+          "revealed": 0
+        },
+        {
+          "stage": "question",
+          "question": 3,
+          "revealed": 0
+        },
+        {
+          "stage": "winners",
+          "question": null,
+          "revealed": 0
+        },
+        {
+          "stage": "winners",
+          "question": null,
+          "revealed": 1
+        },
+        {
+          "stage": "winners",
+          "question": null,
+          "revealed": 2
+        },
+        {
+          "stage": "winners",
+          "question": null,
+          "revealed": 3
+        }
+      ]
+    },
+    {
+      "name": "a leaderboard set to false",
+      "slots": {
+        "title": "On-call basics: what did you learn?",
+        "questions": [
+          {
+            "question": "Who do you page first?",
+            "options": [
+              "The primary",
+              "The whole team"
+            ],
+            "leaderboard": false
+          },
+          {
+            "question": "An incident ends when the alert stops.",
+            "kind": "true-false"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "stage": "start",
+          "question": null,
+          "revealed": 0
+        },
+        {
+          "stage": "question",
+          "question": 1,
+          "revealed": 0
+        },
+        {
+          "stage": "question",
+          "question": 2,
+          "revealed": 0
+        },
+        {
+          "stage": "winners",
+          "question": null,
+          "revealed": 0
+        },
+        {
+          "stage": "winners",
+          "question": null,
+          "revealed": 1
+        },
+        {
+          "stage": "winners",
+          "question": null,
+          "revealed": 2
+        },
+        {
+          "stage": "winners",
+          "question": null,
+          "revealed": 3
+        }
+      ]
+    },
+    {
+      "name": "the slide as a phone gets it",
+      "slots": {
+        "title": "On-call basics: what did you learn?",
+        "questions": [
+          {
+            "question": "",
+            "options": [],
+            "leaderboard": true
+          },
+          {
+            "question": "",
+            "options": [],
+            "kind": "true-false"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "stage": "start",
+          "question": null,
+          "revealed": 0
+        },
+        {
+          "stage": "question",
+          "question": 1,
+          "revealed": 0
+        },
+        {
+          "stage": "board",
+          "question": 1,
+          "revealed": 0
+        },
+        {
+          "stage": "question",
+          "question": 2,
+          "revealed": 0
+        },
+        {
+          "stage": "winners",
+          "question": null,
+          "revealed": 0
+        },
+        {
+          "stage": "winners",
+          "question": null,
+          "revealed": 1
+        },
+        {
+          "stage": "winners",
+          "question": null,
+          "revealed": 2
+        },
+        {
+          "stage": "winners",
+          "question": null,
+          "revealed": 3
+        }
+      ]
+    },
+    {
+      "name": "a template's own quiz layout with other slots",
+      "slots": {
+        "title": "An old layout's own slot"
+      },
+      "steps": []
+    },
+    {
+      "name": "a template's own list of texts",
+      "slots": {
+        "title": "Old",
+        "questions": [
+          "One",
+          "Two"
+        ]
+      },
+      "steps": []
+    },
+    {
+      "name": "an empty list",
+      "slots": {
+        "title": "Old",
+        "questions": []
+      },
+      "steps": []
+    }
+  ]
+}
