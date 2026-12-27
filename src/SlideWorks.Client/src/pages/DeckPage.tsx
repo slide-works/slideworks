@@ -62,6 +62,9 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
   // A read overtaken by another settles when that one does.
   const latest = useRef(0);
   const newest = useRef({ seq: 0, settled: Promise.resolve() });
+  // The deck whose delete dialog is reading its list again: a read of it that fails then leaves it shown, and the dialog
+  // with it. A deck that is gone still says so.
+  const keepShown = useRef<string | null>(null);
 
   const read = useCallback(() => {
     const seq = ++latest.current;
@@ -72,7 +75,7 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
       (view) => show({ kind: 'loaded', view }),
       (error: unknown) => {
         if (error instanceof ApiError && error.status === 404) show({ kind: 'notFound' });
-        else
+        else if (keepShown.current !== id)
           show({
             kind: 'failed',
             message: error instanceof ApiError ? error.message : "Can't reach SlideWorks.",
@@ -85,6 +88,12 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
     newest.current = { seq, settled };
     return settled;
   }, [id]);
+
+  const readForDelete = useCallback(async () => {
+    keepShown.current = id;
+    await read();
+    keepShown.current = null;
+  }, [id, read]);
 
   const reReadOnJoin = useReReadOnJoin(read, latest);
 
@@ -214,7 +223,7 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
         view={view}
         onShare={() => setSharing(true)}
         onDeleted={onDeleted}
-        reread={read}
+        reread={readForDelete}
         onTalkLengthSaved={() => void read()}
       />
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_18rem]">

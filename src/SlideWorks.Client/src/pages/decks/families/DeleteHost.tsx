@@ -23,6 +23,7 @@ export const DeleteHost: FunctionComponent<DeleteHostProps> = ({
     title={deck.title}
     inside={library.decks.filter((row) => row.parentId === deck.id)}
     others={library.sharedWithMe.filter((row) => row.parentId === deck.id).length}
+    source={library}
     reread={reload}
     onClose={onCancel}
     onDeleted={onDeleted}

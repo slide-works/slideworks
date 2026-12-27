@@ -9,7 +9,9 @@ type DeleteDeckDialogProps = {
   inside: readonly { id: string; title: string }[];
   // How many decks inside are other people's: they are taken out.
   others: number;
-  // Reads the list again; resolves once the answer is shown.
+  // What the list came from. It is another object only once a new answer is shown.
+  source: object;
+  // Reads the list again; resolves once the read is over, whether or not it worked.
   reread(): Promise<void>;
   onDeleted(): void;
   onClose(): void;
@@ -35,6 +37,7 @@ export function DeleteDeckDialog({
   title,
   inside,
   others,
+  source,
   reread,
   onDeleted,
   onClose,
@@ -43,8 +46,9 @@ export function DeleteDeckDialog({
   const descriptionId = useId();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // A refused list is being read again: nothing to confirm until it shows.
-  const [rereading, setRereading] = useState(false);
+  // The list the server refused, and whether it is being read again.
+  const [refused, setRefused] = useState<{ source: object; reading: boolean } | null>(null);
+  const retry = useRef<HTMLButtonElement>(null);
   const errorMessage = useRef<HTMLParagraphElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
@@ -68,6 +72,20 @@ export function DeleteDeckDialog({
     if (error !== null) errorMessage.current?.focus();
   }, [error]);
 
+  // Nothing to confirm until the read is over and has brought a new list.
+  const stale = refused !== null && (refused.reading || refused.source === source);
+  const unread = stale && !refused.reading;
+
+  useEffect(() => {
+    if (unread) retry.current?.focus();
+  }, [unread]);
+
+  const readAgain = async (from: object) => {
+    setRefused({ source: from, reading: true });
+    await reread();
+    if (mounted.current) setRefused({ source: from, reading: false });
+  };
+
   const count = inside.length;
   const decks = count + 1;
   const confirmText = count === 0 ? 'Delete deck' : `Delete ${decks} decks`;
@@ -81,6 +99,7 @@ export function DeleteDeckDialog({
     submitting.current = true;
     setPending(true);
     setError(null);
+    setRefused(null);
     try {
       await api.del<void>(`/api/decks/${encodeURIComponent(id)}`, {
         body: { confirmed: true, ...(count > 0 && { inside: inside.map((deck) => deck.id) }) },
@@ -95,9 +114,7 @@ export function DeleteDeckDialog({
           : "Couldn't delete this deck. Check your connection and try again.",
       );
       if (failure instanceof ApiError && failure.code === 'decksInsideChanged') {
-        setRereading(true);
-        await reread();
-        if (mounted.current) setRereading(false);
+        await readAgain(source);
       }
       return;
     }
@@ -147,6 +164,25 @@ export function DeleteDeckDialog({
             {error}
           </p>
         )}
+        {unread && (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p role="alert" className="text-meta text-bad">
+              Couldn&apos;t read the list again.
+            </p>
+            <button
+              ref={retry}
+              type="button"
+              className="btn-ghost"
+              aria-label={`Try again to read the decks inside "${title}"`}
+              onClick={() => {
+                errorMessage.current?.focus();
+                void readAgain(refused.source);
+              }}
+            >
+              Try again
+            </button>
+          </div>
+        )}
         <div className="flex justify-end gap-2">
           <button
             type="button"
@@ -167,7 +203,7 @@ export function DeleteDeckDialog({
                 ? `Delete deck "${title}"`
                 : `${confirmText}: "${title}" and the decks inside it`
             }
-            disabled={pending || rereading}
+            disabled={pending || stale}
             onClick={remove}
           >
             {pending ? 'Deleting…' : confirmText}

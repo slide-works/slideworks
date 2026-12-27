@@ -6,6 +6,8 @@ type DeleteDeckButtonProps = {
   id: string;
   title: string;
   decksInside: readonly DeckInsideRow[];
+  // The deck page's view, which decksInside came from.
+  source: object;
   reread(): Promise<void>;
   onDeleted(): void;
 };
@@ -14,6 +16,7 @@ export function DeleteDeckButton({
   id,
   title,
   decksInside,
+  source,
   reread,
   onDeleted,
 }: DeleteDeckButtonProps) {
@@ -36,6 +39,7 @@ export function DeleteDeckButton({
           title={title}
           inside={decksInside.filter((deck) => deck.mine)}
           others={decksInside.filter((deck) => !deck.mine).length}
+          source={source}
           reread={reread}
           onDeleted={onDeleted}
           onClose={() => setOpen(false)}

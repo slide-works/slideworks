@@ -69,6 +69,7 @@ export function DeckHeader({
             id={view.id}
             title={view.title}
             decksInside={view.decksInside}
+            source={view}
             reread={reread}
             onDeleted={onDeleted}
           />

@@ -200,3 +200,53 @@ test('a changed list keeps the dialog open and lists the library’s decks again
     { confirmed: true, inside: ['Inside0', 'Inside1'] },
   ]);
 });
+
+test('a list that can’t be read again keeps Delete off until Try again brings it', async ({
+  mount,
+  page,
+}) => {
+  const library = await stubLibrary(page, withInside(1));
+  const bodies: unknown[] = [];
+  let down = false;
+  await page.route('**/api/decks', (request) =>
+    down ? request.abort('connectionrefused') : request.fallback(),
+  );
+  await page.route(`**/api/decks/${DECK.review}`, (request) => {
+    bodies.push(request.request().postDataJSON());
+    if (bodies.length > 1) return request.fulfill({ status: 204 });
+    down = true;
+    library.view = withInside(2);
+    return request.fulfill({
+      status: 409,
+      json: { error: 'decksInsideChanged', message: 'Look at the list and confirm again.' },
+    });
+  });
+  await mount(<DecksPage />, route);
+  await openDialog(page);
+  const retry = dialog(page).getByRole('button', {
+    name: `Try again to read the decks inside "${PARENT}"`,
+  });
+
+  await confirm(page).click();
+
+  await expect(dialog(page)).toContainText("Couldn't read the list again.");
+  await expect(retry).toBeFocused();
+  await expect(confirm(page)).toBeDisabled();
+  await expect(dialog(page).getByRole('listitem')).toHaveText(['Session 1']);
+  await retry.click();
+  await expect(retry).toBeFocused();
+  await expect(confirm(page)).toBeDisabled();
+
+  down = false;
+  await retry.click();
+
+  await expect(dialog(page).getByRole('listitem')).toHaveText(['Session 1', 'Session 2']);
+  await expect(retry).toHaveCount(0);
+  await expect(dialog(page).getByRole('alert')).toBeFocused();
+  await confirm(page).click();
+  await expect(dialog(page)).toHaveCount(0);
+  expect(bodies).toEqual([
+    { confirmed: true, inside: ['Inside0'] },
+    { confirmed: true, inside: ['Inside0', 'Inside1'] },
+  ]);
+});

@@ -150,3 +150,62 @@ test('DeckPage_WhenDecksInsideChanged_ShouldWaitForTheNewestListBeforeConfirming
     { confirmed: true, inside: ['Old', 'Newer', 'Newest'] },
   ]);
 });
+
+test('DeckPage_WhenTheListCantBeReadAgain_ShouldKeepTheDialogUntilARetryShowsIt', async ({
+  mount,
+  page,
+}) => {
+  const hub = await stubDeckHub(page);
+  const bodies: unknown[] = [];
+  let down = false;
+  let failed = 0;
+  let titles = ['Old'];
+  await stubApi(page, {
+    '/api/me': { json: me },
+    '/api/looks': { json: looks },
+    '/api/decks': { json: flatLibrary },
+  });
+  await page.route(`**${deckPath}`, async (route) => {
+    if (route.request().method() === 'DELETE') {
+      bodies.push(route.request().postDataJSON());
+      if (bodies.length > 1) return route.fulfill({ status: 204 });
+      down = true;
+      titles = ['Old', 'Newer'];
+      return route.fulfill({
+        status: 409,
+        json: { error: 'decksInsideChanged', message: 'Look at the list and confirm again.' },
+      });
+    }
+    if (down) {
+      failed += 1;
+      return route.fulfill({ status: 500, json: { error: 'The deck can’t be read.' } });
+    }
+    const decksInside = titles.map((title) => ({ id: title, title, mine: true }));
+    return route.fulfill({ json: { ...deckPage, decksInside } });
+  });
+  await mount(<AppRoutes />, { hooksConfig: { route: `/decks/${deckPage.id}` } });
+  await expect.poll(() => hub.joined).toContain(deckPage.id);
+  await page.getByTestId('deck-delete').click();
+  const dialog = page.getByTestId('deck-delete-dialog');
+  const confirm = page.getByTestId('deck-delete-confirm');
+  const retry = dialog.getByRole('button', { name: /^Try again/ });
+
+  await confirm.click();
+
+  await expect(dialog).toContainText("Couldn't read the list again.");
+  expect(failed).toBeGreaterThan(0);
+  await expect(confirm).toBeDisabled();
+  await expect(dialog.getByRole('listitem')).toHaveText(['Old']);
+  await expect(page.getByTestId('deck-error')).toHaveCount(0);
+
+  down = false;
+  await retry.click();
+
+  await expect(dialog.getByRole('listitem')).toHaveText(['Old', 'Newer']);
+  await confirm.click();
+  await expect(page.getByTestId('decks-page')).toBeVisible();
+  expect(bodies).toEqual([
+    { confirmed: true, inside: ['Old'] },
+    { confirmed: true, inside: ['Old', 'Newer'] },
+  ]);
+});

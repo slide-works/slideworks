@@ -7,6 +7,8 @@ const title = 'Team planning';
 const path = `/api/decks/${id}`;
 const at = { hooksConfig: { route: `/decks/${id}` } };
 
+const NO_DECKS = {};
+
 const subject = (onDeleted: () => void, deckId = id) => (
   <LocationProbe>
     <DeleteDeckButton
@@ -14,6 +16,7 @@ const subject = (onDeleted: () => void, deckId = id) => (
       id={deckId}
       title={title}
       decksInside={[]}
+      source={NO_DECKS}
       reread={() => Promise.resolve()}
       onDeleted={onDeleted}
     />
@@ -282,6 +285,7 @@ test('DeleteDeckButton_WhenDecksAreInside_ShouldListAndSendOnlyTheCallersOwn', a
         { id: 'Inside02', title: 'Session 2', mine: true },
         { id: 'Theirs02', title: 'Their notes', mine: false },
       ]}
+      source={NO_DECKS}
       reread={() => Promise.resolve()}
       onDeleted={() => {}}
     />,
