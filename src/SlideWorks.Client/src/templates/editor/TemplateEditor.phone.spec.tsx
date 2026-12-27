@@ -1,13 +1,18 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import { templateEditor } from '../../test-support/fixtures/templates';
+import { PHONE } from '../../test-support/phone';
 import { openRoute } from '../../test-support/phoneRoutes';
 
-test('a phone writes out which template tabs have checks left', async ({ mount, page }) => {
-  await openRoute(mount, page, `/templates/${templateEditor.id}/edit`, 360);
-  const words = page.getByTestId('template-editor-tab-words');
+test.describe('on a phone', () => {
+  test.use(PHONE);
 
-  await expect(words.first()).toHaveText(/: (failed|to do)\./);
-  await expect(words.first()).toBeVisible();
+  test('a phone writes out which template tabs have checks left', async ({ mount, page }) => {
+    await openRoute(mount, page, `/templates/${templateEditor.id}/edit`, 360);
+    const words = page.getByTestId('template-editor-tab-words');
+
+    await expect(words.first()).toHaveText(/: (failed|to do)\./);
+    await expect(words.first()).toBeVisible();
+  });
 });
 
 test('the template editor marks the tabs whose checks are not passed', async ({ mount, page }) => {

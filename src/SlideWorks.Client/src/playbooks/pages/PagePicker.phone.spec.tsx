@@ -1,8 +1,11 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import { playbookEditor } from '../../test-support/fixtures/playbooks';
+import { PHONE } from '../../test-support/phone';
 import { inside, openRoute } from '../../test-support/phoneRoutes';
 import { PICKER_TEST_IDS } from './picker/testIds';
 import { PAGES_TEST_IDS } from './testIds';
+
+test.use(PHONE);
 
 for (const width of [360, 320]) {
   test(`the page picker and its Add button fit a ${width} px screen`, async ({ mount, page }) => {

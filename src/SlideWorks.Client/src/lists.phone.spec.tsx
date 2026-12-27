@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/experimental-ct-react';
-import { fontsLoaded, pageWidth } from './test-support/phone';
+import { PHONE, fontsLoaded, pageWidth } from './test-support/phone';
 import { inside, openRoute } from './test-support/phoneRoutes';
 
 const LISTS = [
@@ -10,14 +10,20 @@ const LISTS = [
   { path: '/admin/users', row: '[data-testid="admin-user-row"]', link: 'button' },
 ];
 
-for (const { path, row, link } of LISTS) {
-  test(`${path} keeps each row's actions on a 360 px screen`, async ({ mount, page }) => {
-    await openRoute(mount, page, path, 360);
-    const action = page.locator(row).first().locator(link).first();
+test.describe('on a phone', () => {
+  test.use(PHONE);
 
-    await inside(action, 360);
-  });
+  for (const { path, row, link } of LISTS) {
+    test(`${path} keeps each row's actions on a 360 px screen`, async ({ mount, page }) => {
+      await openRoute(mount, page, path, 360);
+      const action = page.locator(row).first().locator(link).first();
 
+      await inside(action, 360);
+    });
+  }
+});
+
+for (const { path, row } of LISTS) {
   // Wider than a phone the table stays a table, and nothing in it is cut off.
   for (const width of [800, 1024, 1280]) {
     test(`${path} shows the whole table at ${width} px`, async ({ mount, page }) => {
