@@ -140,11 +140,13 @@ internal sealed class Live(TimeProvider clock, string podId, string deckId, Stor
     // quiz over, or show its winners. The price: for SAME_ENTRY a meant move that happens to send the same position (← back
     // to the step the first move asked for, when the quiz landed next to it) does nothing, and pressing again works. On
     // another pod the time is by the wall clock, so clock skew can lengthen or shorten it.
+    //
+    // Play again takes the room from the winners to the quiz's start without any client's move, so a move to the winners
+    // sent before the client heard of it (a double press, a second device) must not, for SAME_ENTRY, take the room back.
     public void Move(PresentationUpdate update, IReadOnlyList<int> steps, Instant now, QuizEntry? entry = null)
     {
         var (slide, step) = Clamp(update.Slide, update.Step, steps);
-        if (Stored.Entered is { } entered && (entered.Slide, entered.Step) == (slide, step)
-            && ElapsedSince(entered.At, now) < Presentations.SAME_ENTRY)
+        if (IsSentAgain(slide, step, now) || IsFromBeforeRestart(slide, step, now))
         {
             step = Stored.Step;
         }
@@ -179,6 +181,13 @@ internal sealed class Live(TimeProvider clock, string podId, string deckId, Stor
     {
         Stored.Step = 0;
         Stored.Entered = null;
+    }
+
+    // Play again: from the winners to the slide's first step. Entered stays, so the entering move sent again is still known.
+    public void ToRestartedQuiz(IReadOnlyList<int> winners, Instant now)
+    {
+        Stored.Restarted = new RestartedQuiz(Stored.Slide, winners, MarkAt(now));
+        Stored.Step = 0;
     }
 
     // pause stops a running timer; resume starts a paused or not-started one; reset goes back to 0 and notStarted.
@@ -219,6 +228,14 @@ internal sealed class Live(TimeProvider clock, string podId, string deckId, Stor
         PresentationRole.Audience => 1,
         _ => 2,
     };
+
+    private bool IsSentAgain(int slide, int step, Instant now)
+        => Stored.Entered is { } entered && (entered.Slide, entered.Step) == (slide, step)
+            && ElapsedSince(entered.At, now) < Presentations.SAME_ENTRY;
+
+    private bool IsFromBeforeRestart(int slide, int step, Instant now)
+        => Stored.Restarted is { } restarted && restarted.Slide == slide && Stored.Slide == slide && restarted.Winners.Contains(step)
+            && ElapsedSince(restarted.At, now) < Presentations.SAME_ENTRY;
 
     // Slide 1..N and step 0..that slide's steps, against the deck's current slides.
     private static (int Slide, int Step) Clamp(int slide, int step, IReadOnlyList<int> steps)

@@ -38,6 +38,9 @@ internal sealed class StoredPresentation
     // The move that entered the quiz slide the presenter is on, while nothing has moved since. Null otherwise.
     public EnteredMove? Entered { get; set; }
 
+    // The last Play again that moved this presentation. Read for Presentations.SAME_ENTRY after it only.
+    public RestartedQuiz? Restarted { get; set; }
+
     // True on the marker an expiry leaves in place of the state (short TTL): the deck has no state, but the key's version
     // still fences a holder whose lease lapsed. Nothing reads it as a presentation.
     public bool Ended { get; set; }

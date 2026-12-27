@@ -60,7 +60,9 @@ public interface IQuizRounds
     // from that opening its answers no longer do.
     Task<PollControlView> ReplayAsync(string deckId, int slide, QuizActionRequest at);
 
-    // From any winners step: a new run at step 0. Names stay. wrong_phase when at.Run isn't the current run.
+    // From any winners step: a new run at step 0. Names stay. wrong_phase when at.Run isn't the current run. After the commit
+    // a presentation still on this slide's winners goes to its step 0 (IPresentations.ToRestartedQuizAsync); a failure there
+    // is logged and the call succeeds.
     Task<PollControlView> AgainAsync(string deckId, int slide, QuizAgainRequest at);
 
     // The presenter is on this slide and step (any slide, a quiz or not). In a live session: makes a quiz slide's run when

@@ -3,9 +3,9 @@ using SlideWorks.WebApi.Realtime.Presenting;
 
 namespace SlideWorks.WebApi.Tests.Realtime;
 
-// The real registry with a hook after RoleOfAsync returns, so a test can replace a phone's connection (a reconnect with the same
-// clientId, through the real registry) between two separate reads of the same connection. Everything else delegates. A test swaps
-// it in with ConfigureTestServices and sets AfterRoleOfAsync; with it unset the decorator only delegates.
+// The real registry with hooks: after RoleOfAsync returns, so a test can replace a phone's connection (a reconnect with the same
+// clientId, through the real registry) between two separate reads of the same connection, and before Play again's move.
+// Everything else delegates. A test swaps it in with ConfigureTestServices and sets a hook; with none set it only delegates.
 public sealed class ReplacingPresentations(Presentations inner) : IPresentations
 {
     public Func<string, string, Task>? AfterRoleOfAsync { get; set; }
@@ -47,4 +47,17 @@ public sealed class ReplacingPresentations(Presentations inner) : IPresentations
     public Task<PresentationState> StartAsync(string deckId) => inner.StartAsync(deckId);
 
     public Task ToQuizStartAsync(string deckId) => inner.ToQuizStartAsync(deckId);
+
+    // Runs before Play again's move, when the new run is committed: what else happens in between, or the move failing.
+    public Func<string, Task>? BeforeToRestartedQuizAsync { get; set; }
+
+    public async Task ToRestartedQuizAsync(string deckId, int slide, IReadOnlyList<int> winners)
+    {
+        var hook = BeforeToRestartedQuizAsync;
+        if (hook != null)
+        {
+            await hook(deckId);
+        }
+        await inner.ToRestartedQuizAsync(deckId, slide, winners);
+    }
 }

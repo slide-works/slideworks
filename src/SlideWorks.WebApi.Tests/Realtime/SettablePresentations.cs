@@ -131,4 +131,6 @@ public sealed class SettablePresentations : IPresentations
 
     // It knows no slide's layout: a test sets the position it wants.
     public Task ToQuizStartAsync(string deckId) => Task.CompletedTask;
+
+    public Task ToRestartedQuizAsync(string deckId, int slide, IReadOnlyList<int> winners) => Task.CompletedTask;
 }

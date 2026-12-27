@@ -38,7 +38,8 @@ public class QuizRounds(
     ICurrentActor actor,
     IRoundDeadlines deadlines,
     IReceivedAnswers received,
-    TimeProvider clock) : IQuizRounds
+    TimeProvider clock,
+    ILogger<QuizRounds> logger) : IQuizRounds
 {
     private const string NOT_A_QUIZ = "Quiz not found";
     private const string DELETED_SLIDE = "a deleted slide";
@@ -208,20 +209,24 @@ public class QuizRounds(
 
     public async Task<PollControlView> AgainAsync(string deckId, int slide, QuizAgainRequest at)
     {
+        List<int> winners;
         await using (var transaction = await db.Database.BeginTransactionAsync())
         {
             await LockDeckAsync(deckId);
             var (quiz, run) = await RunOnScreenAsync(deckId, slide, at.Run);
-            if (StepOf(StepsOf(quiz.Slide.SlotsJson), run.Step) is not { Stage: QuizStepStage.Winners })
+            var steps = StepsOf(quiz.Slide.SlotsJson);
+            if (StepOf(steps, run.Step) is not { Stage: QuizStepStage.Winners })
             {
                 throw WrongPhase();
             }
+            winners = [.. Enumerable.Range(0, steps.Count).Where(i => steps[i].Stage == QuizStepStage.Winners)];
             await EndUnclosedAsync(run.SessionId);
             await AddRunAsync(quiz, run.SessionId, step: 0, run);
             await RecordAsync(deckId, $"started the quiz on slide {slide} again");
             await transaction.CommitAsync();
         }
         deadlines.Changed();
+        await MoveToStartAsync(deckId, slide, winners);
         return await AnnounceAsync(deckId, slide);
     }
 
@@ -436,6 +441,21 @@ public class QuizRounds(
         catch (Exception e) when (e is KeyNotFoundException or InvalidOperationException)
         {
             return null;
+        }
+    }
+
+    // Takes the presentation from the winners to the new run's start screen, so that a client whose answer is lost leaves
+    // nobody on the winners. After the commit and outside the deck's lock: the move is observed, and the quiz's arrival
+    // takes that lock. The run stands whatever happens here.
+    private async Task MoveToStartAsync(string deckId, int slide, IReadOnlyList<int> winners)
+    {
+        try
+        {
+            await presentations.ToRestartedQuizAsync(deckId, slide, winners);
+        }
+        catch (Exception e)
+        {
+            logger.LogError(e, "Moving deck {DeckId} to the start of the quiz on slide {Slide} failed", deckId, slide);
         }
     }
 

@@ -56,7 +56,8 @@ public sealed class Presentations(
     // How long a closed connection stays marked, which bounds how long its in-flight join may take to be refused.
     public static readonly TimeSpan KEEP_CLOSED = TimeSpan.FromMinutes(10);
 
-    // How long after a move entered a quiz slide the same move is taken as that press sent again (Live.Move).
+    // How long after a move entered a quiz slide the same move is taken as that press sent again, and after Play again a move
+    // to the winners as sent before it (Live.Move).
     public static readonly TimeSpan SAME_ENTRY = TimeSpan.FromSeconds(1);
 
     // How long a move onto a quiz waits to read where it was left.
@@ -463,6 +464,28 @@ public sealed class Presentations(
                 if (live != null && live.Stored.Step != 0 && facts.Layouts.ElementAtOrDefault(live.Stored.Slide - 1) == QuizContent.LAYOUT)
                 {
                     live.ToStepZero();
+                    await AcceptAsync(live, now, accepted);
+                }
+            }
+        }
+        finally
+        {
+            await NotifyAsync(accepted);
+        }
+    }
+
+    public async Task ToRestartedQuizAsync(string deckId, int slide, IReadOnlyList<int> winners)
+    {
+        var accepted = new List<PresentationState>();
+        try
+        {
+            await using (await LockAsync(deckId))
+            {
+                var now = Now();
+                var live = await CurrentAsync(deckId, now, accepted);
+                if (live != null && live.Stored.Slide == slide && winners.Contains(live.Stored.Step))
+                {
+                    live.ToRestartedQuiz(winners, now);
                     await AcceptAsync(live, now, accepted);
                 }
             }
