@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import type { PresenterSlide } from '../../api/types';
 import { quizSteps } from '../quizSteps';
 import { quizStepAt } from '../slides/stage';
@@ -26,6 +26,7 @@ export function QuizShowProvider({
       shown?.layout === 'quiz' && quizStepAt(shown.slots, 0) !== null ? quizSteps(shown.slots) : [],
     [shown],
   );
-  const value: QuizShow = { slide, step, steps, toStep };
+  const [stripOpen, keepStripOpen] = useState(false);
+  const value: QuizShow = { slide, step, steps, toStep, stripOpen, keepStripOpen };
   return <QuizShowContext value={value}>{children}</QuizShowContext>;
 }

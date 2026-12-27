@@ -5,7 +5,7 @@ import { PollStrip } from '../../../polls/presenter/PollStrip';
 import type { QuizSample } from '../../../test-support/fixtures/quizStates';
 import { pushPollControl } from '../../../test-support/stubPollControlApi';
 import { QuizShowProvider } from '../QuizShow';
-import { DECK, QUIZ, SLIDES, settle, stubs, view } from '../standingsSpec.helpers';
+import { DECK, QUIZ, SLIDES, settle, stubs, unfold, view } from '../standingsSpec.helpers';
 import { QUIZ_STRIP_TEST_IDS as STRIP } from '../testIds';
 import { QUIZ_STRIP_STAGE_TEST_IDS as IDS } from './testIds';
 
@@ -34,6 +34,7 @@ test('runs a whole question from the remote', async ({ mount, page }) => {
   const moves: number[] = [];
   await page.clock.install();
   await mount(remote(1, (step) => moves.push(step)));
+  await unfold(page);
   const calls = () => api.calls.map((call) => call.call);
   // Where the first button stands, which no phase may move.
   const tops: number[] = [];
@@ -66,6 +67,7 @@ test('runs a whole question from the remote', async ({ mount, page }) => {
 test('keeps the right answer off the remote until it is shown', async ({ mount, page }) => {
   const { hub } = await stubs(page, view('ready', 1));
   await mount(remote(1));
+  await unfold(page);
   const strip = page.getByTestId(STRIP.strip);
   const options = view('closedAnswered', 1).options;
   expect(options).toContain('Roll it back');
@@ -99,6 +101,7 @@ test('keeps the right answer off the remote until it is shown', async ({ mount, 
 test('names the winners only as far as the room has seen them', async ({ mount, page }) => {
   const { hub } = await stubs(page, view('winnersRevealingNone', 4));
   const component = await mount(remote(4));
+  await unfold(page);
   const rows = page.getByTestId(IDS.podiumRow);
   const names = view('winnersDone', 7).quiz!.podium!.rows.map((row) => row.name);
 
@@ -137,6 +140,7 @@ test('names the winners only as far as the room has seen them', async ({ mount, 
 test('says there is no third place when two played', async ({ mount, page }) => {
   await stubs(page, view('winnersTwoPlayers', 7, 100, { playing: 2 }));
   await mount(remote(7));
+  await unfold(page);
   await expect(page.getByTestId(IDS.podiumRow)).toHaveCount(2);
   await expect(page.getByTestId(IDS.noThird)).toHaveText(
     'Only 2 played, so there is no third place.',
@@ -152,6 +156,7 @@ test('keeps its buttons still while the names open, at 320 px', async ({ mount, 
     view('boardUp', 2, 100, { board: { ...up.quiz!.board!, rows: [{ ...first, name }, ...rest] } }),
   );
   await mount(remote(2));
+  await unfold(page);
   await expect(page.getByTestId(IDS.summary)).toHaveText(`${name} leads by 30 points.`);
   const button = await top(page, STRIP.next);
 
@@ -181,6 +186,7 @@ for (const [name, sample, step] of [
     await stubs(page, view(sample, step));
     await page.clock.install({ time: 0 });
     const component = await mount(remote(step));
+    await unfold(page);
     await page.clock.pauseAt(10_000);
     await expect(page.getByTestId(STRIP.state)).toBeVisible();
     await expect(component).toHaveScreenshot(`quiz-remote-${sample}.png`);

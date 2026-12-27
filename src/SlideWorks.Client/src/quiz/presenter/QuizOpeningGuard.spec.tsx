@@ -4,7 +4,7 @@ import { PollPanel } from '../../polls/presenter/PollPanel';
 import { PollStrip } from '../../polls/presenter/PollStrip';
 import { pushPollControl } from '../../test-support/stubPollControlApi';
 import { QuizShowProvider } from './QuizShow';
-import { DECK, QUIZ, SLIDES, settle, stubs, view } from './standingsSpec.helpers';
+import { DECK, QUIZ, SLIDES, settle, stubs, unfold, view } from './standingsSpec.helpers';
 import { QUIZ_PANEL_TEST_IDS as PANEL, QUIZ_STRIP_TEST_IDS as STRIP } from './testIds';
 
 // How long Close is held off after a question opens, on the panel and on the remote.
@@ -29,6 +29,7 @@ for (const [on, ids] of [
     const { hub, api } = await stubs(page, view('ready', 1));
     await page.clock.install({ time: 0 });
     await mount(presenter(on));
+    if (on === 'strip') await unfold(page);
     await expect(page.getByTestId(ids.start)).toBeVisible();
     await page.clock.pauseAt(10_000);
     const calls = () => api.calls.map((call) => call.call);
@@ -57,6 +58,7 @@ for (const [on, ids] of [
     api.setControl(view('ready', 1));
     await page.clock.install({ time: 0 });
     await mount(presenter(on));
+    if (on === 'strip') await unfold(page);
     await expect(page.getByTestId(ids.start)).toBeVisible();
     await page.clock.pauseAt(10_000);
     const calls = () => api.calls.map((call) => call.call);
@@ -77,6 +79,7 @@ for (const [on, ids] of [
     const { hub } = await stubs(page, view('open', 1));
     await page.clock.install({ time: 0 });
     await mount(presenter(on));
+    if (on === 'strip') await unfold(page);
     const close = page.getByTestId(ids.close);
     await expect(close).toBeVisible();
     await expect(close).not.toHaveAttribute('aria-disabled');

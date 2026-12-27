@@ -10,6 +10,9 @@ export type QuizShow = {
   step: number;
   steps: QuizStep[];
   toStep(step: number): void;
+  // Whether the speaker left the remote's quiz strip open. Each slide may mount the strip anew, so it is kept here.
+  stripOpen: boolean;
+  keepStripOpen(open: boolean): void;
 };
 
 export const QuizShowContext = createContext<QuizShow | null>(null);

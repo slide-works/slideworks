@@ -8,6 +8,7 @@ import { stubDeckHub } from '../../test-support/stubDeckHub';
 import { stubPollControlApi } from '../../test-support/stubPollControlApi';
 import { stubQuizApi } from '../../test-support/stubQuizApi';
 import type { QuizControl } from '../types';
+import { QUIZ_STRIP_TEST_IDS } from './testIds';
 
 // What the leaderboard's, winners' and remote's specs share. Slide 4 is the quiz, whose steps are 0 start, 1 question,
 // 2 board, 3 question, 4 to 7 winners.
@@ -40,3 +41,6 @@ export async function stubs(page: Page, shown: PollControlView) {
 
 // Past the guard that follows a press and a move of the quiz.
 export const settle = (page: Page) => page.clock.runFor(600);
+
+// Opens the remote's quiz strip, which starts folded to one line.
+export const unfold = (page: Page) => page.getByTestId(QUIZ_STRIP_TEST_IDS.fold).click();

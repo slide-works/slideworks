@@ -92,6 +92,7 @@ test('switches the panel and the remote to the quiz and back', async ({ mount, p
   await page.getByTestId(POLL_STRIP_TEST_IDS.fold).click();
   await expect(page.getByTestId(POLL_STRIP_TEST_IDS.open)).toBeVisible();
   await component.update(presenter(QUIZ, 'strip'));
+  await page.getByTestId(STRIP.fold).click();
   await expect(page.getByTestId(STRIP.close)).toBeVisible();
   await expect(page.getByTestId(STRIP.time)).toBeVisible();
   await expect(page.getByTestId(POLL_STRIP_TEST_IDS.strip)).toHaveCount(0);
@@ -343,8 +344,10 @@ test('offers nothing on a quiz that has no run, not the poll buttons', async ({ 
   await expect(page.getByTestId(POLL_PANEL_TEST_IDS.panel)).toHaveCount(0);
   await page.keyboard.press('p');
   await component.update(presenter(QUIZ, 'strip'));
+  await page.getByTestId(STRIP.fold).click();
   await expect(page.getByTestId(STRIP.idle)).toBeVisible();
-  await expect(page.getByRole('button')).toHaveCount(0);
+  // The fold button, and no control.
+  await expect(page.getByRole('button')).toHaveCount(1);
   expect(api.calls).toEqual([]);
   expect(polls.calls.filter((call) => call.call !== 'read')).toEqual([]);
 });
@@ -362,6 +365,7 @@ for (const on of ['panel', 'strip'] as const) {
     api.setControl(closed);
     await page.clock.install({ time: 0 });
     await mount(presenter(QUIZ, on));
+    if (on === 'strip') await page.getByTestId(STRIP.fold).click();
     await expect(page.getByTestId(ids.close)).toBeVisible();
     await freeze(page);
 
@@ -411,6 +415,7 @@ test('holds P off after a press and as the quiz moves by itself', async ({ mount
 test('keeps focus in the remote when the button that had it goes', async ({ mount, page }) => {
   const { hub } = await stubs(page, quiz('open', 1));
   await mount(presenter(QUIZ, 'strip'));
+  await page.getByTestId(STRIP.fold).click();
   await page.getByTestId(STRIP.close).focus();
   pushPollControl(hub, quiz('closedAnswered', 1, 200));
   await expect(page.getByTestId(STRIP.close)).toHaveCount(0);

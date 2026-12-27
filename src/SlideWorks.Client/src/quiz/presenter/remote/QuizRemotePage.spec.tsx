@@ -44,6 +44,9 @@ async function open(page: Page, sample: QuizSample, step: number) {
   return stubQuizApi(page, { deckId: deck.id, slide: SLIDE, control: shown });
 }
 
+// The strip starts folded to one line.
+const unfold = (page: Page) => page.getByTestId(STRIP.fold).click();
+
 const whole = async (page: Page, id: string) =>
   expect(page.getByTestId(id)).toBeInViewport({ ratio: 1 });
 
@@ -61,6 +64,7 @@ for (const [width, height] of [
     }) => {
       await open(page, 'open', 1);
       await mount(<AppRoutes />, route);
+      await unfold(page);
       await whole(page, STRIP.close);
       await whole(page, STRIP.time);
       const close = (await page.getByTestId(STRIP.close).boundingBox())!;
@@ -82,6 +86,7 @@ test.describe('at 360x640', () => {
     const api = await open(page, 'open', 1);
     api.drop('close');
     await mount(<AppRoutes />, route);
+    await unfold(page);
     await whole(page, STRIP.close);
     const before = await page.getByTestId(STRIP.close).boundingBox();
 
@@ -105,6 +110,7 @@ test.describe('at 360x640', () => {
       r.fulfill({ json: { players: [{ player: 'p1', name }], more: 0 } }),
     );
     await mount(<AppRoutes />, route);
+    await unfold(page);
     await page.getByTestId(IDS.namesToggle).click();
     const text = page.getByTestId(IDS.player).getByText(name);
     await expect(text).toBeVisible();

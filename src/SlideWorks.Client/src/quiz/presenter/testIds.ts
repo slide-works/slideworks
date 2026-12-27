@@ -27,6 +27,8 @@ export const QUIZ_PANEL_TEST_IDS = {
 // The quiz strip on the presenter's phone remote (quiz/presenter/QuizStrip).
 export const QUIZ_STRIP_TEST_IDS = {
   strip: 'quiz-strip',
+  // The folded line, which opens and folds the strip.
+  fold: 'quiz-strip-fold',
   state: 'quiz-strip-state',
   idle: 'quiz-strip-idle',
   error: 'quiz-strip-error',

@@ -3,9 +3,12 @@ import type { Page } from 'playwright/test';
 import { AppRoutes } from '../AppRoutes';
 import { POLL_STRIP_TEST_IDS as POLL_STRIP } from '../polls/testIds';
 import { QA_STRIP_TEST_IDS } from '../qa/testIds';
+import { QUIZ_STRIP_TEST_IDS as QUIZ_STRIP } from '../quiz/presenter/testIds';
+import { quizControlView } from '../test-support/fixtures/quizStates';
 import { expectTouchSize } from '../test-support/phone';
 import { notesInView } from '../test-support/remoteInView';
-import { deckId, settled, stubRemote } from '../test-support/remoteLive';
+import { deckId, POLL_SLIDE, settled, stubRemote } from '../test-support/remoteLive';
+import { pushPollControl } from '../test-support/stubPollControlApi';
 
 // The remote on a phone with everything on it at once: an open poll, questions to answer and one to review, and the
 // deck live, which adds Join code to the bottom row.
@@ -97,4 +100,52 @@ for (const [width, height] of [
       await expectNextOnScreen(page);
     });
   });
+}
+
+for (const [width, height] of [
+  [360, 640],
+  [360, 740],
+  [390, 844],
+  [740, 360],
+  [475, 631],
+  [466, 558],
+  [1024, 600],
+]) {
+  for (const timed of [false, true]) {
+    test.describe(`${width}x${height} quiz${timed ? ' with a time limit' : ''}`, () => {
+      test('Remote_WithAFoldedQuiz_ShouldLeaveTheNotesAsMuchRoomAsAFoldedPoll', async ({
+        mount,
+        page,
+      }) => {
+        await page.setViewportSize({ width, height });
+        const hub = await stubRemote(page, timed);
+        await mount(<AppRoutes />, { hooksConfig: { route: `/remote/${deckId}` } });
+        await settled(page, timed);
+        const height_ = async (id: string) => (await page.getByTestId(id).boundingBox())!.height;
+        const poll = { strip: await height_(POLL_STRIP.strip), notes: await notesInView(page) };
+
+        const sent = quizControlView('open', { slide: POLL_SLIDE, seq: 10_000 });
+        const clock = { closesAt: 90_000, limitMs: 90_000, now: 0, receivedAt: 0 };
+        pushPollControl(hub, { ...sent, clock: timed ? clock : undefined });
+
+        const fold = page.getByTestId(QUIZ_STRIP.fold);
+        await expect(fold).toHaveText(
+          timed ? /^Quiz open · 15 answered · \d+ s left$/ : 'Quiz open · 15 answered',
+        );
+        await expect(fold).toHaveAttribute('aria-expanded', 'false');
+        await expectTouchSize(fold);
+        expect(await height_(QUIZ_STRIP.strip)).toBe(poll.strip);
+        const notes = await notesInView(page);
+        expect(notes.lines).toBeGreaterThanOrEqual(poll.notes.lines);
+        expect(notes.height).toBe(poll.notes.height);
+        await expectNextOnScreen(page);
+        // It shares its row with the questions strip, as a poll's does.
+        const top = async (id: string) => (await page.getByTestId(id).boundingBox())!.y;
+        expect(await top(QA_STRIP_TEST_IDS.fold)).toBe(await top(QUIZ_STRIP.fold));
+        console.log(
+          `LINES ${width}x${height} timed=${timed} poll=${poll.notes.lines} quiz=${notes.lines}`,
+        );
+      });
+    });
+  }
 }

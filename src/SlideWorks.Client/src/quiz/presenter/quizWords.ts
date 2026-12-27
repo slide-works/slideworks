@@ -21,6 +21,20 @@ export function quizStateWord({ stage, phase }: Pick<QuizControl, 'stage' | 'pha
   }
 }
 
+// The remote's folded line: how the quiz stands and how many are ready or have answered. null before there is a run.
+export function quizLine(
+  quiz: Pick<QuizControl, 'stage' | 'phase' | 'ready' | 'playing'> | null,
+  answered: number,
+): { state: string; count: string } {
+  if (quiz === null) return { state: 'Quiz', count: 'not started' };
+  const word = quizStateWord(quiz);
+  const state = word === 'Quiz' ? word : `Quiz ${word.toLowerCase()}`;
+  if (quiz.stage === 'board' || quiz.stage === 'winners')
+    return { state, count: `${quiz.playing} playing` };
+  const asked = quiz.phase === 'open' || quiz.phase === 'closed' || quiz.phase === 'shown';
+  return { state, count: asked ? `${answered} answered` : `${quiz.ready} ready` };
+}
+
 export function quizSettingsWords({
   scoring,
   limit,

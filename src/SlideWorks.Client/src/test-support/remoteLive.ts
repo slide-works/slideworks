@@ -17,7 +17,7 @@ import { stubQaControlApi } from './stubQaControlApi';
 // The phone remote with everything on it at once: an open poll, questions to answer and one to review, and the deck
 // live, which adds Join code to the bottom row.
 
-const POLL_SLIDE = 9;
+export const POLL_SLIDE = 9;
 const view = presenterView();
 // Short lines, each its own paragraph, and more of them than any screen here shows.
 view.slides[POLL_SLIDE - 1].notes = 'Keep each slice under a week.\n'.repeat(12);
@@ -41,7 +41,7 @@ export async function stubRemote(page: Page, timed: boolean, { live = true } = {
   await page.route(`**${view.look.logo!.url}`, (r) =>
     r.fulfill({ path: 'src/test-support/fixtures/sample-image.png', contentType: 'image/png' }),
   );
-  await stubDeckHub(page, {
+  const hub = await stubDeckHub(page, {
     presentation: {
       state: presentationState({
         slide: POLL_SLIDE,
@@ -63,6 +63,7 @@ export async function stubRemote(page: Page, timed: boolean, { live = true } = {
   await stubQaControlApi(page, deckId, {
     control: live ? qaControlView('live') : qaControlView('live', { live: false, questions: [] }),
   });
+  return hub;
 }
 
 // Everything that changes the height of a part has arrived, and both strips are folded.
