@@ -9,7 +9,7 @@ Clicking a slide on the deck page opens it in a dialog. **Present** there starts
 Only the deck's owner can present it. On the deck page, the arrow next to **Present** opens three ways in:
 
 - **Present** (the main button) opens the deck's player as it always did.
-- **Presenter view** opens the audience window in a new window (`/d/{id}/{slug}?present`) and the presenter window in this tab (`/decks/{id}/present`). Both open from the same click, so the browser's popup blocker lets them through.
+- **Presenter view** opens the audience window in a new window (`/d/{id}/{slug}?present`) and the presenter window in this tab (`/decks/{id}/present`). Both open from the same click, so the browser's popup blocker lets them through. On a tablet it opens the presenter window only.
 - **Control from your phone** shows a QR code and a link. Scan it with your phone, or open the link there.
 
 The audience window is the normal player. It follows the talk when the viewer owns the deck, and otherwise it shows the deck as usual. A window that opens without the owner signed in can't follow the talk; sign in as the owner on that machine instead.
@@ -22,6 +22,21 @@ Only the owner's signed-in sessions can drive a talk, on the laptop or from a ph
 - The **timer** starts on the first move (a slide or a reveal), not when the window opens. The **Start timer** button or the phone starts it too. It counts up. With a talk length set, it shows the time left and turns amber at 5 minutes left and red once over. The pause button pauses and resumes it, and the reset button (or T) sets it back to zero. After a reset it stays at zero until the next move.
 - Notes use a font size you can change; the size is kept in this browser only.
 - Clicking a slide in the **Overview** jumps there. The overview groups slides by part.
+
+### On a tablet or an open foldable
+
+On a touch screen that is bigger than a phone, the window is one screen that never scrolls. Long notes and an open panel scroll in their own boxes.
+
+- The top bar has the slide number, the timer, the live status, the subtitles chip and the live code.
+- The middle shows **Now**, **Next**, the notes and any open panel.
+- The bottom bar has a large **Next**, with Previous, Overview, Skip deep dives, Blackout and Questions.
+- **More** holds the rest, such as the time of day, resetting the timer, the talk length, the live controls, hiding the notes, the phone remote and the audience window.
+
+**Presenter view** opens this window only. To open an audience window too, use **More**; it opens in a new tab. If a projector mirrors the tablet, the room sees your notes too.
+
+The screen stays awake while the talk is live, where the browser supports it.
+
+If you open or close a foldable during a talk, one tap takes you to the presenter window or the phone remote, whichever suits the screen. Your place in the notes is kept.
 
 On a foldable held **half open** on a table, with the fold across the screen, the window splits at the fold. **Now** and the notes fill the upper half (**Now** alone with the notes hidden). The lower half holds **Next**, an open poll or other panel, the top bar and the bottom bar, and **More** opens there. Nothing lies on the fold. This works only in browsers that report the fold; in the others the window looks as it does on a tablet.
 
@@ -72,6 +87,8 @@ Open the phone remote from the Present menu's **Control from your phone** item, 
 
 - **Pick the talk**: `/remote` lists your live talks. A talk that is live opens straight to its speaker mode when you arrive from its QR code.
 - **Speaker mode** (`/remote/{id}`): the current slide, then its notes underneath, then Next and Previous. **Slides** opens a list of every slide to jump to; a tap jumps there and closes the list. Blackout and Skip deep dives are on the same screen. While the deck is live for an audience, **Join code** is there too: it turns the join bar (the QR code and the code on every slide) on and off on the room's screen, the same switch as the live chip's Join bar on the laptop.
+- An open poll, open answers, questions and a quiz each fold to one line, so the notes stay on screen. Tap a line to open it.
+- On a touch screen at least 600 px wide and held sideways, and on a phone held sideways, the notes are beside the slide.
 - The phone shows a status line: **Live**, **Connecting** or **Reconnecting**. Tapping the timer starts, pauses or resumes it.
 - The screen stays awake while the page is open where the phone browser supports it; otherwise it may dim.
 
