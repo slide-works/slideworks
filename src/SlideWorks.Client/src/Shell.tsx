@@ -32,7 +32,7 @@ export function Shell({ me }: { me: MeView }) {
         >
           <Link
             to="/decks"
-            className="flex items-center gap-2 text-ink no-underline pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+            className="flex items-center gap-2 text-ink no-underline pointer-coarse:min-h-11 pointer-coarse:min-w-[44px]"
           >
             <Brand />
           </Link>
