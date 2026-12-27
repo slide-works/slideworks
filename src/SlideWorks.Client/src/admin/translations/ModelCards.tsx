@@ -105,10 +105,7 @@ function Card(props: AdminTranslationsPartProps & { card: AdminModelCard; isDefa
       <p data-testid={IDS.modelGlossary} className="text-ink-muted">
         {card.glossary ? 'Glossary and context sent' : 'Text only: no glossary or context'}
       </p>
-      <p
-        data-testid={IDS.modelEndpoint}
-        className={`font-mono text-ink-muted${router ? ' break-all' : ''}`}
-      >
+      <p data-testid={IDS.modelEndpoint} className="font-mono break-all text-ink-muted">
         {router ? `OpenRouter · ${router.remoteModel}` : card.endpoint}
       </p>
       {router && <OpenRouterNotes router={router} />}
@@ -125,7 +122,7 @@ function Card(props: AdminTranslationsPartProps & { card: AdminModelCard; isDefa
 // The model cards (SW-943 C1): one per model, drawn from the view as sent. The header says where models come from and
 // holds the add button (SW-1261 C10).
 export const ModelCards: (props: AdminTranslationsPartProps) => ReactElement = (props) => (
-  <section data-testid={IDS.modelCards} className="grid gap-2">
+  <section data-testid={IDS.modelCards} className="grid grid-cols-1 gap-2">
     <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
       <h2 className="text-base font-semibold text-ink">Models</h2>
       <p className="text-meta text-ink-muted">
@@ -135,7 +132,7 @@ export const ModelCards: (props: AdminTranslationsPartProps) => ReactElement = (
         <AddOpenRouterModel {...props} />
       </div>
     </header>
-    <div className="grid gap-3 md:grid-cols-2">
+    <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
       {props.view.models.map((card) => (
         <Card
           key={card.id}

@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { CaptionDebugSwitch } from '../admin/translations/CaptionDebugSwitch';
 import { TranslationLogTab } from '../admin/translations/log/TranslationLogTab';
@@ -40,6 +40,24 @@ export function AdminTranslationsPage() {
   const [tried, setTried] = useState(false);
   if (open === 'try' && !tried) setTried(true);
 
+  // Below 640 px the tab row scrolls sideways: keep the open tab in view. Only the row moves, never the page.
+  const tabRow = useRef<HTMLDivElement>(null);
+  const loaded = state.kind === 'loaded';
+  useEffect(() => {
+    const reveal = () => {
+      const row = tabRow.current;
+      const tab = document.getElementById(tabId(open));
+      if (!row || !tab) return;
+      const outer = row.getBoundingClientRect();
+      const inner = tab.getBoundingClientRect();
+      if (inner.right > outer.right) row.scrollLeft += inner.right - outer.right;
+      else if (inner.left < outer.left) row.scrollLeft -= outer.left - inner.left;
+    };
+    reveal();
+    // The tabs change width when the font arrives.
+    void document.fonts.ready.then(reveal);
+  }, [loaded, open]);
+
   // Left and Right move along the tab row and wrap; Home and End go to its ends.
   const onTabKey = (event: KeyboardEvent<HTMLButtonElement>, from: Tab) => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
@@ -59,7 +77,7 @@ export function AdminTranslationsPage() {
 
   if (state.kind === 'failed') {
     return (
-      <section data-testid={IDS.page} className="grid gap-3">
+      <section data-testid={IDS.page} className="grid grid-cols-1 gap-3">
         <AdminSubNav />
         <h2 className="text-lg font-bold tracking-tight text-ink">
           {state.adminsOnly ? 'Admins only' : 'Translations'}
@@ -75,7 +93,7 @@ export function AdminTranslationsPage() {
     state.kind === 'loaded' ? { view: state.view, apply, toast } : null;
 
   return (
-    <section data-testid={IDS.page} className="grid gap-5">
+    <section data-testid={IDS.page} className="grid grid-cols-1 gap-5">
       <AdminSubNav />
       <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h2 className="text-lg font-bold tracking-tight text-ink">Translations</h2>
@@ -91,9 +109,10 @@ export function AdminTranslationsPage() {
         <>
           <CaptionDebugSwitch {...props} />
           <div
+            ref={tabRow}
             role="tablist"
             aria-label="Translations"
-            className="flex flex-wrap gap-1 border-b border-edge"
+            className="flex flex-wrap gap-1 border-b border-edge max-sm:flex-nowrap max-sm:overflow-x-auto"
           >
             {TABS.map(({ tab, label, testId }) => (
               <button
@@ -107,7 +126,7 @@ export function AdminTranslationsPage() {
                 data-testid={testId}
                 onKeyDown={(event) => onTabKey(event, tab)}
                 onClick={() => setOpen(tab)}
-                className={`-mb-px border-b-2 px-3 py-2 text-meta font-medium ${
+                className={`-mb-px border-b-2 px-3 py-2 text-meta font-medium pointer-coarse:min-h-11 max-sm:mb-0 max-sm:shrink-0 max-sm:whitespace-nowrap max-sm:focus-visible:-outline-offset-2 ${
                   tab === open
                     ? 'border-accent text-ink'
                     : 'border-transparent text-ink-muted hover:text-ink'
