@@ -94,7 +94,8 @@ for (const hasTouch of [false, true]) {
       const wordsTop = (link: Locator) =>
         link.evaluate((el) => {
           const words = document.createRange();
-          words.selectNodeContents(el);
+          // Admin's word stands in a part of its own, beside its count.
+          words.selectNodeContents(el.querySelector('[aria-hidden]') ?? el);
           return words.getBoundingClientRect().top;
         });
       const section = page.getByRole('banner').getByRole('link', { name: 'Decks', exact: true });
