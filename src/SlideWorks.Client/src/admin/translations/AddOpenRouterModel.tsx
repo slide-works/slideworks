@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { api } from '../../api/client';
 import { ModalDialog } from '../../components/sharing/ModalDialog';
+import { pinFoot } from '../../playbooks/sharing/pinFoot';
 import { refusalText } from './busyText';
 import { ADMIN_TRANSLATIONS_TEST_IDS as IDS } from './testIds';
 import type {
@@ -53,7 +54,10 @@ export function AddOpenRouterModel({
 
   // Controls are disabled while the call runs, and a disabled control can't take focus: focus moves once they are back.
   useEffect(() => {
-    if (!busy && error !== null) alert.current?.focus();
+    if (busy || error === null) return;
+    alert.current?.focus();
+    // Clear of the pinned buttons.
+    alert.current?.scrollIntoView({ block: 'nearest' });
   }, [busy, error]);
 
   function close() {
@@ -136,7 +140,10 @@ export function AddOpenRouterModel({
             if (!busy) close();
           }}
         >
-          <form className="grid max-h-[calc(100dvh-3rem)] overflow-y-auto" onSubmit={save}>
+          <form
+            className="grid max-h-[calc(100dvh-3rem)] grid-cols-1 overflow-y-auto wrap-anywhere"
+            onSubmit={save}
+          >
             <header className="grid gap-0.5 border-b border-edge px-5 py-3">
               <h2 id={titleId} className="text-base font-bold text-ink">
                 Add an OpenRouter model
@@ -168,7 +175,7 @@ export function AddOpenRouterModel({
                   onChange={(event) => setName(event.target.value)}
                 />
               </label>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <label className="grid gap-1">
                   <span className={LABEL}>Timeout (ms)</span>
                   <input
@@ -261,7 +268,7 @@ export function AddOpenRouterModel({
                 </p>
               )}
             </div>
-            <footer className="flex justify-end gap-2 border-t border-edge px-5 py-3">
+            <footer ref={pinFoot} className="dialog-foot flex flex-wrap justify-end gap-2">
               <button
                 type="button"
                 data-testid={IDS.openRouterCancel}
