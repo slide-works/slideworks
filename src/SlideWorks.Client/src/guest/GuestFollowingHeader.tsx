@@ -22,7 +22,7 @@ export function GuestFollowingHeader({
       <div className="min-w-0 flex-1">
         <h1
           data-testid={GUEST_TEST_IDS.deckTitle}
-          className="truncate font-head text-[13px] leading-tight font-bold"
+          className="line-clamp-2 font-head text-[13px] leading-tight font-bold [overflow-wrap:anywhere]"
         >
           {view.deckTitle}
         </h1>

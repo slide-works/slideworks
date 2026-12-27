@@ -42,7 +42,7 @@ function countOf(text: string): number {
 }
 
 const FIELD =
-  'box-border min-h-[46px] w-full rounded-xl border-[1.5px] border-(--sw-accent-glow) bg-white/[0.08] px-3.5 text-[15px] text-white placeholder:text-[13px] placeholder:text-ellipsis placeholder:text-(--sw-night-muted) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sw-accent-glow)';
+  'box-border min-h-[46px] w-full rounded-xl border-[1.5px] border-(--sw-accent-glow) bg-white/[0.08] px-3.5 text-[15px] text-white pointer-coarse:text-[max(1rem,16px)] placeholder:text-[13px] placeholder:text-ellipsis placeholder:text-(--sw-night-muted) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sw-accent-glow)';
 // The question's box starts at three lines and grows with what is typed (D2), to a quarter of what the keyboard leaves of
 // the screen but never under three lines, so Send stays within reach; past that it scrolls.
 const QUESTION_FIELD = `${FIELD} block max-h-[max(calc(3lh+1.5rem),calc(var(--ask-room,100dvh)*0.25))] resize-none overflow-y-auto py-2.5 leading-[1.4]`;

@@ -12,6 +12,7 @@ import { AskBar } from './AskBar';
 import { AskSheet } from './AskSheet';
 import { AskSheetFixture, type AskSheetFixtureProps } from './AskSheetFixture';
 import { QuestionsFixture, type QuestionsFixtureProps } from './QuestionsFixture';
+import { PHONE } from '../../test-support/phone';
 
 // The ask sheet (Q8; mockup phone states 4, 5, 9, 11) over the two fixture providers on a 360 px phone.
 test.beforeEach(async ({ page }) => {
@@ -706,4 +707,17 @@ test('AskBar_WhenTheSheetClosesOnAWaitingQuestion_ShouldFillARegionAlreadyThere'
 
   await expect(region).toHaveText(QUEUED);
   expect(await node!.evaluate((el) => el.isConnected)).toBe(true);
+});
+
+test.describe('on a touch screen', () => {
+  test.use(PHONE);
+
+  // iPhone zooms into a box whose text is under 16 px.
+  test('AskSheet_OnATouchScreen_ShouldUse16PxText', async ({ mount, page }) => {
+    await mount(sheet({ room: qaRoom() }));
+    await page.getByTestId(ID.nameSwitch).click();
+
+    for (const box of [page.getByTestId(ID.text), page.getByTestId(ID.name)])
+      await expect(box).toHaveCSS('font-size', '16px');
+  });
 });

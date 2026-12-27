@@ -115,6 +115,19 @@ async function phone(
 }
 
 const box = (page: Page) => id(page, IDS.input).first();
+// What was typed and not sent, as a closed card shows it.
+const typedText = (page: Page) => page.locator('blockquote');
+
+// A closed card has no box: opens the round once more and reads what was left in it.
+async function expectBoxLeftEmpty(
+  page: Page,
+  hub: Awaited<ReturnType<typeof stubDeckHub>>,
+  kind: OpenResponseKind,
+) {
+  await expect(typedText(page)).toHaveCount(0);
+  hub.pushAudienceEvent(eventOf(kind, { ...open, revision: 9 } as unknown as typeof open));
+  await expect(box(page)).toHaveValue('');
+}
 
 for (const kind of KINDS) {
   test(`counts down on a word cloud and an open question: ${kind} card`, async ({
@@ -135,8 +148,8 @@ for (const kind of KINDS) {
 
     hub.pushAudienceEvent(eventOf(kind, closed));
 
-    await expect(id(page, IDS.submit)).toBeDisabled();
-    await expect(box(page)).toHaveValue('Half a thought');
+    await expect(id(page, IDS.submit)).toHaveCount(0);
+    await expect(typedText(page)).toHaveText('Half a thought');
     await expect(id(page, IDS.error)).toHaveText('Your answer wasn’t sent.');
     await expect(id(page, CLOCK.clock)).toHaveCount(0);
   });
@@ -152,9 +165,9 @@ for (const kind of KINDS) {
     await expect(id(page, CLOCK.late)).toHaveText(
       'Your answer arrived after time ran out, so it doesn’t count.',
     );
-    await expect(id(page, IDS.submit)).toBeDisabled();
+    await expect(id(page, IDS.submit)).toHaveCount(0);
     await expect(id(page, IDS.error)).toHaveCount(0);
-    await expect(box(page)).toHaveValue('Late');
+    await expect(typedText(page)).toHaveText('Late');
 
     hub.pushAudienceEvent(
       eventOf(kind, { ...open, number: 2, round: 'round_2' } as unknown as typeof open),
@@ -167,7 +180,12 @@ for (const kind of KINDS) {
 for (const kind of KINDS) {
   // The first send was stored and its reply lost: sending again after the time is up is not late.
   test(`settles an entry the server already holds as sent: ${kind}`, async ({ mount, page }) => {
-    const { api, answer } = await phone(page, mount, kind, viewOf(kind, open, clockWith(30_000)));
+    const { hub, api, answer } = await phone(
+      page,
+      mount,
+      kind,
+      viewOf(kind, open, clockWith(30_000)),
+    );
     const held = viewOf(kind, closed);
     await answer(
       held.kind === 'word-cloud' ? { ...held, mineWords: ['Calm'] } : { ...held, mineText: 'Calm' },
@@ -178,7 +196,7 @@ for (const kind of KINDS) {
     await id(page, IDS.submit).click();
 
     await expect(id(page, IDS.mine)).toHaveText('Calm');
-    await expect(box(page)).toHaveValue('');
+    await expectBoxLeftEmpty(page, hub, kind);
     await expect(id(page, CLOCK.late)).toHaveCount(0);
     await expect(id(page, IDS.error)).toHaveCount(0);
   });
@@ -214,8 +232,8 @@ test('moves focus to the text box when the time closes a round under Send', asyn
 
   hub.pushAudienceEvent(eventOf('open-text', closed));
 
-  await expect(id(page, IDS.submit)).toBeDisabled();
-  await expect(box(page)).toBeFocused();
+  await expect(id(page, IDS.submit)).toHaveCount(0);
+  await expect(id(page, IDS.answerCard).getByText('Question closed')).toBeFocused();
 });
 
 test('reads the card again when the page shows again while a clock runs', async ({
@@ -234,7 +252,7 @@ test('reads the card again when the page shows again while a clock runs', async 
 
   await show(page);
 
-  await expect(id(page, IDS.submit)).toBeDisabled();
+  await expect(id(page, IDS.submit)).toHaveCount(0);
   await expect(id(page, CLOCK.clock)).toHaveCount(0);
 });
 
@@ -430,7 +448,7 @@ for (const kind of KINDS) {
 
     hub.pushAudienceEvent(eventOf(kind, closed));
 
-    await expect(id(page, IDS.submit)).toBeDisabled();
+    await expect(id(page, IDS.submit)).toHaveCount(0);
     await expect(id(page, IDS.error)).toHaveCount(0);
   });
 }
@@ -628,7 +646,7 @@ for (const kind of KINDS) {
     await expect(id(page, IDS.error)).toHaveCount(0);
 
     put.release({ json: stored(kind, 'Calm') });
-    await expect(box(page)).toHaveValue('');
+    await expectBoxLeftEmpty(page, hub, kind);
     await expect(id(page, IDS.error)).toHaveCount(0);
   });
 
@@ -694,7 +712,7 @@ for (const kind of KINDS) {
 
     hub.pushAudienceEvent(eventOf(kind, { ...closed, revision: 7 } as unknown as typeof closed));
 
-    await expect(id(page, IDS.submit)).toBeDisabled();
+    await expect(id(page, IDS.submit)).toHaveCount(0);
     await expect(id(page, IDS.mine)).toHaveText('Calm');
     await expect(id(page, CLOCK.late)).toHaveCount(0);
   });
@@ -771,7 +789,7 @@ for (const kind of KINDS) {
 }
 
 test('collapses whitespace before calling an answer late', async ({ mount, page }) => {
-  const { api, answer } = await phone(
+  const { hub, api, answer } = await phone(
     page,
     mount,
     'open-text',
@@ -783,7 +801,7 @@ test('collapses whitespace before calling an answer late', async ({ mount, page 
 
   await id(page, IDS.submit).click();
 
-  await expect(box(page)).toHaveValue('');
+  await expectBoxLeftEmpty(page, hub, 'open-text');
   await expect(id(page, CLOCK.late)).toHaveCount(0);
 });
 
@@ -794,16 +812,17 @@ for (const [name, before, sent, kept, late] of [
 ] as const) {
   test(`decides a late word from ${name}`, async ({ mount, page }) => {
     const view = holding(viewOf('word-cloud', open, clockWith(30_000)), ...before);
-    const { api, answer } = await phone(page, mount, 'word-cloud', view);
+    const { hub, api, answer } = await phone(page, mount, 'word-cloud', view);
     await answer(holding(viewOf('word-cloud', closed), ...kept));
     api.reply(TOO_LATE);
     await box(page).fill(sent);
 
     await id(page, IDS.submit).click();
 
-    await expect(id(page, IDS.submit)).toBeDisabled();
+    await expect(id(page, IDS.submit)).toHaveCount(0);
     await expect(id(page, CLOCK.late)).toHaveCount(late ? 1 : 0);
-    await expect(box(page)).toHaveValue(late ? sent : '');
+    if (late) await expect(typedText(page)).toHaveText(sent);
+    else await expectBoxLeftEmpty(page, hub, 'word-cloud');
     await expect(id(page, IDS.error)).toHaveCount(0);
   });
 }
@@ -823,7 +842,7 @@ test('leaves focus alone once the guest has left Send and the box', async ({ mou
 
   hub.pushAudienceEvent(eventOf('open-text', closed));
 
-  await expect(id(page, IDS.submit)).toBeDisabled();
+  await expect(id(page, IDS.submit)).toHaveCount(0);
   await expect(page.locator('body')).toBeFocused();
 });
 
@@ -1037,12 +1056,12 @@ for (const kind of KINDS) {
     await id(page, IDS.submit).click();
     await expect.poll(() => reread.calls).toBe(1);
     hub.pushAudienceEvent(eventOf(kind, closed));
-    await expect(id(page, IDS.submit)).toBeDisabled();
+    await expect(id(page, IDS.submit)).toHaveCount(0);
 
     reread.release({ json: holding(view, 'Calm') });
 
     await expect(id(page, IDS.mine)).toHaveText('Calm');
-    await expect(box(page)).toHaveValue('');
+    await expectBoxLeftEmpty(page, hub, kind);
     await expect(id(page, IDS.error)).toHaveCount(0);
   });
 
@@ -1064,7 +1083,7 @@ for (const kind of KINDS) {
     await expect(id(page, IDS.mine)).toHaveText('Calm');
     hub.pushAudienceEvent(eventOf(kind, closed));
 
-    await expect(id(page, IDS.submit)).toBeDisabled();
+    await expect(id(page, IDS.submit)).toHaveCount(0);
     await expect(id(page, IDS.error)).toHaveCount(0);
   });
 
@@ -1091,7 +1110,7 @@ test('counts a near match whose reply was lost as sent, after a re-read showed i
   page,
 }) => {
   const view = viewOf('word-cloud', open, clockWith(30_000));
-  const { api, answer } = await phone(page, mount, 'word-cloud', view);
+  const { hub, api, answer } = await phone(page, mount, 'word-cloud', view);
   api.reply({ status: 500, json: { error: 'boom' } });
   await box(page).fill('runing');
   await id(page, IDS.submit).click();
@@ -1104,7 +1123,7 @@ test('counts a near match whose reply was lost as sent, after a re-read showed i
 
   await id(page, IDS.submit).click();
 
-  await expect(id(page, IDS.submit)).toBeDisabled();
-  await expect(box(page)).toHaveValue('');
+  await expect(id(page, IDS.submit)).toHaveCount(0);
+  await expectBoxLeftEmpty(page, hub, 'word-cloud');
   await expect(id(page, CLOCK.late)).toHaveCount(0);
 });
