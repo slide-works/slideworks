@@ -42,7 +42,7 @@ function verticalNeighbour(tiles: HTMLElement[], from: HTMLElement, direction: 1
 }
 
 // The presenter window's overview grid (O): every slide of the deck, grouped by part, the current one marked; a click
-// or Enter jumps there. Esc closes it, and closing twice is harmless.
+// or Enter jumps there. Esc or its Close button closes it, and closing twice is harmless.
 export function Overview({ view, current, skipDeepDives, onJump, onClose }: Props) {
   const groups = useMemo(() => groupByPart(view), [view]);
   const root = useRef<HTMLDivElement>(null);
@@ -108,7 +108,15 @@ export function Overview({ view, current, skipDeepDives, onJump, onClose }: Prop
           {skipDeepDives ? ' (skipping)' : ''}
         </span>
         <span className="flex-1" />
-        <span>Esc or O to close</span>
+        <span className="pointer-coarse:hidden">Esc or O to close</span>
+        <button
+          type="button"
+          aria-label="Close the overview"
+          className="tap rounded-md bg-white/10 px-2 py-0.5 text-[#e6e9f2] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-[#6ea0ff]"
+          onClick={onClose}
+        >
+          Close
+        </button>
       </div>
       {groups.map((group) => (
         <section

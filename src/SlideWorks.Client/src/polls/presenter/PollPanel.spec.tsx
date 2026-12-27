@@ -14,6 +14,7 @@ import { PollControlFixture } from './PollControlFixture';
 import { PollPanel } from './PollPanel';
 import type { PollAction } from './usePollControl';
 import { settle } from '../../test-support/gate';
+import { expectNoSidewaysScroll, fontsLoaded, PHONE } from '../../test-support/phone';
 
 // The poll panel under the frozen fixture provider: every phase of V8, the controls each phase allows, earlier rounds,
 // a slide with no poll, a refused call's message, and the P, R and A keys. The real provider has its own spec
@@ -437,6 +438,73 @@ test('PollPanel_WhenForcedColorsAreActive_ShouldKeepTheBarsTheCorrectMarkAndTheB
   for (const id of [IDS.close, IDS.reveal])
     await expect(button(page, id)).toHaveCSS('border-top-width', '2px');
 });
+
+const LONG_QUESTION =
+  'When you think about the last change you shipped, how long did it wait for a review before anybody looked at it?';
+const LONG_OPTIONS = [
+  'It was reviewed within an hour because somebody was pairing with me on it the whole time',
+  'Most of a day, which is about usual for my team when nobody is away or in meetings all day',
+  `See ${'averyverylongwordwithnobreakinit'.repeat(3)}`,
+  'Longer than a week, and I had already forgotten why the change was needed in the first place',
+];
+const long = () => hidden({ question: LONG_QUESTION, options: LONG_OPTIONS });
+
+// The question and each option: how much of its text is out of sight, and how many lines it takes.
+async function textsOf(page: Page) {
+  await fontsLoaded(page);
+  const measure = (element: Element) => ({
+    cut: element.scrollWidth - element.clientWidth,
+    lines: Math.round(
+      element.getBoundingClientRect().height / parseFloat(getComputedStyle(element).lineHeight),
+    ),
+  });
+  const question = page.getByTestId(IDS.panel).getByText(LONG_QUESTION);
+  const options = await Promise.all(
+    LONG_OPTIONS.map((option) => page.getByTitle(option, { exact: true }).evaluate(measure)),
+  );
+  return [await question.evaluate(measure), ...options];
+}
+
+test.describe('on a phone', () => {
+  test.use(PHONE);
+
+  test('PollPanel_OnAPhone_ShouldShowEachOptionInFull', async ({ mount, page }) => {
+    await mount(panel(long()));
+
+    await expect(page.getByTestId(IDS.bars)).toBeVisible();
+    for (const text of await textsOf(page)) {
+      expect(text.cut).toBeLessThanOrEqual(0);
+      expect(text.lines).toBeGreaterThan(1);
+    }
+    await expectNoSidewaysScroll(page);
+  });
+});
+
+for (const width of [640, 1280]) {
+  test(`PollPanel_OnAWideScreen_ShouldKeepOptionsOnOneLine at ${width} px`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const options = LONG_OPTIONS.map((option) => `${option} ${option}`);
+    await mount(panel(hidden({ question: LONG_QUESTION, options })));
+
+    await fontsLoaded(page);
+    for (const option of options) {
+      const text = page.getByTitle(option, { exact: true });
+      const box = await text.evaluate((element) => ({
+        cut: element.scrollWidth - element.clientWidth,
+        lines: Math.round(
+          element.getBoundingClientRect().height / parseFloat(getComputedStyle(element).lineHeight),
+        ),
+      }));
+      expect(box.lines).toBe(1);
+      expect(box.cut).toBeGreaterThan(0);
+    }
+    await expect(page.getByTitle(LONG_QUESTION)).toHaveCSS('white-space', 'nowrap');
+    await expectNoSidewaysScroll(page);
+  });
+}
 
 test('PollPanel open hidden screenshot', async ({ mount, page }) => {
   await page.setViewportSize({ width: 520, height: 520 });

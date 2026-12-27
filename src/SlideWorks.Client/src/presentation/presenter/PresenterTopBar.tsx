@@ -155,7 +155,7 @@ export function PresenterTopBar({
                 minutes={state.talkMinutes}
                 text={length ?? 'Set length'}
                 name={length ? `Change the talk length, ${length}` : 'Set length of the talk'}
-                className="rounded font-mono font-medium text-slate-200 underline decoration-dotted underline-offset-2 hover:text-white focus-visible:outline-2 focus-visible:outline-indigo-300"
+                className="tap rounded font-mono font-medium text-slate-200 underline decoration-dotted underline-offset-2 hover:text-white focus-visible:outline-2 focus-visible:outline-indigo-300"
               />
             </div>
             <div>

@@ -31,7 +31,7 @@ export function PollPanelBars({ control }: { control: PollControlView }) {
             data-testid={pollPanelRowTestId(position)}
             className="grid grid-cols-[minmax(0,1fr)_minmax(4rem,8rem)_2.5rem] items-center gap-3"
           >
-            <span className="min-w-0 truncate" title={option}>
+            <span className="min-w-0 wrap-anywhere sm:truncate" title={option}>
               {option}
               {isCorrect && (
                 <span

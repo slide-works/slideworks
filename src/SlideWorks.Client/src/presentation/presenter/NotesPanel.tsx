@@ -23,7 +23,7 @@ export function NotesPanel({ notes, size, onSmaller, onLarger }: Props) {
           data-testid="presenter-notes-smaller"
           aria-label="Smaller notes"
           title="Smaller notes"
-          className="ml-auto grid h-6 w-7 place-items-center rounded-md bg-white/10 text-[11px] tracking-normal text-[#e2e8f0] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-[#8ea5ff]"
+          className="tap ml-auto grid h-6 w-7 place-items-center rounded-md bg-white/10 text-[11px] tracking-normal text-[#e2e8f0] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-[#8ea5ff]"
           onClick={onSmaller}
         >
           A−
@@ -33,7 +33,7 @@ export function NotesPanel({ notes, size, onSmaller, onLarger }: Props) {
           data-testid="presenter-notes-larger"
           aria-label="Larger notes"
           title="Larger notes"
-          className="grid h-6 w-7 place-items-center rounded-md bg-white/10 text-[13px] tracking-normal text-[#e2e8f0] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-[#8ea5ff]"
+          className="tap grid h-6 w-7 place-items-center rounded-md bg-white/10 text-[13px] tracking-normal text-[#e2e8f0] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-[#8ea5ff]"
           onClick={onLarger}
         >
           A+
@@ -41,7 +41,7 @@ export function NotesPanel({ notes, size, onSmaller, onLarger }: Props) {
       </h2>
       <div
         data-testid="presenter-notes-body"
-        className="grid max-h-[50vh] min-h-36 grow content-start gap-2 overflow-auto rounded-lg border border-[#1f2937] bg-[#111827] px-4 py-3 leading-normal"
+        className="grid max-h-[50vh] min-h-36 grow grid-cols-1 content-start gap-2 overflow-auto wrap-anywhere rounded-lg border border-[#1f2937] bg-[#111827] px-4 py-3 leading-normal"
         style={{ fontSize: `${size}px` }}
       >
         {notes ? (

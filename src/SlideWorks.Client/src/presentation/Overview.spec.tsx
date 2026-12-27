@@ -1,5 +1,10 @@
 import { test, expect } from '@playwright/experimental-ct-react';
-import { presenterView } from '../test-support/fixtures/presenting';
+import { AppRoutes } from '../AppRoutes';
+import { presentationState, presenterView } from '../test-support/fixtures/presenting';
+import { me } from '../test-support/fixtures/screens';
+import { expectNoSidewaysScroll, expectTouchSize, PHONE } from '../test-support/phone';
+import { stubApi } from '../test-support/stubApi';
+import { stubDeckHub } from '../test-support/stubDeckHub';
 import { Overview } from './Overview';
 
 // The sample deck: 16 slides in four parts (1-6, 7-11, 12-13, 14-16), deep dives 5, 10 and 12.
@@ -215,4 +220,46 @@ test('Overview_WhenNoDeepDives_ShouldLeaveTheCountOut', async ({ mount, page }) 
   );
   await expect(page.getByTestId('overview')).toContainText('16 slides · 4 parts');
   await expect(page.getByTestId('overview')).not.toContainText('deep dive');
+});
+
+test.describe('on a touch screen', () => {
+  test.use(PHONE);
+
+  // In the presenter window itself, which is what gives the focus back.
+  test('Overview_WhenCloseIsTapped_ShouldCloseAndReturnTheFocus', async ({ mount, page }) => {
+    const view = presenterView();
+    await stubDeckHub(page, {
+      presentation: {
+        state: presentationState({ timer: { state: 'paused', elapsedMs: 760000 } }),
+      },
+    });
+    await stubApi(page, {
+      '/api/me': { json: me },
+      [`/api/decks/${view.id}/presenter`]: { json: view },
+    });
+    await mount(<AppRoutes />, {
+      hooksConfig: { route: `/decks/${view.id}/present?window=1` },
+    });
+    const tool = page.getByTestId('presenter-tool-overview');
+    await tool.tap();
+    await expect(page.getByTestId('overview')).toBeVisible();
+    await expect(page.getByText('Esc or O to close')).toBeHidden();
+    const close = page.getByRole('button', { name: 'Close the overview' });
+    await expectTouchSize(close);
+    await expectNoSidewaysScroll(page);
+
+    await close.tap();
+
+    await expect(page.getByTestId('overview')).toHaveCount(0);
+    await expect(tool).toBeFocused();
+  });
+});
+
+test('Overview_WithAMouse_ShouldShowTheKeyHintBesideClose', async ({ mount, page }) => {
+  const closes: number[] = [];
+  await open(mount, { closes });
+
+  await expect(page.getByText('Esc or O to close')).toBeVisible();
+  await page.getByRole('button', { name: 'Close the overview' }).click();
+  await expect.poll(() => closes.length).toBe(1);
 });

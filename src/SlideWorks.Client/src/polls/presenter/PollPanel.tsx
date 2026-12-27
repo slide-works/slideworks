@@ -253,7 +253,7 @@ export function PollPanel({ deckId, overlayOpen = false }: Props) {
                 {settingsOf(control)}
               </span>
             </div>
-            <p className="truncate font-semibold" title={control.question}>
+            <p className="font-semibold wrap-anywhere sm:truncate" title={control.question}>
               {control.question}
             </p>
             <div className="flex flex-wrap items-baseline gap-x-2">
