@@ -11,7 +11,7 @@ using SlideWorks.WebApi.Data;
 namespace SlideWorks.WebApi.Migrations
 {
     [DbContext(typeof(SqliteAppDbContext))]
-    [Migration("20261227032532_Sw1882Quiz")]
+    [Migration("20261227034215_Sw1882Quiz")]
     partial class Sw1882Quiz
     {
         /// <inheritdoc />
@@ -2780,6 +2780,11 @@ namespace SlideWorks.WebApi.Migrations
                         .HasForeignKey("PollId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("SlideWorks.WebApi.Features.Quiz.Data.QuizRun", null)
+                        .WithMany()
+                        .HasForeignKey("QuizRunId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("SlideWorks.WebApi.Features.Live.AudienceSession", null)
                         .WithMany()

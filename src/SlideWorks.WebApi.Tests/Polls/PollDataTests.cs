@@ -198,7 +198,7 @@ public class PollDataTests : PollTestFixture
             UNION ALL SELECT on_delete FROM pragma_foreign_key_list('PollOptions')
             """).ToListAsync();
 
-        actions.Count.ShouldBe(7);
+        actions.Count.ShouldBe(8);
         actions.ShouldAllBe(action => action == "RESTRICT");
     }
 

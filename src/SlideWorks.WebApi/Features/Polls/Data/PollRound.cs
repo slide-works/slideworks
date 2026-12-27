@@ -14,7 +14,7 @@ public class PollRound
 
     public Guid PollId { get; set; }
 
-    // Copied from the round's poll.
+    // Copied from the round's poll, except on a quiz round: it is Quiz, and the quiz slide's poll is Slide.
     public PollKind Kind { get; set; }
 
     // The slide, for a slide round or a quiz round; null for a Q&A round.

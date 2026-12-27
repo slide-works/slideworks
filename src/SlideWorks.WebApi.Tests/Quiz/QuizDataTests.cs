@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.Core.Polls;
@@ -80,7 +81,6 @@ public class QuizDataTests : PollTestFixture
         var question = await Quiz.OpenAsync(run, 1);
         await Quiz.CloseAsync(question.Id);
         await Rows.LayoutAsync(seeded.SlideId, "poll", POLL_SLOTS);
-        var printedBefore = await PrintAsync(seeded);
         await MoveAsync(seeded.DeckId, seeded.OtherSlide);
 
         await MoveAsync(seeded.DeckId, seeded.Slide);
@@ -88,9 +88,42 @@ public class QuizDataTests : PollTestFixture
         await using var agent = await McpTestClient.ConnectAsAsync(Factory, SignedInAs);
         var results = await SlideCalls.OkAsync(agent, "get_poll_results", new { deck = seeded.DeckId, slide = seeded.Slide });
         var listed = results.GetProperty("sessions").EnumerateArray().Single().GetProperty("rounds").EnumerateArray().ToList();
-        printedBefore.ShouldBeEmpty();
         listed.ShouldHaveSingleItem().GetProperty("number").GetInt32().ShouldBe(1);
         (await OpenKindsAsync(seeded.SessionId)).ShouldBe([PollKind.Slide]);
+    }
+
+    // Round 1 is the poll's and the quiz's rounds number up to 2, so a print that took every kind would pick a quiz round.
+    [Test]
+    public async Task Print_WhenLaterQuizRoundsHaveHigherNumbers_ShouldPrintThePollsResult()
+    {
+        var seeded = await SeedPollAsync();
+        var poll = await Rows.RoundAsync(seeded.SlideId, seeded.SessionId);
+        await Rows.AnswerAsync(poll.Id, "guest-1", 1);
+        await Rows.CloseAsync(poll.Id, joinedAtClose: 1);
+        await Quiz.QuizAsync(seeded.SlideId);
+        var run = await Quiz.RunAsync(seeded.SlideId, seeded.SessionId);
+        await Quiz.CloseAsync((await Quiz.OpenAsync(run, 1)).Id);
+        var last = await Quiz.CloseAsync((await Quiz.OpenAsync(run, 2)).Id);
+        await Rows.LayoutAsync(seeded.SlideId, "poll", JsonSerializer.Serialize(new { question = PollSeed.QUESTION, options = PollSeed.OPTIONS }));
+
+        var printed = await PrintAsync(seeded);
+
+        last.Number.ShouldBeGreaterThan(poll.Number);
+        printed.ShouldHaveSingleItem().Slide.ShouldBe(seeded.Slide);
+    }
+
+    [Test]
+    public async Task Round_WhenItsRunDoesNotExist_ShouldBeRefused()
+    {
+        var seeded = await SeedPollAsync();
+        await Quiz.QuizAsync(seeded.SlideId);
+        var run = await Quiz.RunAsync(seeded.SlideId, seeded.SessionId);
+        run.Id = Guid.NewGuid();
+
+        var refused = await Should.ThrowAsync<DbUpdateException>(() => Quiz.OpenAsync(run, 1));
+
+        refused.InnerException.ShouldBeRefusedBy(
+            "FOREIGN KEY constraint failed", "violates foreign key constraint \"FK_PollRounds_QuizRuns_QuizRunId\"");
     }
 
     [Test]

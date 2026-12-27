@@ -19,15 +19,17 @@ public class QuizSlides(AppDbContext db, ILogger<QuizSlides> logger) : IQuizSlid
         {
             return null;
         }
-        if (QuizSettings.Read(stored) is { } settings)
+        if (QuizSettings.Read(stored) is not { } settings)
         {
-            var content = QuizContent.Of(found.Slide.SlotsJson);
-            if (settings.Fits(content))
-            {
-                return new QuizSlide(found.Slide, content, settings);
-            }
+            logger.LogError("The quiz settings of slide {SlideId} of deck {DeckId} can't be read", found.Slide.Id, deckId);
+            return null;
         }
-        logger.LogError("The quiz settings of slide {SlideId} of deck {DeckId} can't be read", found.Slide.Id, deckId);
-        return null;
+        var content = QuizContent.Of(found.Slide.SlotsJson);
+        if (!settings.Fits(content))
+        {
+            logger.LogError("The quiz settings of slide {SlideId} of deck {DeckId} don't fit its questions", found.Slide.Id, deckId);
+            return null;
+        }
+        return new QuizSlide(found.Slide, content, settings);
     }
 }

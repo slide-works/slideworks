@@ -10,7 +10,15 @@ namespace SlideWorks.WebApi.Tests.Quiz;
 [TestFixture]
 public class QuizSlidesTests : PollTestFixture
 {
+    private Func<IReadOnlyList<string>> _logged = null!;
+
     private QuizRowSeed Quiz => new(Factory.Services);
+
+    protected override void ConfigurePollServices(IServiceCollection services)
+    {
+        var log = CapturingLoggerProvider.Replace<QuizSlides>(services);
+        _logged = () => log.Lines;
+    }
 
     [Test]
     public async Task Find_WhenTheSlideIsAQuiz_ShouldReturnItsContentAndSettings()
@@ -56,13 +64,31 @@ public class QuizSlidesTests : PollTestFixture
     [TestCase("""{"scoring":"speed","limit":20,"opens":"onArrival"}""")]
     [TestCase("""{"scoring":"golf","limit":20,"opens":"onArrival","correct":[1,2,1]}""")]
     [TestCase("""{"scoring":"speed","limit":0,"opens":"onArrival","correct":[1,2,1]}""")]
+    public async Task Find_WhenTheColumnIsBroken_ShouldBeNull(string column)
+    {
+        var (seeded, found, line) = await FindWithColumnAsync(column);
+
+        found.ShouldBeNull();
+        line.ShouldBe($"{typeof(QuizSlides).FullName}: The quiz settings of slide {seeded.SlideId} of deck {seeded.DeckId} can't be read");
+    }
+
     [TestCase("""{"scoring":"speed","limit":20,"opens":"onArrival","correct":[1,2]}""")]
     [TestCase("""{"scoring":"speed","limit":20,"opens":"onArrival","correct":[1,3,1]}""")]
-    public async Task Find_WhenTheColumnIsBroken_ShouldBeNull(string column)
+    public async Task Find_WhenTheAnswersDoNotFit_ShouldBeNull(string column)
+    {
+        var (seeded, found, line) = await FindWithColumnAsync(column);
+
+        found.ShouldBeNull();
+        line.ShouldBe($"{typeof(QuizSlides).FullName}: The quiz settings of slide {seeded.SlideId} of deck {seeded.DeckId} don't fit its questions");
+    }
+
+    // A quiz that reads well until its column is replaced, what FindAsync then gives and the one line it logs for the deck.
+    // The callers compare the whole line, so it holds nothing of what the slide or its settings say.
+    private async Task<(SeededPoll Seeded, QuizSlide? Found, string Line)> FindWithColumnAsync(string column)
     {
         var seeded = await SeedPollAsync();
         await Quiz.QuizAsync(seeded.SlideId);
-        var before = await FindAsync(seeded.DeckId, seeded.Slide);
+        (await FindAsync(seeded.DeckId, seeded.Slide)).ShouldNotBeNull();
         await using (var scope = Factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -70,10 +96,10 @@ public class QuizSlidesTests : PollTestFixture
             await db.SaveChangesAsync();
         }
 
-        var after = await FindAsync(seeded.DeckId, seeded.Slide);
+        var found = await FindAsync(seeded.DeckId, seeded.Slide);
 
-        before.ShouldNotBeNull();
-        after.ShouldBeNull();
+        var line = _logged().Where(l => l.Contains(seeded.DeckId, StringComparison.Ordinal)).ShouldHaveSingleItem();
+        return (seeded, found, line);
     }
 
     private async Task<Guid> OtherSlideIdAsync(SeededPoll seeded)

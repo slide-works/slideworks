@@ -270,8 +270,8 @@ public abstract class AppDbContext(DbContextOptions options) : DbContext(options
     }
 
     // SW-6's poll tables (V1, V2), made general by SW-9 (Q2): a poll is a slide's poll or the deck's one Q&A poll, and a
-    // session has at most one unclosed round of each kind. Kind is stored by name ('Slide', 'Qa'); a check constraint ties
-    // it to SlideId on both the poll and the round. Nothing cascades from a deck, a slide or a session to a poll, a round,
+    // session has at most one unclosed round of each kind. Kind is stored by name ('Slide', 'Qa', and on a round also 'Quiz',
+    // SW-11); a check constraint ties it to SlideId on both the poll and the round. Nothing cascades from a deck, a slide or a session to a poll, a round,
     // an option or an answer: slides are soft-deleted and keep their poll, rounds and answers, and app code removes none
     // of them.
     private static void ConfigurePolls(ModelBuilder modelBuilder)
@@ -303,8 +303,7 @@ public abstract class AppDbContext(DbContextOptions options) : DbContext(options
             // Number is unique per poll, session and kind (SW-11 C5): a slide that was a quiz and then a poll starts its poll
             // rounds at 1. Kind stands last and the name is the one from before, which QaRounds and a test match on.
             round.HasIndex(r => new { r.PollId, r.SessionId, r.Number, r.Kind }).IsUnique().HasDatabaseName("IX_PollRounds_PollId_SessionId_Number");
-            // A run's rounds are read by it. No foreign key: a test counts the poll tables' keys, and runs are never deleted.
-            round.HasIndex(r => r.QuizRunId);
+            round.HasOne<QuizRun>().WithMany().HasForeignKey(r => r.QuizRunId).OnDelete(DeleteBehavior.Restrict);
             // At most one round per session and kind without ClosedAt (draft or open, D12; SW-9 Q2), so two opens can never
             // both land, and a slide round and a Q&A round can be open side by side.
             round.HasIndex(r => new { r.SessionId, r.Kind }).IsUnique().HasFilter("\"ClosedAt\" IS NULL").HasDatabaseName("IX_PollRounds_SessionId_Kind_Open");
