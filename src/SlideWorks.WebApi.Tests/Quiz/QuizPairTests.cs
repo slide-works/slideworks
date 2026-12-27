@@ -162,6 +162,7 @@ public class QuizPairTests : ApiTestFixture
     {
         var onlyB = true;
         var hosts = 0;
+        var silenced = 0;
         await using var pods = await TwoInstances.StartAsync(
             Clock,
             configureServices: services =>
@@ -170,7 +171,15 @@ public class QuizPairTests : ApiTestFixture
                 services.Remove(source);
                 services.AddSingleton<IRoundDeadlineSource>(provider => new PodDeadlines(
                     ActivatorUtilities.CreateInstance<QuizDeadlineSource>(provider),
-                    () => onlyB && provider.GetRequiredService<IConfiguration>()[PodDeadlines.POD] == "1"));
+                    () =>
+                    {
+                        var silent = onlyB && provider.GetRequiredService<IConfiguration>()[PodDeadlines.POD] == "1";
+                        if (silent)
+                        {
+                            Interlocked.Increment(ref silenced);
+                        }
+                        return silent;
+                    }));
             },
             hostConfig: () => new Dictionary<string, string?> { [PodDeadlines.POD] = (++hosts).ToString() });
         using var onA = pods.A.ClientFor(SignedInAs);
@@ -188,6 +197,8 @@ public class QuizPairTests : ApiTestFixture
             new("Aiko", 3, 1400, 2, 13000),
             new("Marcus", 4, 1150, 2, 37000),
         ]);
+        // Server A was asked while it was silent, so the first question was B's to close.
+        silenced.ShouldBeGreaterThan(0);
         var rounds = await talk.RoundsAsync();
         rounds.Select(r => (r.Question, r.Closed, r.Answered)).ShouldBe([(1, true, 3), (2, true, 4), (3, true, 4)]);
         foreach (var question in new[] { 1, 2, 3 })
