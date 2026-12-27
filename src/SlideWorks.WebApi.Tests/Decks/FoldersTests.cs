@@ -244,10 +244,13 @@ public class FoldersTests : ApiTestFixture
         await FolderApi.NoContentAsync(FolderApi.PinAsync(mine, deck));
     }
 
-    // I have the deck inside, and not the parent: my own inside a parent no longer shared with me, or one shared alone.
-    [TestCase(true)]
-    [TestCase(false)]
-    public async Task File_WhenIHaveOnlyTheDeckInside_ShouldFileIt(bool myDeck)
+    // I have the deck inside, and not the parent: my own inside a parent no longer shared with me, or one shared alone. A
+    // parent open to me by its link is not one I have, and refusing would tell me the deck is inside it.
+    [TestCase(true, false)]
+    [TestCase(false, false)]
+    [TestCase(true, true)]
+    [TestCase(false, true)]
+    public async Task File_WhenIHaveOnlyTheDeckInside_ShouldFileIt(bool myDeck, bool parentOpenByLink)
     {
         var me = TestUser.NewApproved();
         using var mine = ClientFor(me);
@@ -257,6 +260,12 @@ public class FoldersTests : ApiTestFixture
         if (!myDeck)
         {
             await FolderApi.ShareAsync(alex, deck, me);
+        }
+        if (parentOpenByLink)
+        {
+            await SharingApi.PutOkAsync(alex, parent, "link");
+            using var opened = await mine.GetAsync($"/api/play/{parent}");
+            opened.StatusCode.ShouldBe(HttpStatusCode.OK);
         }
         await FamilySeed.PutInsideAsync(Factory, deck, parent);
         var folder = await FolderApi.CreateAsync(mine, "Talks");
