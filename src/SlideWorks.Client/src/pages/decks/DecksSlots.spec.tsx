@@ -167,7 +167,9 @@ test('onDeleted closes DeleteHost, re-reads and focuses the search box', async (
   await expect.poll(async () => (await propsOf(page, 'DeleteHost')).length).toBe(1);
   const reads = library.reads;
 
-  await callProp(page, { name: 'DeleteHost' }, 'onDeleted');
+  // The host is a modal: it is confirmed, so that it has closed itself when the page moves the focus.
+  await page.route(`**/api/decks/${DECK.review}`, (request) => request.fulfill({ status: 204 }));
+  await page.getByTestId('deck-delete-confirm').click();
 
   await expect.poll(() => propsOf(page, 'DeleteHost')).toEqual([]);
   await expect(page.getByTestId('decks-search')).toBeFocused();
