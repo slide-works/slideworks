@@ -3,7 +3,8 @@
 // Reads (GET …/poll): at once on connect and when the page shows again; spread over 0 to 3 s when the answer is shown, on
 // a board and at the last reveal (C10), and also on the start screen, on a waiting question, on the winners, for a new
 // run, while the guest has no name after the start screen, and after a reconnect. A view of another place in the quiz
-// (an earlier question, the run before) is dropped and read again.
+// (an earlier question, the run before) is dropped and read again. On a board and after the last reveal, a state pushed
+// again for the same place reads too, at most once in AGAIN_GAP_MS.
 //
 // Taps: one locks at once and is kept until the server answers. A tap made offline, out when the connection dropped, or
 // whose call never arrived, waits and is sent again: the server keeps the first answer that arrives, so a repeat changes
@@ -23,6 +24,9 @@ import type { QuizTap } from './quizState';
 
 // C10: a room hears at once, so its phones read over this long.
 export const SPREAD_MS = 3000;
+
+// The least time between two reads asked for by a state pushed again.
+export const AGAIN_GAP_MS = 5000;
 
 // The waits before reading again after a read that didn't do its job. The last one repeats.
 const REREAD_WAITS_MS = [1000, 2000, 5000, 10000, 30000];
@@ -97,6 +101,10 @@ function placeOf(activity: PollActivity & { quiz: QuizActivity }): string {
   return [run, stage, question, phase, round, number, correct, revealed >= 3].join('|');
 }
 
+// Where the guest's standing is on the card: a board, and the winners once all are shown.
+const showsStanding = ({ stage, revealed }: QuizActivity) =>
+  stage === 'board' || (stage === 'winners' && revealed >= 3);
+
 // Whether the room's new place asks for a read, for a guest with this part.
 function wantsRead(quiz: QuizActivity, before: QuizActivity, guest: QuizGuest | null): boolean {
   if (guest === null || quiz.run !== before.run) return true;
@@ -124,6 +132,10 @@ export class QuizSession {
   // The last read was refused because the server doesn't know this talk or this guest.
   private refused = false;
   private cancelRead: (() => void) | null = null;
+  // The read a state pushed again waits for, the gap after one, and whether another push came during the gap.
+  private cancelAgain: (() => void) | null = null;
+  private cancelGap: (() => void) | null = null;
+  private pushedInGap = false;
   // The answer PUT that counts, by number: a reply to another is from one forgotten or sent again.
   private out: number | null = null;
   private puts = 0;
@@ -178,6 +190,9 @@ export class QuizSession {
       document.removeEventListener('visibilitychange', onVisible);
       this.reads += 1;
       this.dropRead();
+      this.dropAgain();
+      this.cancelGap?.();
+      this.cancelGap = null;
       this.dropRetry();
       this.dropTypedName();
       this.out = null;
@@ -194,7 +209,11 @@ export class QuizSession {
     const moved = placeOf(next) !== placeOf(before);
 
     // What was read for the last place says nothing about the points and places of this one.
-    if (moved) this.guestAt = null;
+    if (moved) {
+      this.guestAt = null;
+      // The new place reads for itself.
+      this.dropAgain();
+    }
     if (this.tap !== null && next.round !== this.tap.round) this.forgetTap();
     // A question about to open takes the card back from the name box; what was typed is kept.
     if (moved && (quiz.phase === 'ready' || quiz.phase === 'open')) this.editing = false;
@@ -242,6 +261,9 @@ export class QuizSession {
     if ((moved && wantsRead(quiz, before.quiz, this.guest)) || doubted || back || joined) {
       this.misses = 0;
       this.readLater(Math.floor(this.random() * SPREAD_MS));
+    } else if (!moved && next !== before && showsStanding(quiz)) {
+      // C10's activity says nothing of a corrected answer key here, though it counts the standing again.
+      this.readAgainForPush();
     }
   }
 
@@ -410,6 +432,35 @@ export class QuizSession {
   private dropRead() {
     this.cancelRead?.();
     this.cancelRead = null;
+  }
+
+  // What is on screen stays until the read lands: the place in the quiz hasn't changed.
+  private readAgainForPush() {
+    // A read that hasn't been sent yet covers this push.
+    if (this.cancelRead !== null || this.cancelAgain !== null) return;
+    if (this.cancelGap !== null) {
+      this.pushedInGap = true;
+      return;
+    }
+    this.cancelAgain = this.later(
+      () => {
+        this.cancelAgain = null;
+        this.cancelGap = this.later(() => {
+          this.cancelGap = null;
+          if (!this.pushedInGap) return;
+          this.pushedInGap = false;
+          this.readAgainForPush();
+        }, AGAIN_GAP_MS);
+        this.read();
+      },
+      Math.floor(this.random() * SPREAD_MS),
+    );
+  }
+
+  private dropAgain() {
+    this.cancelAgain?.();
+    this.cancelAgain = null;
+    this.pushedInGap = false;
   }
 
   private readAgain(code: string | null) {

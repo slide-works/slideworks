@@ -4,7 +4,7 @@ import type { AudienceStatus } from '../../guest/useAudience';
 import type { AnswerOutcome } from '../../polls/guest/pollApi';
 import type { GuestPollView } from '../../polls/types';
 import { quizAnswer, quizGuestView, type QuizSample } from '../../test-support/fixtures/quizStates';
-import { QuizSession, SPREAD_MS, type QuizCalls } from './quizSession';
+import { AGAIN_GAP_MS, QuizSession, SPREAD_MS, type QuizCalls } from './quizSession';
 
 const CODE = '482913';
 
@@ -433,5 +433,78 @@ describe('QuizSession', () => {
     const view = quizGuestView('startNamed');
     await quiz.landRead({ ...view, quiz: { ...view.quiz!, name: 'Noor' } });
     expect(quiz.view().guest).toMatchObject({ name: 'Noor', renamed: false });
+  });
+
+  // A board's or the final result's state pushed again, as after a corrected answer key: a new record, the same place.
+  it.each(['boardUp', 'winnersDone'] as const)(
+    'reads again for %s pushed again, keeping the standing until the read lands',
+    async (sample) => {
+      const quiz = harness(sample);
+      await quiz.landRead(quizGuestView(sample));
+      const before = quiz.view().standing;
+      expect(before).not.toBeNull();
+
+      quiz.session.follow(activity(sample), 'live');
+
+      expect(quiz.view().standing).toBe(before);
+      expect(quiz.waiting().map((wait) => wait.ms)).toEqual([SPREAD_MS / 2]);
+      await quiz.runWaits();
+      expect(quiz.calls.read).toHaveBeenCalledTimes(2);
+      expect(quiz.view().standing).toBe(before);
+
+      const view = quizGuestView(sample);
+      await quiz.landRead({ ...view, quiz: { ...view.quiz!, place: 5 } });
+
+      expect(quiz.view().standing?.place).toBe(5);
+    },
+  );
+
+  it('reads once more for several pushes within the gap', async () => {
+    const quiz = harness('boardUp');
+    await quiz.landRead(quizGuestView('boardUp'));
+    const push = () => quiz.session.follow(activity('boardUp'), 'live');
+    const run = async (ms: number) => {
+      const wait = quiz.waiting().find((waiting) => waiting.ms === ms)!;
+      wait.off = true;
+      wait.run();
+      await quiz.settle();
+    };
+
+    push();
+    push();
+    await run(SPREAD_MS / 2);
+    expect(quiz.calls.read).toHaveBeenCalledTimes(2);
+
+    push();
+    push();
+    push();
+    // Nothing is due before the gap has passed.
+    expect(quiz.waiting().map((wait) => wait.ms)).toEqual([AGAIN_GAP_MS]);
+
+    await run(AGAIN_GAP_MS);
+    await run(SPREAD_MS / 2);
+    expect(quiz.calls.read).toHaveBeenCalledTimes(3);
+    await quiz.runWaits();
+    expect(quiz.calls.read).toHaveBeenCalledTimes(3);
+    expect(quiz.waiting()).toEqual([]);
+  });
+
+  it('asks for no second read for a push while the read of a new place waits', async () => {
+    const quiz = harness('shownRight');
+    await quiz.landRead(quizGuestView('shownRight'));
+    quiz.session.follow(activity('boardUp'), 'live');
+
+    quiz.session.follow(activity('boardUp'), 'live');
+
+    expect(quiz.waiting()).toHaveLength(1);
+  });
+
+  it('reads nothing for a push while the winners are being revealed', async () => {
+    const quiz = harness('winnersRevealingThird');
+    await quiz.landRead(quizGuestView('winnersRevealingThird'));
+
+    quiz.session.follow(activity('winnersRevealingThird'), 'live');
+
+    expect(quiz.waiting()).toEqual([]);
   });
 });

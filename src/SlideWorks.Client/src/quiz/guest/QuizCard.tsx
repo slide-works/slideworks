@@ -70,6 +70,12 @@ export function QuizCard({ code, activity, status, presenter, onPicked }: QuizCa
     />
   );
 
+  const refused = view.readRefusal && (
+    <p role="alert" data-testid={IDS.refused}>
+      {quizRefusal(t, 'answer', view.readRefusal)}
+    </p>
+  );
+
   function part() {
     // The name box stays one and the same element through a new state, so it keeps its focus.
     if (editing || ((row === 'naming' || row === 'named') && !notice))
@@ -91,14 +97,12 @@ export function QuizCard({ code, activity, status, presenter, onPicked }: QuizCa
     if (notice?.whole) return noticeFor;
     switch (row) {
       case 'loading':
-        return view.readRefusal ? (
-          <p role="alert" data-testid={IDS.refused}>
-            {quizRefusal(t, 'answer', view.readRefusal)}
-          </p>
-        ) : (
-          <p data-testid={IDS.loading} className="text-[0.625rem] font-bold uppercase">
-            {quizName(t)}
-          </p>
+        return (
+          refused || (
+            <p data-testid={IDS.loading} className="text-[0.625rem] font-bold uppercase">
+              {quizName(t)}
+            </p>
+          )
         );
       case 'naming':
       case 'named':
@@ -109,13 +113,18 @@ export function QuizCard({ code, activity, status, presenter, onPicked }: QuizCa
         return (
           <>
             {noticeFor}
-            <QuizPlace
-              row={row}
-              quiz={quiz}
-              presenter={presenter}
-              standing={standing}
-              onChangeName={session.changeName}
-            />
+            {/* A refused read would otherwise leave the wait for good. A place that was read stays. */}
+            {row !== 'revealing' && standing === null && refused ? (
+              refused
+            ) : (
+              <QuizPlace
+                row={row}
+                quiz={quiz}
+                presenter={presenter}
+                standing={standing}
+                onChangeName={session.changeName}
+              />
+            )}
           </>
         );
       default:
