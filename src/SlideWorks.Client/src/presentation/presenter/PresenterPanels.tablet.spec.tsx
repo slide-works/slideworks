@@ -421,7 +421,7 @@ test('Panels_WhenAnAnswerArrivesAboveTheQuestions_ShouldKeepHideOnTheSameAnswer'
       },
     });
   });
-  const { hub, toSlide } = await open(mount, page, TABLET_SIZES.duoUpright);
+  const { hub, toSlide } = await open(mount, page, { width: 820, height: 1070 });
   toSlide(ANSWERS_SLIDE);
   const hide = page.getByTestId(OPEN_PRESENTER_IDS.hide(2));
   await expect(hide).toBeVisible();
@@ -437,6 +437,8 @@ test('Panels_WhenAnAnswerArrivesAboveTheQuestions_ShouldKeepHideOnTheSameAnswer'
       return panels.evaluate((el) => el.scrollTop);
     })
     .toBe(60);
+  // A question shows at the foot of the box, while the answers above it are being read.
+  await expect(rows(page).first()).toBeInViewport();
   const { x, y, width, height } = (await hide.boundingBox())!;
 
   count = 6;
