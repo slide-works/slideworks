@@ -10,10 +10,15 @@ import { QUIZ_SLIDE_TEST_IDS as IDS } from './testIds';
 
 test.use({ viewport: { width: 1920, height: 1080 } });
 
-function board(control: PollControlView, slots: QuizSlots = THREE) {
+function board(control: PollControlView, slots: QuizSlots = THREE, palette?: string) {
   return (
     <PollScreenFixture control={control}>
-      <SlideRenderer slide={slideOf(slots)} deck={deckIn()} total={5} step={stepOf(control)} />
+      <SlideRenderer
+        slide={slideOf(slots)}
+        deck={deckIn(palette)}
+        total={5}
+        step={stepOf(control)}
+      />
     </PollScreenFixture>
   );
 }
@@ -77,12 +82,17 @@ test('says nobody scored on a board with no points', async ({ mount, page }) => 
 const long = {
   after: 2,
   rows: [player(WIDE[0]!, 1, 20000), player(WIDE[1]!, 1, 20000, 12), player(WIDE[2]!, 3, 9, -2)],
-  climber: player('สมชาย ใจดีมากที่สุด', 27, 5, 104),
+  climber: player('สมชาย ใจดีมากที่สุด', 1000, 5, 104),
 };
 
 test('cuts a long name on one line, with level places shared', async ({ mount, page }) => {
   await mount(board(viewOf('boardUp', { scoring: 'accuracy', board: long })));
-  await expect(page.getByTestId(IDS.boardPlace)).toHaveText(['1', '1', '3', '27']);
+  await expect(page.getByTestId(IDS.boardPlace)).toHaveText(['1', '1', '3', '1000']);
+  const fits = await page
+    .getByTestId(IDS.boardPlace)
+    .last()
+    .evaluate((place) => place.scrollWidth <= place.clientWidth);
+  expect(fits).toBe(true);
   const names = page.getByTestId(IDS.boardName);
   await expect(names).toHaveCount(4);
   const first = await names.first().evaluate((name) => ({
@@ -98,7 +108,14 @@ const zero = {
   rows: two.rows.map((row) => ({ ...row, points: 0, place: 1 })),
 };
 
-const SHOTS: { name: string; sample: QuizSample; board?: typeof long; early?: boolean }[] = [
+const SHOTS: {
+  name: string;
+  sample: QuizSample;
+  board?: typeof long;
+  early?: boolean;
+  playing?: number;
+  palette?: string;
+}[] = [
   { name: 'speed', sample: 'boardUp' },
   { name: 'accuracy', sample: 'boardAccuracy' },
   { name: 'after-first', sample: 'boardAfterFirst', early: true },
@@ -107,15 +124,20 @@ const SHOTS: { name: string; sample: QuizSample; board?: typeof long; early?: bo
     name: 'one-player',
     sample: 'boardTwoPlayers',
     board: { ...two, rows: two.rows.slice(0, 1) } as typeof long,
+    playing: 1,
   },
   { name: 'nobody-scored', sample: 'boardNoClimber', board: zero as typeof long },
   { name: 'long-names', sample: 'boardUp', board: long },
+  { name: 'midnight', sample: 'boardUp', palette: 'midnight' },
 ];
 
-for (const { name, sample, board: given, early } of SHOTS) {
+for (const { name, sample, board: given, early, playing, palette } of SHOTS) {
   test(`screenshot: the leaderboard, ${name}`, async ({ mount, page }) => {
-    const control = viewOf(sample, given ? { board: given } : {});
-    await mount(board(control, early ? EARLY : THREE));
+    const control = viewOf(sample, {
+      ...(given ? { board: given } : {}),
+      ...(playing ? { playing } : {}),
+    });
+    await mount(board(control, early ? EARLY : THREE, palette));
     await expect(page.getByTestId(IDS.ownPlace)).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
     await expect(page.getByTestId('slide-frame')).toHaveScreenshot(`quiz-board-${name}.png`);

@@ -22,6 +22,9 @@ function winners(control: PollControlView, palette?: string) {
   );
 }
 
+// A name as the headline carries it, isolated from the words around it.
+const iso = (name: string) => `\u2068${name}\u2069`;
+
 const rowsOf = (sample: QuizSample) => quizControlView(sample).quiz!.podium!.rows;
 const [gold, silver, bronze] = rowsOf('winnersDone').map((row) => row.name);
 
@@ -61,7 +64,7 @@ test('reveals one place for each press', async ({ mount, page }) => {
   await expect(headline).toHaveText('And the winners are…');
   await component.update(winners(viewOf('winnersDone')));
   await expect(names).toHaveText([silver!, gold!, bronze!]);
-  await expect(headline).toHaveText(`${gold} wins`);
+  await expect(headline).toHaveText(`${iso(gold!)} wins`);
 
   // A step back hides the place again.
   await component.update(winners(viewOf('winnersRevealingSecond')));
@@ -99,7 +102,7 @@ test('names everyone who shares first place', async ({ mount, page }) => {
   const blocks = page.getByTestId(IDS.podiumBlock);
   const [first, second] = rowsOf('winnersSharedFirst').map((row) => row.name);
   const component = await mount(winners(viewOf('winnersSharedFirst')));
-  await expect(headline).toHaveText(`${first} and ${second} win`);
+  await expect(headline).toHaveText(`${iso(first!)} and ${iso(second!)} win`);
   await expect(blocks.locator('> :last-child')).toHaveText(['1', '1', '3']);
 
   await component.update(winners(viewOf('winnersThreeShareFirst')));
@@ -112,8 +115,33 @@ test('names everyone who shares first place', async ({ mount, page }) => {
   await expect(page.getByTestId(IDS.podiumMore)).toHaveText(['and 2 more']);
 
   await component.update(winners(viewOf('winnersSharedThird')));
-  await expect(headline).toHaveText(`${gold} wins`);
+  await expect(headline).toHaveText(`${iso(gold!)} wins`);
   await expect(page.getByTestId(IDS.podiumMore)).toHaveText(['and 2 more']);
+  await expect(
+    page.getByRole('img', { name: `3rd place: ${bronze}, 2,110 points, and 2 more` }),
+  ).toBeVisible();
+});
+
+test('keeps a right-to-left name whole in the headline', async ({ mount, page }) => {
+  const sent = quizControlView('winnersDone').quiz!.podium!;
+  const rows = sent.rows.map((row, position) => (position === 0 ? { ...row, name: 'יעל!' } : row));
+  await mount(winners(viewOf('winnersDone', { podium: { ...sent, rows } })));
+  await expect(page.getByTestId('quiz-headline')).toHaveText(`${iso('יעל!')} wins`);
+});
+
+test('changes a named block on a correction and keeps the hidden ones', async ({ mount, page }) => {
+  const sent = quizControlView('winnersRevealingThird').quiz!.podium!;
+  const rows = sent.rows.map((row, position) =>
+    position === 2 ? { ...row, name: 'Noor', points: 2150 } : row,
+  );
+  const component = await mount(winners(viewOf('winnersRevealingThird')));
+  await expect(page.getByTestId(IDS.podiumName)).toHaveText([bronze!]);
+  await component.update(winners(viewOf('winnersRevealingThird', { podium: { ...sent, rows } })));
+  await expect(page.getByTestId(IDS.podiumName)).toHaveText(['Noor']);
+  await expect(page.getByTestId(IDS.podiumBlock)).toHaveText(['?2', '?1', 'Noor2,150 points3']);
+  const html = await page.locator('body').innerHTML();
+  expect(html).toContain('Noor');
+  for (const name of [gold, silver, bronze]) expect(html).not.toContain(name!);
 });
 
 test('adds the time to the podium in accuracy scoring', async ({ mount, page }) => {
@@ -142,6 +170,12 @@ test('has an empty third place with two players', async ({ mount, page }) => {
 const wide = WIDE.map((name, position) => player(name, position + 1, 20000 - position));
 const long = { rows: wide, tiedMore: 0, sharedFirst: 1 };
 const two = quizControlView('winnersTwoPlayers').quiz!.podium!;
+// The fullest heading: two wide names sharing first.
+const level = {
+  rows: wide.map((row, position) => (position < 2 ? { ...row, place: 1, points: 20000 } : row)),
+  tiedMore: 0,
+  sharedFirst: 2,
+};
 const one = { ...two, rows: two.rows.slice(0, 1) };
 
 test('cuts a long name on one line', async ({ mount, page }) => {
@@ -159,6 +193,7 @@ const SHOTS: {
   sample: QuizSample;
   podium?: typeof long;
   palette?: string;
+  playing?: number;
 }[] = [
   { name: 'none', sample: 'winnersRevealingNone' },
   { name: 'third', sample: 'winnersRevealingThird' },
@@ -167,18 +202,22 @@ const SHOTS: {
   { name: 'all-midnight', sample: 'winnersDone', palette: 'midnight' },
   { name: 'accuracy', sample: 'winnersDoneAccuracy' },
   { name: 'shared-first-two', sample: 'winnersSharedFirst' },
-  { name: 'shared-first-three', sample: 'winnersThreeShareFirst' },
   { name: 'shared-first-five', sample: 'winnersFiveShareFirst' },
   { name: 'shared-third', sample: 'winnersSharedThird' },
   { name: 'two-players', sample: 'winnersTwoPlayers' },
-  { name: 'one-player', sample: 'winnersTwoPlayers', podium: one },
+  { name: 'one-player', sample: 'winnersTwoPlayers', podium: one, playing: 1 },
+  { name: 'shared-first-wide', sample: 'winnersDone', podium: level },
   { name: 'long-names', sample: 'winnersDone', podium: long },
   { name: 'nobody-scored', sample: 'winnersNobodyScored' },
 ];
 
-for (const { name, sample, podium, palette } of SHOTS) {
+for (const { name, sample, podium, palette, playing } of SHOTS) {
   test(`screenshot: the winners, ${name}`, async ({ mount, page }) => {
-    await mount(winners(viewOf(sample, podium ? { podium } : {}), palette));
+    const control = viewOf(sample, {
+      ...(podium ? { podium } : {}),
+      ...(playing ? { playing } : {}),
+    });
+    await mount(winners(control, palette));
     await expect(page.getByTestId(IDS.people)).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
     await expect(page.getByTestId('slide-frame')).toHaveScreenshot(`quiz-winners-${name}.png`);

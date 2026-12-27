@@ -1,5 +1,4 @@
-/* The quiz slide's frame, start screen (dark) and question (light); the leaderboard and winners have their own.
-   SlideRenderer picks the surface. */
+/* The quiz slide's frame: the layout's root and the join pill. Each stage has a stylesheet of its own. */
 
 .quiz {
   position: relative;
@@ -7,90 +6,4 @@
 
 .join {
   composes: join from '../../slides/layouts/PollLayout.module.css';
-}
-
-/* Start */
-
-.start {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: var(--sw-space-5);
-}
-
-.count {
-  margin: 0;
-  color: var(--sw-muted);
-  font: 500 32px/1.35 var(--sw-font-body);
-}
-
-.count b {
-  display: block;
-  color: var(--sw-ink);
-  font: 800 50px/1.1 var(--sw-font-head);
-}
-
-.wall {
-  align-self: flex-start;
-  margin: 0;
-  padding: 14px 28px;
-  border-radius: var(--sw-radius-pill);
-  background: var(--sw-chip);
-  font: 600 31px/1.2 var(--sw-font-body);
-}
-
-/* A question. It stops short of the clock's place, top right. */
-
-.question {
-  composes: question from '../../slides/layouts/PollLayout.module.css';
-  max-width: 1420px;
-}
-
-.body {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-}
-
-.body:global(.sw-body) {
-  margin-top: var(--sw-space-4);
-}
-
-.tiles {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 28px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.tile {
-  display: flex;
-  align-items: center;
-  gap: 30px;
-  min-height: 176px;
-  padding: 16px 34px;
-  border: 3px solid var(--sw-grid);
-  border-radius: 18px;
-  background: var(--sw-card);
-  font: 600 40px/1.2 var(--sw-font-body);
-}
-
-.letter {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 76px;
-  height: 76px;
-  border-radius: 14px;
-  background: var(--sw-accent-light);
-  color: var(--sw-accent-dark);
-  font: 800 40px/1 var(--sw-font-head);
-}
-
-.option {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
 }

@@ -20,7 +20,7 @@
 
 .row {
   display: grid;
-  grid-template-columns: 90px 620px minmax(0, 1fr) 190px 120px;
+  grid-template-columns: 136px 574px minmax(0, 1fr) 190px 120px;
   gap: 26px;
   align-items: center;
   font: 600 40px/1.2 var(--sw-font-body);
@@ -68,6 +68,7 @@
 
 .points small {
   display: block;
+  margin-top: 4px;
   color: var(--sw-muted);
   font: 500 24px/1.2 var(--sw-font-body);
 }

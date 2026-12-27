@@ -73,13 +73,17 @@ export function WinnersStage({ slots, revealed, live }: WinnersStageProps) {
   );
 }
 
+// A name in a sentence keeps its own direction, so its punctuation stays at its own end.
+const isolated = (name: string) => `\u2068${name}\u2069`;
+
 // Who won, once all three places show: until then `sharedFirst` is 0.
 function heading(t: TFunction, podium: RoomPodium | null): string {
   const [first, second] = podium?.rows ?? [];
   const shared = podium?.sharedFirst ?? 0;
   if (shared >= 3) return shareFirstPlace(t, shared);
-  if (shared === 2 && first && second) return twoWinners(t, first.name, second.name);
-  if (shared === 1 && first) return oneWinner(t, first.name);
+  if (shared === 2 && first && second)
+    return twoWinners(t, isolated(first.name), isolated(second.name));
+  if (shared === 1 && first) return oneWinner(t, isolated(first.name));
   return andTheWinners(t);
 }
 
@@ -100,7 +104,7 @@ function Block({
   const t = useT();
   const number = row?.place ?? block;
   const seconds = (row?.timeMs ?? 0) / 1000;
-  const label =
+  const place =
     row === null
       ? empty
         ? podiumEmpty(t, block)
@@ -108,6 +112,8 @@ function Block({
       : scoring === 'accuracy'
         ? podiumTimed(t, number, row.name, row.right, seconds)
         : podiumPoints(t, number, row.name, row.points);
+  // The label stands for the whole block, so it says what is under the name too.
+  const label = more > 0 ? `${place}, ${andMore(t, more)}` : place;
   return (
     <div
       role="img"
