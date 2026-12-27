@@ -70,7 +70,13 @@ for (const [name, size] of Object.entries(LOW)) {
     toSlide(POLL_SLIDE);
     const close = page.getByTestId(POLL_PANEL_TEST_IDS.close);
     await expect(close).toBeInViewport({ ratio: 1 });
-    await page.getByTestId('presenter-notes-body').evaluate((el) => el.scrollTo(0, 150));
+    // For a moment after the slide changes the notes box is held at the top, so scroll until it stays.
+    const body = page.getByTestId('presenter-notes-body');
+    await expect(async () => {
+      await body.evaluate((el) => el.scrollTo(0, 150));
+      await settle(page);
+      expect(await body.evaluate((el) => el.scrollTop)).toBe(150);
+    }).toPass({ intervals: [200] });
     const before = await scrolled(page);
 
     await page.getByTestId('presenter-tool-questions').tap();
