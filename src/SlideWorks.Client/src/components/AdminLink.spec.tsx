@@ -28,5 +28,7 @@ test('admin link shows count badge', async ({ mount, page }) => {
 test('admin link badge matches its screenshot', async ({ mount, page }) => {
   await mount(<AdminLink me={{ ...me, isAdmin: true, pendingRequests: 3 }} />, route);
 
+  // Off the link, which starts in the corner where the mouse is, so the picture isn't of its hovered look.
+  await page.mouse.move(400, 400);
   await expect(page.getByTestId('admin-link')).toHaveScreenshot('admin-link-badge.png');
 });
