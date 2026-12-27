@@ -12,6 +12,10 @@ const FULL_BUTTON =
 const COMPACT_BUTTON =
   'inline-flex h-8 min-w-8 shrink-0 cursor-pointer items-center justify-center rounded-md px-2.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-[#93a8ff]';
 
+// How near in time and place to the tap on End a second one counts as the same double tap.
+const DOUBLE_TAP_MS = 500;
+const DOUBLE_TAP_PX = 32;
+
 // On a tablet a control is at least 44 px high (SW-2019 T7). These are the presenter window's More panel and its
 // one-row top bar, named `topbar`: below TOPBAR_SHORT the bar is short of room and keeps the figures alone.
 const TABLET_BUTTON =
@@ -421,7 +425,12 @@ function TabletControls({
             data-testid="live-chip-end"
             aria-label={`End live session for ${deckTitle}`}
             className={`${TABLET_ROW} bg-bad/30 text-bad-soft hover:bg-bad/40`}
-            onClick={() => setAsking(true)}
+            onClick={(event) => {
+              // detail is 0 from a keyboard, which has no second tap to stray.
+              const panel = event.currentTarget.closest('dialog');
+              if (panel && event.detail > 0) ignoreSecondTap(panel, event);
+              setAsking(true);
+            }}
           >
             End
           </button>
@@ -430,6 +439,29 @@ function TabletControls({
       </div>
     </div>
   );
+}
+
+// The question takes End's place and the panel scrolls to it, so the second tap of a double tap on End would press
+// whatever has come under the finger. The panel stops it before it reaches that: no click, and no focus moved.
+function ignoreSecondTap(
+  panel: HTMLElement,
+  first: { clientX: number; clientY: number; timeStamp: number },
+) {
+  const { clientX, clientY, timeStamp } = first;
+  const swallow = (event: MouseEvent) => {
+    if (
+      event.timeStamp - timeStamp < DOUBLE_TAP_MS &&
+      Math.hypot(event.clientX - clientX, event.clientY - clientY) < DOUBLE_TAP_PX
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  };
+  const types = ['mousedown', 'click'] as const;
+  for (const type of types) panel.addEventListener(type, swallow, true);
+  setTimeout(() => {
+    for (const type of types) panel.removeEventListener(type, swallow, true);
+  }, DOUBLE_TAP_MS);
 }
 
 export interface CaptionsChoice {

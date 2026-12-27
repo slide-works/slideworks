@@ -320,6 +320,61 @@ test('MorePanel_WhenClosed_ShouldGiveFocusBackToMore', async ({ mount, page }) =
   }
 });
 
+// Taps End twice where little of it is in view, at the panel's foot, as a thumb does: a locator's tap would scroll
+// first. Then says what is under the finger.
+async function doubleTapEndAtTheFoot(page: Page) {
+  const end = page.getByTestId('live-chip-end');
+  await end.evaluate((el) => {
+    const panel = el.closest('dialog')!;
+    const below = el.getBoundingClientRect().top - panel.getBoundingClientRect().bottom;
+    panel.scrollTop += below + 16;
+  });
+  const it = await rect(end);
+  const sheet = await rect(panelOf(page));
+  const at = {
+    x: it.x + it.width / 2,
+    y: (it.y + Math.min(it.y + it.height, sheet.y + sheet.height)) / 2,
+  };
+  await page.touchscreen.tap(at.x, at.y);
+  await page.touchscreen.tap(at.x, at.y);
+  return page.evaluate(
+    ({ x, y }) => document.elementFromPoint(x, y)?.closest('button')?.dataset.testid,
+    at,
+  );
+}
+
+test('EndButton_WhenDoubleTappedAtEachTabletSize_ShouldOnlyAsk', async ({ mount, page }) => {
+  const { ends, hub } = await open(mount, page);
+  const under: (string | undefined)[] = [];
+
+  for (const [name, size] of Object.entries(SIZES)) {
+    await resize(page, size);
+    await more(page).tap();
+    under.push(await doubleTapEndAtTheFoot(page));
+
+    await expect(page.getByTestId('live-chip-end-question'), name).toBeVisible();
+    await expect(page.getByTestId('live-chip-end-keep'), name).toBeFocused();
+    await expect(page.getByRole('dialog'), name).toHaveCount(1);
+    await page.getByTestId('presenter-more-close').tap();
+  }
+
+  // The second tap had something else under it at some size, or this proved nothing.
+  expect(under).toContain('presenter-more-audience');
+  expect(ends).toEqual([]);
+  expect(hub.updates).toHaveLength(0);
+});
+
+test('EndQuestion_WhenAnotherRowIsTappedRightAfter_ShouldTakeTheTap', async ({ mount, page }) => {
+  await open(mount, page);
+  await more(page).tap();
+  await page.getByTestId('live-chip-end').tap();
+
+  // Elsewhere in the panel, so no part of a double tap, however soon.
+  await page.getByTestId('presenter-tool-notes').tap();
+
+  await expect(page.getByTestId('presenter-tool-notes')).toHaveAttribute('aria-pressed', 'false');
+});
+
 // Call before More is opened. heard() then lists what the live status said from here on.
 async function listen(page: Page) {
   // Notes whether a modal dialog had the page inert as the words were written: nobody hears them then.
