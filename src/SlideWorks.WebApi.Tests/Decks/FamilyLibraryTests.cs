@@ -377,16 +377,16 @@ public class FamilyLibraryTests : ApiTestFixture
     [Test]
     public async Task Answers_WhenTheDeckMovesWhileTheyAreRead_ShouldNotCountTheNewParentForSomeoneWithoutIt()
     {
-        var (owner, ana, dee) = (TestUser.NewApproved(), TestUser.NewApproved(), TestUser.NewApproved());
+        var (owner, ana) = (TestUser.NewApproved(), TestUser.NewApproved());
         var first = await DeckAsync(owner, "First series");
         var second = await DeckAsync(owner, "Second series");
+        // Private, so ana has it only through the first parent, and the second parent's level would show if it counted.
         var inside = await DeckAsync(owner, "Part two");
-        await ShareAsync(owner, inside, "named", (dee, "read"));
         await ShareAsync(owner, first, "named", (ana, "write"));
         await ShareAsync(owner, second, "named", (TestUser.NewApproved(), "read"), (TestUser.NewApproved(), "read"));
         await FamilySeed.PutInsideAsync(Factory, inside, first);
         await using var agent = await McpTestClient.ConnectAsAsync(Factory, ana);
-        Sharing(Shared(await LibraryAsync(ana), inside)).ShouldBe(("named", 2, 0));
+        Sharing(Shared(await LibraryAsync(ana), inside)).ShouldBe(("named", 1, 0));
 
         await MoveDuringNextReadAsync(inside, from: first, to: second);
         var row = Shared(await LibraryAsync(ana), inside);
@@ -396,11 +396,14 @@ public class FamilyLibraryTests : ApiTestFixture
         var deck = await GetDeckAsync(agent, inside);
 
         _beforeReach.ShouldBeNull();
-        // Read before the move, so it still says the first parent, and counts only the deck's own list.
+        // Read before the move, so each still says the first parent, and shows only the deck's own sharing.
         row.GetProperty("parentId").GetString().ShouldBe(first);
-        Sharing(row).ShouldBe(("named", 1, 0));
-        (page.GetProperty("level").GetString(), page.GetProperty("viewerCount").GetInt32()).ShouldBe(("named", 1));
-        (deck.GetProperty("parent").GetString(), deck.GetProperty("sharing").GetString()).ShouldBe((first, "named"));
+        deck.GetProperty("parent").GetString().ShouldBe(first);
+        // All three together, so a failure says which of the answers counted the second parent.
+        row.ShouldSatisfyAllConditions(
+            () => Sharing(row).ShouldBe(("private", 0, 0)),
+            () => (page.GetProperty("level").GetString(), page.GetProperty("viewerCount").GetInt32()).ShouldBe(("private", 0)),
+            () => deck.GetProperty("sharing").GetString().ShouldBe("private"));
     }
 
     [Test]
