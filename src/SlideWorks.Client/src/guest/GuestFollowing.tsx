@@ -223,6 +223,8 @@ export function GuestFollowing({
   const activity = state.activity;
   const choicePoll = activity?.type === 'poll' && activity.ask === undefined;
   const [bars, setBars] = useState<PollBarsSeen | null>(null);
+  // A word cloud's or open question's card is open: the sideways chip says so.
+  const [cardOpen, setCardOpen] = useState(false);
   const pollBars: PollScreenSource =
     current &&
     activity &&
@@ -340,9 +342,9 @@ export function GuestFollowing({
                   connected={!reconnecting}
                   progress={current.index / current.count}
                   languageChip={landscape ? chip : null}
-                  notice={landscape && <PollChip state={state} />}
+                  notice={landscape && <PollChip state={state} cardOpen={cardOpen} />}
                 />
-                {landscape && <PollChipSaid state={state} />}
+                {landscape && <PollChipSaid state={state} cardOpen={cardOpen} />}
               </>
             ) : (
               <div
@@ -389,6 +391,7 @@ export function GuestFollowing({
                   slide={current.index}
                   status={status}
                   presenter={view.presenterName}
+                  onOpen={setCardOpen}
                 />
               ) : current?.layout === 'open-text' ? (
                 <OpenAnswerCard
@@ -397,6 +400,7 @@ export function GuestFollowing({
                   slide={current.index}
                   status={status}
                   presenter={view.presenterName}
+                  onOpen={setCardOpen}
                 />
               ) : (
                 <ActivitySlot

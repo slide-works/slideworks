@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useT } from '../../i18n/useT';
 import { notSent } from '../../questions/guest/texts';
 import { CardClock } from '../../time/guest/CardClock';
@@ -23,12 +23,15 @@ export function WordCard({
   slide,
   status,
   presenter,
+  onOpen,
 }: {
   code: string;
   slide: number;
   status: AudienceStatus;
   // Named on the privacy line.
   presenter?: string;
+  // Told whether the round is open, and false once the card leaves the screen.
+  onOpen?(open: boolean): void;
 }) {
   const t = useT();
   const response = useOpenResponse(code, slide, status);
@@ -47,6 +50,12 @@ export function WordCard({
   const send = useSendFocus(response.timedOut, first);
 
   const typed = drafts.some((word) => word.trim() !== '');
+
+  const open = view?.phase === 'open';
+  useEffect(() => {
+    onOpen?.(open);
+  }, [onOpen, open]);
+  useEffect(() => () => onOpen?.(false), [onOpen]);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
