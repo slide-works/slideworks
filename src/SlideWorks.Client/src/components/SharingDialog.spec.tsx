@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
+import type { JSX } from 'react';
 import type { SharingPeopleRequest, SharingView } from '../api/types';
 import { sharing } from '../test-support/fixtures/screens';
 import { SharingDialogHarness } from '../test-support/SharingDialogHarness';
@@ -8,6 +9,7 @@ const deckId = '7Kq2xYp9LmQa';
 const sharingPath = `**/api/decks/${deckId}/sharing`;
 
 type Answer = { status: number; json: unknown };
+type Mount = (component: JSX.Element) => Promise<unknown>;
 
 // Answers GET with `view` and records each PUT body, answering it with `put`
 // (by default the view with the body applied).
@@ -550,4 +552,97 @@ test('a paused row shows the whole of a long address', async ({ mount, page }) =
   const shown = dialog.getByTestId('sharing-person-email');
   await expect(shown).toHaveText(email);
   expect(await shown.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+});
+
+// SW-1948: what sharing means for a parent and for a deck inside one.
+async function openWith(mount: Mount, page: Page, family: Partial<SharingView>) {
+  await stubSharing(page, { ...sharing, ...family });
+  await mount(<SharingDialogHarness deckId={deckId} />);
+  await page.getByTestId('open-sharing').click();
+  const dialog = page.getByTestId('sharing-dialog');
+  await expect(dialog.getByTestId('sharing-level-named')).toBeVisible();
+  return dialog;
+}
+
+for (const { decksInside, words } of [
+  { decksInside: 1, words: 'This deck holds 1 deck. Whoever can open it can open that one too' },
+  { decksInside: 3, words: 'This deck holds 3 decks. Whoever can open it can open those too' },
+]) {
+  test(`SharingDialog_WhenTheDeckHolds${decksInside}_ShouldSaySharingCoversThem`, async ({
+    mount,
+    page,
+  }) => {
+    const dialog = await openWith(mount, page, { decksInside });
+
+    await expect(dialog.getByTestId('sharing-family-note')).toHaveText(
+      `${words}, and any you add later.`,
+    );
+    // A parent's own levels read as any deck's do.
+    await expect(dialog.getByTestId('sharing-level-private')).toContainText(
+      'agents signed in as you',
+    );
+  });
+}
+
+for (const { name, inside, words } of [
+  {
+    name: 'Linked',
+    inside: {
+      title: 'Planning series',
+      sharing: { level: 'link', viewerCount: 3, teamCount: 1 },
+    },
+    words: 'This deck is inside "Planning series", so it is also open to anyone with the link.',
+  },
+  {
+    name: 'Named',
+    inside: {
+      title: 'Planning series',
+      sharing: { level: 'named', viewerCount: 3, teamCount: 2 },
+    },
+    words: 'This deck is inside "Planning series", so it is also open to 2 teams and 3 people.',
+  },
+  {
+    name: 'Hidden',
+    inside: { title: null, sharing: { level: 'named', viewerCount: 1, teamCount: 0 } },
+    words:
+      'This deck is inside a deck you can no longer open, so it is also open to 1 person. To stop that, take it out on the Decks page.',
+  },
+] as const) {
+  test(`SharingDialog_WhenInsideA${name}Parent_ShouldSayWhoElseCanOpenIt`, async ({
+    mount,
+    page,
+  }) => {
+    const dialog = await openWith(mount, page, { inside });
+
+    await expect(dialog.getByTestId('sharing-family-note')).toHaveText(words);
+    await expect(dialog.getByTestId('sharing-level-private')).toContainText(
+      'Only you, and whoever can open the deck it is inside',
+    );
+    await expect(dialog.getByTestId('sharing-level-private')).not.toContainText('agents');
+    await expect(dialog.getByTestId('sharing-level-named')).toContainText(
+      'Only people below, and whoever can open the deck it is inside',
+    );
+  });
+}
+
+test('SharingDialog_WhenInNoFamily_ShouldShowNoNote', async ({ mount, page }) => {
+  const dialog = await openWith(mount, page, { decksInside: 0, inside: null });
+
+  await expect(dialog.getByTestId('sharing-level-named')).toContainText(
+    'They sign in with these emails.',
+  );
+  await expect(dialog.getByTestId('sharing-family-note')).toHaveCount(0);
+});
+
+test('SharingDialog_WhenTheParentTitleIsLong_ShouldWrapAt360px', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  const title = 'Quarterlyplanning'.repeat(8).slice(0, 120);
+  const dialog = await openWith(mount, page, {
+    inside: { title, sharing: { level: 'link', viewerCount: 0, teamCount: 0 } },
+  });
+
+  const note = dialog.getByTestId('sharing-family-note');
+  await expect(note).toContainText(title);
+  expect(await note.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
 });

@@ -9,6 +9,7 @@ using SlideWorks.WebApi.Features.Sharing.Email;
 using SlideWorks.WebApi.Features.Sharing.Limits;
 using SlideWorks.WebApi.Features.Sharing.Lists;
 using SlideWorks.WebApi.Features.Sharing.Mcp;
+using SlideWorks.WebApi.Features.Sharing.Sources;
 using SlideWorks.WebApi.Features.Sharing.Views;
 using SlideWorks.WebApi.Features.TeamDirectory;
 using SlideWorks.WebApi.Features.TeamDirectory.Data;
@@ -25,6 +26,10 @@ namespace SlideWorks.WebApi.Features.Sharing;
 // replaces the viewer list, records exactly one activity entry ("changed sharing: Private → Anyone with the link") and
 // then publishes one DeckChanged. A request that changes nothing records nothing.
 //
+// Sharing a parent covers the live decks inside it (SW-1922 C7), whoever owns them: they are listed in the transaction,
+// under the parent's lock, which every move in or out also takes, and each gets its own DeckChanged after the commit.
+// Only the deck that was shared gets an activity entry and emails.
+//
 // The viewer list is kept whatever the level, so switching from named people to the link and back keeps the names; it
 // grants access only while the level is Named (DeckAccess). Teams are listed beside the people, under IShareList's rules; a
 // team is never emailed and never counts towards the sharing limits.
@@ -33,6 +38,7 @@ public class SharingService(
     AppDbContext db,
     ICurrentActor actor,
     IDeckAccess access,
+    IDeckSources sources,
     IActivityLog activity,
     IDeckEvents events,
     IPublicUrls urls,
@@ -119,11 +125,12 @@ public class SharingService(
 
     // The whole change in C8's order, inside one write transaction (EF begins SQLite's BEGIN IMMEDIATE, so the lock is held
     // before anything is read): owner check, check the lists, guard with the added emails (throws before any write), write
-    // viewers, teams and access, record the new recipients, activity entry, commit; then the notifier and DeckChanged.
+    // viewers, teams and access, record the new recipients, activity entry, list the decks inside, commit; then the notifier and
+    // one DeckChanged for the deck and each deck inside.
     private async Task<SharingView> SetAsync(string deckId, SharingChange change, string? tool)
     {
         IReadOnlyList<string> added = [];
-        var changed = false;
+        List<string> changed = [];
         await using (var transaction = await db.Database.BeginTransactionAsync())
         {
             await db.LockAsync($"deck:{deckId}");
@@ -171,18 +178,19 @@ public class SharingService(
                 await db.SaveChangesAsync();
                 await recipients.RecordAsync(actor.PresenterId!.Value, deckId, added);
                 await activity.RecordAsync(deckId, ActivityEntry.By(actor, tool, summary));
+                changed = [deckId, .. await db.Decks.Where(d => d.ParentId == deckId).Select(d => d.Id).ToListAsync()];
                 await transaction.CommitAsync();
-                changed = true;
             }
         }
 
-        if (changed)
+        // added is empty when nothing changed.
+        if (added.Count > 0)
         {
-            if (added.Count > 0)
-            {
-                await notifier.QueueAsync(new ShareNotice(ShareKind.Deck, deckId, actor.PresenterId!.Value, added));
-            }
-            await events.PublishAsync(new DeckChanged(deckId));
+            await notifier.QueueAsync(new ShareNotice(ShareKind.Deck, deckId, actor.PresenterId!.Value, added));
+        }
+        foreach (var id in changed)
+        {
+            await events.PublishAsync(new DeckChanged(id));
         }
         return await ViewAsync(deckId);
     }
@@ -456,9 +464,24 @@ public class SharingService(
             list.People,
             list.Teams,
             await directoryStatus.ViewAsync(),
-            // TODO(A4): the live decks inside, and what the parent opens.
-            DecksInside: 0,
-            Inside: null);
+            await db.Decks.CountAsync(d => d.ParentId == deckId),
+            await InsideAsync(deck, owner.Email));
+    }
+
+    // What the deck's parent opens it to, or null when it gives nobody anything. The parent is named only while the owner
+    // has it: it is theirs, or shared with them by name (D17).
+    private async Task<SharingInsideView?> InsideAsync(Deck deck, string ownerEmail)
+    {
+        var parent = await db.Decks.AsNoTracking()
+            .Where(d => d.Id == deck.ParentId)
+            .Select(d => new { d.Id, d.OwnerId, d.Title })
+            .SingleOrDefaultAsync();
+        if (parent is null || await sources.ThroughParentAsync(deck.Id) is not { } through)
+        {
+            return null;
+        }
+        var told = parent.OwnerId == deck.OwnerId || await sources.IsNamedToAsync(parent.Id, ownerEmail);
+        return new SharingInsideView(told ? parent.Title : null, through.ToSummary());
     }
 
     private async Task RequireOwnerAsync(string deckId)

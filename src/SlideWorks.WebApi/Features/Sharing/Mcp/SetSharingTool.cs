@@ -32,7 +32,7 @@ public sealed class SetSharingTool
     public const string LEVEL_REQUIRED = "level: required";
 
     [McpServerTool(Name = SharingService.TOOL, Idempotent = true)]
-    [Description("Change who can open a deck or a template you own: \"private\" (only you), \"link\" (anyone with the link, signed in or not; they can view and present a deck, never edit; they can look at a template and, signed in, add it to theirs) or \"named\" (only the people whose emails are in viewers, after they sign in). Give exactly one of deck or template. Give viewers to replace the list; leave it out to keep it. A deck's change shows in its activity. Give person (a full email) with access to add, change or remove one person. Give teams to add, change or remove teams of a deck; a team isn't emailed. Returns the level, the viewers, the people and teams with their access and the share link.")]
+    [Description("Change who can open a deck or a template you own: \"private\" (only you), \"link\" (anyone with the link, signed in or not; they can view and present a deck, never edit; they can look at a template and, signed in, add it to theirs) or \"named\" (only the people whose emails are in viewers, after they sign in). Give exactly one of deck or template. Give viewers to replace the list; leave it out to keep it. Sharing a deck shares the decks inside it, now and any added later. A deck's change shows in its activity. Give person (a full email) with access to add, change or remove one person. Give teams to add, change or remove teams of a deck; a team isn't emailed. Returns the level, the viewers, the people and teams with their access and the share link.")]
     public Task<CallToolResult> SetSharing(
         SharingService sharing,
         ITemplateSharing templateSharing,
