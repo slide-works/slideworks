@@ -248,14 +248,14 @@ function OpenPicker({ playbookName, inPlaybook, onPick, onClose }: Omit<PagePick
       <div>
         <h2
           id={titleId}
-          className={`border-b border-edge p-4 text-base font-bold wrap-anywhere text-ink ${phone ? 'sideways:py-2' : ''}`}
+          className={`border-b border-edge p-4 text-base font-bold wrap-anywhere text-ink ${phone ? 'sideways:py-1.5' : ''}`}
         >
           Add a page to “{playbookName}”
         </h2>
         <div
           className={
             phone
-              ? 'contents sideways:flex sideways:flex-wrap sideways:items-center sideways:gap-2 sideways:border-b sideways:border-edge sideways:px-3 sideways:py-2'
+              ? 'contents sideways:flex sideways:flex-wrap sideways:items-center sideways:gap-2 sideways:border-b sideways:border-edge sideways:px-3 sideways:py-1'
               : 'flex flex-wrap items-center gap-2 border-b border-edge p-3'
           }
         >
@@ -294,9 +294,12 @@ function OpenPicker({ playbookName, inPlaybook, onPick, onClose }: Omit<PagePick
               : 'grid min-h-80 grid-cols-1 content-start sm:grid-cols-2 sm:content-stretch'
           }
         >
-          {/* A phone has no column beside the list to say this in. */}
+          {/* A phone has no column beside the list to say this in. Sideways it goes under the list, to leave the height
+              to the rows. */}
           {phone && selected === null && rows.length > 0 && (
-            <div className="border-b border-edge px-3 py-2">{hint}</div>
+            <div className="border-b border-edge px-3 py-2 sideways:order-last sideways:border-b-0">
+              {hint}
+            </div>
           )}
           <div
             ref={list}
@@ -368,7 +371,7 @@ function OpenPicker({ playbookName, inPlaybook, onPick, onClose }: Omit<PagePick
         {phone && <div className="p-3">{note}</div>}
         <footer
           ref={pinFoot}
-          className={`dialog-foot flex flex-wrap items-center justify-between gap-2 px-3 ${phone ? 'sideways:py-2' : ''}`}
+          className={`dialog-foot flex flex-wrap items-center justify-between gap-2 px-3 ${phone ? 'sideways:py-1' : ''}`}
         >
           <div className="min-w-0">
             {selected !== null && (
@@ -485,7 +488,7 @@ function Group({
           <li key={row.id}>
             <label
               data-testid={PICKER_TEST_IDS.row(row.id)}
-              className="flex cursor-pointer items-start gap-3 border-b border-l-4 border-edge border-l-transparent py-2 pr-4 pl-3 has-checked:border-l-accent has-checked:bg-accent-soft/50"
+              className="flex cursor-pointer items-start gap-3 border-b border-l-4 border-edge border-l-transparent py-2 pr-4 pl-3 sideways:py-1 has-checked:border-l-accent has-checked:bg-accent-soft/50"
             >
               <input
                 type="radio"

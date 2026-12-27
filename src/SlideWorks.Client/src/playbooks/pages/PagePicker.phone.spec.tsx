@@ -186,4 +186,17 @@ test.describe('on a sideways phone', () => {
       await expectUncovered(dialog.getByTestId(PICKER_TEST_IDS.row(id)));
     await expect(dialog.getByTestId(PICKER_TEST_IDS.add)).toBeInViewport({ ratio: 1 });
   });
+
+  test('PagePicker_WhenOpenedSideways_ShouldShowTwoRows', async ({ mount, page }) => {
+    await stubPagesApi(page, { list: { json: { pages: twelve, nextCursor: null } } });
+    await mount(picker);
+    const dialog = page.getByTestId(PAGES_TEST_IDS.picker);
+    await expect(dialog.getByTestId(PICKER_TEST_IDS.row('pg_2'))).toBeAttached();
+    await fontsLoaded(page);
+
+    for (const id of ['pg_0', 'pg_1'])
+      await expectUncovered(dialog.getByTestId(PICKER_TEST_IDS.row(id)));
+    await expect(dialog.getByTestId(PICKER_TEST_IDS.add)).toBeInViewport({ ratio: 1 });
+    expect(await dialog.evaluate((el) => el.scrollTop)).toBe(0);
+  });
 });
