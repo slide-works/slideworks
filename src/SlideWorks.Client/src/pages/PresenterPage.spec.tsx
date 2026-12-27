@@ -537,3 +537,34 @@ test.describe('in a small window on a computer', () => {
     expect(hub.presentationJoins.map((join) => join.role)).toEqual(['presenter']);
   });
 });
+
+test.describe('on a small tablet', () => {
+  test.use({ hasTouch: true, viewport: { width: 600, height: 481 } });
+
+  test('PresenterPage_WhenTheAudienceWindowClosesOnATablet_ShouldMakeReopenBigEnoughToHit', async ({
+    mount,
+    page,
+  }) => {
+    const state = paused();
+    const without = state.connected.filter((c) => c.role !== 'audience');
+    const hub = await openPresenter(page, mount);
+    await waitUntilLive(page);
+
+    hub.pushState(paused({ seq: 43, connected: without }));
+
+    const line = page.getByTestId('presenter-audience-closed');
+    const reopen = page.getByTestId('presenter-audience-reopen');
+    await expect(line).toContainText('Audience window closed ·');
+    const box = (await reopen.boundingBox())!;
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    expect((await line.boundingBox())!.height).toBe(36);
+    // Its top and bottom edges are its own, not the neighbours'.
+    for (const y of [box.y + 1, box.y + box.height - 1]) {
+      const hit = await page.evaluate(
+        ([x, y]) => document.elementFromPoint(x, y)?.getAttribute('data-testid'),
+        [box.x + box.width / 2, y],
+      );
+      expect(hit).toBe('presenter-audience-reopen');
+    }
+  });
+});

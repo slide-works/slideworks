@@ -5,6 +5,7 @@ import { downloadFile } from '../../api/downloadFile';
 import type { DeckPageView } from '../../api/types';
 import { usePhone } from '../../platform/usePhone';
 import { PhoneConnectDialog } from '../../presentation/PhoneConnectDialog';
+import { usePresenterTablet } from '../../presentation/presenter/presenterLayout';
 
 const ITEM = 'flex items-start gap-2.5 rounded-panel px-2.5 py-2 text-ink hover:bg-panel-2';
 
@@ -39,6 +40,7 @@ function ItemIcon({ children }: { children: ReactNode }) {
 export function PresentMenu({ view }: { view: DeckPageView }) {
   const navigate = useNavigate();
   const phone = usePhone();
+  const tablet = usePresenterTablet() !== null;
   const [open, setOpen] = useState(false);
   const [phoneOpen, setPhoneOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -99,10 +101,10 @@ export function PresentMenu({ view }: { view: DeckPageView }) {
   }
 
   // The audience window opens in the same click handler as the navigation: that is the only reliable way past a
-  // popup blocker (D10).
+  // popup blocker (D10). A tablet gets no audience window: the presenter window takes this tab.
   function startPresenterView() {
     setOpen(false);
-    window.open(`/d/${view.id}/${view.slug}?present`, `sw-audience-${view.id}`);
+    if (!tablet) window.open(`/d/${view.id}/${view.slug}?present`, `sw-audience-${view.id}`);
     navigate(`/decks/${view.id}/present`);
   }
 
@@ -212,8 +214,10 @@ export function PresentMenu({ view }: { view: DeckPageView }) {
               <span className="grid">
                 <b className="text-meta">Presenter view</b>
                 <span className="text-xs text-ink-muted">
-                  Notes, next slide and timer here. Opens the audience window to drag onto the
-                  projector.
+                  Notes, next slide and timer here.{' '}
+                  {tablet
+                    ? 'A projector that mirrors this screen shows your notes too.'
+                    : 'Opens the audience window to drag onto the projector.'}
                 </span>
               </span>
             </button>

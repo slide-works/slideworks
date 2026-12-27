@@ -6,6 +6,7 @@ import { sampleDeck } from '../test-support/fixtures/screens';
 import { mountPlayer } from '../test-support/mountPlayer';
 import { expectTouchSize, PHONE, SIDEWAYS, SMALL_PHONE } from '../test-support/phone';
 import { stubApi } from '../test-support/stubApi';
+import { TABLET_SIZES } from '../test-support/tabletSizes';
 import { Player } from './Player';
 import type { AudienceControl } from './Player';
 
@@ -121,6 +122,59 @@ test.describe('on a phone', () => {
   });
 
   test('Player_WhenPIsPressedOnAPhone_ShouldOpenNoAudienceWindow', async ({ mount, page }) => {
+    await page.evaluate(() => {
+      window.open = (url) => {
+        document.body.dataset.opened = String(url);
+        return null;
+      };
+    });
+    await mountPlayer(
+      mount,
+      page,
+      <LocationProbe>
+        <Player deck={ownerDeck} />
+      </LocationProbe>,
+    );
+
+    await page.keyboard.press('p');
+
+    await expect(page.getByTestId('location')).toHaveText(`/decks/${ownerDeck.id}/present`);
+    await expect(page.locator('body')).not.toHaveAttribute('data-opened');
+  });
+});
+
+test.describe('on a tablet', () => {
+  test.use({ hasTouch: true, viewport: TABLET_SIZES.ipad11Sideways });
+
+  test('BlackScreen_WhenOnTouch_ShouldOfferAButtonAndNameNoKey', async ({ mount, page }) => {
+    const sent: unknown[] = [];
+    const audience: AudienceControl = {
+      position: { slide: 2, step: 0 },
+      live: true,
+      driven: false,
+      black: true,
+      skipDeepDives: false,
+      send: (update) => {
+        sent.push(update);
+      },
+    };
+    await mountPlayer(mount, page, <Player deck={sampleDeck} audience={audience} />);
+    const words = page.getByTestId('blackout-hint');
+    const button = words.getByRole('button', { name: 'Bring the slide back' });
+    await expect(words).toHaveText('Black screen Bring the slide back');
+    await expect(count(page)).toHaveText(`2 / ${sampleDeck.slides.length}`);
+    expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+
+    await button.tap();
+
+    const back = { slide: 2, step: 0, black: false, skipDeepDives: false };
+    await expect.poll(() => sent).toEqual([back]);
+    await expect(count(page)).toHaveText(`2 / ${sampleDeck.slides.length}`);
+    await page.keyboard.press('b');
+    await expect.poll(() => sent).toEqual([back, back]);
+  });
+
+  test('Player_WhenPIsPressedOnATablet_ShouldOpenNoAudienceWindow', async ({ mount, page }) => {
     await page.evaluate(() => {
       window.open = (url) => {
         document.body.dataset.opened = String(url);

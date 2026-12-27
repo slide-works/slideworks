@@ -270,7 +270,7 @@ function PresenterWindow() {
               type="button"
               data-testid="presenter-audience-reopen"
               aria-label={hadAudience ? 'Reopen the audience window' : 'Open the audience window'}
-              className="font-semibold text-[#8ea5ff] underline focus-visible:outline-2 focus-visible:outline-[#8ea5ff]"
+              className="tap relative z-1 font-semibold text-[#8ea5ff] underline pointer-coarse:-my-3 focus-visible:outline-2 focus-visible:outline-[#8ea5ff]"
               onClick={reopenAudience}
             >
               {hadAudience ? 'Reopen' : 'Open'}
