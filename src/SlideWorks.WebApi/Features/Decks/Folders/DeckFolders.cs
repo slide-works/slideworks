@@ -12,7 +12,7 @@ namespace SlideWorks.WebApi.Features.Decks.Folders;
 public class DeckFolders(ICurrentActor actor, IDeckAccess access) : IDeckFolders
 {
     public Task<DeckFolderView> CreateAsync(string? name)
-        => Task.FromResult(new DeckFolderView($"fld_{DeckIds.New()}", name ?? ""));
+        => Task.FromResult(new DeckFolderView(DeckFolder.ID_PREFIX + DeckIds.New(), name ?? ""));
 
     public Task<DeckFolderView> RenameAsync(string folderId, string? name)
         => Task.FromResult(new DeckFolderView(folderId, name ?? ""));
