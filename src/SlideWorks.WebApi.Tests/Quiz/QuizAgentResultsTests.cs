@@ -113,7 +113,8 @@ public class QuizAgentResultsTests : QuizResultsFixture
         var next = seeded with { SessionId = await NewestSessionAsync(seeded.DeckId) };
         next.SessionId.ShouldNotBe(seeded.SessionId);
         await PlayerAsync(next, "guest-b", NOOR);
-        await PlayAsync(await RunAsync(next), 1, ("guest-b", 0, 3000));
+        // Going live on the quiz slide made the new talk's first run, with nothing played.
+        await PlayAsync(await RunAsync(next, number: 2), 1, ("guest-b", 0, 3000));
 
         var sessions = Sessions(await GetAsync(seeded));
 
