@@ -5,7 +5,7 @@ import { PLAYBOOKS_TEST_IDS } from './testIds';
 import type { PlaybookCountsView } from './types';
 
 // The selected tab is a white bordered card, as in the admin pages' row.
-const TAB = 'rounded-md border px-3 py-1.5 text-meta font-medium no-underline';
+const TAB = 'rounded-md border px-3 py-1.5 text-meta font-medium no-underline pointer-coarse:py-3';
 const tabClass = ({ isActive }: { isActive: boolean }) =>
   `${TAB} ${isActive ? 'border-edge bg-panel font-semibold text-ink' : 'border-transparent text-ink-muted hover:text-ink'}`;
 

@@ -87,7 +87,7 @@ export function MoreMenu({
       <button
         ref={toggleRef}
         type="button"
-        className={`btn-ghost ${toggleClassName}`}
+        className={`btn-ghost pointer-coarse:min-w-11 ${toggleClassName}`}
         aria-label={label}
         data-testid={testId}
         aria-haspopup="menu"

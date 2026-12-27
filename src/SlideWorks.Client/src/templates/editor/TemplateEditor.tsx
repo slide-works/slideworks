@@ -469,7 +469,7 @@ function OpenEditor({ id }: { id: string }) {
                     tabIndex={tab === open ? 0 : -1}
                     onKeyDown={(event) => onTabKey(event, tab)}
                     data-testid={editorTabButtonTestId(tab)}
-                    className={`flex items-center gap-2 rounded-md border px-3 py-1.5 text-left text-meta font-medium ${
+                    className={`flex items-center gap-2 rounded-md border px-3 py-1.5 text-left text-meta font-medium pointer-coarse:min-h-11 ${
                       tab === open
                         ? 'border-edge bg-panel font-semibold text-ink'
                         : 'border-transparent text-ink-muted hover:text-ink'

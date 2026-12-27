@@ -39,7 +39,7 @@ export const TranslationLogSwitch: (props: TranslationLogSwitchProps) => ReactEl
 
   return (
     <section data-testid={IDS.switch} className="panel grid gap-1 px-4 py-3 text-meta">
-      <label className="flex items-center gap-2 font-semibold text-ink">
+      <label className="flex items-center gap-2 font-semibold text-ink pointer-coarse:min-h-11">
         <input
           type="checkbox"
           role="switch"

@@ -4,7 +4,7 @@ import { api } from '../api/client';
 import type { MeView } from '../api/types';
 
 const LINK =
-  'shrink-0 whitespace-nowrap rounded-md border px-2.5 py-1 text-meta font-medium no-underline aria-[current=page]:border-edge aria-[current=page]:bg-panel aria-[current=page]:font-semibold aria-[current=page]:text-ink';
+  'shrink-0 whitespace-nowrap rounded-md border px-2.5 py-1 text-meta font-medium no-underline pointer-coarse:py-3 aria-[current=page]:border-edge aria-[current=page]:bg-panel aria-[current=page]:font-semibold aria-[current=page]:text-ink';
 
 // The row at the top of every admin page (SW-943 D7): People · Translations · Team directory, the current one marked. People carries
 // the count of waiting requests from GET /api/me, as the top bar's Admin link does.

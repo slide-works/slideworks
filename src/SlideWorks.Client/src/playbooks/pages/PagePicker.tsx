@@ -151,7 +151,8 @@ function OpenPicker({ playbookName, inPlaybook, onPick, onClose }: Omit<PagePick
     if (!phone || !unreadable || !text || !bar || !dialog || !foot) return;
     // What shows between the pinned search box and foot. Text too tall for it starts at its first line.
     // scrollIntoView keeps a fixed room for the search box, which at large text leaves one line.
-    const top = dialog.getBoundingClientRect().top + bar.offsetHeight;
+    const pinned = getComputedStyle(bar).position === 'sticky' ? bar.offsetHeight : 0;
+    const top = dialog.getBoundingClientRect().top + pinned;
     const box = text.getBoundingClientRect();
     const under = box.bottom - foot.getBoundingClientRect().top;
     dialog.scrollTop += under > 0 ? Math.min(under, box.top - top) : Math.min(0, box.top - top);
@@ -247,21 +248,24 @@ function OpenPicker({ playbookName, inPlaybook, onPick, onClose }: Omit<PagePick
       <div>
         <h2
           id={titleId}
-          className="border-b border-edge p-4 text-base font-bold wrap-anywhere text-ink"
+          className={`border-b border-edge p-4 text-base font-bold wrap-anywhere text-ink ${phone ? 'sideways:py-2' : ''}`}
         >
           Add a page to “{playbookName}”
         </h2>
         <div
           className={
-            phone ? 'contents' : 'flex flex-wrap items-center gap-2 border-b border-edge p-3'
+            phone
+              ? 'contents sideways:flex sideways:flex-wrap sideways:items-center sideways:gap-2 sideways:border-b sideways:border-edge sideways:px-3 sideways:py-2'
+              : 'flex flex-wrap items-center gap-2 border-b border-edge p-3'
           }
         >
-          {/* On a phone the search box alone stays at the top while the list scrolls under it. */}
+          {/* On a phone the search box alone stays at the top while the list scrolls under it. Sideways there is too
+              little height for that: it shares a line with the filters and scrolls away with them. */}
           <div
             ref={searchBar}
             className={
               phone
-                ? 'sticky top-0 z-10 border-b border-edge bg-panel p-3 [dialog:has(&)]:scroll-pt-20'
+                ? 'sticky top-0 z-10 border-b border-edge bg-panel p-3 [dialog:has(&)]:scroll-pt-20 sideways:static sideways:flex-1 sideways:basis-52 sideways:border-0 sideways:p-0 sideways:[dialog:has(&)]:scroll-pt-0'
                 : 'contents'
             }
           >
@@ -275,7 +279,11 @@ function OpenPicker({ playbookName, inPlaybook, onPick, onClose }: Omit<PagePick
               onChange={(event) => setTyped(event.target.value)}
             />
           </div>
-          <div className={phone ? 'border-b border-edge px-3 py-2' : 'contents'}>
+          <div
+            className={
+              phone ? 'border-b border-edge px-3 py-2 sideways:border-0 sideways:p-0' : 'contents'
+            }
+          >
             <ScopeChips scope={scope} testId={(s) => SCOPE_TEST_IDS[s]} onChange={setScope} />
           </div>
         </div>
@@ -360,7 +368,7 @@ function OpenPicker({ playbookName, inPlaybook, onPick, onClose }: Omit<PagePick
         {phone && <div className="p-3">{note}</div>}
         <footer
           ref={pinFoot}
-          className="dialog-foot flex flex-wrap items-center justify-between gap-2 px-3"
+          className={`dialog-foot flex flex-wrap items-center justify-between gap-2 px-3 ${phone ? 'sideways:py-2' : ''}`}
         >
           <div className="min-w-0">
             {selected !== null && (

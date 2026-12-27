@@ -24,7 +24,7 @@ export function McpAddress({ mcpUrl }: { mcpUrl: string }) {
       <button
         type="button"
         data-testid="connect-copy"
-        className="rounded-md border border-edge-strong bg-panel px-3 py-1.5 text-meta font-medium text-ink"
+        className="rounded-md border border-edge-strong bg-panel px-3 py-1.5 text-meta font-medium text-ink pointer-coarse:min-h-11 pointer-coarse:min-w-11"
         onClick={() => copy.copy(mcpUrl)}
       >
         {COPY_LABEL[copy.state]}

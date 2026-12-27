@@ -54,45 +54,50 @@ export function EditorHeader(props: EditorHeaderProps) {
         <Link to="/playbooks" className="tap text-meta text-ink-muted">
           ← Playbooks
         </Link>
-        <h1 className="min-w-0 text-lg font-bold wrap-anywhere text-ink">{view.name}</h1>
-        <span className="text-meta text-ink-muted">
+        <h1 className="min-w-0 max-md:flex-1 max-md:basis-32 text-lg font-bold wrap-anywhere text-ink">
+          {view.name}
+        </h1>
+        <span className="text-meta text-ink-muted max-md:order-last">
           {dirty ? 'Unsaved changes' : `Saved · edited ${view.lastEdit}`}
         </span>
-        <SharingPills view={view} />
-        <span className="flex-1" />
-        {view.isOwner && (
-          <button
-            type="button"
-            className="btn-ghost"
-            data-testid={PLAYBOOK_EDITOR_TEST_IDS.share}
-            aria-haspopup="dialog"
-            onClick={() => setSharing(true)}
-          >
-            Share
-          </button>
-        )}
-        <MoreMenu
-          testId={PLAYBOOK_EDITOR_TEST_IDS.more}
-          items={[
-            {
-              label: 'Duplicate',
-              testId: PLAYBOOK_EDITOR_TEST_IDS.duplicateItem,
-              disabled: busy,
-              onSelect: () => void duplicate(),
-            },
-            ...(view.isOwner
-              ? [
-                  {
-                    label: 'Delete…',
-                    testId: PLAYBOOK_EDITOR_TEST_IDS.deleteItem,
-                    danger: true,
-                    onSelect: () => setDeleting(true),
-                  },
-                ]
-              : []),
-          ]}
-        />
-        {actions}
+        <div className="flex flex-wrap items-center gap-3 max-md:order-last">
+          <SharingPills view={view} />
+        </div>
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-3">
+          {view.isOwner && (
+            <button
+              type="button"
+              className="btn-ghost"
+              data-testid={PLAYBOOK_EDITOR_TEST_IDS.share}
+              aria-haspopup="dialog"
+              onClick={() => setSharing(true)}
+            >
+              Share
+            </button>
+          )}
+          <MoreMenu
+            testId={PLAYBOOK_EDITOR_TEST_IDS.more}
+            items={[
+              {
+                label: 'Duplicate',
+                testId: PLAYBOOK_EDITOR_TEST_IDS.duplicateItem,
+                disabled: busy,
+                onSelect: () => void duplicate(),
+              },
+              ...(view.isOwner
+                ? [
+                    {
+                      label: 'Delete…',
+                      testId: PLAYBOOK_EDITOR_TEST_IDS.deleteItem,
+                      danger: true,
+                      onSelect: () => setDeleting(true),
+                    },
+                  ]
+                : []),
+            ]}
+          />
+          {actions}
+        </div>
       </div>
       {sharing && (
         <PlaybookShareDialog

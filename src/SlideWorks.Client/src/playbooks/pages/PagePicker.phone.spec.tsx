@@ -169,3 +169,21 @@ test.describe('on the smallest phone', () => {
     expect(await error.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
   });
 });
+
+test.describe('on a sideways phone', () => {
+  test.use(SIDEWAYS);
+
+  test('PagePicker_WhenScrolledToTheListSideways_ShouldShowThreeRows', async ({ mount, page }) => {
+    await stubPagesApi(page, { list: { json: { pages: twelve, nextCursor: null } } });
+    await mount(picker);
+    const dialog = page.getByTestId(PAGES_TEST_IDS.picker);
+    const list = dialog.getByTestId(PICKER_TEST_IDS.list);
+    await expect(dialog.getByTestId(PICKER_TEST_IDS.row('pg_2'))).toBeAttached();
+    await fontsLoaded(page);
+    await list.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+
+    for (const id of ['pg_0', 'pg_1', 'pg_2'])
+      await expectUncovered(dialog.getByTestId(PICKER_TEST_IDS.row(id)));
+    await expect(dialog.getByTestId(PICKER_TEST_IDS.add)).toBeInViewport({ ratio: 1 });
+  });
+});

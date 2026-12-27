@@ -26,8 +26,8 @@ export function Shell({ me }: { me: MeView }) {
   return (
     <div data-testid="app-shell">
       <header data-app-header="" className="sticky top-0 z-10 border-b border-edge bg-panel">
-        <div className="@container/bar mx-auto flex w-full max-w-6xl items-center gap-4 px-4 py-3 sm:px-6">
-          <Link to="/decks" className="flex items-center gap-2 text-ink no-underline">
+        <div className="@container/bar mx-auto flex w-full max-w-6xl flex-wrap items-center gap-4 px-4 py-3 sm:px-6">
+          <Link to="/decks" className="flex items-center gap-2 text-ink no-underline pointer-coarse:min-h-11 pointer-coarse:min-w-11">
             <Brand />
           </Link>
           {narrow ? (
@@ -41,13 +41,13 @@ export function Shell({ me }: { me: MeView }) {
             )
           ) : (
             <>
-              <nav className="flex gap-1">
+              <nav className="flex flex-wrap gap-1">
                 {SECTIONS.map(({ to, label }) => (
                   <Link
                     key={to}
                     to={to}
                     aria-current={section === label ? 'page' : undefined}
-                    className={`rounded-md px-2.5 py-1 text-meta font-medium no-underline ${section === label ? 'bg-panel-2 text-ink' : 'text-ink-muted hover:bg-panel-2 hover:text-ink'}`}
+                    className={`tap rounded-md px-2.5 py-1 text-meta font-medium no-underline ${section === label ? 'bg-panel-2 text-ink' : 'text-ink-muted hover:bg-panel-2 hover:text-ink'}`}
                   >
                     {label}
                   </Link>

@@ -77,7 +77,7 @@ export function ConsentPage() {
               to use SlideWorks as you?
             </h1>
             <p className="text-meta text-ink-muted" data-testid="consent-scope">
-              It will be able to create, change and share your decks ({state.consent.scope}).
+              It will be able to create, change and share your decks.
             </p>
             <p className="text-meta text-ink-muted" data-testid="consent-returns-to">
               Your answer goes back to{' '}

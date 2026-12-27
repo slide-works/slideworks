@@ -346,7 +346,7 @@ function Review({
       <header className="grid gap-2">
         <Link
           to={`/templates/${encodeURIComponent(id)}/edit?tab=layouts`}
-          className="justify-self-start text-meta font-semibold text-accent underline"
+          className="tap justify-self-start text-meta font-semibold text-accent underline"
         >
           Back to Custom layouts
         </Link>

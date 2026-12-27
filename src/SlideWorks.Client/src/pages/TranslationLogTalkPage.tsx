@@ -27,7 +27,7 @@ function TranslationLogTalkContent({ runId }: { runId: string }) {
   const [clearing, setClearing] = useState(false);
 
   const back = (
-    <Link data-testid={IDS.back} to={LOG_TAB} className="text-meta">
+    <Link data-testid={IDS.back} to={LOG_TAB} className="tap text-meta">
       Back to the log
     </Link>
   );

@@ -33,7 +33,7 @@ export const CaptionDebugSwitch: (props: AdminTranslationsPartProps) => ReactEle
 
   return (
     <section data-testid={IDS.captionDebug} className="panel grid gap-1 px-4 py-3 text-meta">
-      <label className="flex items-center gap-2 font-semibold text-ink">
+      <label className="flex items-center gap-2 font-semibold text-ink pointer-coarse:min-h-11">
         <input
           type="checkbox"
           role="switch"

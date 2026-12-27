@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ItemSharingView } from '../../../api/types';
 import { shareLabel } from '../../../components/sharing/shareLabel';
 import { getPage, pageFailure } from '../api';
@@ -13,13 +13,17 @@ export type PageShareProps = {
   // Who can open the page after a saved change; the editor replaces only these.
   onShared(next: PageShared): void;
   onUsedInChanged(usedIn: PageUsedIn): void;
+  // The header's other actions, drawn after Share.
+  children?: ReactNode;
 };
 
 const PILL = 'pill pill-neutral';
+// Share and what the header puts after it wrap as one. Under md the pill goes below them, so they stay by the title.
+const ACTIONS = 'ml-auto flex flex-wrap items-center justify-end gap-3';
 
 // The sharing part of the editor's title row. The owner gets the pill and Share; anyone else sees how they got the page
 // and whether they can edit it.
-export function PageShare({ view, onShared, onUsedInChanged }: PageShareProps) {
+export function PageShare({ view, onShared, onUsedInChanged, children }: PageShareProps) {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -34,15 +38,15 @@ export function PageShare({ view, onShared, onUsedInChanged }: PageShareProps) {
   if (!view.isOwner) {
     return (
       <>
-        <span data-testid={PAGE_SHARE_TEST_IDS.pill} className={PILL}>
+        <span data-testid={PAGE_SHARE_TEST_IDS.pill} className={`${PILL} max-md:order-last`}>
           {view.through === null
             ? shareLabel({ level: view.visibility, shared: null })
             : `Through ${view.through}`}
         </span>
-        <span data-testid={PAGE_SHARE_TEST_IDS.access} className={PILL}>
+        <span data-testid={PAGE_SHARE_TEST_IDS.access} className={`${PILL} max-md:order-last`}>
           {view.canEdit ? 'Can edit' : 'Can view'}
         </span>
-        <span className="flex-1" />
+        <div className={ACTIONS}>{children}</div>
       </>
     );
   }
@@ -66,22 +70,24 @@ export function PageShare({ view, onShared, onUsedInChanged }: PageShareProps) {
 
   return (
     <>
-      <span data-testid={PAGE_SHARE_TEST_IDS.pill} className={PILL}>
+      <span data-testid={PAGE_SHARE_TEST_IDS.pill} className={`${PILL} max-md:order-last`}>
         {shareLabel({ level: view.visibility, shared: view.shared })}
       </span>
-      <span className="flex-1" />
-      <button
-        ref={buttonRef}
-        type="button"
-        data-testid={PAGE_SHARE_TEST_IDS.open}
-        className="btn-ghost"
-        onClick={() => {
-          setError(null);
-          setOpen(true);
-        }}
-      >
-        Share
-      </button>
+      <div className={ACTIONS}>
+        <button
+          ref={buttonRef}
+          type="button"
+          data-testid={PAGE_SHARE_TEST_IDS.open}
+          className="btn-ghost"
+          onClick={() => {
+            setError(null);
+            setOpen(true);
+          }}
+        >
+          Share
+        </button>
+        {children}
+      </div>
       {error !== null && (
         <p
           role="alert"

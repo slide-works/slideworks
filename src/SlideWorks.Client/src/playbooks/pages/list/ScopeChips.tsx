@@ -24,7 +24,7 @@ export function ScopeChips({
           type="button"
           data-testid={testId(chip.scope)}
           aria-pressed={scope === chip.scope}
-          className="min-h-8 cursor-pointer rounded-full border border-edge-strong px-3 py-1 text-meta font-medium text-ink-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-accent aria-pressed:border-accent aria-pressed:bg-accent-soft aria-pressed:text-accent-dark"
+          className="min-h-8 pointer-coarse:min-h-11 pointer-coarse:min-w-11 cursor-pointer rounded-full border border-edge-strong px-3 py-1 text-meta font-medium text-ink-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-accent aria-pressed:border-accent aria-pressed:bg-accent-soft aria-pressed:text-accent-dark"
           onClick={() => onChange(chip.scope)}
         >
           {chip.label}

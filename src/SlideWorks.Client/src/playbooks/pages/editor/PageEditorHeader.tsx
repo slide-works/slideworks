@@ -68,36 +68,39 @@ export function PageEditorHeader(props: PageEditorHeaderProps) {
         <Link to="/playbooks/pages" className="tap text-meta text-ink-muted">
           ← Pages
         </Link>
-        <h1 className="min-w-0 text-lg font-bold wrap-anywhere text-ink">{view.name}</h1>
-        <span className="text-meta text-ink-muted">
+        <h1 className="min-w-0 max-md:flex-1 max-md:basis-32 text-lg font-bold wrap-anywhere text-ink">
+          {view.name}
+        </h1>
+        <span className="text-meta text-ink-muted max-md:order-last">
           {dirty ? 'Unsaved changes' : `Saved · edited ${view.lastEdit}`}
         </span>
-        <PageShare view={view} onShared={onShared} onUsedInChanged={onUsedInChanged} />
-        {view.canEdit && (
-          <MoreMenu
-            testId={PAGE_EDITOR_TEST_IDS.more}
-            items={[
-              { label: 'Rename', testId: PAGE_EDITOR_TEST_IDS.renameItem, onSelect: onRename },
-              {
-                label: 'Duplicate',
-                testId: PAGE_EDITOR_TEST_IDS.duplicateItem,
-                disabled: busy,
-                onSelect: () => void duplicate(),
-              },
-              ...(view.isOwner
-                ? [
-                    {
-                      label: 'Delete…',
-                      testId: PAGE_EDITOR_TEST_IDS.deleteItem,
-                      danger: true,
-                      onSelect: () => void startDelete(),
-                    },
-                  ]
-                : []),
-            ]}
-          />
-        )}
-        {actions}
+        <PageShare view={view} onShared={onShared} onUsedInChanged={onUsedInChanged}>
+          {view.canEdit && (
+            <MoreMenu
+              testId={PAGE_EDITOR_TEST_IDS.more}
+              items={[
+                { label: 'Rename', testId: PAGE_EDITOR_TEST_IDS.renameItem, onSelect: onRename },
+                {
+                  label: 'Duplicate',
+                  testId: PAGE_EDITOR_TEST_IDS.duplicateItem,
+                  disabled: busy,
+                  onSelect: () => void duplicate(),
+                },
+                ...(view.isOwner
+                  ? [
+                      {
+                        label: 'Delete…',
+                        testId: PAGE_EDITOR_TEST_IDS.deleteItem,
+                        danger: true,
+                        onSelect: () => void startDelete(),
+                      },
+                    ]
+                  : []),
+              ]}
+            />
+          )}
+          {actions}
+        </PageShare>
       </div>
       {error !== null && (
         <p role="alert" className="text-meta text-bad">

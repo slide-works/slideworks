@@ -72,7 +72,7 @@ export const DefaultPicker: (props: AdminTranslationsPartProps) => ReactElement 
   }
 
   return (
-    <section data-testid={IDS.defaultPicker} className="panel grid gap-2 px-4 py-3 text-meta">
+    <section data-testid={IDS.defaultPicker} className="panel grid grid-cols-1 gap-2 px-4 py-3 text-meta">
       <h2 className="text-base font-semibold text-ink">Default model</h2>
       <div className="flex flex-wrap items-center gap-2">
         <select
