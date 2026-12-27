@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.WebApi.Data;
@@ -21,6 +22,22 @@ public class QuizWithoutSettingsTests : PollTestFixture
         var slide = await WithoutSettingsAsync();
 
         (await slide.EditAsync(BULLETS, "bullets")).ShouldBeNull();
+    }
+
+    [Test]
+    public async Task UpdateSlide_WhenAQuizWithoutSettingsGetsQuizSlots_ShouldAskForTheCorrectAnswers()
+    {
+        var slide = await WithoutSettingsAsync();
+        await using var agent = await McpTestClient.ConnectAsAsync(Factory, SignedInAs);
+        var revision = (await SlideCalls.SlidesAsync(agent, slide.Deck))[LiveQuestion.SLIDE - 1].GetProperty("revision").GetInt64();
+        using var slots = JsonDocument.Parse(QuizRowSeed.SLOTS);
+        var call = new { deck = slide.Deck, slide = LiveQuestion.SLIDE, revision, slots = slots.RootElement, layout = "quiz" };
+
+        (await SlideCalls.ErrorAsync(agent, "update_slide", call)).ShouldContain("quiz.correct: expected 3 numbers, one per question");
+
+        var saved = await SlideCalls.OkAsync(agent, "update_slide",
+            new { call.deck, call.slide, call.revision, call.slots, call.layout, quiz = new { correct = new[] { 1, 2, 1 } } });
+        saved.GetProperty("quiz").GetProperty("limit").GetInt32().ShouldBe(20);
     }
 
     [TestCase("move_slide")]

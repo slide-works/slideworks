@@ -1,6 +1,7 @@
 using Agoda.IoC.Core;
 using SlideWorks.WebApi.Features.Decks;
 using SlideWorks.WebApi.Features.Polls.Contracts;
+using SlideWorks.WebApi.Features.Quiz;
 using SlideWorks.WebApi.Features.Sharing;
 using SlideWorks.WebApi.Infrastructure;
 using SlideWorks.WebApi.Infrastructure.Identity;
@@ -14,17 +15,21 @@ namespace SlideWorks.WebApi.Features.Polls;
 // presenter's buttons log. A phase refusal comes back with its code and a sentence an agent can act on. A question's
 // results are those for an agent (QuestionResults.ForAgent); the presenter's routes don't come through here. Per request.
 [RegisterPerRequest]
-public class PollAgentAccess(IPolls polls, PollReader reader, IDeckAccess access, ICurrentActor actor)
+public class PollAgentAccess(IPolls polls, PollReader reader, IDeckAccess access, ICurrentActor actor, IQuizSlides quizzes)
 {
-    public Task<PollControlView> OpenAsync(string deckId, int slide) => RunAsync(deckId, () => polls.OpenAsync(deckId, slide));
+    public Task<PollControlView> OpenAsync(string deckId, int slide) => RunAsync(deckId, slide, () => polls.OpenAsync(deckId, slide));
 
-    public Task<PollControlView> CloseAsync(string deckId, int slide) => RunAsync(deckId, () => polls.CloseAsync(deckId, slide));
+    public Task<PollControlView> CloseAsync(string deckId, int slide) => RunAsync(deckId, slide, () => polls.CloseAsync(deckId, slide));
 
-    private async Task<PollControlView> RunAsync(string deckId, Func<Task<PollControlView>> action)
+    private async Task<PollControlView> RunAsync(string deckId, int slide, Func<Task<PollControlView>> action)
     {
         if (!await access.CanEditAsync(deckId, actor))
         {
             throw new NotFoundException(DeckReader.NOT_FOUND);
+        }
+        if (await quizzes.FindAsync(deckId, slide) is not null)
+        {
+            throw new BadRequestException(QuizDrafts.RunByPresenter(slide));
         }
         if (await reader.LiveSessionAsync(deckId) == null)
         {

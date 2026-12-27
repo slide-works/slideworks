@@ -143,7 +143,7 @@ public static class LayoutCapacity
         foreach (var field in slot.Fields)
         {
             var chosenOne = field.Name == chosen;
-            if (field.Name != target && !field.Required && !chosenOne)
+            if (field.Name != target && !field.Required && !chosenOne && !field.InSample)
             {
                 continue;
             }

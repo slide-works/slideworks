@@ -15,7 +15,7 @@ public static class QuizLayout
         Req("questions", new ListSlot(Obj(
             Req("question", new TextSlot(120)),
             Opt("kind", new EnumSlot(PICK, TRUE_FALSE) { Default = PICK }),
-            Opt("options", new ListSlot(new TextSlot(60), 2, 4), "For a pick question: 2 to 4 answers, no two the same ignoring case and spaces at the ends. Leave out for true-false, whose answers are True (1) and False (2)"),
+            Opt("options", new ListSlot(new TextSlot(60), 2, 4), "For a pick question: 2 to 4 answers, no two the same ignoring case and spaces at the ends. Leave out for true-false, whose answers are True (1) and False (2)") with { InSample = true },
             Opt("leaderboard", new BooleanSlot(), "true shows the leaderboard after this question; not on the last one, which the winners follow")), 1, 20)),
     ], StepPlan.Always(slots => Math.Max(0, QuizSteps.Of(slots).Count - 1), "one per question, one per `leaderboard` that is true, and 4 for the winners"), Rule);
 
