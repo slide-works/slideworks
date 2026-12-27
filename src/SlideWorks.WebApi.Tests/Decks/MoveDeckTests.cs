@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Decks.Families;
+using SlideWorks.WebApi.Features.Decks.Folders;
 using SlideWorks.WebApi.Features.Sharing.Limits;
 using SlideWorks.WebApi.Realtime;
 using SlideWorks.WebApi.Tests.Mcp;
@@ -182,8 +183,8 @@ public class MoveDeckTests : ApiTestFixture
     [TestCase("itself", HttpStatusCode.BadRequest, DeckFamilies.INSIDE_ITSELF)]
     [TestCase("holds decks", HttpStatusCode.Conflict, DeckFamilies.HOLDS_DECKS)]
     [TestCase("nested", HttpStatusCode.Conflict, "\"Middle\" is already inside another deck. Groups go one level deep.")]
-    [TestCase("unknown folder", HttpStatusCode.NotFound, DeckFamilies.FOLDER_NOT_FOUND)]
-    [TestCase("another person's folder", HttpStatusCode.NotFound, DeckFamilies.FOLDER_NOT_FOUND)]
+    [TestCase("unknown folder", HttpStatusCode.NotFound, DeckFolders.NOT_FOUND)]
+    [TestCase("another person's folder", HttpStatusCode.NotFound, DeckFolders.NOT_FOUND)]
     // Each of these breaks two rules, and the earlier one in C5's order answers.
     [TestCase("unknown parent and moved since", HttpStatusCode.NotFound, NOT_FOUND)]
     [TestCase("moved since and itself", HttpStatusCode.Conflict, DeckFamilies.MOVED)]
@@ -455,7 +456,7 @@ public class MoveDeckTests : ApiTestFixture
 
         using var undo = await MoveAsync(Client, deck, null, folder, parent);
 
-        await RefusedAsync(undo, HttpStatusCode.NotFound, DeckFamilies.FOLDER_NOT_FOUND);
+        await RefusedAsync(undo, HttpStatusCode.NotFound, DeckFolders.NOT_FOUND);
         (await StoredAsync(deck)).ShouldBe($"parent={parent} placements={folder}");
         var takenOut = await MovedAsync(Client, deck, null, null, parent);
         takenOut.GetProperty("previousFolderId").ValueKind.ShouldBe(JsonValueKind.Null);

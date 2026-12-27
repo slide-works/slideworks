@@ -48,13 +48,7 @@ public sealed class UpdateMyDecks(AppDbContext db, IActivityLog activity, IDeckE
                 .Where(d => d.Template == templateId && d.OwnerId == me && d.TemplateVersion < latest.Version)
                 .Select(d => d.Id)
                 .ToListAsync(ct);
-            // Sorted here and not by the query: a database collation orders mixed-case ids differently from every other
-            // writer of several decks.
-            candidates.Sort(StringComparer.Ordinal);
-            foreach (var candidate in candidates)
-            {
-                await db.LockAsync($"deck:{candidate}", ct);
-            }
+            await db.LockDecksAsync(candidates, ct);
             var decks = await db.Decks
                 .Where(d => candidates.Contains(d.Id) && d.Template == templateId && d.OwnerId == me && d.TemplateVersion < latest.Version)
                 .ToListAsync(ct);

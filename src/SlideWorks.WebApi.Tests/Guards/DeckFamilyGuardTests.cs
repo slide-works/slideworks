@@ -29,9 +29,12 @@ public class DeckFamilyGuardTests
     public void ParentIdAndDeletedWithId_ShouldBeWrittenOnlyByTheFamiliesAndByDeleteAndRestore()
     {
         var root = ProductionSource.WebApiDirectory();
+        // A skipped folder that has moved would be read after all, or leave a skip that hides nothing.
+        string[] skipped = ["Migrations/", "bin/"];
+        skipped.ShouldAllBe(folder => Directory.Exists(Path.Combine(root, folder)));
         var writers = ProductionSource.Files(string.Empty)
             .Select(file => Path.GetRelativePath(root, file).Replace(Path.DirectorySeparatorChar, '/'))
-            .Where(file => !file.StartsWith("Data/Migrations", StringComparison.Ordinal) && !file.StartsWith("bin/", StringComparison.Ordinal))
+            .Where(file => !skipped.Any(folder => file.StartsWith(folder, StringComparison.Ordinal)))
             .Where(file => _writes.IsMatch(File.ReadAllText(Path.Combine(root, file))))
             .ToList();
 

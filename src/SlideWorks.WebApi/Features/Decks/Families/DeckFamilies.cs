@@ -26,8 +26,6 @@ public class DeckFamilies(AppDbContext db, ICurrentActor actor, IDeckAccess acce
 
     public const string HOLDS_DECKS = "This deck holds other decks, so it can't go inside one.";
 
-    public const string FOLDER_NOT_FOUND = "Folder not found";
-
     public static string AlreadyInside(string title) => $"\"{title}\" is already inside another deck. Groups go one level deep.";
 
     public static string CantPutInside(string title) => $"You can't put a deck inside \"{title}\".";
@@ -57,11 +55,7 @@ public class DeckFamilies(AppDbContext db, ICurrentActor actor, IDeckAccess acce
         List<string> changed = [];
         await using (var transaction = await db.Database.BeginTransactionAsync())
         {
-            var locked = new[] { deckId, parentId, fromParentId }.OfType<string>().Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal);
-            foreach (var id in locked)
-            {
-                await db.LockAsync($"deck:{id}");
-            }
+            await db.LockDecksAsync(new[] { deckId, parentId, fromParentId }.OfType<string>());
             await db.LockAsync($"folders:{me}");
 
             // Who may make this move. A parent in Trash counts as no parent: the query filter leaves it out.
@@ -166,7 +160,7 @@ public class DeckFamilies(AppDbContext db, ICurrentActor actor, IDeckAccess acce
     {
         if (folderId != null && !await db.DeckFolders.AnyAsync(f => f.Id == folderId && f.OwnerId == me && f.DeletedAt == null))
         {
-            throw new NotFoundException(FOLDER_NOT_FOUND);
+            throw new NotFoundException(DeckFolders.NOT_FOUND);
         }
         var row = await db.DeckPlacements.SingleOrDefaultAsync(p => p.UserId == me && p.DeckId == deckId);
         if (row is null)
