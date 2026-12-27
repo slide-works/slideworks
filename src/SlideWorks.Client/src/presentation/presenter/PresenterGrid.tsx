@@ -1,16 +1,17 @@
 import type { ReactNode } from 'react';
 import { useOpenResponsePanel } from '../../openResponses/presenter/useOpenResponseControl';
 import { usePollControl } from '../../polls/presenter/usePollControl';
-import type { PresenterTablet } from './presenterLayout';
+import { presenterGridClasses, type PresenterTablet } from './presenterLayout';
 
-// The window's two columns: the slide now, and what is next with the panels and the notes. While a poll, a word cloud, open
-// answers or the Questions panel is open, the notes go under the slide on a wide window, so they stay on screen.
+// The window's parts in their places: the slide now, what is next, the open panels (a poll, a word cloud or open
+// answers, the questions) and the notes. presenterLayout.ts says where each goes.
 export function PresenterGrid({
   tablet,
   deckId,
   questionsOpen,
   now,
-  side,
+  next,
+  panels,
   notes,
   children,
 }: {
@@ -18,38 +19,32 @@ export function PresenterGrid({
   deckId: string;
   questionsOpen: boolean;
   now: ReactNode;
-  side: ReactNode;
+  next: ReactNode;
+  panels: ReactNode;
   notes: ReactNode;
   children: ReactNode;
 }) {
   const poll = usePollControl(deckId);
   const open = useOpenResponsePanel(deckId);
-  const panelOpen = questionsOpen || poll.control !== null || open.control !== null;
-  // The notes keep one parent and only change their grid cell: drawn anew, they would scroll back to the top.
-  // On a tablet the grid scrolls in the room between the bars. What lies over it (children) stays over that room,
-  // however far it has scrolled, so the box around the grid is what they are placed in.
+  // A tablet's panels need their place for a failed read's message too: nothing else there has room for it.
+  const panelOpen =
+    questionsOpen ||
+    poll.control !== null ||
+    open.control !== null ||
+    (tablet !== null && (poll.error !== null || open.error !== null));
+  const classes = presenterGridClasses(tablet, { notes: Boolean(notes), panel: panelOpen });
+  // Every part keeps one parent and only changes its place: drawn anew, the notes would scroll back to the top.
   return (
-    <div className={tablet ? 'relative flex min-h-0 flex-1 flex-col overflow-hidden' : 'contents'}>
-      <div
-        className={`grid flex-1 content-start gap-4 p-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:content-stretch ${tablet ? 'min-h-0 overflow-y-auto' : 'relative'}`}
-      >
-        <div
-          className={`grid min-w-0 lg:col-start-1 lg:row-start-1 ${panelOpen ? '' : 'lg:row-span-2'}`}
-        >
-          {now}
-        </div>
-        <div
-          className={`flex min-w-0 flex-col gap-4 lg:col-start-2 lg:row-start-1 ${panelOpen ? 'lg:row-span-2' : ''}`}
-        >
-          {side}
-        </div>
-        {notes && (
-          <div
-            className={`flex min-w-0 flex-col lg:row-start-2 ${panelOpen ? 'lg:col-start-1' : 'lg:col-start-2'}`}
-          >
-            {notes}
+    <div className={classes.box}>
+      <div className={classes.grid}>
+        <div className={classes.now}>{now}</div>
+        <div className={classes.side}>
+          <div className={classes.next} data-next={classes.nextRow ? 'row' : undefined}>
+            {next}
           </div>
-        )}
+          <div className={classes.panels}>{panels}</div>
+        </div>
+        {notes && <div className={classes.notes}>{notes}</div>}
         {children}
       </div>
     </div>

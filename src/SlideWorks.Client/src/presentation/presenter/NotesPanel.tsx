@@ -6,17 +6,17 @@ type Props = {
   size: number;
   onSmaller(): void;
   onLarger(): void;
-  // TODO: the tablet layout uses this to have the notes fill the room left and scroll inside their own box.
+  // On a tablet the notes fill the room left for them, however little, and scroll inside their own box.
   tablet?: boolean;
 };
 
 // The current slide's speaker notes, with A− and A+ to change their size.
-export function NotesPanel({ notes, size, onSmaller, onLarger }: Props) {
+export function NotesPanel({ notes, size, onSmaller, onLarger, tablet = false }: Props) {
   return (
     <section
       data-testid="presenter-notes"
       aria-label="Notes"
-      className="flex min-w-0 grow flex-col gap-2"
+      className={`flex min-w-0 grow flex-col gap-2 ${tablet ? 'min-h-0' : ''}`}
     >
       <h2 className="flex items-center gap-2 text-[11px] font-semibold tracking-[0.12em] text-[#94a3b8] uppercase">
         Notes
@@ -43,7 +43,7 @@ export function NotesPanel({ notes, size, onSmaller, onLarger }: Props) {
       </h2>
       <div
         data-testid="presenter-notes-body"
-        className="grid max-h-[50vh] min-h-36 grow grid-cols-1 content-start gap-2 overflow-auto wrap-anywhere rounded-lg border border-[#1f2937] bg-[#111827] px-4 py-3 leading-normal"
+        className={`grid ${tablet ? 'min-h-0 basis-0' : 'max-h-[50vh] min-h-36'} grow grid-cols-1 content-start gap-2 overflow-auto wrap-anywhere rounded-lg border border-[#1f2937] bg-[#111827] px-4 py-3 leading-normal`}
         style={{ fontSize: `${size}px` }}
       >
         {notes ? (

@@ -14,6 +14,8 @@ type Props = {
   onPrevious(): void;
   // On a tablet the bottom bar has Previous and Next, and the top bar the position: neither is drawn here.
   tablet?: boolean;
+  // Whether an audience window is connected: a tablet's black cover says who sees black.
+  audience?: boolean;
 };
 
 // The presenter window's largest pane: the slide the audience sees now, at its current step, with the count, the
@@ -28,6 +30,7 @@ export function NowPanel({
   onNext,
   onPrevious,
   tablet = false,
+  audience = false,
 }: Props) {
   const total = view.slides.length;
   const steps = view.slides[slide - 1]?.steps ?? 0;
@@ -55,10 +58,13 @@ export function NowPanel({
         {black && (
           <p
             data-testid="presenter-black-badge"
-            className="absolute inset-0 grid place-content-center gap-1 bg-black/85 text-center text-sm font-semibold text-white"
+            className={`absolute inset-0 grid place-content-center gap-1 bg-black/85 text-center font-semibold text-white ${tablet ? 'px-1 text-xs leading-tight' : 'text-sm'}`}
           >
-            Audience sees a black screen
-            <span className="font-normal opacity-80">B to bring the slide back</span>
+            {/* With no audience window, a projector that mirrors the tablet shows this window, not a black screen. */}
+            {tablet && !audience ? 'The slide is black for guests' : 'Audience sees a black screen'}
+            <span className="font-normal opacity-80">
+              {tablet ? 'Tap Blackout to bring the slide back' : 'B to bring the slide back'}
+            </span>
           </p>
         )}
       </div>

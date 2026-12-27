@@ -9,6 +9,8 @@ type Props = {
   skipDeepDives: boolean;
   onJump(n: number): void;
   onClose(): void;
+  // In the tablet presenter window the overview covers only the room between the bars, so Close stays at its own top.
+  tablet?: boolean;
 };
 
 // "1 part", "3 parts", or nothing for none.
@@ -43,8 +45,9 @@ function verticalNeighbour(tiles: HTMLElement[], from: HTMLElement, direction: 1
 
 // The presenter window's overview grid (O): every slide of the deck, grouped by part, the current one marked; a click
 // or Enter jumps there. Esc or its Close button closes it, and closing twice is harmless. On a touch screen the page
-// scrolls to the current slide as it opens, so Close stays at the top of the screen.
-export function Overview({ view, current, skipDeepDives, onJump, onClose }: Props) {
+// scrolls to the current slide as it opens, so Close stays at the top of the screen; on a tablet the overview scrolls
+// itself, and its header with Close stays at its top.
+export function Overview({ view, current, skipDeepDives, onJump, onClose, tablet = false }: Props) {
   const groups = useMemo(() => groupByPart(view), [view]);
   const root = useRef<HTMLDivElement>(null);
   const focusTarget = view.slides.some((s) => s.number === current)
@@ -94,9 +97,11 @@ export function Overview({ view, current, skipDeepDives, onJump, onClose }: Prop
       role="dialog"
       aria-label="Overview"
       onKeyDown={moveFocus}
-      className="h-full overflow-auto bg-[#0b0f19] p-4 text-[#e6e9f2]"
+      className={`h-full overflow-auto bg-[#0b0f19] px-4 pb-4 text-[#e6e9f2] ${tablet ? '' : 'pt-4'}`}
     >
-      <div className="mb-3 flex flex-wrap items-center gap-2.5 text-[12.5px] text-[#9aa3b8] pointer-coarse:min-h-11 pointer-coarse:pr-18">
+      <div
+        className={`mb-3 flex flex-wrap items-center gap-2.5 text-[12.5px] text-[#9aa3b8] pointer-coarse:min-h-11 ${tablet ? 'sticky top-0 z-20 bg-[#0b0f19] pt-3 pb-1' : 'pointer-coarse:pr-18'}`}
+      >
         <b className="text-sm font-semibold text-[#e6e9f2]">Overview</b>
         <span>
           {[
@@ -113,7 +118,7 @@ export function Overview({ view, current, skipDeepDives, onJump, onClose }: Prop
         <button
           type="button"
           aria-label="Close the overview"
-          className="tap -my-0.5 ml-auto rounded-md bg-white/10 px-2 py-0.5 text-[#e6e9f2] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-[#6ea0ff] pointer-coarse:fixed pointer-coarse:top-3 pointer-coarse:right-3 pointer-coarse:z-20 pointer-coarse:bg-[#232a3d]"
+          className={`tap -my-0.5 ml-auto rounded-md bg-white/10 px-2 py-0.5 text-[#e6e9f2] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-[#6ea0ff] pointer-coarse:bg-[#232a3d] ${tablet ? '' : 'pointer-coarse:fixed pointer-coarse:top-3 pointer-coarse:right-3 pointer-coarse:z-20'}`}
           onClick={onClose}
         >
           Close
@@ -153,7 +158,7 @@ export function Overview({ view, current, skipDeepDives, onJump, onClose }: Prop
                   }
                   tabIndex={slide.number === focusTarget ? 0 : -1}
                   onClick={() => onJump(slide.number)}
-                  className="group relative block cursor-pointer rounded-[5px] text-left focus-visible:outline-none"
+                  className={`group relative block cursor-pointer rounded-[5px] text-left focus-visible:outline-none ${tablet ? 'scroll-mt-20' : ''}`}
                 >
                   {isCurrent && (
                     <span

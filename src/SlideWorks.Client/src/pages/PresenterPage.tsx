@@ -11,6 +11,7 @@ import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { ApiError } from '../api/client';
 import { getPresenterView } from '../api/presenter';
 import { usePhone } from '../platform/usePhone';
+import { useWakeLock } from '../remote/speaker/useWakeLock';
 import type { PresenterView } from '../api/types';
 import {
   deepDivesAhead,
@@ -27,7 +28,11 @@ import { NextPanel } from '../presentation/presenter/NextPanel';
 import { NotesPanel } from '../presentation/presenter/NotesPanel';
 import { NowPanel } from '../presentation/presenter/NowPanel';
 import { PresenterGrid } from '../presentation/presenter/PresenterGrid';
-import { presenterPageClass, usePresenterTablet } from '../presentation/presenter/presenterLayout';
+import {
+  presenterPageClass,
+  typedSlideClass,
+  usePresenterTablet,
+} from '../presentation/presenter/presenterLayout';
 import { PresenterTopBarLive } from '../presentation/presenter/PresenterTopBarLive';
 import {
   usePresenterKeys,
@@ -116,6 +121,8 @@ function PresenterWindow() {
   const questionsButton = useRef<HTMLButtonElement>(null);
   const moreButton = useRef<HTMLButtonElement>(null);
   const tablet = usePresenterTablet();
+  // A tablet that sleeps in the middle of a talk loses the notes and the way to move on.
+  useWakeLock(tablet !== null && status === 'live');
 
   // Whether an audience window has ever been here, to say "closed" only of one that was.
   const hasAudience =
@@ -295,6 +302,7 @@ function PresenterWindow() {
             now={
               <NowPanel
                 tablet={tablet !== null}
+                audience={hasAudience}
                 view={view}
                 slide={state.slide}
                 step={state.step}
@@ -305,15 +313,17 @@ function PresenterWindow() {
                 onPrevious={controls.keys.previous}
               />
             }
-            side={
+            next={
+              <NextPanel
+                tablet={tablet !== null}
+                view={view}
+                preview={controls.preview}
+                deepDivesAhead={controls.deepDivesAhead}
+                skipDeepDives={state.skipDeepDives}
+              />
+            }
+            panels={
               <>
-                <NextPanel
-                  tablet={tablet !== null}
-                  view={view}
-                  preview={controls.preview}
-                  deepDivesAhead={controls.deepDivesAhead}
-                  skipDeepDives={state.skipDeepDives}
-                />
                 <PollPanel deckId={id} overlayOpen={overviewOpen || phoneOpen} />
                 <PresenterOpenPanel deckId={id} overlayOpen={overviewOpen || phoneOpen} />
                 {questionsOpen && <QaPanel deckId={id} />}
@@ -323,6 +333,7 @@ function PresenterWindow() {
             {overviewOpen && (
               <div className="absolute inset-0 z-10 overflow-auto bg-[#0a0e16]">
                 <Overview
+                  tablet={tablet !== null}
                   view={view}
                   current={state.slide}
                   skipDeepDives={state.skipDeepDives}
@@ -371,7 +382,7 @@ function PresenterWindow() {
           onClose={closePhone}
           phones={state.connected.filter((c) => c.role === 'phone')}
         />
-        <TypedSlide digits={typed} className="fixed inset-x-0 bottom-20" />
+        <TypedSlide digits={typed} className={typedSlideClass(tablet)} />
         {keysShown && <KeysDialog rows={PRESENTER_KEYS} onClose={() => setKeysShown(false)} />}
       </main>
     </JoinProvider>

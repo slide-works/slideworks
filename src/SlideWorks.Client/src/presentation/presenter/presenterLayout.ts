@@ -29,7 +29,7 @@ function subscribe(changed: () => void) {
 export const usePresenterTablet = () => useSyncExternalStore(subscribe, read);
 
 const MOUSE_PAGE = 'flex min-h-dvh flex-col bg-[#0a0e16] text-[13px] text-[#e2e8f0] outline-none';
-// The page never scrolls: the grid between the bars does.
+// The page never scrolls: notes and an open panel scroll inside their own boxes.
 const TABLET_PAGE =
   'flex h-dvh flex-col overflow-hidden bg-[#0a0e16] text-[13px] text-[#e2e8f0] outline-none';
 
@@ -42,4 +42,145 @@ export function presenterPageClass(tablet: PresenterTablet): string {
     case 'sideways':
       return TABLET_PAGE;
   }
+}
+
+// Where each part of the window goes, as the classes of PresenterGrid's elements. The elements are the same for every
+// screen, so nothing is mounted anew when it turns, folds or a panel opens.
+export type PresenterGridClasses = {
+  // The room between the bars, and the grid in it.
+  box: string;
+  grid: string;
+  now: string;
+  // What is next and the panels share this one with a mouse. On a tablet each has a place of its own in the grid.
+  side: string;
+  next: string;
+  // Next is one row, a small picture beside the words.
+  nextRow: boolean;
+  panels: string;
+  notes: string;
+};
+
+// The window's two columns with a mouse. With a panel open the notes go under the slide, so they stay on screen.
+function mouseGrid(panel: boolean): PresenterGridClasses {
+  return {
+    box: 'contents',
+    grid: 'relative grid flex-1 content-start gap-4 p-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:content-stretch',
+    now: `grid min-w-0 lg:col-start-1 lg:row-start-1 ${panel ? '' : 'lg:row-span-2'}`,
+    side: `flex min-w-0 flex-col gap-4 lg:col-start-2 lg:row-start-1 ${panel ? 'lg:row-span-2' : ''}`,
+    next: 'contents',
+    nextRow: false,
+    panels: 'contents',
+    notes: `flex min-w-0 flex-col lg:row-start-2 ${panel ? 'lg:col-start-1' : 'lg:col-start-2'}`,
+  };
+}
+
+// The box is measured by Now (sideways), so Now can give up width when a message line takes some of the height.
+// What lies over the grid (the overview) is placed in this box.
+const TABLET_BOX = 'relative flex min-h-0 flex-1 flex-col overflow-hidden';
+const TABLET_GRID = 'grid min-h-0 flex-1 gap-3 overflow-hidden p-3';
+const NOW = 'grid min-w-0 content-start [grid-area:now]';
+const NEXT = 'group/next min-w-0 [grid-area:next]';
+const PANELS = 'flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto [grid-area:panel]';
+const NOTES = 'flex min-h-0 min-w-0 flex-col [grid-area:notes]';
+// A cell that has a height of its own, and a 16:9 picture in it that is no higher than the cell. The rem are the
+// heading and the lines around the picture.
+const NOW_FITS =
+  'min-h-0 [container-type:size] *:mx-auto *:w-full *:max-w-[calc((100cqh-3.5rem)*16/9)]';
+const NEXT_FITS =
+  'min-h-0 [container-type:size] *:mx-auto *:w-full *:max-w-[calc((100cqh-4rem)*16/9)]';
+
+// Upright: Now at 60% and Next at 40%, the notes below, a panel in the right half of the notes' row. Three columns,
+// 5 + 1 + 4, give both splits.
+function uprightGrid(notes: boolean, panel: boolean): PresenterGridClasses {
+  const columns = 'grid-cols-[minmax(0,5fr)_minmax(0,1fr)_minmax(0,4fr)]';
+  const rows = 'grid-rows-[auto_minmax(0,1fr)]';
+  const areas = notes
+    ? panel
+      ? "[grid-template-areas:'now_now_next'_'notes_panel_panel']"
+      : "[grid-template-areas:'now_now_next'_'notes_notes_notes']"
+    : panel
+      ? "[grid-template-areas:'now_now_now'_'next_panel_panel']"
+      : "[grid-template-areas:'now_now_now'_'next_._.']";
+  return {
+    box: TABLET_BOX,
+    grid: `${TABLET_GRID} ${columns} ${rows} ${areas}`,
+    now: NOW,
+    side: 'contents',
+    next: notes ? NEXT : `${NEXT} ${NEXT_FITS}`,
+    nextRow: false,
+    panels: panel ? PANELS : 'contents',
+    notes: NOTES,
+  };
+}
+
+// Sideways with the notes: they take the right half. Now is at the full width of the left half with Next in a row under
+// it; with a panel open the two stand side by side and the panel is below them.
+function sidewaysGrid(panel: boolean): PresenterGridClasses {
+  const columns = 'grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,2fr)]';
+  const rows = 'grid-rows-[auto_minmax(0,1fr)]';
+  const areas = panel
+    ? "[grid-template-areas:'now_next_notes'_'panel_panel_notes']"
+    : "[grid-template-areas:'now_now_notes'_'next_next_notes']";
+  return {
+    box: `${TABLET_BOX} [container-type:size]`,
+    grid: `${TABLET_GRID} ${columns} ${rows} ${areas}`,
+    // Without a panel, 8.5rem of the height stays for Now's own lines, the gaps and Next's label and note.
+    now: panel ? NOW : `${NOW} *:mx-auto *:w-full *:max-w-[calc((100cqh-8.5rem)*16/9)]`,
+    side: 'contents',
+    // Next measures the height left for it, to know whether its picture fits.
+    next: panel ? NEXT : `${NEXT} min-h-0 overflow-hidden [container-type:size]`,
+    nextRow: !panel,
+    panels: panel ? PANELS : 'contents',
+    notes: NOTES,
+  };
+}
+
+// Sideways with the notes hidden: Now takes the room, as much of it as its height allows.
+function sidewaysNoNotesGrid(panel: boolean): PresenterGridClasses {
+  const layout = panel
+    ? "grid-cols-[minmax(0,3fr)_minmax(0,2fr)] grid-rows-[auto_minmax(0,1fr)] [grid-template-areas:'now_next'_'now_panel']"
+    : "grid-cols-[minmax(0,3fr)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] [grid-template-areas:'now_next']";
+  return {
+    box: TABLET_BOX,
+    grid: `${TABLET_GRID} ${layout}`,
+    now: `${NOW} ${NOW_FITS}`,
+    side: 'contents',
+    next: NEXT,
+    nextRow: panel,
+    panels: panel ? PANELS : 'contents',
+    notes: NOTES,
+  };
+}
+
+export function presenterGridClasses(
+  tablet: PresenterTablet,
+  { notes, panel }: { notes: boolean; panel: boolean },
+): PresenterGridClasses {
+  switch (tablet) {
+    case null:
+      return mouseGrid(panel);
+    case 'upright':
+      return uprightGrid(notes, panel);
+    case 'sideways':
+      return notes ? sidewaysGrid(panel) : sidewaysNoNotesGrid(panel);
+  }
+}
+
+// Next on a tablet, inside a cell marked data-next="row": a 120 px picture with the words beside it. In a cell less than
+// 96 px high the picture goes and the label and the note stay.
+export const TABLET_NEXT_CLASSES = {
+  section:
+    'group-data-[next=row]/next:grid-cols-[120px_minmax(0,1fr)] group-data-[next=row]/next:grid-rows-[auto_1fr] group-data-[next=row]/next:gap-x-3',
+  heading: 'gap-2 group-data-[next=row]/next:col-start-2 group-data-[next=row]/next:row-start-1',
+  picture:
+    'group-data-[next=row]/next:col-start-1 group-data-[next=row]/next:row-span-2 group-data-[next=row]/next:row-start-1 group-data-[next=row]/next:self-start group-data-[next=row]/next:[@container(max-height:95px)]:hidden',
+  note: 'group-data-[next=row]/next:col-start-2 group-data-[next=row]/next:row-start-2',
+  // Without the picture the words take the whole row.
+  words:
+    'group-data-[next=row]/next:[@container(max-height:95px)]:col-start-1 group-data-[next=row]/next:[@container(max-height:95px)]:col-span-2',
+};
+
+// Where the typed slide number shows: above the bottom bar, and sideways on the right half, clear of Next.
+export function typedSlideClass(tablet: PresenterTablet): string {
+  return tablet === 'sideways' ? 'fixed right-0 bottom-20 left-1/2' : 'fixed inset-x-0 bottom-20';
 }
