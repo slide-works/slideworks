@@ -94,6 +94,9 @@ export type DeckCoverView = {
   deepDives: DeckPlaySlide[];
 };
 
+// One of the caller's own folders on the decks page.
+export type DeckFolderView = { id: string; name: string };
+
 // GET /api/decks
 export type DecksLibraryView = {
   decks: DeckRow[];
