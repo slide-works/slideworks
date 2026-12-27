@@ -10,6 +10,7 @@ using SlideWorks.WebApi.Features.Sharing.Limits;
 using SlideWorks.WebApi.Realtime;
 using SlideWorks.WebApi.Tests.Mcp;
 using SlideWorks.WebApi.Tests.Presenting;
+using SlideWorks.WebApi.Tests.Slides;
 using SlideWorks.WebApi.Tests.Support;
 using SlideWorks.WebApi.Tests.Support.Timing;
 
@@ -316,6 +317,29 @@ public class MoveDeckTests : ApiTestFixture
         (await StoredAsync(deck)).ShouldBe("parent= placements=");
         (await StatusAsync(_alex, deck)).ShouldBe(HttpStatusCode.NotFound);
         (await events.BeforeMarkerAsync()).ShouldHaveSingleItem();
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task Move_WhenTheParentsOwnerTakesOutADeckTheyCanStillOpen_ShouldFileItInTheirFolder(bool byTool)
+    {
+        var (parent, deck) = await OthersDeckInsideAsync();
+        await ShareAsync(Client, deck, "named", (TestUser.Alex, "read"));
+        var folder = await FamilySeed.FolderAsync(Factory, TestUser.Alex, $"Alex keeps {deck}");
+
+        if (byTool)
+        {
+            // set_parent takes no folder: the one given is where the family is for the caller.
+            await FamilySeed.PlaceAsync(Factory, TestUser.Alex, parent, folder);
+            await using var alex = await McpTestClient.ConnectAsAsync(Factory, TestUser.Alex);
+            await SlideCalls.OkAsync(alex, "set_parent", new { deck, parent = "none" });
+        }
+        else
+        {
+            await MovedAsync(_alex, deck, null, folder, parent);
+        }
+
+        (await StoredAsync(deck)).ShouldBe($"parent= placements={folder}");
     }
 
     [Test]

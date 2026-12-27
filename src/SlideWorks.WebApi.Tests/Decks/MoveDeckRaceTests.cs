@@ -1,4 +1,3 @@
-using System.Data.Common;
 using System.Net;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -136,43 +135,5 @@ public class MoveDeckRaceTests : ApiTestFixture
         public Task<bool> IsNamedToAsync(string deckId, string email) => inner.IsNamedToAsync(deckId, email);
 
         public Task<DeckReach?> ThroughParentAsync(string deckId) => inner.ThroughParentAsync(deckId);
-    }
-
-    private sealed class LockNames : DbCommandInterceptor
-    {
-        private readonly Lock _lock = new();
-        private readonly List<string> _taken = [];
-
-        public IReadOnlyList<string> Taken
-        {
-            get
-            {
-                lock (_lock)
-                {
-                    return [.. _taken];
-                }
-            }
-        }
-
-        public void Clear()
-        {
-            lock (_lock)
-            {
-                _taken.Clear();
-            }
-        }
-
-        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
-            DbCommand command, CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
-        {
-            if (command.CommandText.Contains("pg_advisory_xact_lock", StringComparison.Ordinal))
-            {
-                lock (_lock)
-                {
-                    _taken.Add((string)command.Parameters[0].Value!);
-                }
-            }
-            return ValueTask.FromResult(result);
-        }
     }
 }
