@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/experimental-ct-react';
+import type { Locator } from 'playwright/test';
 import { AppRoutes } from './AppRoutes';
 import { me, profile } from './test-support/fixtures/screens';
 import { fontsLoaded } from './test-support/phone';
@@ -89,6 +90,16 @@ for (const hasTouch of [false, true]) {
         middles.push(box.y + box.height / 2);
       }
       expect(Math.max(...middles) - Math.min(...middles)).toBeLessThan(2);
+      // The words too, not only the boxes around them.
+      const wordsTop = (link: Locator) =>
+        link.evaluate((el) => {
+          const words = document.createRange();
+          words.selectNodeContents(el);
+          return words.getBoundingClientRect().top;
+        });
+      const section = page.getByRole('banner').getByRole('link', { name: 'Decks', exact: true });
+      const apart = (await wordsTop(page.getByTestId('admin-link'))) - (await wordsTop(section));
+      expect(Math.abs(apart)).toBeLessThan(2);
     });
   });
 }
