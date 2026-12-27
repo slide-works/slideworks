@@ -124,3 +124,30 @@ export type QuizResults = {
     answers: QuizResultsAnswer[];
   }[];
 };
+
+// The bodies of the presenter's quiz routes (C7, quiz-actions.json). `question` is 1-based, and null is never accepted
+// by a route that takes it: one that isn't on screen is 409 wrong_phase.
+export type QuizActionRequest = { run: string; question: number };
+export type QuizTimeRequest = QuizActionRequest & { seconds: 10 };
+export type QuizAgainRequest = { run: string };
+
+// GET …/quiz/{slide}/players: newest first, 200 at most; `more` is how many are not listed.
+export type QuizPlayerName = { player: string; name: string };
+export type QuizPlayerList = { players: QuizPlayerName[]; more: number };
+
+// The guest's name routes (C8): the PUT's body, the 200 of it and of GET …/quiz/suggestion, and its 409.
+export type QuizNameRequest = { name: string };
+export type QuizName = { name: string };
+export type QuizNameTaken = { error: 'name_taken'; suggestion: string };
+
+// The codes a name route refuses with, besides name_taken: 400, but for no_session (404) and too_many_attempts (429).
+export const QUIZ_NAME_REFUSALS = [
+  'name_required',
+  'name_too_long',
+  'name_refused',
+  'no_guest',
+  'no_session',
+  'too_many_attempts',
+] as const;
+
+export type QuizNameRefusal = (typeof QUIZ_NAME_REFUSALS)[number];
