@@ -2,6 +2,7 @@ using Agoda.IoC.Core;
 using Microsoft.EntityFrameworkCore;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Decks;
+using SlideWorks.WebApi.Features.Sharing.Sources;
 using SlideWorks.WebApi.Features.TeamDirectory;
 using SlideWorks.WebApi.Infrastructure.Identity;
 
@@ -15,41 +16,35 @@ namespace SlideWorks.WebApi.Features.Sharing;
 // their rows are kept (D12). A pending person counts
 // (SW-54 D2): approval gates making decks, not opening one shared with you. Only IsOwnerAsync gates sharing, the title,
 // deleting and transferring (D7). An unknown deck is false for all, so callers answer it exactly as a forbidden one.
+//
+// Viewing, editing and presenting apply those rules to each of the deck's sources (IDeckSources: the deck and its live
+// parent) and take the highest, so a parent's owner gets in to every deck inside and may edit it (SW-1922 C2, D16). The
+// owner-only answers look at the deck alone.
 [RegisterPerRequest(For = typeof(IDeckAccess))]
-public class DeckAccess(AppDbContext db, IGroupMembership membership) : IDeckAccess
+public class DeckAccess(AppDbContext db, IDeckSources sources, IGroupMembership membership) : IDeckAccess
 {
-    public async Task<bool> CanViewAsync(string deckId, ICurrentActor actor)
+    public Task<bool> CanViewAsync(string deckId, ICurrentActor actor)
     {
-        var deck = await db.Decks.AsNoTracking()
-            .Where(d => d.Id == deckId)
-            .Select(d => new { d.OwnerId, d.Sharing })
-            .SingleOrDefaultAsync();
-        if (deck == null)
-        {
-            return false;
-        }
-        if (deck.OwnerId == actor.PresenterId || deck.Sharing == DeckSharing.Link)
-        {
-            return true;
-        }
-        return deck.Sharing == DeckSharing.Named && await IsOnListAsync(deckId, actor, writeOnly: false);
+        var presenterId = actor.PresenterId;
+        var email = SignedInEmail(actor);
+        var teams = membership.GroupIdsOf(email);
+        return sources.Of(deckId).AnyAsync(source => source.OwnerId == presenterId
+            || source.Sharing == DeckSharing.Link
+            || (source.Sharing == DeckSharing.Named
+                && (db.DeckViewers.Any(v => v.DeckId == source.Id && v.Email == email)
+                    || db.DeckGroupGrants.Any(g => g.DeckId == source.Id && g.RemovedAt == null && teams.Contains(g.GroupId)))));
     }
 
-    public async Task<bool> CanEditAsync(string deckId, ICurrentActor actor)
+    public Task<bool> CanEditAsync(string deckId, ICurrentActor actor)
     {
-        var deck = await db.Decks.AsNoTracking()
-            .Where(d => d.Id == deckId)
-            .Select(d => new { d.OwnerId, d.Sharing })
-            .SingleOrDefaultAsync();
-        if (deck == null)
-        {
-            return false;
-        }
-        if (actor.PresenterId != null && deck.OwnerId == actor.PresenterId)
-        {
-            return true;
-        }
-        return deck.Sharing != DeckSharing.Private && await IsOnListAsync(deckId, actor, writeOnly: true);
+        var presenterId = actor.PresenterId;
+        var email = SignedInEmail(actor);
+        var teams = membership.GroupIdsOf(email);
+        return sources.Of(deckId).AnyAsync(source => source.OwnerId == presenterId
+            || (source.Sharing != DeckSharing.Private
+                && (db.DeckViewers.Any(v => v.DeckId == source.Id && v.Email == email && v.Access == DeckViewerAccess.Write)
+                    || db.DeckGroupGrants.Any(g => g.DeckId == source.Id && g.RemovedAt == null && teams.Contains(g.GroupId)
+                        && g.Access == DeckViewerAccess.Write))));
     }
 
     public Task<bool> IsOwnerAsync(string deckId, ICurrentActor actor)
@@ -68,17 +63,7 @@ public class DeckAccess(AppDbContext db, IGroupMembership membership) : IDeckAcc
     public async Task<bool> CanPresentAsync(string deckId, ICurrentActor actor)
         => actor.Kind == ActorKind.Person && await CanEditAsync(deckId, actor);
 
-    private async Task<bool> IsOnListAsync(string deckId, ICurrentActor actor, bool writeOnly)
-    {
-        if (!actor.IsSignedIn || string.IsNullOrWhiteSpace(actor.Email))
-        {
-            return false;
-        }
-        var email = ViewerEmails.Normalize(actor.Email);
-        var teams = membership.GroupIdsOf(email);
-        return await db.DeckViewers.AnyAsync(v => v.DeckId == deckId && v.Email == email
-                && (!writeOnly || v.Access == DeckViewerAccess.Write))
-            || await db.DeckGroupGrants.AnyAsync(g => g.DeckId == deckId && g.RemovedAt == null && teams.Contains(g.GroupId)
-                && (!writeOnly || g.Access == DeckViewerAccess.Write));
-    }
+    // Null for a caller no list can name, which matches no row.
+    private static string? SignedInEmail(ICurrentActor actor)
+        => actor.IsSignedIn && !string.IsNullOrWhiteSpace(actor.Email) ? ViewerEmails.Normalize(actor.Email) : null;
 }

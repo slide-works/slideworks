@@ -1,0 +1,21 @@
+using SlideWorks.WebApi.Features.Decks;
+
+namespace SlideWorks.WebApi.Features.Sharing.Sources;
+
+// Where a deck's access comes from (SW-1922 C2): the deck itself and the live parent it is inside. One level only, and a
+// parent never gains anything from a deck inside it. DeckAccess applies its rules to each source and takes the highest.
+public interface IDeckSources
+{
+    // The deck and its live parent; nothing for an unknown or deleted deck.
+    IQueryable<Deck> Of(string deckId);
+
+    // Who each deck is open to, from all its sources. An unknown or deleted id is left out.
+    Task<IReadOnlyDictionary<string, DeckReach>> ReachAsync(IReadOnlyCollection<string> deckIds);
+
+    // What is shared with this person, by deck id: every live deck of someone else's that names them or a team of theirs
+    // through a source that isn't private, or that is inside a live parent they own. Holding a link isn't enough.
+    Task<IReadOnlyDictionary<string, NamedGrant>> NamedToAsync(string email);
+
+    // The live parent's part of the reach alone, or null when there is no live parent or that part gives nobody anything.
+    Task<DeckReach?> ThroughParentAsync(string deckId);
+}
