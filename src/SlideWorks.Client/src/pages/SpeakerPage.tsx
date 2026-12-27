@@ -19,6 +19,7 @@ import { OpenResponseControlLive } from '../openResponses/presenter/OpenResponse
 import { SpeakerOpenStrip } from '../openResponses/presenter/SpeakerOpenStrip';
 import { PollControlLive } from '../polls/presenter/PollControlLive';
 import { PollStrip } from '../polls/presenter/PollStrip';
+import { QuizShowProvider } from '../quiz/presenter/QuizShow';
 import { QaControlLive } from '../qa/presenter/QaControlLive';
 import { QaStrip } from '../qa/presenter/QaStrip';
 import { ActionRow } from '../remote/speaker/ActionRow';
@@ -428,7 +429,13 @@ function SpeakerMode({
               {/* While another phone holds control, nothing here may change the talk: a disabled fieldset disables
                   every button inside it, the Q&A sheet's too. */}
               <fieldset disabled={other !== null} className="m-0 min-w-0 border-0 p-0 contents">
-                <PollStrip deckId={id} />
+                <QuizShowProvider
+                  slides={view.slides}
+                  slide={state.slide}
+                  toStep={(step) => send({ step })}
+                >
+                  <PollStrip deckId={id} />
+                </QuizShowProvider>
                 <SpeakerOpenStrip deckId={id} />
                 <QaStrip deckId={id} />
               </fieldset>

@@ -37,6 +37,7 @@ import { useOpenResponsePanel } from '../openResponses/presenter/useOpenResponse
 import { PresenterOpenPanel } from '../openResponses/presenter/PresenterOpenPanel';
 import { PollControlLive } from '../polls/presenter/PollControlLive';
 import { PollPanel } from '../polls/presenter/PollPanel';
+import { QuizShowProvider } from '../quiz/presenter/QuizShow';
 import { usePollControl } from '../polls/presenter/usePollControl';
 import { QaControlLive } from '../qa/presenter/QaControlLive';
 import { QaPanel } from '../qa/presenter/QaPanel';
@@ -279,7 +280,9 @@ export function PresenterPage() {
                   deepDivesAhead={controls.deepDivesAhead}
                   skipDeepDives={state.skipDeepDives}
                 />
-                <PollPanel deckId={id} overlayOpen={overviewOpen || phoneOpen} />
+                <QuizShowProvider slides={view.slides} slide={state.slide} toStep={controls.toStep}>
+                  <PollPanel deckId={id} overlayOpen={overviewOpen || phoneOpen} />
+                </QuizShowProvider>
                 <PresenterOpenPanel deckId={id} overlayOpen={overviewOpen || phoneOpen} />
                 {questionsOpen && <QaPanel deckId={id} />}
               </>
@@ -457,6 +460,8 @@ function usePresenterView(id: string): { load: Load; refreshFailed: boolean } {
 type Controls = {
   keys: Omit<PresenterKeyActions, 'toggleNotes' | 'toggleOverview' | 'close' | 'help'>;
   timer(cmd: TimerCommand): void;
+  // To a step of the slide on screen, for the quiz panel (SW-11).
+  toStep(step: number): void;
   preview: ReturnType<typeof nextPreview>;
   deepDivesAhead: number;
   nextName: string;
@@ -513,6 +518,7 @@ function usePresenterControls(
       toggleSkip: () => send({ ...pos, black: state.black, skipDeepDives: !skip }),
       resetTimer: () => runTimer('reset'),
     },
+    toStep: (step) => move({ slide: pos.slide, step }),
     timer: (cmd) => runTimer(cmd),
     preview,
     deepDivesAhead: deepDivesAhead(pos, deepDives),

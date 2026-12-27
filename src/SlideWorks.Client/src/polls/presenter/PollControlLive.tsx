@@ -6,7 +6,13 @@ import { receivedClock } from '../../time/received';
 import type { PollControlView } from '../types';
 import { readPollControl, sendPollAction } from './pollControlApi';
 import { pollActionFailed, POLL_READ_FAILED, POLL_WATCH_FAILED } from './pollMessages';
-import { PollControlContext, type PollAction, type PollControlSource } from './usePollControl';
+import {
+  PollControlContext,
+  PollControlSendContext,
+  type PollAction,
+  type PollControlSend,
+  type PollControlSource,
+} from './usePollControl';
 
 export type PollControlLiveProps = {
   deckId: string;
@@ -213,20 +219,34 @@ export function PollControlLive({ deckId, slide, children }: PollControlLiveProp
     latestSlide.current = slide;
   }, [slide]);
 
-  const act = useCallback(
-    (action: PollAction) => async () => {
-      const at = latestSlide.current;
+  const send = useCallback<PollControlSend>(
+    async (at, call, failed) => {
       setError(null);
       try {
-        arrive(await sendPollAction(deckId, at, action));
+        arrive(await call());
+        return true;
       } catch (failure) {
-        setError({ slide: at, message: pollActionFailed(action, failure) });
+        const message = failed(failure);
+        if (message !== null) setError({ slide: at, message });
         // After a refusal, a poll that is gone or a call that may have landed before it failed, the poll may not be
         // where this window thought it was: read it so the buttons match its phase.
         await read(at, () => latestSlide.current !== at);
+        return false;
       }
     },
-    [deckId, arrive, read],
+    [arrive, read],
+  );
+
+  const act = useCallback(
+    (action: PollAction) => async () => {
+      const at = latestSlide.current;
+      await send(
+        at,
+        () => sendPollAction(deckId, at, action),
+        (failure) => pollActionFailed(action, failure),
+      );
+    },
+    [deckId, send],
   );
 
   const control = polls.get(slide) ?? null;
@@ -283,5 +303,9 @@ export function PollControlLive({ deckId, slide, children }: PollControlLiveProp
     }),
     [deckId, control, message, act],
   );
-  return <PollControlContext value={source}>{children}</PollControlContext>;
+  return (
+    <PollControlSendContext value={send}>
+      <PollControlContext value={source}>{children}</PollControlContext>
+    </PollControlSendContext>
+  );
 }

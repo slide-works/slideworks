@@ -136,6 +136,9 @@ export function PollScreenLive({ deckId, owner, children }: PollScreenLiveProps)
     // The server forgets a dead connection's groups, so watch again each time the connection is up. A refusal means
     // this viewer can't present the deck: no poll is read and the slide keeps its empty tracks.
     const stopUp = connection.onUp(() => {
+      // A quiz held from before the connection dropped may be of a run that has gone since, with its answer showing:
+      // the slide draws none until it is read again (SW-11).
+      setViews((held) => new Map([...held].filter(([, view]) => view.quiz === undefined)));
       connection.invoke('WatchAudience', deckId).then(
         () => {
           if (!gone) setWatched((count) => count + 1);

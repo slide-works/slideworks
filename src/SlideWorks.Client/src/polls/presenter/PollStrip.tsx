@@ -5,6 +5,8 @@ import type { PollPhase } from '../types';
 import { useCalmAnnouncement } from '../guest/useCalmAnnouncement';
 import { POLL_STRIP_TEST_IDS } from '../testIds';
 import { inQuestionWords } from './pollMessages';
+import { useIsQuizView } from '../../quiz/presenter/QuizShowContext';
+import { QuizStrip } from '../../quiz/presenter/QuizStrip';
 import { availablePollActions } from './PollPanelButtons';
 import { usePollControl } from './usePollControl';
 import { QUESTION_ACTIONS } from '../../questions/presenter/questionWords';
@@ -33,6 +35,13 @@ const TAP_GUARD_MS = 500;
 // Columns: Close in the first, Reveal and Show answer in the second, Add 10 seconds (a round with a time limit), Open and
 // New round in the third, so Close never shares a column with Open or New round. The tap guard covers the rest.
 export function PollStrip({ deckId }: { deckId: string }) {
+  const { control } = usePollControl(deckId);
+  // A quiz slide has its own strip (SW-11).
+  if (useIsQuizView(control)) return <QuizStrip deckId={deckId} />;
+  return <PollOnlyStrip deckId={deckId} />;
+}
+
+function PollOnlyStrip({ deckId }: { deckId: string }) {
   const { control, open, close, reveal, showAnswer, newRound, addTime, error } =
     usePollControl(deckId);
   const stripRef = useRef<HTMLElement>(null);

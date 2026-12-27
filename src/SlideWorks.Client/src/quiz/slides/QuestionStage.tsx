@@ -11,13 +11,14 @@ const QUESTION_FIT: FitBudget = { start: 60, floor: 40, lines: 2, lineHeight: 1.
 
 const LETTERS = ['A', 'B', 'C', 'D'];
 
-// One question (light): its tiles, two to a row. While the live question is arriving it stands alone, as nothing says
-// yet that it has opened.
+// One question (light): its tiles, two to a row. While the live question is arriving, waiting or getting ready it
+// stands alone, as it has not opened.
 // TODO: the big-screen tasks redraw it with the live quiz: getting ready, the clock, the counts and the answer.
-export function QuestionStage({ question, arriving }: QuestionStageProps) {
+export function QuestionStage({ question, live, arriving }: QuestionStageProps) {
   const t = useT();
   const ref = useRef<HTMLHeadingElement>(null);
   useFitText(ref, QUESTION_FIT, question.question);
+  const unopened = arriving || live?.quiz.phase === 'waiting' || live?.quiz.phase === 'ready';
   const trueFalse = question.kind === 'true-false';
   const options = trueFalse ? [trueAnswer(t), falseAnswer(t)] : (question.options ?? []);
   return (
@@ -27,7 +28,7 @@ export function QuestionStage({ question, arriving }: QuestionStageProps) {
         {question.question}
       </h2>
       <div className={`sw-body ${styles.body}`}>
-        {arriving ? null : (
+        {unopened ? null : (
           <ol className={styles.tiles}>
             {options.map((option, position) => (
               <li key={position} data-testid="quiz-tile" className={styles.tile}>

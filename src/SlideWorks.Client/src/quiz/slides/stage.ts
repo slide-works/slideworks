@@ -2,12 +2,13 @@
 import type { QuizQuestion, QuizSlots } from '../../slides/slots';
 import type { RoundClock } from '../../time/types';
 import { quizSteps, type QuizStep } from '../quizSteps';
-import type { QuizControl } from '../types';
+import type { RoomQuiz } from './roomQuiz';
 
-// The live quiz at the step being drawn, as the big screen may know it: the presenter view's `quiz`, with the poll's
-// own `answered`, `counts` (null while the room can't see them) and `clock` beside it.
+// The live quiz at the step being drawn, as the big screen may know it: the presenter view's `quiz` without what the
+// room can't see yet (roomQuiz.ts), with the poll's own `answered`, `counts` (null while the room can't see them) and
+// `clock` beside it.
 export type QuizLive = {
-  quiz: QuizControl;
+  quiz: RoomQuiz;
   answered: number;
   counts: number[] | null;
   clock?: RoundClock;

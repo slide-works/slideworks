@@ -26,6 +26,19 @@ export type PollControlSource = { deckId: string; value: PollControlValue };
 
 export const PollControlContext = createContext<PollControlSource | null>(null);
 
+// Sends a call of another route that answers with the slide's view, for the quiz's controls (SW-11), which share the
+// view, the message and the reading again with the poll's: `slide` is the slide it is about, and `failed` gives the
+// message for a call that failed, or null when the failure says nothing to the presenter. Either way the view is read
+// again after a failure. Resolves to whether the call answered with a view.
+export type PollControlSend = (
+  slide: number,
+  call: () => Promise<PollControlView>,
+  failed: (failure: unknown) => string | null,
+) => Promise<boolean>;
+
+// Given by PollControlLive only.
+export const PollControlSendContext = createContext<PollControlSend | null>(null);
+
 // The presenter's poll controls for deckId. Only under a PollControlLive or PollControlFixture for that deck: anywhere
 // else is a wiring mistake, so it throws rather than draw controls that do nothing.
 export function usePollControl(deckId: string): PollControlValue {

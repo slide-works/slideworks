@@ -2,12 +2,14 @@ import { useContext } from 'react';
 import { BoardStage } from '../../quiz/slides/BoardStage';
 import { QuestionStage } from '../../quiz/slides/QuestionStage';
 import styles from '../../quiz/slides/QuizStages.module.css';
+import { quizSteps, type QuizStep } from '../../quiz/quizSteps';
 import { quizStepAt, type QuizLive } from '../../quiz/slides/stage';
 import { StartStage } from '../../quiz/slides/StartStage';
 import { StillQuizContext } from '../../quiz/slides/StillQuizContext';
 import { WinnersStage } from '../../quiz/slides/WinnersStage';
 import { SlideHeading } from '../blocks/SlideHeading';
 import { useJoin } from '../JoinContext';
+import { usePollScreen, type PollScreen } from '../PollContext';
 import { useMarkPollSlide } from '../PollScreenLive';
 import type { LayoutProps, QuizSlots } from '../slots';
 
@@ -17,6 +19,12 @@ export function QuizLayout({ slots, step }: LayoutProps<'quiz'>) {
   const joined = useJoin();
   useMarkPollSlide();
   const at = quizStepAt(slots, step);
+  const screen = usePollScreen();
+  // The step being drawn, held within the quiz's steps as quizStepAt holds it.
+  const drawn = Math.min(Math.max(step, 0), quizSteps(slots).length - 1);
+  const live = at === null ? null : liveAt(screen, at, drawn);
+  // Live, without the quiz at this step: a reload, a lost connection, or a view that hasn't caught up with a move.
+  const arriving = live === null && (screen?.quiz !== undefined || joined?.live === true);
   // A still's replacement for the start screen; SlideRenderer gives null unless this is that still.
   const inPlace = useContext(StillQuizContext);
   return (
@@ -31,23 +39,33 @@ export function QuizLayout({ slots, step }: LayoutProps<'quiz'>) {
           <SlideHeading layout="quiz" headline={slots.title} />
         ) : null
       ) : (
-        (inPlace ?? <Stage slots={slots} at={at} />)
+        (inPlace ?? <Stage slots={slots} at={at} live={live} arriving={arriving} />)
       )}
     </div>
   );
 }
 
+// The live quiz for the step being drawn, or null: only the step the quiz's own run is on gets it, so a mounted step
+// that isn't on screen, and a view from before or after a move, give a stage nothing.
+function liveAt(screen: PollScreen | null, at: QuizStep, drawn: number): QuizLive | null {
+  const quiz = screen?.quiz;
+  if (screen === null || quiz === undefined) return null;
+  if (quiz.step !== drawn || quiz.stage !== at.stage) return null;
+  if (at.stage === 'question' && quiz.question !== at.question) return null;
+  return { quiz, answered: screen.answered, counts: screen.counts, clock: screen.clock };
+}
+
 function Stage({
   slots,
   at,
+  live,
+  arriving,
 }: {
   slots: QuizSlots;
-  at: NonNullable<ReturnType<typeof quizStepAt>>;
+  at: QuizStep;
+  live: QuizLive | null;
+  arriving: boolean;
 }) {
-  // TODO: the live quiz, once the big screen is wired to it; until then every step is drawn without live data.
-  const live: QuizLive | null = null;
-  // TODO: true while the deck is live and the quiz's step isn't this one, once the frame knows it.
-  const arriving = false;
   const shared = { slots, live, arriving };
   const { stage, question: number, revealed } = at;
   if (stage === 'start') return <StartStage {...shared} />;
