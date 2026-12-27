@@ -2,8 +2,10 @@ import { useEffect, useRef } from 'react';
 import { usePresenterPollKeys } from '../../presentation/presenter/usePresenterKeys';
 import { TimeLeft } from '../../time/presenter/TimeLeft';
 import { BoardPanel } from './panel/BoardPanel';
+import { NamesToggle } from './panel/NamesToggle';
 import { QuestionPanel } from './panel/QuestionPanel';
 import { StartPanel } from './panel/StartPanel';
+import { QUIZ_PANEL_STAGE_TEST_IDS } from './panel/testIds';
 import { WinnersPanel } from './panel/WinnersPanel';
 import { QuizConfirm } from './QuizConfirm';
 import { QuizKeyHint } from './QuizKeyHint';
@@ -30,7 +32,7 @@ export function QuizPanel({
   overlayOpen?: boolean;
 }) {
   const control = useQuizControl(deckId);
-  const { view, quiz, buttons, busy, error } = control;
+  const { view, quiz, buttons, busy, pending, error } = control;
   const { togglePoll, showAnswer } = control.keys;
   usePresenterPollKeys(
     {
@@ -99,10 +101,24 @@ export function QuizPanel({
               quiz={quiz}
               buttons={buttons}
               busy={busy}
+              pending={pending}
               onPress={control.press}
               onRename={control.rename}
               keyHint={<QuizKeyHint keys={control.keys} waiting={quiz.phase === 'waiting'} />}
             />
+            {/* The start screen lists the names itself. */}
+            {quiz.stage !== 'start' && (
+              <NamesToggle
+                key={view.slide}
+                deckId={deckId}
+                slide={view.slide}
+                count={quiz.ready}
+                busy={busy}
+                onRename={control.rename}
+                testIds={QUIZ_PANEL_STAGE_TEST_IDS}
+                toggleTestId={QUIZ_PANEL_STAGE_TEST_IDS.namesToggle}
+              />
+            )}
           </>
         )}
         {error !== null && (

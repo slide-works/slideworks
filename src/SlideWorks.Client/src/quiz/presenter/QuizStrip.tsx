@@ -21,7 +21,7 @@ const STAGES = {
 // The quiz strip on the presenter's phone remote (SW-11 C13), where PollStrip is on a poll.
 export function QuizStrip({ deckId }: { deckId: string }) {
   const control = useQuizControl(deckId);
-  const { view, quiz, buttons, busy, error } = control;
+  const { view, quiz, buttons, busy, pending, error } = control;
 
   // A button that had focus goes when the quiz moves on: focus stays in the strip, not on the page, where a second
   // Enter would press the talk's Next.
@@ -81,6 +81,7 @@ export function QuizStrip({ deckId }: { deckId: string }) {
             answered={view.answered}
             buttons={buttons}
             busy={busy}
+            pending={pending}
             onPress={control.press}
             onRename={control.rename}
           />

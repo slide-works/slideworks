@@ -44,6 +44,8 @@ export type QuizControlValue = {
   keys: QuizActions['keys'];
   run(action: QuizActionId): void;
   busy: boolean;
+  // The call on its way, if any.
+  pending: QuizCallId | null;
   error: string | null;
   // Does a button's action, asking first where it has to.
   press(button: QuizButton): void;
@@ -67,7 +69,8 @@ export function useQuizControl(deckId: string): QuizControlValue {
   useEffect(() => {
     latestShow.current = show;
   });
-  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<QuizCallId | null>(null);
+  const busy = pending !== null;
   // The same, read synchronously, so two presses before a render send one call.
   const sending = useRef(false);
   const [asked, setAsked] = useState<Asked | null>(null);
@@ -99,10 +102,10 @@ export function useQuizControl(deckId: string): QuizControlValue {
   const request = async (at: number, action: QuizCallId, call: () => Promise<PollControlView>) => {
     if (sending.current) return false;
     sending.current = true;
-    setBusy(true);
+    setPending(action);
     const answered = await send(at, call, (failure) => quizActionFailed(action, failure));
     sending.current = false;
-    setBusy(false);
+    setPending(null);
     return answered;
   };
 
@@ -151,6 +154,7 @@ export function useQuizControl(deckId: string): QuizControlValue {
       if (take()) void run(action);
     },
     busy,
+    pending,
     error,
     press(button) {
       if (!take()) return;

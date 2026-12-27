@@ -184,7 +184,9 @@ test('takes a 404 after close as closed, and words any other refusal', async ({ 
   await mount(presenter(QUIZ));
   api.refuse('time', 'wrong_phase');
   await page.getByTestId(PANEL.time).click();
-  await expect(page.getByTestId(PANEL.error)).toHaveText('The quiz has moved on. Try again.');
+  // Another device was faster: nothing to say, and the quiz is read again.
+  await expect(page.getByTestId(PANEL.time)).not.toHaveAttribute('aria-busy', 'true');
+  await expect(page.getByTestId(PANEL.error)).toHaveCount(0);
 
   api.refuse('close', 'not_a_quiz');
   await settle(page);

@@ -3,6 +3,7 @@ import type { PollControlView } from '../../polls/types';
 import type { RoomQuiz } from '../slides/roomQuiz';
 import type { QuizControl } from '../types';
 import type { QuizButton } from './quizActions';
+import type { QuizCallId } from './quizMessages';
 
 type Actions = {
   deckId: string;
@@ -11,6 +12,8 @@ type Actions = {
   // The stage's buttons (quizActions). The stage draws them with QuizButtons.
   buttons: QuizButton[];
   busy: boolean;
+  // The call on its way, which QuizButtons shows on its button.
+  pending: QuizCallId | null;
   onPress(button: QuizButton): void;
   // Gives a player a suggested name in place of theirs, through the frame's one request at a time and its error line.
   // Resolves to whether it did, so the stage can read the names again. Ignore a double click's second (detail > 1).

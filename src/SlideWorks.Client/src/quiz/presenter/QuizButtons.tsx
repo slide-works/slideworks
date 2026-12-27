@@ -1,4 +1,5 @@
 import type { QuizActionId, QuizButton } from './quizActions';
+import { QUIZ_PENDING, type QuizCallId } from './quizMessages';
 
 const BASE =
   'min-h-11 rounded-[9px] border px-3 py-1.5 text-center text-xs leading-tight font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-300 aria-disabled:opacity-60 forced-colors:border-2';
@@ -15,11 +16,14 @@ export function QuizButtons({
   buttons,
   testIds,
   busy,
+  pending = null,
   onPress,
 }: {
   buttons: QuizButton[];
   testIds: Readonly<Record<QuizActionId, string>>;
   busy: boolean;
+  // The call on its way: its button says so.
+  pending?: QuizCallId | null;
   onPress(button: QuizButton): void;
 }) {
   return (
@@ -39,7 +43,7 @@ export function QuizButtons({
             if (event.detail <= 1) onPress(button);
           }}
         >
-          {button.label}
+          {(pending === button.action && QUIZ_PENDING[pending]) || button.label}
         </button>
       ))}
     </div>
