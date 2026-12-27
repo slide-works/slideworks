@@ -124,6 +124,8 @@ const REFUSED: [string, string, (page: Page) => Locator][] = [
   ['a deck, when it holds decks', DECK.review, (page) => row(page, DECK.checklist)],
   ['the deck it is already in', DECK.appendix, (page) => row(page, DECK.review)],
   ['All decks', DECK.shipSmaller, (page) => page.getByRole('button', { name: 'All decks' })],
+  ['the folder it is already in', DECK.review, (page) => folder(page, FOLDER.leadership)],
+  ['No folder, when it is in none', DECK.shipSmaller, (page) => folder(page, 'none')],
 ];
 for (const [name, deck, target] of REFUSED) {
   test(`a drop on ${name} does nothing and shows no target`, async ({ mount, page }) => {
@@ -217,6 +219,8 @@ const FOREIGN: [string, string, string][] = [
   ['file', 'Files', ''],
   ['piece of text', 'text/plain', 'Ship smaller'],
   ['link', 'text/uri-list', 'https://example.com/'],
+  // The same data type and a real deck's id, from a drag that didn't begin in this page: another tab's.
+  ['deck of another page’s', 'application/x-slideworks-deck', DECK.shipSmaller],
 ];
 for (const [name, type, data] of FOREIGN) {
   test(`a dragged ${name} does nothing and shows no target`, async ({ mount, page }) => {

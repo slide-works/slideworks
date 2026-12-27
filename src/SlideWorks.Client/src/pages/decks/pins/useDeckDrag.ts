@@ -20,6 +20,8 @@ function moveOnto(target: HTMLElement, deckId: string, { library, moves }: Page)
   const { folderDrop, deckId: parentId } = target.dataset;
   if (folderDrop !== undefined) {
     const folderId = folderDrop === 'none' ? null : folderDrop;
+    // Where it already is: no move, which would also put away the notice an Undo is offered from.
+    if (deck.parentId === null && deck.folderId === folderId) return null;
     // A deck under a parent its owner can't see (hiddenParentId) is only filed: taking it out couldn't be undone.
     return () =>
       deck.parentId === null ? moves.moveToFolder(deck, folderId) : moves.takeOut(deck, folderId);
@@ -111,7 +113,9 @@ export function useDeckDrag(
     const onDrop = (event: DragEvent) => {
       const deckId = event.dataTransfer?.getData(DECK_TYPE);
       const target = targetOf(event);
-      const move = deckId && target ? moveOnto(target, deckId, page.current) : null;
+      // Only the drag that began here: another page's carries the same type and may name a deck listed here.
+      const ours = target && deckId && deckId === dragged;
+      const move = ours ? moveOnto(target, deckId, page.current) : null;
       end();
       if (!move) return;
       event.preventDefault();
