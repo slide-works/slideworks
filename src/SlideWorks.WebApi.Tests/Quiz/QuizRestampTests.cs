@@ -33,7 +33,11 @@ public class QuizRestampTests : PollTestFixture
         var page = await (await guest.GetPathAsync($"/api/join/{seeded.Code}")).Content.ReadFromJsonAsync<JsonElement>();
         var poll = await (await guest.GetPollAsync(seeded.Code)).Content.ReadFromJsonAsync<JsonElement>();
 
-        foreach (var activity in new[] { hub.GetProperty("activity"), page.GetProperty("state").GetProperty("activity"), poll.GetProperty("activity") })
+        // And a state sent to the room, which only the feed restamps.
+        await RefreshAudienceAsync(seeded.DeckId);
+        var sent = await guest.NextAudienceAsync();
+
+        foreach (var activity in new[] { sent.GetProperty("activity"), hub.GetProperty("activity"), page.GetProperty("state").GetProperty("activity"), poll.GetProperty("activity") })
         {
             activity.GetProperty("quiz").GetProperty("now").GetInt64().ShouldBe(composed + 1000);
             activity.GetProperty("quiz").GetProperty("opensInMs").GetInt32().ShouldBe(2000);
