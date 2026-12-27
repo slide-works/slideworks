@@ -48,10 +48,7 @@ export function PresenterGrid({
       : open.control?.phase === 'open'
         ? { name: 'Answers open', testId: OPEN_PRESENTER_IDS.panel }
         : null;
-  const scrolledPast = useScrolledPast(
-    panelsBox,
-    tablet === null ? null : (running?.testId ?? null),
-  );
+  const scrolledPast = usePanelsWatch(panelsBox, tablet !== null, running?.testId ?? null);
   // Every part keeps one parent and only changes its place: drawn anew, the notes would scroll back to the top.
   return (
     <div className={classes.box}>
@@ -122,30 +119,144 @@ function scrollToTop(box: HTMLElement, part: Element) {
   });
 }
 
-// Whether the panel is wholly above the box's top edge. testId is null when there is no panel to watch.
-function useScrolledPast(box: RefObject<HTMLDivElement | null>, testId: string | null) {
+// Watches a tablet's box of panels. It keeps the question being read in place when what is above it goes or comes
+// (Safari has no scroll anchoring), and says whether the panel testId names is wholly above the box's top edge.
+function usePanelsWatch(
+  box: RefObject<HTMLDivElement | null>,
+  tablet: boolean,
+  testId: string | null,
+) {
   const [past, setPast] = useState(false);
+  // Read by the watcher, which must live on when the panel goes: that is when the question has to be held.
+  const watched = useRef(testId);
+  const lookAgain = useRef(() => {});
   useEffect(() => {
     const panels = box.current;
-    if (testId === null || panels === null) return;
-    const look = () => {
-      const panel = panels.querySelector(`[data-testid="${testId}"]`);
+    if (!tablet || panels === null) return;
+    let place: Place | null = null;
+    // A finger is scrolling the box, or the box still runs on after it.
+    let scrolling = false;
+    let still: number | undefined;
+    const lookForPanel = () => {
+      const panel =
+        watched.current === null
+          ? null
+          : panels.querySelector(`[data-testid="${watched.current}"]`);
       setPast(
         panel !== null &&
           panel.getBoundingClientRect().bottom <= panels.getBoundingClientRect().top + 0.5,
       );
     };
-    // The box scrolls, changes size (reported once at the start too), or what is in it changes.
-    panels.addEventListener('scroll', look);
-    const resized = new ResizeObserver(look);
-    resized.observe(panels);
-    const changed = new MutationObserver(look);
-    changed.observe(panels, { childList: true, subtree: true });
-    return () => {
-      panels.removeEventListener('scroll', look);
-      resized.disconnect();
-      changed.disconnect();
+    const look = () => {
+      place = placeIn(panels);
+      lookForPanel();
     };
-  }, [box, testId]);
+    const changed = () => {
+      if (!scrolling && place !== null) holdPlace(panels, place);
+      look();
+    };
+    const stopsSoon = () => {
+      clearTimeout(still);
+      still = window.setTimeout(() => {
+        still = undefined;
+        scrolling = false;
+      }, 150);
+    };
+    const scrolled = () => {
+      if (still !== undefined) stopsSoon();
+      look();
+    };
+    const touched = () => {
+      clearTimeout(still);
+      still = undefined;
+      scrolling = false;
+    };
+    const dragged = () => {
+      scrolling = true;
+    };
+    const lifted = () => {
+      if (scrolling) stopsSoon();
+    };
+    const listeners = {
+      scroll: scrolled,
+      touchstart: touched,
+      touchmove: dragged,
+      touchend: lifted,
+      touchcancel: lifted,
+    };
+    for (const [type, listener] of Object.entries(listeners))
+      panels.addEventListener(type, listener, { passive: true });
+    // The box changes size (reported once at the start too), or what is in it changes. An absent panel stays in the
+    // page and only its class says so.
+    const resized = new ResizeObserver(changed);
+    resized.observe(panels);
+    const mutated = new MutationObserver(changed);
+    mutated.observe(panels, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributeFilter: ['class'],
+    });
+    lookAgain.current = lookForPanel;
+    return () => {
+      for (const [type, listener] of Object.entries(listeners))
+        panels.removeEventListener(type, listener);
+      clearTimeout(still);
+      resized.disconnect();
+      mutated.disconnect();
+      lookAgain.current = () => {};
+    };
+  }, [box, tablet]);
+  // Only for the panel: this can run before the watcher has seen the change, so the place must not be read anew.
+  useEffect(() => {
+    watched.current = testId;
+    lookAgain.current();
+  }, [testId]);
   return testId !== null && past;
+}
+
+// The question rows from the first one in view down, each with how far below the box's top it is.
+type Place = { list: string; rows: { id: string | undefined; top: number }[] };
+
+const questionRows = (box: HTMLElement) => [
+  ...box.querySelectorAll<HTMLElement>(`[data-testid="${QA_PANEL_TEST_IDS.rows}"] > li`),
+];
+
+// Which list the rows are: the tab and the sort the presenter chose.
+function listShown(box: HTMLElement) {
+  const tab = box.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+  const sort = box.querySelector(`[data-testid="${QA_PANEL_TEST_IDS.sort}"]`);
+  return `${tab?.dataset.testid} ${sort?.getAttribute('aria-label')}`;
+}
+
+// Null at the top of the box, where whatever arrives above must show.
+function placeIn(box: HTMLElement): Place | null {
+  if (box.scrollTop <= 0) return null;
+  const { top, bottom } = box.getBoundingClientRect();
+  const rows = questionRows(box);
+  const first = rows.findIndex((row) => {
+    const at = row.getBoundingClientRect();
+    return at.bottom > top && at.top < bottom;
+  });
+  if (first < 0) return null;
+  return {
+    list: listShown(box),
+    rows: rows
+      .slice(first)
+      .map((row) => ({ id: row.dataset.testid, top: row.getBoundingClientRect().top - top })),
+  };
+}
+
+// Scrolls by as far as the first of the remembered rows still there has moved: not at all where the browser has
+// already anchored it. A tab or sort the presenter changed is left as it falls.
+function holdPlace(box: HTMLElement, place: Place) {
+  if (place.list !== listShown(box)) return;
+  const rows = questionRows(box);
+  for (const kept of place.rows) {
+    const row = rows.find((it) => it.dataset.testid === kept.id);
+    if (row === undefined) continue;
+    const moved = row.getBoundingClientRect().top - box.getBoundingClientRect().top - kept.top;
+    if (Math.abs(moved) >= 0.5) box.scrollTop += moved;
+    return;
+  }
 }

@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/experimental-ct-react';
-import type { Page } from 'playwright/test';
+import type { Locator, Page } from 'playwright/test';
 import { AppRoutes } from '../../AppRoutes';
 import { OPEN_PRESENTER_IDS } from '../../openResponses/presenter/testIds';
 import { POLL_PANEL_TEST_IDS } from '../../polls/testIds';
-import { QA_PANEL_TEST_IDS } from '../../qa/testIds';
+import { QA_PANEL_TEST_IDS, qaPanelRowTestId } from '../../qa/testIds';
 import { presenterView } from '../../test-support/fixtures/presenting';
 import { quizControlView } from '../../test-support/fixtures/quizStates';
 import { openPresenterWindow, presenterWindowRoute } from '../../test-support/openPresenterWindow';
@@ -262,6 +262,148 @@ for (const round of ROUNDS) {
     });
   }
 }
+
+const NO_POLL_SLIDE = 1;
+
+const rows = (page: Page) => page.getByTestId(QA_PANEL_TEST_IDS.rows).locator('> li');
+
+// How far a row is below the top of the box.
+const rowPlace = (row: Locator) =>
+  row.evaluate(
+    (el, panel) =>
+      el.getBoundingClientRect().top -
+      el.closest(`[data-testid="${panel}"]`)!.parentElement!.getBoundingClientRect().top,
+    QA_PANEL_TEST_IDS.panel,
+  );
+
+// The questions open on a slide, more of them than the box holds, and scrolled so the third row is at its top.
+async function readingAQuestion(
+  mount: Mount,
+  page: Page,
+  slide: number,
+  anchoring: 'none' | 'auto' = 'none',
+) {
+  const opened = await open(mount, page, LOW.duoSideways);
+  opened.toSlide(slide);
+  await page.getByTestId('presenter-tool-questions').tap();
+  await expect(rows(page).first()).toBeVisible();
+  const view = opened.qa.control();
+  const more = [91, 92, 93, 94, 95, 96].map((number) => ({
+    ...view.questions[0],
+    number,
+    votes: 0,
+    state: 'open' as const,
+    hidden: false,
+    onScreen: false,
+    text: `Question ${number}?`,
+  }));
+  const questions = [...view.questions, ...more];
+  const counts = { ...view.counts, open: view.counts.open + more.length };
+  pushQaControl(opened.hub, { ...view, seq: view.seq + 1, questions, counts });
+  await expect(page.getByText('Question 96?')).toHaveCount(1);
+  await panelsBox(page).evaluate((el, anchoring) => {
+    el.style.overflowAnchor = anchoring;
+  }, anchoring);
+  // Where the questions open below a poll, the smooth scroll to their heading ends first.
+  await expect.poll(() => headingOffset(page)).toBeLessThan(1);
+  const id = await rows(page).nth(2).getAttribute('data-testid');
+  const row = page.getByTestId(id!);
+  const by = await rowPlace(row);
+  await panelsBox(page).evaluate((el, by) => el.scrollBy(0, by), by);
+  await settle(page);
+  expect(Math.abs(await rowPlace(row))).toBeLessThan(1);
+  return { ...opened, row, questions, view };
+}
+
+const expectInPlace = async (page: Page, row: Locator, place: number) => {
+  await settle(page);
+  expect(Math.abs((await rowPlace(row)) - place)).toBeLessThan(1);
+};
+
+for (const [anchoring, suffix] of [
+  ['none', ''],
+  ['auto', 'WithAnchoringOn'],
+] as const) {
+  test(`Panels_WhenThePollAboveGoes_ShouldKeepTheQuestionInPlace${suffix}`, async ({
+    mount,
+    page,
+  }) => {
+    const { toSlide, row } = await readingAQuestion(mount, page, POLL_SLIDE, anchoring);
+    const [place, top] = [await rowPlace(row), await boxTop(page)];
+
+    toSlide(NO_POLL_SLIDE);
+    await expect(page.getByTestId(POLL_PANEL_TEST_IDS.close)).toHaveCount(0);
+
+    await expectInPlace(page, row, place);
+    expect(await boxTop(page)).toBeLessThan(top);
+  });
+}
+
+test('Panels_WhenAPollComesAbove_ShouldKeepTheQuestionInPlace', async ({ mount, page }) => {
+  const { toSlide, row } = await readingAQuestion(mount, page, NO_POLL_SLIDE);
+  const [place, top] = [await rowPlace(row), await boxTop(page)];
+
+  toSlide(POLL_SLIDE);
+  await expect(page.getByTestId(POLL_PANEL_TEST_IDS.close)).toHaveCount(1);
+
+  await expectInPlace(page, row, place);
+  expect(await boxTop(page)).toBeGreaterThan(top);
+});
+
+test('Panels_WhenTheQuestionReadIsGone_ShouldKeepTheNextOneInPlace', async ({ mount, page }) => {
+  const { hub, row, questions, view } = await readingAQuestion(mount, page, POLL_SLIDE);
+  const next = page.getByTestId((await rows(page).nth(3).getAttribute('data-testid'))!);
+  const place = await rowPlace(next);
+  const gone = await row.getAttribute('data-testid');
+
+  pushQaControl(hub, {
+    ...view,
+    seq: view.seq + 2,
+    questions: questions.filter((q) => qaPanelRowTestId(q.number) !== gone),
+  });
+  await expect(page.getByTestId(gone!)).toHaveCount(0);
+
+  await expectInPlace(page, next, place);
+});
+
+test('Panels_WhenTheSortIsChanged_ShouldNotFollowTheQuestion', async ({ mount, page }) => {
+  await readingAQuestion(mount, page, POLL_SLIDE);
+
+  // Back up to the tabs: the sort button is at the box's top, the first rows under it.
+  const sort = page.getByTestId(QA_PANEL_TEST_IDS.sort);
+  const by = await rowPlace(sort);
+  await panelsBox(page).evaluate((el, by) => el.scrollBy(0, by), by);
+  await sort.tap();
+  const newest = page.getByTestId(QA_PANEL_TEST_IDS.sortNewest);
+  await expect(newest).toBeVisible();
+  await settle(page);
+  const top = await boxTop(page);
+  expect(top).toBeGreaterThan(0);
+
+  await newest.tap();
+
+  await expect(sort).toHaveAccessibleName('Sort: Newest');
+  await settle(page);
+  expect(await boxTop(page)).toBe(top);
+});
+
+test('Panels_WhenAtTheTop_ShouldShowAPollThatOpens', async ({ mount, page }) => {
+  const { toSlide } = await open(mount, page, LOW.duoSideways);
+  toSlide(NO_POLL_SLIDE);
+  await page.getByTestId('presenter-tool-questions').tap();
+  await expect(rows(page).first()).toBeVisible();
+  await panelsBox(page).evaluate((el) => {
+    el.style.overflowAnchor = 'none';
+  });
+  await settle(page);
+  expect(await boxTop(page)).toBe(0);
+
+  toSlide(POLL_SLIDE);
+
+  await expect(page.getByTestId(POLL_PANEL_TEST_IDS.close)).toBeInViewport({ ratio: 1 });
+  await settle(page);
+  expect(await boxTop(page)).toBe(0);
+});
 
 test('PanelButton_WhenTheRoundIsNotOpen_ShouldNotBeDrawn', async ({ mount, page }) => {
   const { toSlide } = await open(mount, page, LOW.duoSideways);
