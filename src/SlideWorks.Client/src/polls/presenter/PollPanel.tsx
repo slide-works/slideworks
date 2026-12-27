@@ -277,7 +277,7 @@ export function PollPanel({ deckId, overlayOpen = false }: Props) {
                 {rateOf(control, control.phase !== 'closed')}
               </span>
             </div>
-            {!question && <PollPanelBars control={control} />}
+            {!question && <PollPanelBars control={control} wrap={tablet} />}
             {lead !== null && <Lead parts={lead} wrap={tablet} />}
             <p data-testid={POLL_PANEL_TEST_IDS.room} className="text-xs text-[#94a3b8]">
               {roomOf(control)}

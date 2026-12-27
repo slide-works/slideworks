@@ -71,6 +71,25 @@ test('PollPanel_WhenPanelIs276PxWide_ShouldKeepEveryControlInside', async ({ mou
   await expectAllInside(shown);
 });
 
+test('PollPanel_WhenAnOptionIsLong_ShouldShowItInFull', async ({ mount, page }) => {
+  const view = pollControlView('open');
+  const options = view.options.map(
+    (option) => `${option}, counting the time it waited for somebody to read it`,
+  );
+  const component = await mount(panel({ ...view, options }, 420));
+  await fontsLoaded(page);
+
+  for (const width of [420, 276]) {
+    await component.update(panel({ ...view, options }, width));
+    for (const option of options) {
+      const words = page.getByTitle(option, { exact: true });
+      const cut = await words.evaluate((el) => el.scrollWidth - el.clientWidth);
+      expect(cut, `${width} ${option}`).toBeLessThanOrEqual(0);
+    }
+    await expectAllInside(page.getByTestId(IDS.panel));
+  }
+});
+
 // The box the panel scrolls in, which PresenterGrid gives it.
 const scroll = (page: Page, to: 'top' | 'foot') =>
   page.getByTestId(IDS.panel).evaluate((el, end) => {

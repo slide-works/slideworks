@@ -12,7 +12,8 @@ import {
 // can add up to more than the whole. Once the answer is shown, the correct row is marked in words, not colour alone.
 // Counts change in place: nothing here takes or moves focus. In forced-colours mode a fill would be painted as the
 // background and vanish, so it keeps a system Highlight fill inside a bordered track, and the correct mark is boxed.
-export function PollPanelBars({ control }: { control: PollControlView }) {
+// From sm up a long option is cut with an ellipsis; with wrap, on a tablet where no title can be read, it wraps.
+export function PollPanelBars({ control, wrap }: { control: PollControlView; wrap: boolean }) {
   const { options, counts, answered, settings, answerShown } = control;
   const correct = answerShown ? settings.correct : null;
   return (
@@ -31,7 +32,7 @@ export function PollPanelBars({ control }: { control: PollControlView }) {
             data-testid={pollPanelRowTestId(position)}
             className="grid grid-cols-[minmax(0,1fr)_4rem_2.5rem] items-center gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(4rem,8rem)_2.5rem]"
           >
-            <span className="min-w-0 wrap-anywhere sm:truncate" title={option}>
+            <span className={`min-w-0 wrap-anywhere ${wrap ? '' : 'sm:truncate'}`} title={option}>
               {option}
               {isCorrect && (
                 <span
