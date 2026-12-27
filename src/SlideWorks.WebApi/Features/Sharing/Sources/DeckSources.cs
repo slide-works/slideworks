@@ -19,6 +19,28 @@ public class DeckSources(AppDbContext db, IGroupMembership membership) : IDeckSo
                     join parent in db.Decks.AsNoTracking() on deck.ParentId equals parent.Id
                     select parent);
 
+    public Task<bool> IsOpenByLinkAsync(string deckId)
+        => db.Decks.AnyAsync(deck => deck.Id == deckId
+            && (deck.Sharing == DeckSharing.Link
+                || db.Decks.Any(parent => parent.Id == deck.ParentId && parent.Sharing == DeckSharing.Link)));
+
+    public Task<bool> AnyOpenToAsync(IQueryable<Deck> among, string? email)
+    {
+        var normalized = string.IsNullOrWhiteSpace(email) ? null : ViewerEmails.Normalize(email);
+        var mine = db.Users.Where(u => u.Email == normalized).Select(u => u.Id);
+        var teamIds = membership.GroupIdsOf(normalized);
+        var grants = db.DeckGroupGrants.Where(g => g.RemovedAt == null && teamIds.Contains(g.GroupId));
+        return among.AnyAsync(deck => deck.Sharing == DeckSharing.Link
+            || (deck.Sharing == DeckSharing.Named
+                && (db.DeckViewers.Any(v => v.DeckId == deck.Id && v.Email == normalized) || grants.Any(g => g.DeckId == deck.Id)))
+            || db.Decks.Any(parent => parent.Id == deck.ParentId
+                && (parent.Sharing == DeckSharing.Link
+                    || (parent.OwnerId != deck.OwnerId && mine.Contains(parent.OwnerId))
+                    || (parent.Sharing == DeckSharing.Named
+                        && (db.DeckViewers.Any(v => v.DeckId == parent.Id && v.Email == normalized)
+                            || grants.Any(g => g.DeckId == parent.Id))))));
+    }
+
     public async Task<IReadOnlyDictionary<string, DeckReach>> ReachAsync(IReadOnlyCollection<string> deckIds)
     {
         var families = await FamiliesAsync(deckIds);

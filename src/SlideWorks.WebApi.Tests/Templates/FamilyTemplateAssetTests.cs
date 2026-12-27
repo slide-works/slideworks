@@ -91,6 +91,27 @@ public class FamilyTemplateAssetTests : ApiTestFixture
         (await FileStatusAsync(ana, parentTemplate, parentFile)).ShouldBe(HttpStatusCode.NotFound);
     }
 
+    [Test]
+    public async Task TemplateFile_WhenTheParentIsInTrash_ShouldBeRefused()
+    {
+        var ana = TestUser.NewApproved();
+        var (template, file, deck) = await DeckOnATemplateAsync();
+        var parent = await SharingApi.CreateDeckAsync(Client, "The series");
+        await SharingApi.PutOkAsync(Client, parent, "named", ana.Email);
+        await FamilySeed.PutInsideAsync(Factory, deck, parent);
+        var before = await FileStatusAsync(ana, template, file);
+
+        // The parent alone, its deck left pointing at it, which no route does.
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var moved = await scope.ServiceProvider.GetRequiredService<AppDbContext>().Decks
+            .Where(d => d.Id == parent)
+            .ExecuteUpdateAsync(set => set.SetProperty(d => d.DeletedAt, DateTimeOffset.UnixEpoch));
+        moved.ShouldBe(1);
+
+        before.ShouldBe(HttpStatusCode.OK);
+        (await FileStatusAsync(ana, template, file)).ShouldBe(HttpStatusCode.NotFound);
+    }
+
     // A new template of Sam's with one logo, and a new private deck of Sam's on it.
     private async Task<(string Template, string File, string Deck)> DeckOnATemplateAsync()
     {

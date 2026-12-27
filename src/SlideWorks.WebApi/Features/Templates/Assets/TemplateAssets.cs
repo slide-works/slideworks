@@ -8,7 +8,6 @@ using SlideWorks.WebApi.Features.Decks;
 using SlideWorks.WebApi.Features.Render;
 using SlideWorks.WebApi.Features.Sharing;
 using SlideWorks.WebApi.Features.Sharing.Sources;
-using SlideWorks.WebApi.Features.TeamDirectory;
 using SlideWorks.WebApi.Features.Templates.Data;
 using SlideWorks.WebApi.Infrastructure;
 using SlideWorks.WebApi.Infrastructure.Database;
@@ -42,7 +41,6 @@ public class TemplateAssets(
     IAudienceSessions audienceSessions,
     TimeProvider clock,
     ILogger<TemplateAssets> logger,
-    IGroupMembership membership,
     IDeckSources sources) : ITemplateAssets
 {
     public const string TEMPLATE_NOT_FOUND = "Template not found";
@@ -378,19 +376,16 @@ public class TemplateAssets(
     // on another template opens nothing here.
     private async Task<bool> MayViewADeckOnAsync(string templateId, string? email, string? guestId)
     {
-        var decks = await db.Decks.AsNoTracking().Where(d => d.Template == templateId).Select(d => new { d.Id, d.OwnerId }).ToListAsync();
-        var deckIds = decks.Select(d => d.Id).ToList();
-        if (decks.Exists(d => d.OwnerId == currentActor.PresenterId) || deckIds.Exists(renderSessions.AllowsImagesOf))
+        var onTemplate = db.Decks.AsNoTracking().Where(d => d.Template == templateId);
+        if (await sources.AnyOpenToAsync(onTemplate, email))
         {
             return true;
         }
-        var teams = await membership.GroupIdsOf(email).ToListAsync();
-        // One read for all the template's decks, not one for each. A private reach's lists give nobody anything.
-        var reaches = await sources.ReachAsync(deckIds);
-        var shared = reaches.Values.Any(reach => reach.Level == DeckSharing.Link
-            || (reach.Level == DeckSharing.Named
-                && ((email != null && reach.People.ContainsKey(email)) || teams.Exists(reach.Teams.ContainsKey))));
-        return shared || (guestId is not null && await audienceSessions.AnyLiveAsync(deckIds));
+        var decks = await onTemplate.Select(d => new { d.Id, d.OwnerId }).ToListAsync();
+        var deckIds = decks.Select(d => d.Id).ToList();
+        return decks.Exists(d => d.OwnerId == currentActor.PresenterId)
+            || deckIds.Exists(renderSessions.AllowsImagesOf)
+            || (guestId is not null && await audienceSessions.AnyLiveAsync(deckIds));
     }
 
     private static StoredAsset ViewOf(TemplateAsset asset)

@@ -1,7 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Tests.Join;
 using SlideWorks.WebApi.Tests.Support;
 
@@ -81,6 +83,43 @@ public class FamilyLinkTests : JoinFixture
         var link = await GuestLinkAsync(deck);
 
         link.ValueKind.ShouldBe(JsonValueKind.Null);
+    }
+
+    [Test]
+    public async Task Card_WhenTheParentIsInTrash_ShouldBeTheGenericOne()
+    {
+        var (deck, parent) = await FamilyAsync(parentLevel: "link");
+        using var anonymous = ClientFor(TestUser.Anonymous);
+        using var before = await anonymous.GetAsync($"/api/cards/{deck}.png");
+
+        await TrashAsync(parent);
+        using var after = await anonymous.GetAsync($"/api/cards/{deck}.png");
+
+        before.Headers.ETag!.Tag.ShouldStartWith($"\"{deck}:");
+        after.Headers.ETag!.Tag.ShouldBe("\"generic\"");
+    }
+
+    [Test]
+    public async Task Guest_WhenTheParentIsInTrash_ShouldGetNoLink()
+    {
+        var (deck, parent) = await FamilyAsync(parentLevel: "link");
+        var before = await GuestLinkAsync(deck);
+
+        await TrashAsync(parent);
+        var after = await GuestLinkAsync(deck);
+
+        before.ValueKind.ShouldBe(JsonValueKind.String);
+        after.ValueKind.ShouldBe(JsonValueKind.Null);
+    }
+
+    // The parent alone, its deck left pointing at it, which no route does: deleting a parent takes the owner's decks too.
+    private async Task TrashAsync(string parent)
+    {
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var moved = await scope.ServiceProvider.GetRequiredService<AppDbContext>().Decks
+            .Where(d => d.Id == parent)
+            .ExecuteUpdateAsync(set => set.SetProperty(d => d.DeletedAt, DateTimeOffset.UnixEpoch));
+        moved.ShouldBe(1);
     }
 
     // A private deck of Sam's inside a parent of Sam's at this level.

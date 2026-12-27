@@ -377,6 +377,10 @@ public class FamilySharingTests : ApiTestFixture
     {
         public IQueryable<Deck> Of(string deckId) => inner.Of(deckId);
 
+        public Task<bool> IsOpenByLinkAsync(string deckId) => inner.IsOpenByLinkAsync(deckId);
+
+        public Task<bool> AnyOpenToAsync(IQueryable<Deck> among, string? email) => inner.AnyOpenToAsync(among, email);
+
         public async Task<IReadOnlyDictionary<string, DeckReach>> ReachAsync(IReadOnlyCollection<string> deckIds)
         {
             foreach (var id in deckIds)

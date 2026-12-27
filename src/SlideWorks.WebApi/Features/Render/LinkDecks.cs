@@ -1,5 +1,4 @@
 using Agoda.IoC.Core;
-using SlideWorks.WebApi.Features.Decks;
 using SlideWorks.WebApi.Features.Sharing.Sources;
 
 namespace SlideWorks.WebApi.Features.Render;
@@ -9,6 +8,6 @@ namespace SlideWorks.WebApi.Features.Render;
 [RegisterPerRequest]
 public class LinkDecks(IDeckSources sources)
 {
-    public async Task<bool> IsLinkSharedAsync(string deckId)
-        => (await sources.ReachAsync([deckId])).TryGetValue(deckId, out var reach) && reach.Level == DeckSharing.Link;
+    public Task<bool> IsLinkSharedAsync(string deckId)
+        => sources.IsOpenByLinkAsync(deckId);
 }

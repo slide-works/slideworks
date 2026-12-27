@@ -9,6 +9,14 @@ public interface IDeckSources
     // The deck and its live parent; nothing for an unknown or deleted deck.
     IQueryable<Deck> Of(string deckId);
 
+    // Whether anyone with the link can open the deck, through its own sharing or its live parent's.
+    Task<bool> IsOpenByLinkAsync(string deckId);
+
+    // Whether any live deck among these, or its live parent, is shared by link or is given to this person: named on a
+    // source that isn't private, themselves or through a team, or a parent of theirs holding another person's deck. A
+    // deck's own owner is not asked about.
+    Task<bool> AnyOpenToAsync(IQueryable<Deck> among, string? email);
+
     // Who each deck is open to, from all its sources. An unknown or deleted id is left out.
     Task<IReadOnlyDictionary<string, DeckReach>> ReachAsync(IReadOnlyCollection<string> deckIds);
 

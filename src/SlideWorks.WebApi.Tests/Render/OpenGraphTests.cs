@@ -61,6 +61,21 @@ public partial class OpenGraphTests : ApiTestFixture
     }
 
     [Test]
+    public async Task Get_WhenTheParentIsSharedByLink_ShouldNameTheDeckInTheTags()
+    {
+        var deck = await CreateDeckAsync("Part one", "private");
+        var parent = await CreateDeckAsync("The series", "link");
+        var (_, alone) = await PageAsync($"/d/{deck}/part-one");
+
+        await FamilySeed.PutInsideAsync(Factory, deck, parent);
+        var (_, inside) = await PageAsync($"/d/{deck}/part-one");
+
+        alone["og:title"].ShouldBe("SlideWorks");
+        inside["og:title"].ShouldBe("Part one");
+        inside["og:url"].ShouldEndWith($"/d/{deck}/part-one");
+    }
+
+    [Test]
     public async Task Get_WhenUnknownDeckWithNoSlug_ShouldReturn200WithGenericTags()
     {
         var (_, tags) = await PageAsync("/d/no-such-deck");

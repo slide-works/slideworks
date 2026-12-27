@@ -4,6 +4,7 @@ using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Decks;
 using SlideWorks.WebApi.Features.Sharing;
 using SlideWorks.WebApi.Features.Sharing.Sources;
+using SlideWorks.WebApi.Features.TeamDirectory;
 using SlideWorks.WebApi.Tests.Support;
 
 namespace SlideWorks.WebApi.Tests.Sharing;
@@ -61,6 +62,47 @@ public class FamilySourceQueryTests : ApiTestFixture
         now.ShouldBe(before, ignoreOrder: true);
         var withLiveParent = parentLevel is not null && trash != Trash.Parent ? 2 : 1;
         now.Count.ShouldBe(trash == Trash.Deck ? 0 : withLiveParent);
+    }
+
+    [TestCaseSource(nameof(Families))]
+    public async Task IsOpenByLink_ShouldAnswerAsTheReachsLevelDoes(DeckSharing level, DeckSharing? parentLevel, bool foreign, Trash trash)
+    {
+        var family = await SeedAsync(level, parentLevel, foreign, trash);
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var sources = scope.ServiceProvider.GetRequiredService<IDeckSources>();
+
+        var now = await sources.IsOpenByLinkAsync(family.Deck);
+        var before = (await sources.ReachAsync([family.Deck])).TryGetValue(family.Deck, out var reach) && reach.Level == DeckSharing.Link;
+
+        now.ShouldBe(before);
+    }
+
+    [TestCaseSource(nameof(Families))]
+    public async Task AnyOpenTo_ShouldAnswerAsTheReachDoesForEveryone(DeckSharing level, DeckSharing? parentLevel, bool foreign, Trash trash)
+    {
+        var family = await SeedAsync(level, parentLevel, foreign, trash);
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var sources = scope.ServiceProvider.GetRequiredService<IDeckSources>();
+        var membership = scope.ServiceProvider.GetRequiredService<IGroupMembership>();
+        var among = db.Decks.Where(d => d.Id == family.Deck);
+        // Its own owner is let in by the caller, and the reach leaves them off the lists, so they aren't compared.
+        var people = family.People.Where(email => email != TestUser.Sam.Email).ToList();
+        var now = new Dictionary<string, bool>();
+        var before = new Dictionary<string, bool>();
+
+        foreach (var email in people)
+        {
+            now[email ?? "nobody"] = await sources.AnyOpenToAsync(among, email);
+            var teams = await membership.GroupIdsOf(email).ToListAsync();
+            var reaches = await sources.ReachAsync([family.Deck]);
+            before[email ?? "nobody"] = reaches.Values.Any(reach => reach.Level == DeckSharing.Link
+                || (reach.Level == DeckSharing.Named
+                    && ((email != null && reach.People.ContainsKey(email)) || teams.Exists(reach.Teams.ContainsKey))));
+        }
+
+        people.Count.ShouldBeGreaterThan(2);
+        now.ShouldBe(before, ignoreOrder: true);
     }
 
     // A deck of Sam's, inside a parent of Sam's or of another person's when a parent level is given. Each of the two lists
