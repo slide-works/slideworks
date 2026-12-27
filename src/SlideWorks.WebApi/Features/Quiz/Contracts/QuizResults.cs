@@ -1,3 +1,5 @@
+using SlideWorks.Core.Polls.Quiz;
+
 namespace SlideWorks.WebApi.Features.Quiz.Contracts;
 
 // GET /api/decks/{id}/quiz-results/{run} (quiz-results.json "run", C14): who picked what, for people who can present.
@@ -5,6 +7,6 @@ namespace SlideWorks.WebApi.Features.Quiz.Contracts;
 public sealed record QuizResults(
     string Title,
     string PlayedOn,
-    string Scoring,
+    QuizScoringMode Scoring,
     IReadOnlyList<QuizResultsQuestion> Questions,
     IReadOnlyList<QuizResultsPerson> People);

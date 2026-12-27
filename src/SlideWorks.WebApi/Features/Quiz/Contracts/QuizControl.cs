@@ -1,3 +1,5 @@
+using SlideWorks.Core.Polls.Quiz;
+
 namespace SlideWorks.WebApi.Features.Quiz.Contracts;
 
 // The "quiz" of a PollControlView (quiz.json, C10): for the presenter and the big screen, which drops what the room may
@@ -10,7 +12,7 @@ public sealed record QuizControl(
     string Run,
     QuizStage Stage,
     int Step,
-    string Scoring,
+    QuizScoringMode Scoring,
     int Limit,
     int Of,
     int? Question,
@@ -25,6 +27,6 @@ public sealed record QuizControl(
     int? Correct,
     int? GotRight,
     QuizBoard? Board,
-    QuizPodium? Podium,
+    QuizPodiumView? Podium,
     int Revealed,
     int? Lead);

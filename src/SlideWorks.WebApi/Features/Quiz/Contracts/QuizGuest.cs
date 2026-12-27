@@ -17,4 +17,4 @@ public sealed record QuizGuest(
     int? Right,
     int? TimeMs,
     int? Gained,
-    QuizAnswer? Answer);
+    QuizGuestAnswer? Answer);

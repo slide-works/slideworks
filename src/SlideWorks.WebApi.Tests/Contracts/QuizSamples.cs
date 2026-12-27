@@ -1,6 +1,7 @@
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using SlideWorks.Core.Polls;
+using SlideWorks.Core.Polls.Quiz;
 using SlideWorks.WebApi.Features.Polls.Contracts;
 using SlideWorks.WebApi.Features.Quiz.Contracts;
 using SlideWorks.WebApi.Realtime;
@@ -56,7 +57,7 @@ public static class QuizSamples
         ["run"] = new QuizResults(
             TITLE,
             "27 Dec 2026",
-            "speed",
+            QuizScoringMode.Speed,
             [
                 new QuizResultsQuestion(_questions[0].Text, _questions[0].Options, 2, [4, 29, 3, 2]),
                 new QuizResultsQuestion(_questions[1].Text, ["True", "False"], 1, [30, 7]),
@@ -139,7 +140,7 @@ public static class QuizSamples
 
     private static int Limit(Moment moment) => moment.Accuracy ? 60 : 20;
 
-    private static string Scoring(Moment moment) => moment.Accuracy ? "accuracy" : "speed";
+    private static QuizScoringMode Scoring(Moment moment) => moment.Accuracy ? QuizScoringMode.Accuracy : QuizScoringMode.Speed;
 
     // The quiz slide's steps: start, question 1, question 2, its board, question 3, then the winners with 0 to 3 places.
     private static int Step(Moment moment) => moment.Stage switch
@@ -216,7 +217,7 @@ public static class QuizSamples
             _ => moment.Phase == QuizPhase.Shown || (moment.Phase != QuizPhase.Closed && moment.Question > 1),
         };
         var standing = scored ? moment.Standing : null;
-        var answer = moment.Pick is { } pick ? new QuizAnswer(pick, 3000) : null;
+        var answer = moment.Pick is { } pick ? new QuizGuestAnswer(pick, 3000) : null;
         var quiz = new QuizGuest(
             moment.Name,
             moment.Assigned,
@@ -319,7 +320,7 @@ public static class QuizSamples
     private static QuizBoard Board(Moment moment, IReadOnlyList<QuizRow> rows) =>
         new(2, rows, moment.Players > 3 ? Row(5, "Table 4 Steve", 1655, 2, 14000, 5, 6) : null);
 
-    private static QuizPodium Podium(Moment moment, IReadOnlyList<QuizRow> rows) => moment.Ending switch
+    private static QuizPodiumView Podium(Moment moment, IReadOnlyList<QuizRow> rows) => moment.Ending switch
     {
         Ending.SharedFirst => new(rows, 0, 2),
         Ending.ThreeShareFirst => new(rows, 2, 5),
