@@ -251,6 +251,63 @@ public class DeckReachTests : ApiTestFixture
         (await ThroughAsync(inside)).ShouldBeNull();
     }
 
+    // The player asks about one deck and the lists ask about all of them; both answer every family the same.
+    [Test]
+    public async Task IsNamedTo_WhenAskedOfEachDeckOfTheFamilies_ShouldAgreeWithNamedTo()
+    {
+        var ana = TestUser.NewApproved();
+        var other = TestUser.NewApproved();
+        var team = await TeamSeed.GroupAsync(Factory, "Payments", ana.Email);
+        var decks = new Dictionary<string, string>(StringComparer.Ordinal);
+        async Task<string> Add(string name, TestUser owner, string level, string? parent = null, bool namesAna = false, bool namesTeam = false)
+        {
+            var deck = await DeckAsync(owner, level, namesAna ? [(ana.Email, "read")] : []);
+            if (namesTeam)
+            {
+                await TeamSeed.DeckGrantAsync(Factory, deck, team);
+            }
+            if (parent is not null)
+            {
+                await FamilySeed.PutInsideAsync(Factory, deck, decks[parent]);
+            }
+            decks.Add(name, deck);
+            return deck;
+        }
+        await Add("named", other, "named", namesAna: true);
+        await Add("inside named", other, "private", "named");
+        await Add("by team", other, "named", namesTeam: true);
+        await Add("inside by team", other, "private", "by team");
+        await Add("private", other, "private", namesAna: true, namesTeam: true);
+        await Add("inside private", other, "private", "private", namesAna: true);
+        await Add("link", other, "link");
+        await Add("inside link", other, "private", "link");
+        await Add("unshared", other, "private");
+        await Add("named inside", other, "named", "unshared", namesAna: true);
+        await Add("sibling", other, "private", "unshared");
+        await Add("mine", ana, "private");
+        await Add("foreign inside mine", other, "private", "mine");
+        await Add("my own inside mine", ana, "private", "mine");
+        await Add("my deck inside theirs", ana, "private", "named");
+
+        var all = await NamedToAsync(ana.Email);
+        var one = new List<string>();
+        await using (var scope = Factory.Services.CreateAsyncScope())
+        {
+            var sources = scope.ServiceProvider.GetRequiredService<IDeckSources>();
+            foreach (var (name, deck) in decks)
+            {
+                if (await sources.IsNamedToAsync(deck, ana.Email))
+                {
+                    one.Add(name);
+                }
+            }
+        }
+
+        string[] expected = ["named", "inside named", "by team", "inside by team", "named inside", "foreign inside mine"];
+        decks.Where(d => all.ContainsKey(d.Value)).Select(d => d.Key).ShouldBe(expected, ignoreOrder: true);
+        one.ShouldBe(expected, ignoreOrder: true);
+    }
+
     // Each row is one clause of C2. A reach is written "level name:access ...", a team's name starting with "@".
     [TestCase("link", "named a:read", true, TestName = "GivesMoreThan_WhenTheLinkIsNew")]
     [TestCase("link", "link", false, TestName = "GivesMoreThan_WhenTheLinkWasThere")]

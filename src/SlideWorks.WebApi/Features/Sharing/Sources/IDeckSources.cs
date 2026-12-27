@@ -16,6 +16,9 @@ public interface IDeckSources
     // through a source that isn't private, or that is inside a live parent they own. Holding a link isn't enough.
     Task<IReadOnlyDictionary<string, NamedGrant>> NamedToAsync(string email);
 
+    // Whether NamedToAsync would answer this deck, asked of its sources alone.
+    Task<bool> IsNamedToAsync(string deckId, string email);
+
     // The live parent's part of the reach alone, or null when there is no live parent or that part gives nobody anything.
     Task<DeckReach?> ThroughParentAsync(string deckId);
 }

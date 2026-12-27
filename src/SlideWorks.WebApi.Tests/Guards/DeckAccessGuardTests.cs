@@ -4,13 +4,17 @@ namespace SlideWorks.WebApi.Tests.Guards;
 
 // Who may see a deck is decided by IDeckAccess and IDeckSources, which count its parent (SW-1922 C2). A production file
 // that reads a deck's viewer or team lists, or compares a deck's Sharing, sees the deck alone, so it fails here by name
-// unless it is on the list. The lists of templates, playbooks and pages aren't covered.
+// unless it is on the list. The lists of templates, playbooks and pages aren't covered. It reads text, so a level first
+// copied to a variable (var level = deck.Sharing; then if (level == ...)) isn't caught.
 [TestFixture]
 public class DeckAccessGuardTests
 {
     private static readonly Regex _shareRead = new(
         @"\bDeckViewers\b|\bDeckGroupGrants\b|\bSet<(DeckViewer|DeckGroupGrant)>"
-        + @"|\.Sharing\s*(==|!=|is\b|switch\b|\.Equals\b)"
+        + @"|\.Sharing\s*(==|!=|<|>|is\b|switch\b|\.Equals\b)"
+        // A "<" or ">" before it, but not the arrow of a lambda or a generic type in a namespace called Sharing.
+        + @"|((?<![=\-<>])[<>]=?)\s*(\(\w+\))?(\w+[?!]?\.)+Sharing\b(?!\.)"
+        + @"|\bContains\(\s*(\w+[?!]?\.)+Sharing\b(?!\.)"
         + @"|(==|!=)\s*(\w+[?!]?\.)+Sharing\b(?!\.)"
         + @"|\bswitch\s*\(\s*(\w+[?!]?\.)+Sharing\s*\)"
         + @"|\bSharing\s*:\s*(not\s+)?DeckSharing\.",
@@ -59,6 +63,12 @@ public class DeckAccessGuardTests
     [TestCase("switch (deck.Sharing)")]
     [TestCase("if (deck is { Sharing: DeckSharing.Link }) { return true; }")]
     [TestCase("if (deck.Sharing.Equals(DeckSharing.Link)) { return true; }")]
+    [TestCase("if (deck.Sharing > DeckSharing.Private) { return true; }")]
+    [TestCase("if (deck.Sharing >= DeckSharing.Link) { return true; }")]
+    [TestCase("if (DeckSharing.Private < deck.Sharing) { return true; }")]
+    [TestCase("if (0 <= (int)deck.Sharing) { return true; }")]
+    [TestCase("if (open.Contains(deck.Sharing)) { return true; }")]
+    [TestCase("var shared = db.Decks.Where(d => levels.Contains(d.Sharing));")]
     public void Guard_WhenAFileReadsTheShareTables_ShouldFail(string line)
     {
         var directory = Directory.CreateTempSubdirectory("share-guard").FullName;
@@ -76,6 +86,8 @@ public class DeckAccessGuardTests
     [TestCase("db.Decks.Where(d => d.Id == id).ExecuteUpdateAsync(set => set.SetProperty(d => d.Sharing, to));")]
     [TestCase("if (record.Access == DeckSharing.Private) { return false; }")]
     [TestCase("var rows = await db.PagePersonGrants.ToListAsync();")]
+    [TestCase("var levels = decks.Select(d => d.Sharing);")]
+    [TestCase("ILogger<Features.Sharing.SharingService> logger;")]
     [TestCase("if (update.Everyone == Features.Sharing.DeckViewerAccess.Write) { return; }")]
     public void Guard_WhenALineDecidesNothing_ShouldPass(string line)
     {

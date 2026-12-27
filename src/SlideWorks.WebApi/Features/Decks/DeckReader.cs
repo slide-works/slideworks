@@ -146,10 +146,10 @@ public class DeckReader(
         return DeckPlayView.From(deck, slides, looks.Of(deck, snapshot.Template), await joinViews.ForAsync(deck), isOwner, sharedWithMe);
     }
 
-    // The rule behind Shared with you on the Decks page: IDeckSources.NamedToAsync, for a person signed in as themselves.
+    // The rule behind Shared with you on the Decks page: IDeckSources.IsNamedToAsync, for a person signed in as themselves.
     // The caller has already ruled out people who may present the deck, its owner among them.
     private async Task<bool> IsSharedWithMeAsync(Deck deck)
-        => actor.Kind == ActorKind.Person && actor.Email is not null && (await sources.NamedToAsync(actor.Email)).ContainsKey(deck.Id);
+        => actor.Kind == ActorKind.Person && actor.Email is not null && await sources.IsNamedToAsync(deck.Id, actor.Email);
 
     private Task<Deck> LoadDeckAsync(string deckId) => db.RequireDeckAsync(deckId, tracking: false);
 

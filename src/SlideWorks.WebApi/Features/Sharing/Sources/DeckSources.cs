@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Decks;
 using SlideWorks.WebApi.Features.TeamDirectory;
+using SlideWorks.WebApi.Features.TeamDirectory.Data;
 
 namespace SlideWorks.WebApi.Features.Sharing.Sources;
 
@@ -23,6 +24,13 @@ public class DeckSources(AppDbContext db, IGroupMembership membership) : IDeckSo
             StringComparer.Ordinal);
     }
 
+    public Task<bool> IsNamedToAsync(string deckId, string email)
+    {
+        var normalized = ViewerEmails.Normalize(email);
+        var mine = UserIds(normalized);
+        return Giving(Of(deckId), normalized).AnyAsync(_ => !db.Decks.Any(d => d.Id == deckId && mine.Contains(d.OwnerId)));
+    }
+
     public async Task<DeckReach?> ThroughParentAsync(string deckId)
     {
         var family = (await FamiliesAsync([deckId])).SingleOrDefault();
@@ -36,27 +44,34 @@ public class DeckSources(AppDbContext db, IGroupMembership membership) : IDeckSo
         return givesNothing ? null : part;
     }
 
-    // One query: each deck that names the person (or that they own), joined to itself and to the decks inside it.
+    // One query, started from the decks whose lists hold the person and the decks they own, so it costs what is shared
+    // with them and not what the table holds.
     public async Task<IReadOnlyDictionary<string, NamedGrant>> NamedToAsync(string email)
     {
         var normalized = ViewerEmails.Normalize(email);
-        var teamIds = membership.GroupIdsOf(normalized);
-        var mine = db.Users.Where(u => u.Email == normalized).Select(u => u.Id);
-        var grants = db.DeckGroupGrants.Where(g => g.RemovedAt == null && teamIds.Contains(g.GroupId));
+        var mine = UserIds(normalized);
+        var grants = TeamGrants(normalized);
+        var candidates = db.DeckViewers.Where(v => v.Email == normalized).Select(v => v.DeckId)
+            .Concat(grants.Select(g => g.DeckId))
+            .Concat(db.Decks.Where(d => mine.Contains(d.OwnerId)).Select(d => d.Id));
+        var sources = Giving(db.Decks.Where(d => candidates.Contains(d.Id)), normalized);
+        // Each source gives itself and the decks inside it. Two joins: one join on either would read every deck.
+        var pairs = sources.Select(source => new { SourceId = source.Id, source.OwnerId, DeckId = source.Id })
+            .Concat(from source in sources
+                    join inside in db.Decks on source.Id equals inside.ParentId
+                    select new { SourceId = source.Id, source.OwnerId, DeckId = inside.Id });
+
         var rows = await (
-                from source in db.Decks
-                where mine.Contains(source.OwnerId)
-                    || (source.Sharing != DeckSharing.Private
-                        && (db.DeckViewers.Any(v => v.DeckId == source.Id && v.Email == normalized) || grants.Any(g => g.DeckId == source.Id)))
-                from deck in db.Decks
-                where (deck.Id == source.Id || deck.ParentId == source.Id) && !mine.Contains(deck.OwnerId)
-                join grant in grants on source.Id equals grant.DeckId into matching
+                from pair in pairs
+                join deck in db.Decks on pair.DeckId equals deck.Id
+                where !mine.Contains(deck.OwnerId)
+                join grant in grants on pair.SourceId equals grant.DeckId into matching
                 from grant in matching.DefaultIfEmpty()
                 select new
                 {
                     DeckId = deck.Id,
-                    InMyParent = deck.Id != source.Id && mine.Contains(source.OwnerId),
-                    Person = db.DeckViewers.Where(v => v.DeckId == source.Id && v.Email == normalized)
+                    InMyParent = mine.Contains(pair.OwnerId),
+                    Person = db.DeckViewers.Where(v => v.DeckId == pair.SourceId && v.Email == normalized)
                         .Select(v => (DeckViewerAccess?)v.Access)
                         .FirstOrDefault(),
                     TeamId = grant == null ? null : grant.GroupId,
@@ -85,6 +100,25 @@ public class DeckSources(AppDbContext db, IGroupMembership membership) : IDeckSo
                 : new NamedGrant(byEmail!.Value, null);
         }
         return named;
+    }
+
+    private IQueryable<Guid> UserIds(string email) => db.Users.Where(u => u.Email == email).Select(u => u.Id);
+
+    private IQueryable<DeckGroupGrant> TeamGrants(string email)
+    {
+        var teamIds = membership.GroupIdsOf(email);
+        return db.DeckGroupGrants.Where(g => g.RemovedAt == null && teamIds.Contains(g.GroupId));
+    }
+
+    // The one definition of which sources give a person a deck of someone else's: one that isn't private and names them or
+    // a team of theirs, and one they own, which only ever gives the decks inside it.
+    private IQueryable<Deck> Giving(IQueryable<Deck> among, string email)
+    {
+        var mine = UserIds(email);
+        var grants = TeamGrants(email);
+        return among.Where(source => mine.Contains(source.OwnerId)
+            || (source.Sharing != DeckSharing.Private
+                && (db.DeckViewers.Any(v => v.DeckId == source.Id && v.Email == email) || grants.Any(g => g.DeckId == source.Id))));
     }
 
     // The sources' lists joined. The first source's lists are shown, as they are, when nobody but owners gets in.
