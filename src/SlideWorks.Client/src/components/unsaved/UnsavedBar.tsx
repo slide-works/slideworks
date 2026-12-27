@@ -8,11 +8,14 @@ export function UnsavedBar({
   show,
   text,
   tone = 'plain',
+  quiet = false,
   children,
 }: {
   show: boolean;
   text: string;
   tone?: 'plain' | 'bad';
+  // Something else on the page already announces the text.
+  quiet?: boolean;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -59,6 +62,7 @@ export function UnsavedBar({
     <div
       ref={ref}
       role={tone === 'bad' ? 'alert' : 'status'}
+      aria-live={quiet ? 'off' : undefined}
       data-testid="unsaved-bar"
       className="fixed inset-x-0 bottom-0 z-5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-edge bg-panel px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] lg:hidden"
     >

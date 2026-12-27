@@ -126,6 +126,8 @@ export function useTemplateDraft(id: string): TemplateDraft {
           if (current?.forId !== id) return { ok: false, code: null, message: NOT_LOADED };
           const manifest = { ...current.draft.manifest, ...patch };
           accept(await templatesApi.save(id, manifest, current.draft.revision));
+          // The server is reached again. An older save that got no answer is the frame's to report.
+          if (openId.current === id) setSaveError((last) => (last?.code === null ? null : last));
           return { ok: true };
         } catch (error) {
           let failed = saveErrorOf(error);

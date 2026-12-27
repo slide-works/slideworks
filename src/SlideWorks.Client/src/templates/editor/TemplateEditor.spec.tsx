@@ -466,10 +466,16 @@ test('a refused merged save also puts the failed tick back to the saved value', 
   await expect(page.getByTestId(TEMPLATES_TEST_IDS.editorSaveError)).toHaveText('Not valid.');
   await expect(tracker).toBeChecked({ checked: was });
 
+  // The tick went once more, without the refused name, and was refused too.
+  await expect.poll(() => requests.filter(({ call }) => call === 'save').length).toBe(3);
+  const alone = (requests[3].body as { manifest: typeof templateEditor.manifest }).manifest;
+  expect(alone.chrome.tracker).toBe(!was);
+  expect(alone.name).toBe(templateEditor.manifest.name);
+
   // The next save does not carry the tick.
   await page.getByRole('checkbox', { name: 'Progress bar' }).click();
-  await expect.poll(() => requests.filter(({ call }) => call === 'save').length).toBe(3);
-  const sent = (requests[3].body as { manifest: typeof templateEditor.manifest }).manifest;
+  await expect.poll(() => requests.filter(({ call }) => call === 'save').length).toBe(4);
+  const sent = (requests[4].body as { manifest: typeof templateEditor.manifest }).manifest;
   expect(sent.chrome.tracker).toBe(was);
 });
 

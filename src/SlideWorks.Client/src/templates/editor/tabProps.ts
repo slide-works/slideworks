@@ -12,6 +12,8 @@ export type EditorTabProps = {
   change(patch: Partial<TemplateManifest>): Promise<ChangeOutcome>;
   reload(): Promise<void>;
   saving: boolean;
+  // Goes up when the frame has sent again, by itself, what had no answer, and been answered.
+  settled?: number;
   // Says whether the tab still shows a typed value the server refused: Publish waits for it.
   hold?(held: boolean): void;
   // A refusal came for a value the box no longer holds: the frame's alert about it goes.

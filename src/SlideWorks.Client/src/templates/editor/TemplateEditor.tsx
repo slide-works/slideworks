@@ -78,8 +78,9 @@ const NOT_SAVED = 'Could not save. Your change is still here.';
 // Why the last change did not save, for the alert under the header.
 type Failure =
   | { kind: 'stale' }
-  | { kind: 'retry' }
-  // `holds`: the refused save also carried an earlier change that got no answer.
+  // `attempt`: the number of the save that got no answer, so that each failure is announced.
+  | { kind: 'retry'; attempt: number }
+  // `holds`: an earlier change that got no answer is still not saved.
   | { kind: 'refused'; message: string; holds: boolean };
 
 // /templates/:id/edit. Keyed by the template's id, so that moving to another template starts a
@@ -102,6 +103,9 @@ function OpenEditor({ id }: { id: string }) {
   // Where the checklist puts its Publish button.
   const [publishSlot, setPublishSlot] = useState<HTMLDivElement | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
+  const [retrying, setRetrying] = useState(false);
+  // Goes up when a change the frame sent by itself is answered: its tab draws the draft again.
+  const [settled, setSettled] = useState(0);
   // The open tab still shows a typed value the server refused.
   const [held, setHeld] = useState(false);
   const wasHeld = useRef(false);
@@ -111,7 +115,7 @@ function OpenEditor({ id }: { id: string }) {
   const [optimistic, setOptimistic] = useState<Partial<TemplateManifest>>({});
   const [sharing, setSharing] = useState(false);
   const stale = useRef(false);
-  // A change that failed with no answer from the server: sent again under the next change.
+  // Changes that got no answer from the server: sent again under the next change.
   const failed = useRef<Partial<TemplateManifest> | null>(null);
   const counter = useRef(0);
   const newest = useRef<Partial<Record<string, number>>>({});
@@ -122,8 +126,9 @@ function OpenEditor({ id }: { id: string }) {
   const loaded = load.kind === 'loaded' ? load.draft : null;
 
   // Every tab saves through this. After a stale revision nothing more is sent until Reload.
+  // An empty `asked` sends what has no answer on its own: Retry, or `alone` after a refusal.
   const save = useCallback(
-    async (asked: Partial<TemplateManifest>): Promise<ChangeOutcome> => {
+    async function send(asked: Partial<TemplateManifest>, alone = false): Promise<ChangeOutcome> {
       if (stale.current) return { ok: false, code: 'stale_revision', message: STALE };
       const patch = failed.current === null ? asked : { ...failed.current, ...asked };
       // Retry sends the newest of what has no answer, not what failed first.
@@ -131,6 +136,7 @@ function OpenEditor({ id }: { id: string }) {
       counter.current += 1;
       const mine = counter.current;
       const keys = Object.keys(patch);
+      const own = Object.keys(asked);
       for (const key of keys) newest.current[key] = mine;
       if (failed.current === null) setFailure(null);
       setOptimistic((current) => ({ ...current, ...patch }));
@@ -141,12 +147,20 @@ function OpenEditor({ id }: { id: string }) {
           return next as Partial<TemplateManifest>;
         });
       const outcome = await change(patch);
+      // A change made inside the same round trip was built without the failed ones: what this
+      // save did not carry, or had refused, stays.
+      const without = (done: string[]) => {
+        const rest: Record<string, unknown> = { ...failed.current };
+        for (const key of done) delete rest[key];
+        return Object.keys(rest).length === 0 ? null : (rest as Partial<TemplateManifest>);
+      };
       if (outcome.ok) {
-        // A change made inside the same round trip was built without the failed patch: when this
-        // save did not carry all of it, it and its alert stay until a save does.
-        if (failed.current === null || Object.keys(failed.current).every((k) => keys.includes(k))) {
-          failed.current = null;
-          setFailure(null);
+        failed.current = without(keys);
+        if (failed.current === null) {
+          // The refusal that led to this save is still the word on the refused value.
+          setFailure((current) =>
+            alone && current?.kind === 'refused' ? { ...current, holds: false } : null,
+          );
         }
         forget(false);
       } else if (outcome.code === 'stale_revision') {
@@ -155,18 +169,35 @@ function OpenEditor({ id }: { id: string }) {
         setFailure({ kind: 'stale' });
         forget(true);
       } else if (outcome.code === null) {
-        failed.current = patch;
-        setFailure({ kind: 'retry' });
+        // A key that a newer save carries is that save's to report: an old value never comes back.
+        const kept: Record<string, unknown> = { ...failed.current };
+        for (const [key, value] of Object.entries(patch))
+          if (newest.current[key] === mine) kept[key] = value;
+        if (Object.keys(kept).length > 0) {
+          failed.current = kept as Partial<TemplateManifest>;
+          setFailure({ kind: 'retry', attempt: mine });
+        }
       } else {
-        failed.current = null;
-        const holds = keys.some((key) => !(key in asked));
+        // The server refuses a patch as a whole: earlier changes go once more without the refused
+        // ones. A save of only those drops them, so this cannot loop.
+        failed.current = without(own.length > 0 ? own : keys);
+        const holds = failed.current !== null;
         setFailure({ kind: 'refused', message: outcome.message, holds });
         forget(false);
+        if (own.length > 0 && holds) void send({}, true);
       }
+      if (own.length === 0 && (outcome.ok || outcome.code !== null)) setSettled((n) => n + 1);
       return outcome;
     },
     [change],
   );
+
+  const retry = async () => {
+    if (retrying) return;
+    setRetrying(true);
+    await save({});
+    setRetrying(false);
+  };
 
   // A refusal of a value that is no longer typed has nothing left to say.
   const dropRefusal = useCallback(
@@ -261,7 +292,7 @@ function OpenEditor({ id }: { id: string }) {
 
   const draft = loaded;
   if (draft === null || preview === null) return null;
-  const props = { draft, change: save, reload, saving };
+  const props = { draft, change: save, reload, saving, settled };
   const alert =
     failure?.kind === 'stale'
       ? STALE
@@ -285,7 +316,7 @@ function OpenEditor({ id }: { id: string }) {
         Reload
       </button>
     ) : failure?.kind === 'retry' ? (
-      <button type="button" className="btn-ghost" onClick={() => void save({ ...failed.current })}>
+      <button type="button" className="btn-ghost" onClick={() => void retry()}>
         Retry
       </button>
     ) : null;
@@ -333,7 +364,8 @@ function OpenEditor({ id }: { id: string }) {
           data-testid={TEMPLATES_TEST_IDS.editorSaveError}
           className={`panel flex flex-wrap items-center gap-3 px-4 py-3 text-meta text-bad ${saveFailed ? 'max-lg:hidden' : ''}`}
         >
-          <p>{alert}</p>
+          {/* A new node for each failure, so that the alert says it again. */}
+          <p key={failure?.kind === 'retry' ? failure.attempt : 0}>{alert}</p>
           {wayOut}
         </div>
       )}
@@ -450,7 +482,9 @@ function OpenEditor({ id }: { id: string }) {
         key={saveFailed ? 'failed' : 'typing'}
         show={saveFailed || typing}
         tone={saveFailed ? 'bad' : 'plain'}
-        text={saveFailed ? (alert ?? '') : 'Not saved yet'}
+        text={saveFailed ? (retrying ? 'Trying again…' : (alert ?? '')) : 'Not saved yet'}
+        // The header's state already says "Not saved yet".
+        quiet={!saveFailed}
       >
         {saveFailed ? wayOut : null}
       </UnsavedBar>

@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { FooterMode } from '../../../api/types';
 import { LAYOUT_NAMES } from '../../../slides/slots';
 import { editorTabTestId } from '../../testIds';
@@ -59,7 +59,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 // where the person is. A refused field keeps what was typed, shows the server's sentence beside it
 // and takes focus; a failure with no field (the server could not be reached, a stale revision) is
 // shown by the editor's frame, which also owns Retry and Reload.
-export function BasicsTab({ draft, change, hold, dropRefusal, typing }: EditorTabProps) {
+export function BasicsTab({ draft, change, settled, hold, dropRefusal, typing }: EditorTabProps) {
   const manifest = draft.manifest;
   const id = useId();
   const [typed, setTyped] = useState<Partial<Record<TextField, string>>>({});
@@ -115,6 +115,17 @@ export function BasicsTab({ draft, change, hold, dropRefusal, typing }: EditorTa
     setPending(next);
   };
 
+  // The frame has saved or dropped what had no answer: draw the draft, not the value held here.
+  useEffect(() => {
+    let next = pendingRef.current;
+    for (const name of Object.keys(failedKeys.current) as (keyof Pending)[]) {
+      if (sent.current[name] !== undefined) continue;
+      next = omit(next, name);
+      failedKeys.current = omit(failedKeys.current, name);
+    }
+    if (next !== pendingRef.current) setPend(next);
+  }, [settled]);
+
   // What came of a save: forget what was on screen ahead of the server, or say why not.
   const settle =
     (key: keyof TemplateManifest, value: unknown, carried: Pending) => (outcome: ChangeOutcome) => {
@@ -160,7 +171,8 @@ export function BasicsTab({ draft, change, hold, dropRefusal, typing }: EditorTa
         }
         return;
       }
-      forgetCarried();
+      // Only its own: the frame sends the earlier ones again by themselves.
+      failedKeys.current = omit(failedKeys.current, key as keyof Pending);
       const at = fieldOfPath(outcome.path);
       // Text typed since: the refusal is of a value the box no longer holds. (One that names
       // another field is about a value this save carried for it, and is shown there.)

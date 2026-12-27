@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/experimental-ct-react';
+import { test, expect, type ComponentFixtures } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
 import { AppRoutes } from '../../AppRoutes';
 import { me } from '../../test-support/fixtures/screens';
@@ -13,6 +13,7 @@ import { stubTemplatesApi } from '../../test-support/stubTemplatesApi';
 import { TEMPLATES_TEST_IDS, editorTabButtonTestId } from '../testIds';
 import type { TemplateEditorView } from '../types';
 
+type Mount = ComponentFixtures['mount'];
 const id = templateEditor.id;
 const path = `/templates/${id}/edit`;
 const route = (tab = 'basics') => ({ hooksConfig: { route: `${path}?tab=${tab}` } });
@@ -346,4 +347,229 @@ test.describe('on a phone', () => {
       await expectTouchSize(target);
     }
   });
+});
+
+// Every save waits here until the test says how it went.
+async function holdSaves(page: Page) {
+  const requests = await stub(page);
+  type How = 'lost' | 'refused' | 'saved';
+  const sent: TemplateEditorView['manifest'][] = [];
+  const answers: ((how: How) => void)[] = [];
+  await page.route(`**/api/templates/${id}`, async (r) => {
+    if (r.request().method() !== 'PUT') return r.fallback();
+    const { manifest } = r.request().postDataJSON() as Pick<TemplateEditorView, 'manifest'>;
+    const how = await new Promise<How>((resolve) => {
+      sent.push(manifest);
+      answers.push(resolve);
+    });
+    if (how === 'lost') return r.abort('connectionrefused');
+    if (how === 'refused')
+      return r.fulfill({
+        status: 400,
+        json: { error: 'manifest_invalid', message: 'Refused by the server.', path: 'label' },
+      });
+    return r.fulfill({ json: { ...saved(templateEditor.revision + sent.length), manifest } });
+  });
+  const answer = async (nth: number, how: How) => {
+    await expect.poll(() => sent.length).toBeGreaterThan(nth);
+    answers[nth](how);
+  };
+  return { requests, sent, answer };
+}
+
+const { chrome, layouts, label } = templateEditor.manifest;
+const tracker = (page: Page) => page.getByRole('checkbox', { name: 'Part tracker' });
+const progress = (page: Page) => page.getByRole('checkbox', { name: 'Progress bar' });
+const retryIn = (page: Page) => bar(page).getByRole('button', { name: 'Retry' });
+const firstChip = (page: Page) =>
+  page.getByTestId(TEMPLATES_TEST_IDS.editorPanel).locator('button[aria-pressed]').first();
+
+test.describe('saves with no answer, on a phone', () => {
+  test.use(PHONE);
+
+  test('two changes that both got no answer are both sent by Retry', async ({ mount, page }) => {
+    const { sent, answer } = await holdSaves(page);
+    await mount(<AppRoutes />, route());
+    await tracker(page).tap();
+    await firstChip(page).tap();
+    await answer(0, 'lost');
+    await answer(1, 'lost');
+    await expect(state(page)).toHaveText('Not saved');
+
+    await retryIn(page).tap();
+    await answer(2, 'saved');
+
+    await expect(state(page)).toHaveText('Saved');
+    expect(sent).toHaveLength(3);
+    expect(sent[2].chrome.tracker).toBe(!chrome.tracker);
+    expect(sent[2].layouts).not.toEqual(layouts);
+  });
+
+  test('the same key twice with no answer: Retry sends the newer value', async ({
+    mount,
+    page,
+  }) => {
+    const { sent, answer } = await holdSaves(page);
+    await mount(<AppRoutes />, route());
+    await tracker(page).tap();
+    await progress(page).tap();
+    await answer(0, 'lost');
+    await answer(1, 'lost');
+    await expect(state(page)).toHaveText('Not saved');
+
+    await retryIn(page).tap();
+    await answer(2, 'saved');
+
+    await expect(state(page)).toHaveText('Saved');
+    expect(sent[2].chrome).toEqual({
+      ...chrome,
+      tracker: !chrome.tracker,
+      progress: !chrome.progress,
+    });
+  });
+
+  test('a change with no answer stays unsaved when the next one saves', async ({ mount, page }) => {
+    const { sent, answer } = await holdSaves(page);
+    await mount(<AppRoutes />, route());
+    await tracker(page).tap();
+    await firstChip(page).tap();
+    await answer(0, 'lost');
+    await answer(1, 'saved');
+
+    await expect(bar(page)).toContainText('Could not save.');
+    await expect(state(page)).toHaveText('Not saved');
+    await expect(tracker(page)).toBeChecked({ checked: !chrome.tracker });
+    // Built before the failure, so without the tick.
+    expect(sent[1].chrome).toEqual(chrome);
+
+    await retryIn(page).tap();
+    await answer(2, 'saved');
+
+    await expect(state(page)).toHaveText('Saved');
+    expect(sent[2].chrome.tracker).toBe(!chrome.tracker);
+    expect(sent[2].layouts).toEqual(sent[1].layouts);
+  });
+
+  test('an old value is not sent again once a newer one is saved', async ({ mount, page }) => {
+    const { sent, answer } = await holdSaves(page);
+    await mount(<AppRoutes />, route());
+    await tracker(page).tap();
+    await tracker(page).tap();
+    await answer(0, 'lost');
+    await answer(1, 'saved');
+
+    await expect(state(page)).toHaveText('Saved');
+    await expect(bar(page)).toHaveCount(0);
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await expect(tracker(page)).toBeChecked({ checked: chrome.tracker });
+    expect(sent).toHaveLength(2);
+    expect(sent[1].chrome).toEqual(chrome);
+  });
+
+  // The tick gets no answer while a name waits behind it, which the server then refuses.
+  async function lostTickThenRefusedName(mount: Mount, page: Page) {
+    const saves = await holdSaves(page);
+    await mount(<AppRoutes />, route());
+    await tracker(page).tap();
+    const name = page.getByLabel('Name', { exact: true });
+    await name.fill('Refused name');
+    await name.blur();
+    await saves.answer(0, 'lost');
+    await saves.answer(1, 'refused');
+    await expect.poll(() => saves.sent.length).toBe(3);
+    expect(saves.sent[2].chrome.tracker).toBe(!chrome.tracker);
+    expect(saves.sent[2].label).toBe(label);
+    return saves;
+  }
+
+  test('a tick is sent again on its own when the name behind it is refused', async ({
+    mount,
+    page,
+  }) => {
+    const { sent, answer } = await lostTickThenRefusedName(mount, page);
+    await answer(2, 'saved');
+
+    await expect(state(page)).toHaveText('Not saved');
+    await expect(page.getByTestId(TEMPLATES_TEST_IDS.editorSaveError)).toContainText('Refused');
+    await expect(tracker(page)).toBeChecked({ checked: !chrome.tracker });
+    await settle(page);
+    expect(sent).toHaveLength(3);
+  });
+
+  test('a tick that is refused on its own too is dropped, once', async ({ mount, page }) => {
+    const { sent, answer } = await lostTickThenRefusedName(mount, page);
+    await answer(2, 'refused');
+
+    await expect(tracker(page)).toBeChecked({ checked: chrome.tracker });
+    await expect(page.getByTestId(TEMPLATES_TEST_IDS.editorSaveError)).toContainText('Refused');
+    await settle(page);
+    expect(sent).toHaveLength(3);
+  });
+
+  test('a tick sent again that gets no answer is kept for Retry', async ({ mount, page }) => {
+    const { sent, answer } = await lostTickThenRefusedName(mount, page);
+    await answer(2, 'lost');
+
+    await expect(bar(page)).toContainText('Could not save.');
+    await expect(tracker(page)).toBeChecked({ checked: !chrome.tracker });
+
+    await retryIn(page).tap();
+    await answer(3, 'saved');
+
+    await expect(bar(page)).toHaveCount(0);
+    await expect(tracker(page)).toBeChecked({ checked: !chrome.tracker });
+    expect(sent[3].chrome.tracker).toBe(!chrome.tracker);
+    expect(sent[3].label).toBe(label);
+  });
+
+  test('a Retry that fails again shows it is saving, then says it failed again', async ({
+    mount,
+    page,
+  }) => {
+    const { sent, answer } = await holdSaves(page);
+    await mount(<AppRoutes />, route());
+    await tracker(page).tap();
+    await answer(0, 'lost');
+    const retry = retryIn(page);
+    await retry.focus();
+
+    await page.keyboard.press('Enter');
+
+    await expect(bar(page)).toContainText('Trying again…');
+    await expect(retry).toBeEnabled();
+    await expect(retry).toBeFocused();
+    await answer(1, 'lost');
+    await expect(bar(page)).toContainText('Could not save.');
+    await expect(retry).toBeFocused();
+    expect(sent).toHaveLength(2);
+    expect(sent[1].chrome.tracker).toBe(!chrome.tracker);
+  });
+
+  test('typed text is announced once, by the header', async ({ mount, page }) => {
+    const requests = await stub(page);
+    await mount(<AppRoutes />, route());
+    await page.getByLabel('Name', { exact: true }).fill('Half a name');
+
+    await expect(state(page)).toHaveText('Not saved yet');
+    await expect(bar(page)).toHaveAttribute('aria-live', 'off');
+    expect(savesOf(requests)).toHaveLength(0);
+  });
+});
+
+test('TemplateEditor_WhenARetryFailsAgain_ShouldAnnounceItAgain', async ({ mount, page }) => {
+  const { sent, answer } = await holdSaves(page);
+  await mount(<AppRoutes />, route());
+  await tracker(page).click();
+  await answer(0, 'lost');
+  const alert = page.getByTestId(TEMPLATES_TEST_IDS.editorSaveError);
+  const said = await alert.locator('p').elementHandle();
+
+  await alert.getByRole('button', { name: 'Retry' }).click();
+  await answer(1, 'lost');
+
+  // A new node inside the alert is what is read out.
+  await expect.poll(() => said!.evaluate((node) => node.isConnected)).toBe(false);
+  await expect(alert).toContainText('Could not save.');
+  expect(sent).toHaveLength(2);
+  expect(sent[1].chrome.tracker).toBe(!chrome.tracker);
 });
