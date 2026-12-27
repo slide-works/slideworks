@@ -12,12 +12,13 @@ import { SLIDE_DIALOG_TEST_IDS as IDS } from './testIds';
 import { useFitWidth } from './useFitWidth';
 
 const SLIDE_WIDTH = 1920;
-// On a sideways phone the slide is limited by the height left under the title row, so all of it shows at 16:9. The rem
-// is the dialog's margin, that row and the padding above the slide; a live talk adds its line to the row.
+// On a sideways phone the slide is limited by the height left between the title row and Previous and Next, so all of it
+// shows at 16:9 with both buttons under it. The rem is the dialog's margin, that row, the buttons and the space around
+// the slide, closed up there; a live talk adds its line to the row.
 const SHORT_SCREEN =
-  '[@media(pointer:coarse)_and_(max-height:500px)]:max-w-[calc((100dvh-8.5rem)*16/9)]';
+  '[@media(pointer:coarse)_and_(max-height:500px)]:max-w-[calc((100dvh-9.5rem)*16/9)]';
 const SHORT_SCREEN_LIVE =
-  '[@media(pointer:coarse)_and_(max-height:500px)]:max-w-[calc((100dvh-10.25rem)*16/9)]';
+  '[@media(pointer:coarse)_and_(max-height:500px)]:max-w-[calc((100dvh-11rem)*16/9)]';
 // From sm up the dialog is pinned to the window, 2rem above and below (1rem on a sideways phone), so its size never
 // depends on the slide. Under sm it is the whole screen.
 const FRAME =
@@ -130,7 +131,7 @@ export function SlideDialog({
         widthClassName={FRAME}
         onClose={onClose}
       >
-        <div className="sticky top-0 z-20 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-edge bg-panel px-4 py-3">
+        <div className="sticky top-0 z-20 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-edge bg-panel px-4 py-3 [@media(pointer:coarse)_and_(max-height:500px)]:gap-y-1 [@media(pointer:coarse)_and_(max-height:500px)]:py-1.5">
           <div className="flex min-w-0 flex-1 items-center gap-3 max-sm:basis-full">
             <h3
               id="slide-dialog-title"
@@ -172,7 +173,7 @@ export function SlideDialog({
             </p>
           )}
         </div>
-        <div className="flex flex-col gap-3 p-4 sm:min-h-[29rem] sm:flex-1 sm:[container-type:size]">
+        <div className="flex flex-col gap-3 p-4 sm:min-h-[29rem] sm:flex-1 sm:[container-type:size] [@media(pointer:coarse)_and_(max-height:500px)]:gap-2 [@media(pointer:coarse)_and_(max-height:500px)]:py-2">
           <div
             data-testid={IDS.slide}
             className={`mx-auto w-full touch-pan-y ${view.join.live ? SHORT_SCREEN_LIVE : SHORT_SCREEN}`}

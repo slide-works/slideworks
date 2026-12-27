@@ -83,7 +83,7 @@ test.describe('sideways phone', () => {
   test.use(SIDEWAYS);
 
   for (const live of [false, true]) {
-    test(`SlideDialog_OnASidewaysPhone_ShouldShowTheWholeSlide${live ? ' while a talk is live' : ''}`, async ({
+    test(`SlideDialog_OnASidewaysPhone_ShouldShowTheWholeSlideAndItsButtons${live ? ' while a talk is live' : ''}`, async ({
       mount,
       page,
     }) => {
@@ -94,6 +94,10 @@ test.describe('sideways phone', () => {
       await fontsLoaded(page);
 
       await expect(page.getByTestId(IDS.slide)).toBeInViewport({ ratio: 1 });
+      for (const id of [IDS.previous, IDS.next]) {
+        await expect(page.getByTestId(id)).toBeInViewport({ ratio: 1 });
+        await expectTouchSize(page.getByTestId(id));
+      }
       const slide = await box(page, IDS.slide);
       const frame = await box(page, IDS.dialog);
       const header = await box(page, IDS.close);
