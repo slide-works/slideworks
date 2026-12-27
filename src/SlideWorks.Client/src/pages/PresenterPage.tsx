@@ -25,6 +25,7 @@ import { KeysDialog, TypedSlide, type KeyRow } from '../presentation/KeysHelp';
 import { Overview } from '../presentation/Overview';
 import { PhoneConnectDialog } from '../presentation/PhoneConnectDialog';
 import { NextPanel } from '../presentation/presenter/NextPanel';
+import { notesSlide } from '../presentation/notesPlace';
 import { NotesPanel } from '../presentation/presenter/NotesPanel';
 import { NowPanel } from '../presentation/presenter/NowPanel';
 import { PresenterGrid } from '../presentation/presenter/PresenterGrid';
@@ -295,6 +296,7 @@ function PresenterWindow() {
                   tablet={tablet !== null}
                   notes={view.slides[state.slide - 1]?.notes ?? null}
                   size={notesSize}
+                  place={notesSlide(view, state.slide)}
                   onSmaller={() => changeNotesSize(-NOTES_SIZE.step)}
                   onLarger={() => changeNotesSize(NOTES_SIZE.step)}
                 />

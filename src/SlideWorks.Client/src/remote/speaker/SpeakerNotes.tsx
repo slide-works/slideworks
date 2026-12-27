@@ -1,5 +1,6 @@
 import type { PresenterView } from '../../api/types';
 import { NotesText } from '../../presentation/NotesText';
+import { notesSlide, useNotesPlace } from '../../presentation/notesPlace';
 
 type Props = { view: PresenterView; slide: number; step: number; lastKnown: boolean };
 
@@ -8,8 +9,10 @@ type Props = { view: PresenterView; slide: number; step: number; lastKnown: bool
 export function SpeakerNotes({ view, slide, step, lastKnown }: Props) {
   const shown = view.slides[slide - 1];
   const steps = shown?.steps ?? 0;
+  const box = useNotesPlace<HTMLElement>(notesSlide(view, slide), shown?.notes);
   return (
     <section
+      ref={box}
       data-testid="speaker-notes"
       data-slide={slide}
       aria-label={`Notes for slide ${slide}`}

@@ -1,4 +1,5 @@
 import { NotesText } from '../NotesText';
+import { useNotesPlace, type NotesSlide } from '../notesPlace';
 
 type Props = {
   notes: string | null;
@@ -8,10 +9,13 @@ type Props = {
   onLarger(): void;
   // On a tablet the notes fill the room left for them, however little, and scroll inside their own box.
   tablet?: boolean;
+  // Which slide's notes these are, so that the place in them can be kept.
+  place?: NotesSlide;
 };
 
 // The current slide's speaker notes, with A− and A+ to change their size.
-export function NotesPanel({ notes, size, onSmaller, onLarger, tablet = false }: Props) {
+export function NotesPanel({ notes, size, onSmaller, onLarger, tablet = false, place }: Props) {
+  const box = useNotesPlace<HTMLDivElement>(place, notes, size);
   return (
     <section
       data-testid="presenter-notes"
@@ -42,6 +46,7 @@ export function NotesPanel({ notes, size, onSmaller, onLarger, tablet = false }:
         </button>
       </h2>
       <div
+        ref={box}
         data-testid="presenter-notes-body"
         className={`grid ${tablet ? 'min-h-0 basis-0' : 'max-h-[50vh] min-h-36'} grow grid-cols-1 content-start gap-2 overflow-auto wrap-anywhere rounded-lg border border-[#1f2937] bg-[#111827] px-4 py-3 leading-normal`}
         style={{ fontSize: `${size}px` }}
