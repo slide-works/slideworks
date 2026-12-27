@@ -245,15 +245,19 @@ public class QuizViews(
         if (language is not null)
         {
             var settings = await translations.ForDeckAsync(quiz.Slide.DeckId);
-            var slide = closed is null ? quiz.Slide : AsClosed(quiz.Slide, number, asked.Kind, closed);
-            var merged = QuizContent.Of((await languages.MergeAsync(slide, language, settings)).Slots.GetRawText()).Questions[number - 1];
+            if (closed is not null)
+            {
+                PutAsRan(quiz.Slide, number, asked.Kind, closed);
+            }
+            var merged = QuizContent.Of((await languages.MergeAsync(quiz.Slide, language, settings)).Slots.GetRawText()).Questions[number - 1];
             (question, options) = (merged.Question, merged.Options);
         }
         return (question, at.Phase is QuizPhase.Open or QuizPhase.Closed or QuizPhase.Shown ? options : []);
     }
 
-    // The slide with the question as the closed round ran it, so a translation shows only while it still matches.
-    private static Slide AsClosed(Slide slide, int number, QuizQuestionKind kind, PollFinal final)
+    // Puts the question as the closed round ran it on the slide, so a translation shows only while it still matches. The
+    // slide is this call's own untracked row, so nothing is saved.
+    private static void PutAsRan(Slide slide, int number, QuizQuestionKind kind, PollFinal final)
     {
         var slots = JsonNode.Parse(slide.SlotsJson)!.AsObject();
         var question = slots[QUESTIONS]![number - 1]!.AsObject();
@@ -262,7 +266,7 @@ public class QuizViews(
         {
             question[OPTIONS] = new JsonArray([.. final.Options.Select(option => (JsonNode?)JsonValue.Create(option))]);
         }
-        return new Slide { DeckId = slide.DeckId, Layout = slide.Layout, SlotsJson = slots.ToJsonString(), TranslationsJson = slide.TranslationsJson };
+        slide.SlotsJson = slots.ToJsonString();
     }
 
     private async Task<Guid?> LiveSessionAsync(string deckId)
