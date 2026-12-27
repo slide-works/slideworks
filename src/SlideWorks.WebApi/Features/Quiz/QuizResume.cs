@@ -14,11 +14,19 @@ public class QuizResume(AppDbContext db, IQuizSlides quizzes) : IQuizResume
         {
             return null;
         }
-        // An ended session's runs are left behind with it, so a deck that isn't live has none.
-        return await db.QuizRuns.AsNoTracking()
-            .Where(r => r.SlideId == quiz.Slide.Id && db.AudienceSessions.Any(s => s.Id == r.SessionId && s.DeckId == deckId && s.EndedAt == null))
+        var session = await db.AudienceSessions.AsNoTracking()
+            .Where(s => s.DeckId == deckId && s.EndedAt == null)
+            .Select(s => (Guid?)s.Id)
+            .SingleOrDefaultAsync();
+        if (session == null)
+        {
+            return null;
+        }
+        var step = await db.QuizRuns.AsNoTracking()
+            .Where(r => r.SlideId == quiz.Slide.Id && r.SessionId == session)
             .OrderByDescending(r => r.Number)
             .Select(r => (int?)r.Step)
             .FirstOrDefaultAsync();
+        return step ?? 0;
     }
 }

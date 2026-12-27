@@ -45,4 +45,6 @@ public sealed class ReplacingPresentations(Presentations inner) : IPresentations
     public Task<PresentationState?> GetAsync(string deckId) => inner.GetAsync(deckId);
 
     public Task<PresentationState> StartAsync(string deckId) => inner.StartAsync(deckId);
+
+    public Task ToQuizStartAsync(string deckId) => inner.ToQuizStartAsync(deckId);
 }

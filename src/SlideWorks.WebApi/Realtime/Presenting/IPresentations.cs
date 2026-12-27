@@ -62,4 +62,8 @@ public interface IPresentations
     // P10: the existing state, or a new epoch at slide 1, step 0, timer notStarted, with no connections. Idempotent. No
     // access check: the caller checks IDeckAccess.CanPresentAsync first.
     Task<PresentationState> StartAsync(string deckId);
+
+    // Go live, before the session exists: a presentation that is on a quiz slide goes to that slide's step 0, as any other
+    // change does. Otherwise, and for a deck without a presentation, it does nothing.
+    Task ToQuizStartAsync(string deckId);
 }

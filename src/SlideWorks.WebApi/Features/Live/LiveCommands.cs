@@ -36,7 +36,7 @@ public class LiveCommands(
     IJoinUrls joinUrls,
     IPolls polls,
     IQuizRounds quizRounds,
-    QuizArrivalObserver quizArrival,
+    QuizArrivals quizArrivals,
     IQaRounds qaRounds,
     IReactions reactions,
     OpenResponseControls openResponses,
@@ -58,6 +58,11 @@ public class LiveCommands(
         // row is written, so a failure here leaves no open session behind.
         await presentations.StartAsync(deckId);
         var open = await OpenSessionAsync(deckId);
+        if (open == null)
+        {
+            // A talk that starts, or starts again, with a quiz on screen starts it at its start screen, before its run is made.
+            await presentations.ToQuizStartAsync(deckId);
+        }
         var (sessionId, opened) = open == null ? await OpenAsync(deckId) : (open.Value, false);
         if (opened)
         {
@@ -67,7 +72,7 @@ public class LiveCommands(
             await relay.StartedAsync(deckId);
             await roster.OpenedAsync(deckId, sessionId.ToString());
             // A presentation already on a quiz changed before there was a session, and nothing will say so again.
-            await quizArrival.ArriveAsync(deckId);
+            await quizArrivals.ArriveAsync(deckId);
             readingIn.Changed(deckId);
             await activity.RecordAsync(deckId, ActivityEntry.By(actor, tool: null, "went live"));
             await events.PublishAsync(new LiveChanged(deckId));

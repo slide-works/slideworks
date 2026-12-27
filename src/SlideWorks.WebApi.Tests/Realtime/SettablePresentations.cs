@@ -128,4 +128,7 @@ public sealed class SettablePresentations : IPresentations
     public Task<PresentationControl> TakeControlAsync(string deckId, string connectionId, string? name) => throw new NotSupportedException();
 
     public Task TalkLengthChangedAsync(string deckId, int? minutes) => throw new NotSupportedException();
+
+    // It knows no slide's layout: a test sets the position it wants.
+    public Task ToQuizStartAsync(string deckId) => Task.CompletedTask;
 }

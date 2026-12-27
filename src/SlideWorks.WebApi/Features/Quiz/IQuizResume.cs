@@ -5,8 +5,8 @@ namespace SlideWorks.WebApi.Features.Quiz;
 public interface IQuizResume
 {
     // The Step of the current run of the quiz on that slide in the live session, as stored (the caller keeps it within the
-    // slide's steps). Null when the deck isn't live, the slide isn't a quiz (IQuizSlides.FindAsync is null) or it has no run
-    // yet. It only reads and takes no lock. It refuses nothing; a failed read throws, and the caller logs it and uses the
+    // slide's steps), and 0, the start screen, while the session has no run of it. Null when the deck isn't live or the slide
+    // isn't a quiz (IQuizSlides.FindAsync is null). It only reads and takes no lock. It refuses nothing; a failed read throws, and the caller logs it and uses the
     // step it was sent.
     Task<int?> StepAsync(string deckId, int slide);
 }

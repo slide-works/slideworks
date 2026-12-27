@@ -43,4 +43,6 @@ public sealed class TalkLengthCalls : IPresentations
     public Task<PresentationState?> GetAsync(string deckId) => throw new NotSupportedException();
 
     public Task<PresentationState> StartAsync(string deckId) => throw new NotSupportedException();
+
+    public Task ToQuizStartAsync(string deckId) => throw new NotSupportedException();
 }

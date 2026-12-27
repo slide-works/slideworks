@@ -9,6 +9,7 @@ using SlideWorks.WebApi.Tests.Decks;
 using SlideWorks.WebApi.Tests.Mcp;
 using SlideWorks.WebApi.Tests.Presenting;
 using SlideWorks.WebApi.Tests.Support;
+using SlideWorks.WebApi.Tests.Support.Storage;
 using SlideWorks.WebApi.Tests.Support.Timing;
 
 namespace SlideWorks.WebApi.Tests.Quiz;
@@ -78,14 +79,124 @@ public class QuizResumeTests : ApiTestFixture
     }
 
     [Test]
-    public async Task Update_WhenTheQuizHasNoRunYet_ShouldUseTheSentStep()
+    public async Task Update_WhenTheQuizHasNoRunYet_ShouldLandOnItsStartScreen()
     {
         var (deck, presenter) = await LiveQuizAsync();
 
-        var entered = await MoveAsync(presenter, deck, QUIZ, 2);
+        // ← from the slide after sends the last step, the winners.
+        await MoveAsync(presenter, deck, AFTER, 0);
+        var back = await MoveAsync(presenter, deck, QUIZ, LAST_STEP);
+        var run = await RunStepAsync(deck);
 
-        entered.ShouldBe((QUIZ, 2));
-        _reads.Of(deck).ShouldBe(1);
+        back.ShouldBe((QUIZ, 0));
+        run.ShouldBe(0);
+    }
+
+    [TestCase(1, 0)]
+    [TestCase(3, 4)]
+    public async Task Update_WhenJumpingOntoAQuizWithNoRun_ShouldLandOnItsStartScreen(int from, int sent)
+    {
+        var (deck, presenter) = await LiveQuizAsync();
+        await MoveAsync(presenter, deck, from, 0);
+
+        var entered = await MoveAsync(presenter, deck, QUIZ, sent);
+
+        entered.ShouldBe((QUIZ, 0));
+    }
+
+    [Test]
+    public async Task GoLive_WhenTheQuizIsAlreadyOnScreen_ShouldStartItAtItsStartScreen()
+    {
+        var (deck, presenter) = await LiveQuizAsync();
+        (await Client.DeleteAsync($"/api/decks/{deck}/live")).EnsureSuccessStatusCode();
+        await MoveAsync(presenter, deck, QUIZ, 4);
+
+        (await Client.PostAsync($"/api/decks/{deck}/live", null)).EnsureSuccessStatusCode();
+
+        (await PositionAsync(deck)).ShouldBe((QUIZ, 0));
+        (await DbAsync(db => db.QuizRuns.CountAsync(r => r.Step == 0 && db.AudienceSessions.Any(s => s.Id == r.SessionId && s.DeckId == deck && s.EndedAt == null)))).ShouldBe(1);
+    }
+
+    [Test]
+    public async Task GoLive_WhenGoingLiveAgainOnTheWinners_ShouldStartAtTheStartScreen()
+    {
+        var (deck, presenter) = await LiveQuizAsync();
+        await MoveAsync(presenter, deck, QUIZ, 0);
+        await MoveAsync(presenter, deck, QUIZ, LAST_STEP);
+        (await Client.DeleteAsync($"/api/decks/{deck}/live")).EnsureSuccessStatusCode();
+
+        (await Client.PostAsync($"/api/decks/{deck}/live", null)).EnsureSuccessStatusCode();
+        var position = await PositionAsync(deck);
+        // A repeat Go live on a live deck moves nothing.
+        await MoveAsync(presenter, deck, QUIZ, 4);
+        (await Client.PostAsync($"/api/decks/{deck}/live", null)).EnsureSuccessStatusCode();
+
+        position.ShouldBe((QUIZ, 0));
+        (await PositionAsync(deck)).ShouldBe((QUIZ, 4));
+    }
+
+    [Test]
+    public async Task Update_WhenTheQuizIsTheLastSlide_ShouldLandOnItsStep()
+    {
+        var (deck, presenter) = await LiveQuizAsync(quiz: false);
+        await MakeQuizAsync(deck, AFTER);
+        await MoveAsync(presenter, deck, AFTER, 0);
+        await MoveAsync(presenter, deck, AFTER, 4);
+        await MoveAsync(presenter, deck, QUIZ, 0);
+
+        var forward = await MoveAsync(presenter, deck, AFTER, 0);
+        var on = await MoveAsync(presenter, deck, AFTER, 5);
+
+        forward.ShouldBe((AFTER, 4));
+        on.ShouldBe((AFTER, 5));
+    }
+
+    [Test]
+    public async Task Update_WhenTheReadTakesTooLong_ShouldUseTheSentStep()
+    {
+        var (deck, presenter) = await LiveQuizAsync();
+        await MoveAsync(presenter, deck, QUIZ, 0);
+        await MoveAsync(presenter, deck, QUIZ, 4);
+        await MoveAsync(presenter, deck, AFTER, 0);
+        var held = _reads.HoldNext();
+
+        var move = MoveAsync(presenter, deck, QUIZ, 1);
+        await held.EnteredAsync();
+        Clock.Advance(Presentations.RESUME_LIMIT);
+        var landed = await move;
+        held.Release();
+
+        landed.ShouldBe((QUIZ, 1));
+    }
+
+    // Two servers, one live store: the second knows the entry the first made, by the wall clock. Always on Postgres and Redis.
+    [Test]
+    public async Task Update_WhenTheSameMoveReachesAnotherServer_ShouldStayWhereTheQuizWasLeft()
+    {
+        await using var pods = await TwoInstances.StartAsync(Clock);
+        await using var agent = await McpTestClient.ConnectAsAsync(pods.A.Factory, SignedInAs);
+        using var owner = pods.A.ClientFor(SignedInAs);
+        var deck = await DeckSeed.CreateDeckAsync(agent);
+        await DeckSeed.AddQuoteAsync(agent, deck, "Small batches ship sooner");
+        await DeckSeed.AddQuoteAsync(agent, deck, "Review is a gift");
+        await DeckSeed.AddQuoteAsync(agent, deck, "Ship it");
+        await MakeQuizAsync(pods.A.Services, deck, QUIZ);
+        (await owner.PostAsync($"/api/decks/{deck}/live", null)).EnsureSuccessStatusCode();
+        await using var first = await PresentationStates.ConnectAsync(pods.A.Factory, SignedInAs);
+        await using var second = await PresentationStates.ConnectAsync(pods.B.Factory, SignedInAs);
+        await first.JoinAsync(deck, "k-1");
+        await second.JoinAsync(deck, "k-2");
+        await MoveAsync(first, deck, QUIZ, 0);
+        await MoveAsync(first, deck, QUIZ, 4);
+        await MoveAsync(first, deck, AFTER, 0);
+
+        await MoveAsync(first, deck, QUIZ, LAST_STEP);
+        var again = await MoveAsync(second, deck, QUIZ, LAST_STEP);
+        Clock.Advance(Presentations.SAME_ENTRY);
+        var later = await MoveAsync(second, deck, QUIZ, LAST_STEP);
+
+        again.ShouldBe((QUIZ, 4));
+        later.ShouldBe((QUIZ, LAST_STEP));
     }
 
     [Test]
@@ -135,6 +246,7 @@ public class QuizResumeTests : ApiTestFixture
     public async Task Update_WhenTheQuizWasEditedToFewerSteps_ShouldStayWithinThem()
     {
         var (deck, presenter) = await LiveQuizAsync();
+        await MoveAsync(presenter, deck, QUIZ, 0);
         await MoveAsync(presenter, deck, QUIZ, 6);
         await MoveAsync(presenter, deck, AFTER, 0);
         await DbAsync(db => db.Slides.Where(s => s.DeckId == deck && s.Position == QUIZ - 1)
@@ -150,6 +262,7 @@ public class QuizResumeTests : ApiTestFixture
     public async Task Update_WhenTheMoveThatEnteredTheQuizComesAgain_ShouldStayWhereItWasLeft()
     {
         var (deck, presenter) = await LiveQuizAsync();
+        await MoveAsync(presenter, deck, QUIZ, 0);
         await MoveAsync(presenter, deck, QUIZ, 4);
         await MoveAsync(presenter, deck, AFTER, 0);
         await MoveAsync(presenter, deck, QUIZ, LAST_STEP);
@@ -183,6 +296,7 @@ public class QuizResumeTests : ApiTestFixture
     {
         var (deck, presenter) = await LiveQuizAsync();
         var second = await ConnectAsync(deck, "k-2");
+        await MoveAsync(presenter, deck, QUIZ, 0);
         await MoveAsync(presenter, deck, QUIZ, 4);
         await MoveAsync(presenter, deck, AFTER, 0);
 
@@ -227,11 +341,15 @@ public class QuizResumeTests : ApiTestFixture
         return (deck, await ConnectAsync(deck, "k-1"));
     }
 
-    private async Task MakeQuizAsync(string deck)
+    private Task MakeQuizAsync(string deck, int slide = QUIZ) => MakeQuizAsync(Factory.Services, deck, slide);
+
+    private static async Task MakeQuizAsync(IServiceProvider services, string deck, int slide)
     {
-        var slideId = await DbAsync(db => db.Slides.Where(s => s.DeckId == deck && s.Position == QUIZ - 1).Select(s => s.Id).SingleAsync());
-        await new QuizRowSeed(Factory.Services).QuizAsync(slideId);
-        await DbAsync(db => db.Slides.Where(s => s.Id == slideId).ExecuteUpdateAsync(set => set.SetProperty(s => s.Steps, LAST_STEP)));
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var slideId = await db.Slides.Where(s => s.DeckId == deck && s.Position == slide - 1).Select(s => s.Id).SingleAsync();
+        await new QuizRowSeed(services).QuizAsync(slideId);
+        await db.Slides.Where(s => s.Id == slideId).ExecuteUpdateAsync(set => set.SetProperty(s => s.Steps, LAST_STEP));
     }
 
     private async Task<PresentationStates> ConnectAsync(string deck, string clientId)

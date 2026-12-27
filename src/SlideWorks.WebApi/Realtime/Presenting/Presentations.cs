@@ -59,6 +59,9 @@ public sealed class Presentations(
     // How long after a move entered a quiz slide the same move is taken as that press sent again (Live.Move).
     public static readonly TimeSpan SAME_ENTRY = TimeSpan.FromSeconds(1);
 
+    // How long a move onto a quiz waits to read where it was left.
+    public static readonly TimeSpan RESUME_LIMIT = TimeSpan.FromSeconds(1);
+
     // JoinAsync's refusal for a connection that closed while the join was in flight. Nobody receives it.
     public const string CONNECTION_CLOSED = "Connection closed";
 
@@ -169,8 +172,8 @@ public sealed class Presentations(
     }
 
     // Null unless the update moves from another slide onto a quiz slide. Read before the deck's lock, so a slow read holds
-    // nobody up. A quiz never refuses or fails a move: a failed read is logged and the move keeps its own step. A deck
-    // without a quiz slide reads nothing here.
+    // no other device up, and waited for RESUME_LIMIT at most. A quiz never refuses or fails a move: a read that fails or
+    // takes too long is logged and the move keeps its own step. A deck without a quiz slide reads nothing here.
     private async Task<QuizEntry?> QuizEntryAsync(string deckId, DeckFacts? facts, PresentationUpdate update)
     {
         if (facts == null)
@@ -185,8 +188,22 @@ public sealed class Presentations(
         }
         try
         {
-            using var scope = scopes.CreateScope();
-            return new QuizEntry(slide, await scope.ServiceProvider.GetRequiredService<IQuizResume>().StepAsync(deckId, slide));
+            // In its own task, which keeps its scope until the read ends, however long the move waited for it.
+            using var waiting = new CancellationTokenSource();
+            var limit = Task.Delay(RESUME_LIMIT, clock, waiting.Token);
+            var read = Task.Run(
+                async () =>
+                {
+                    await using var scope = scopes.CreateAsyncScope();
+                    return await scope.ServiceProvider.GetRequiredService<IQuizResume>().StepAsync(deckId, slide);
+                },
+                CancellationToken.None);
+            if (await Task.WhenAny(read, limit) != read)
+            {
+                throw new TimeoutException($"Reading where the quiz was left took longer than {RESUME_LIMIT}.");
+            }
+            await waiting.CancelAsync();
+            return new QuizEntry(slide, await read);
         }
         catch (Exception e)
         {
@@ -427,6 +444,33 @@ public sealed class Presentations(
             await NotifyAsync(accepted);
         }
         return state;
+    }
+
+    public async Task ToQuizStartAsync(string deckId)
+    {
+        var facts = await DeckFactsAsync(deckId);
+        if (facts == null || !facts.Layouts.Contains(QuizContent.LAYOUT))
+        {
+            return;
+        }
+        var accepted = new List<PresentationState>();
+        try
+        {
+            await using (await LockAsync(deckId))
+            {
+                var now = Now();
+                var live = await CurrentAsync(deckId, now, accepted);
+                if (live != null && live.Stored.Step != 0 && facts.Layouts.ElementAtOrDefault(live.Stored.Slide - 1) == QuizContent.LAYOUT)
+                {
+                    live.ToStepZero();
+                    await AcceptAsync(live, now, accepted);
+                }
+            }
+        }
+        finally
+        {
+            await NotifyAsync(accepted);
+        }
     }
 
     // "started just now" under a minute, then whole minutes, then hours and minutes.

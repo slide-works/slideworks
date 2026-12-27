@@ -137,7 +137,9 @@ internal sealed class Live(TimeProvider clock, string podId, string deckId, Stor
     // Entering a quiz slide lands on the step the quiz was left at, not the sent one (C7). Every client works out its next
     // position from the last state it was sent, so a move sent twice before the answer came back (a double press, a held
     // key, a second device) must not then take the quiz from there to the step the first one asked for: that would start the
-    // quiz over, or show its winners.
+    // quiz over, or show its winners. The price: for SAME_ENTRY a meant move that happens to send the same position (← back
+    // to the step the first move asked for, when the quiz landed next to it) does nothing, and pressing again works. On
+    // another pod the time is by the wall clock, so clock skew can lengthen or shorten it.
     public void Move(PresentationUpdate update, IReadOnlyList<int> steps, Instant now, QuizEntry? entry = null)
     {
         var (slide, step) = Clamp(update.Slide, update.Step, steps);
@@ -170,6 +172,13 @@ internal sealed class Live(TimeProvider clock, string podId, string deckId, Stor
         (Stored.Slide, Stored.Step) = (slide, step);
         Stored.Black = update.Black;
         Stored.SkipDeepDives = update.SkipDeepDives;
+    }
+
+    // Back to the current slide's first step, for a talk starting again on a quiz. It starts no timer.
+    public void ToStepZero()
+    {
+        Stored.Step = 0;
+        Stored.Entered = null;
     }
 
     // pause stops a running timer; resume starts a paused or not-started one; reset goes back to 0 and notStarted.
