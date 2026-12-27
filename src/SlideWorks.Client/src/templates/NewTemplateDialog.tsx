@@ -56,7 +56,7 @@ export function NewTemplateDialog({ builtIn, initialBuiltIn, onClose }: NewTempl
       widthClassName="max-w-lg"
       onClose={onClose}
     >
-      <form className="grid" onSubmit={create}>
+      <form className="grid grid-cols-1 wrap-anywhere" onSubmit={create}>
         <header className="grid gap-0.5 border-b border-edge px-5 py-3">
           <h2 id={titleId} className="text-base font-bold text-ink">
             New template
@@ -120,7 +120,7 @@ export function NewTemplateDialog({ builtIn, initialBuiltIn, onClose }: NewTempl
             </p>
           )}
           {/* The two buttons wrap together, never one alone. */}
-          <span className="flex gap-2">
+          <span className="flex flex-wrap justify-end gap-2">
             <button type="button" className="btn-ghost" onClick={onClose}>
               Cancel
             </button>

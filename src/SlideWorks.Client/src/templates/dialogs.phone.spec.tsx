@@ -129,3 +129,24 @@ for (const [size, phone] of SIZES) {
     });
   });
 }
+
+for (const [size, phone] of SIZES) {
+  test.describe(`${size} at 200% text, the new template dialog`, () => {
+    test.use(phone);
+
+    test(`NewTemplate_WhenTheTextIsTwiceAsLarge_ShouldNotScrollSideways ${size}`, async ({
+      mount,
+      page,
+    }) => {
+      await mount(<NewTemplateDialog builtIn={templates.builtIn} onClose={() => {}} />, route);
+      await page.addStyleTag({ content: 'html { font-size: 200% }' });
+      const dialog = page.getByTestId(TEMPLATES_TEST_IDS.newDialog);
+      await fontsLoaded(page);
+
+      await expectButtons(dialog, [
+        dialog.getByTestId(TEMPLATES_TEST_IDS.newCreate),
+        dialog.getByRole('button', { name: 'Cancel' }),
+      ]);
+    });
+  });
+}
