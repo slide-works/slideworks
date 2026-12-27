@@ -14,9 +14,10 @@ import { TEMPLATES_TEST_IDS, editorTabButtonTestId } from '../testIds';
 import type { EditorTab, TemplateChecklistRow, TemplateManifest, TemplateStatus } from '../types';
 import { useTemplateDraft, type ChangeOutcome } from '../useTemplateDraft';
 import { DiscardDraftDialog } from './DiscardDraftDialog';
+import { EditorColumns } from './EditorColumns';
 import { EditorPreview } from './EditorPreview';
 import { PublishChecklist } from './PublishChecklist';
-import { EDITOR_TABS, TAB_PARAM, tabOf, type EditorTabProps } from './tabProps';
+import { EDITOR_TABS, TAB_PARAM, panelId, tabOf, type EditorTabProps } from './tabProps';
 import { BasicsTab } from './tabs/BasicsTab';
 import { FontsTab } from './tabs/FontsTab';
 import { LayoutsTab } from './tabs/LayoutsTab';
@@ -66,7 +67,6 @@ const DOT: Record<CheckState, { tone: string; words: string | undefined }> = {
   todo: { tone: 'bg-warn', words: 'Something here is left to do' },
 };
 
-const panelId = (tab: EditorTab) => `template-editor-panel-${tab}`;
 const tabId = (tab: EditorTab) => `template-editor-tab-${tab}`;
 
 const STALE = 'Someone else changed this template. Reload to see their changes.';
@@ -342,74 +342,80 @@ function OpenEditor({ id }: { id: string }) {
         </div>
       )}
 
-      <div className="grid items-start gap-5 lg:grid-cols-[11rem_minmax(0,1fr)_minmax(0,1fr)]">
-        <div className="grid min-w-0 gap-2">
-          <div
-            role="tablist"
-            aria-label={`Sections of ${draft.name}`}
-            data-testid={TEMPLATES_TEST_IDS.editorTabs}
-            className="flex flex-wrap gap-1 lg:flex-col"
-          >
-            {TABS.map(({ tab, label }) => {
-              const state = tabState(draft.checklist, tab);
-              return (
-                <button
-                  key={tab}
-                  type="button"
-                  title={DOT[state].words}
-                  aria-describedby={state === 'pass' ? undefined : `${tabId(tab)}-state`}
-                  role="tab"
-                  id={tabId(tab)}
-                  aria-selected={tab === open}
-                  aria-controls={tab === open ? panelId(tab) : undefined}
-                  tabIndex={tab === open ? 0 : -1}
-                  onKeyDown={(event) => onTabKey(event, tab)}
-                  data-testid={editorTabButtonTestId(tab)}
-                  className={`flex items-center gap-2 rounded-md border px-3 py-1.5 text-left text-meta font-medium ${
-                    tab === open
-                      ? 'border-edge bg-panel font-semibold text-ink'
-                      : 'border-transparent text-ink-muted hover:text-ink'
-                  }`}
-                  onClick={() => show(tab)}
-                >
-                  {/* The dot says which tab has a check to fix; the title says it in words. */}
+      <EditorColumns
+        tabs={
+          <div className="grid min-w-0 gap-2">
+            <div
+              role="tablist"
+              aria-label={`Sections of ${draft.name}`}
+              data-testid={TEMPLATES_TEST_IDS.editorTabs}
+              className="flex flex-wrap gap-1 lg:flex-col"
+            >
+              {TABS.map(({ tab, label }) => {
+                const state = tabState(draft.checklist, tab);
+                return (
+                  <button
+                    key={tab}
+                    type="button"
+                    title={DOT[state].words}
+                    aria-describedby={state === 'pass' ? undefined : `${tabId(tab)}-state`}
+                    role="tab"
+                    id={tabId(tab)}
+                    aria-selected={tab === open}
+                    aria-controls={tab === open ? panelId(tab) : undefined}
+                    tabIndex={tab === open ? 0 : -1}
+                    onKeyDown={(event) => onTabKey(event, tab)}
+                    data-testid={editorTabButtonTestId(tab)}
+                    className={`flex items-center gap-2 rounded-md border px-3 py-1.5 text-left text-meta font-medium ${
+                      tab === open
+                        ? 'border-edge bg-panel font-semibold text-ink'
+                        : 'border-transparent text-ink-muted hover:text-ink'
+                    }`}
+                    onClick={() => show(tab)}
+                  >
+                    {/* The dot says which tab has a check to fix; the title says it in words. */}
+                    <span
+                      aria-hidden
+                      data-testid="template-editor-tab-dot"
+                      data-state={state}
+                      className={`size-2 shrink-0 rounded-full ${DOT[state].tone}`}
+                    />
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+            {/* What the dots' colours say, for screen readers, and for phones, which never show a title. */}
+            <p className="sr-only max-md:not-sr-only max-md:text-meta max-md:text-ink-muted">
+              {TABS.map(({ tab, label }) => {
+                const state = tabState(draft.checklist, tab);
+                return state === 'pass' ? null : (
                   <span
-                    aria-hidden
-                    data-testid="template-editor-tab-dot"
-                    data-state={state}
-                    className={`size-2 shrink-0 rounded-full ${DOT[state].tone}`}
-                  />
-                  {label}
-                </button>
-              );
-            })}
+                    key={tab}
+                    id={`${tabId(tab)}-state`}
+                    data-testid="template-editor-tab-words"
+                  >
+                    {label}: {state === 'fail' ? 'failed' : 'to do'}.{' '}
+                  </span>
+                );
+              })}
+            </p>
           </div>
-          {/* What the dots' colours say, for screen readers, and for phones, which never show a title. */}
-          <p className="sr-only max-md:not-sr-only max-md:text-meta max-md:text-ink-muted">
-            {TABS.map(({ tab, label }) => {
-              const state = tabState(draft.checklist, tab);
-              return state === 'pass' ? null : (
-                <span key={tab} id={`${tabId(tab)}-state`} data-testid="template-editor-tab-words">
-                  {label}: {state === 'fail' ? 'failed' : 'to do'}.{' '}
-                </span>
-              );
-            })}
-          </p>
-        </div>
-        <div
-          role="tabpanel"
-          id={panelId(open)}
-          aria-labelledby={tabId(open)}
-          tabIndex={0}
-          data-testid={TEMPLATES_TEST_IDS.editorPanel}
-        >
-          <Tab key={discards} {...props} hold={hold} dropRefusal={dropRefusal} />
-        </div>
-        <div className="grid gap-5">
-          <EditorPreview draft={preview} saved={draft} />
-          <PublishChecklist {...props} headerSlot={publishSlot} unsaved={unsaved} />
-        </div>
-      </div>
+        }
+        panel={
+          <div
+            role="tabpanel"
+            id={panelId(open)}
+            aria-labelledby={tabId(open)}
+            tabIndex={0}
+            data-testid={TEMPLATES_TEST_IDS.editorPanel}
+          >
+            <Tab key={discards} {...props} hold={hold} dropRefusal={dropRefusal} />
+          </div>
+        }
+        preview={<EditorPreview draft={preview} saved={draft} />}
+        checklist={<PublishChecklist {...props} headerSlot={publishSlot} unsaved={unsaved} />}
+      />
 
       {discarding && (
         <DiscardDraftDialog

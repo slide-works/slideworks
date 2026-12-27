@@ -16,6 +16,9 @@ export type EditorTabProps = {
   hold?(held: boolean): void;
   // A refusal came for a value the box no longer holds: the frame's alert about it goes.
   dropRefusal?(): void;
+  // A tab calls it with true while a text box holds something that differs from the saved value and has not been sent,
+  // and with false once it no longer does.
+  typing?(typing: boolean): void;
 };
 
 // Whether the box has moved on from the text that was sent, so that its refusal marks nothing.
@@ -34,6 +37,9 @@ export function useHold(hold: EditorTabProps['hold'], held: boolean) {
 // The open tab is the `tab` search parameter of /templates/:id/edit.
 export const TAB_PARAM = 'tab';
 export const DEFAULT_TAB: EditorTab = 'basics';
+
+// The id of a tab's panel.
+export const panelId = (tab: EditorTab) => `template-editor-panel-${tab}`;
 
 export const EDITOR_TABS: readonly { tab: EditorTab; label: string }[] = [
   { tab: 'basics', label: 'Basics' },
