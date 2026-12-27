@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Threading.Channels;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -9,8 +10,10 @@ using SlideWorks.WebApi.Features.Polls;
 using SlideWorks.WebApi.Features.Polls.Contracts;
 using SlideWorks.WebApi.Features.Quiz;
 using SlideWorks.WebApi.Features.Quiz.Data;
+using SlideWorks.WebApi.Realtime;
 using SlideWorks.WebApi.Tests.Realtime;
 using SlideWorks.WebApi.Tests.Support;
+using SlideWorks.WebApi.Tests.Support.ApiOnly;
 
 namespace SlideWorks.WebApi.Tests.Quiz;
 
@@ -20,6 +23,8 @@ namespace SlideWorks.WebApi.Tests.Quiz;
 [CancelAfter(120000)]
 public class QuizPublishTests : PollTestFixture
 {
+    private readonly SqlCommandCounter _commands = new();
+
     private FakeQuizBoards Boards => Factory.Services.GetRequiredService<FakeQuizBoards>();
 
     // The running of the quiz is faked too: this class writes the rows itself, so a move must change none.
@@ -27,6 +32,7 @@ public class QuizPublishTests : PollTestFixture
     {
         FakeQuizBoards.AddTo(services);
         FakeQuizRounds.AddTo(services);
+        _commands.AddTo(services);
     }
 
     [Test]
@@ -106,6 +112,232 @@ public class QuizPublishTests : PollTestFixture
         winners.GetProperty("revealed").GetInt32().ShouldBe(1);
         winners.GetProperty("podium").GetProperty("rows").GetArrayLength().ShouldBe(3);
         winners.GetProperty("podium").GetProperty("sharedFirst").GetInt32().ShouldBe(1);
+    }
+
+    [Test]
+    public async Task Control_WhenScoringByAccuracy_ShouldMatchItsSample()
+    {
+        var quiz = await LiveQuiz.CreateAsync(Factory.Services, await SeedPollAsync());
+        await quiz.ScoringAsync(QuizScoringMode.Accuracy);
+        var players = await NamedAsync(quiz, "Ploy", "Noor");
+        Boards.Set(quiz.Run.Id, [new(players[0], 1000, 1, 2000, 1, 0, 1000), new(players[1], 1000, 1, 2600, 2, 0, 1000)]);
+        await using var presenter = await WatchAsync(quiz);
+        await using var guest = await JoinedGuestAsync(quiz);
+
+        var start = await SentAsync(quiz, presenter, guest, "startAccuracy", step: 0);
+        var round = await quiz.Seed.OpenAsync(quiz.Run, 1);
+        var open = await SentAsync(quiz, presenter, guest, "openAccuracy", step: 1);
+        await quiz.Seed.CloseAsync(round.Id, shown: true);
+        var board = await SentAsync(quiz, presenter, guest, "boardAccuracy", step: 2);
+        var winners = await SentAsync(quiz, presenter, guest, "winnersDoneAccuracy", step: LiveQuiz.STEPS);
+
+        foreach (var view in new[] { start, open, board, winners })
+        {
+            view.GetProperty("quiz").GetProperty("scoring").GetString().ShouldBe("accuracy");
+        }
+        board.GetProperty("quiz").GetProperty("board").GetProperty("rows").GetArrayLength().ShouldBe(2);
+        winners.GetProperty("quiz").GetProperty("revealed").GetInt32().ShouldBe(3);
+    }
+
+    [Test]
+    public async Task Control_WhenTheStandingsAreUnusual_ShouldMatchItsSample()
+    {
+        var quiz = await LiveQuiz.CreateAsync(Factory.Services, await SeedPollAsync());
+        await using var presenter = await WatchAsync(quiz);
+        await using var guest = await JoinedGuestAsync(quiz);
+
+        var nobodyNamed = (await SentAsync(quiz, presenter, guest, "startNobodyNamed", step: 0)).GetProperty("quiz");
+        var players = await NamedAsync(quiz, "Ploy", "Noor", "Aiko", "Marcus", "Dev");
+        Boards.Set(quiz.Run.Id, [.. players.Select(p => new QuizStanding(p, 0, 0, 0, 1, 0, 0))]);
+        var nobodyScored = (await SentAsync(quiz, presenter, guest, "winnersNobodyScored", step: LiveQuiz.STEPS)).GetProperty("quiz");
+        Boards.Set(quiz.Run.Id,
+        [
+            new(players[0], 900, 1, 2000, 1, 0, 900),
+            new(players[1], 900, 1, 2000, 1, 0, 900),
+            new(players[2], 500, 1, 9000, 3, 0, 500),
+        ]);
+        var sharedFirst = (await SentAsync(quiz, presenter, guest, "winnersSharedFirst", step: LiveQuiz.STEPS)).GetProperty("quiz");
+        Boards.Set(quiz.Run.Id,
+        [
+            new(players[0], 900, 1, 2000, 1, 0, 900),
+            new(players[1], 700, 1, 4000, 2, 0, 700),
+            new(players[2], 500, 1, 9000, 3, 0, 500),
+            new(players[3], 500, 1, 9000, 3, 0, 500),
+            new(players[4], 500, 1, 9000, 3, 0, 500),
+        ]);
+        var sharedThird = (await SentAsync(quiz, presenter, guest, "winnersSharedThird", step: LiveQuiz.STEPS)).GetProperty("quiz");
+
+        nobodyNamed.GetProperty("ready").GetInt32().ShouldBe(0);
+        nobodyNamed.GetProperty("playing").GetInt32().ShouldBe(0);
+        nobodyNamed.GetProperty("wall").GetArrayLength().ShouldBe(0);
+        nobodyNamed.GetProperty("lead").ValueKind.ShouldBe(JsonValueKind.Null);
+        nobodyScored.GetProperty("podium").ValueKind.ShouldBe(JsonValueKind.Null);
+        nobodyScored.GetProperty("playing").GetInt32().ShouldBe(5);
+        Podium(sharedFirst).ShouldBe((3, 2, 0));
+        sharedFirst.GetProperty("lead").GetInt32().ShouldBe(0);
+        Podium(sharedThird).ShouldBe((3, 1, 2));
+        sharedThird.GetProperty("lead").GetInt32().ShouldBe(200);
+    }
+
+    [Test]
+    public async Task Control_WhenTheAnswerIsCorrected_ShouldFollowTheRound()
+    {
+        var quiz = await LiveQuiz.CreateAsync(Factory.Services, await SeedPollAsync());
+        await quiz.RunStepAsync(1);
+        await MoveAsync(quiz.Deck.DeckId, quiz.Deck.Slide, 1);
+        var round = await quiz.Seed.OpenAsync(quiz.Run, 1);
+        await quiz.Seed.AnswerAsync(round.Id, "guest-1", 0, 2000);
+        await quiz.Seed.AnswerAsync(round.Id, "guest-2", 2, 2100);
+        await quiz.Seed.AnswerAsync(round.Id, "guest-3", 2, 2200);
+        await quiz.Seed.CloseAsync(round.Id, shown: true);
+        var before = (await ControlAsync(quiz)).GetProperty("quiz");
+
+        await quiz.CorrectAsync(round.Id, 3);
+        var after = (await ControlAsync(quiz)).GetProperty("quiz");
+        var activity = await ActivityAsync(quiz);
+
+        (before.GetProperty("correct").GetInt32(), before.GetProperty("gotRight").GetInt32()).ShouldBe((1, 1));
+        (after.GetProperty("correct").GetInt32(), after.GetProperty("gotRight").GetInt32()).ShouldBe((3, 2));
+        activity.Correct.ShouldBe(3);
+    }
+
+    // A phone that locks or switches app closes its connection, and its name stays.
+    [Test]
+    public async Task Control_WhenANamedGuestDisconnects_ShouldStillCountThemAsJoined()
+    {
+        var quiz = await LiveQuiz.CreateAsync(Factory.Services, await SeedPollAsync());
+        var counts = Channel.CreateUnbounded<int>();
+        using var heard = Factory.Services.GetRequiredService<IAudienceEvents>().Subscribe(quiz.Deck.DeckId, e =>
+        {
+            if (e is JoinedCount joined)
+            {
+                counts.Writer.TryWrite(joined.Count);
+            }
+            return Task.CompletedTask;
+        });
+        async Task CountedAsync()
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            await counts.Reader.ReadAsync(timeout.Token);
+        }
+        await using var awake = await JoinedGuestAsync(quiz);
+        var sleeps = await JoinedGuestAsync(quiz);
+        await NamedAsync(quiz, "Ploy", "Noor");
+        await CountedAsync();
+        await CountedAsync();
+
+        await sleeps.DisposeAsync();
+        await CountedAsync();
+        var control = await ControlAsync(quiz);
+
+        control.GetProperty("joined").GetInt32().ShouldBe(1);
+        control.GetProperty("quiz").GetProperty("joined").GetInt32().ShouldBe(2);
+        control.GetProperty("quiz").GetProperty("ready").GetInt32().ShouldBe(2);
+    }
+
+    // Every phone reads at once when a round closes, so a read must not parse the Final of each round of the quiz.
+    [Test]
+    public async Task GuestRead_WhenRoundsHaveClosed_ShouldLoadOnlyTheOneOnScreenOnce()
+    {
+        var quiz = await LiveQuiz.CreateAsync(Factory.Services, await SeedPollAsync());
+        await quiz.RunStepAsync(3);
+        await MoveAsync(quiz.Deck.DeckId, quiz.Deck.Slide, 3);
+        await using var guest = await JoinedGuestAsync(quiz);
+        foreach (var question in new[] { 1, 2 })
+        {
+            var round = await quiz.Seed.OpenAsync(quiz.Run, question);
+            await quiz.Seed.CloseAsync(round.Id);
+        }
+
+        var first = await ReadPollAsync();
+        var again = await ReadPollAsync();
+
+        first.ShouldBe(1);
+        again.ShouldBe(0);
+
+        // The commands of one GET …/poll that read a Final.
+        async Task<int> ReadPollAsync()
+        {
+            _commands.Reset();
+            var response = await guest.GetPathAsync($"/api/join/{quiz.Deck.Code}/poll");
+            var activity = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("activity");
+            activity.GetProperty("question").GetString().ShouldBe(LiveQuiz.Q2);
+            await TestContext.Out.WriteLineAsync($"{_commands.Count} commands:\n{string.Join("\n--\n", _commands.Texts)}");
+            return _commands.Texts.Count(text => text.Contains("\"Final\"", StringComparison.Ordinal));
+        }
+    }
+
+    // The failed publish may be the last change there is, so nothing else would send it.
+    [Test]
+    public async Task Pump_WhenTheLastPublishFails_ShouldTryAgainAtTheNextTurn()
+    {
+        var deck = $"deck-{Guid.NewGuid():N}";
+        var published = new FailsOncePublisher();
+        var timers = new TimerWatchingClock(Clock);
+        using var pump = new PollTallyPump(new FakePollTallies(), published, timers, NullLogger<PollTallyPump>.Instance);
+
+        pump.Mark(deck, 2);
+        await WithinAsync(timers.ArmedAsync(deck, 1));
+        Clock.Advance(PollTallyPump.Interval - TimeSpan.FromMilliseconds(1));
+        var within = published.Attempts;
+        Clock.Advance(TimeSpan.FromMilliseconds(1));
+        await WithinAsync(timers.ArmedAsync(deck, 2));
+        Clock.Advance(PollTallyPump.Interval);
+        Clock.Advance(PollTallyPump.Interval);
+
+        within.ShouldBe(1);
+        published.Attempts.ShouldBe(2);
+        published.Sent.ShouldBe([2]);
+    }
+
+    private sealed class FailsOncePublisher : IPollPublisher
+    {
+        public int Attempts { get; private set; }
+
+        private readonly List<int> _sent = [];
+
+        public IReadOnlyList<int> Sent => _sent;
+
+        public Task PublishAsync(string deckId, int slide)
+        {
+            if (++Attempts == 1)
+            {
+                throw new InvalidOperationException("publish failed");
+            }
+            _sent.Add(slide);
+            return Task.CompletedTask;
+        }
+    }
+
+    private static (int Rows, int SharedFirst, int TiedMore) Podium(JsonElement quiz)
+    {
+        var podium = quiz.GetProperty("podium");
+        return (podium.GetProperty("rows").GetArrayLength(), podium.GetProperty("sharedFirst").GetInt32(), podium.GetProperty("tiedMore").GetInt32());
+    }
+
+    private async Task<List<Guid>> NamedAsync(LiveQuiz quiz, params string[] names)
+    {
+        var players = new List<Guid>();
+        foreach (var name in names)
+        {
+            Clock.Advance(TimeSpan.FromSeconds(1));
+            players.Add((await quiz.Seed.PlayerAsync(quiz.Deck.SessionId, "guest-" + name, name)).Id);
+        }
+        return players;
+    }
+
+    private async Task<HubReceiver> WatchAsync(LiveQuiz quiz)
+    {
+        var presenter = await HubReceiver.StartAsync(Factory, SignedInAs);
+        await presenter.Connection.InvokeAsync("WatchAudience", quiz.Deck.DeckId);
+        return presenter;
+    }
+
+    private async Task<GuestClient> JoinedGuestAsync(LiveQuiz quiz)
+    {
+        var guest = await GuestClient.ConnectAsync(Factory);
+        await guest.Connection.InvokeAsync("JoinAudience", quiz.Deck.Code);
+        return guest;
     }
 
     [Test]

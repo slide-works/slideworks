@@ -72,28 +72,28 @@ public class QuizPrivacyTests : PollTestFixture
         await CheckAsync(watch, step: 1, new May(Question: 1));
         await quiz.DropAsync(round, Clock.GetUtcNow());
         round = await OpenWithAnswersAsync(quiz, 1);
-        await CheckAsync(watch, step: 1, new May(Question: 1, Options: true), round);
+        await CheckAsync(watch, step: 1, new May(Question: 1, Options: true));
         await quiz.Seed.CloseAsync(round.Id);
-        await CheckAsync(watch, step: 1, new May(Question: 1, Options: true), round);
+        await CheckAsync(watch, step: 1, new May(Question: 1, Options: true));
         await quiz.ShowAsync(round.Id, Clock.GetUtcNow());
-        await CheckAsync(watch, step: 1, new May(Question: 1, Options: true, Correct: true), round);
+        await CheckAsync(watch, step: 1, new May(Question: 1, Options: true, Correct: true));
 
-        await CheckAsync(watch, step: 2, new May(), round);
+        await CheckAsync(watch, step: 2, new May());
 
-        await CheckAsync(watch, step: 3, new May(Question: 2), round);
+        await CheckAsync(watch, step: 3, new May(Question: 2));
         var second = await OpenWithAnswersAsync(quiz, 2);
-        await CheckAsync(watch, step: 3, new May(Question: 2, Options: true), second);
+        await CheckAsync(watch, step: 3, new May(Question: 2, Options: true));
         await quiz.Seed.CloseAsync(second.Id, shown: true);
-        await CheckAsync(watch, step: 3, new May(Question: 2, Options: true, Correct: true), second);
+        await CheckAsync(watch, step: 3, new May(Question: 2, Options: true, Correct: true));
 
         var third = await OpenWithAnswersAsync(quiz, 3);
-        await CheckAsync(watch, step: 4, new May(Question: 3, Options: true), third);
+        await CheckAsync(watch, step: 4, new May(Question: 3, Options: true));
         await quiz.Seed.CloseAsync(third.Id, shown: true);
-        await CheckAsync(watch, step: 4, new May(Question: 3, Options: true, Correct: true), third);
+        await CheckAsync(watch, step: 4, new May(Question: 3, Options: true, Correct: true));
 
         foreach (var step in new[] { 5, 6, 7 })
         {
-            await CheckAsync(watch, step, new May(), third);
+            await CheckAsync(watch, step, new May());
         }
 
         // The presenter's view of the same moment has what the phones were searched for, so the search would have found it.
@@ -106,7 +106,7 @@ public class QuizPrivacyTests : PollTestFixture
         await guest.DisposeAsync();
         await using var back = await GuestClient.ConnectAsync(Factory, guestId: guest.GuestId);
         await back.Connection.InvokeAsync("JoinAudience", quiz.Deck.Code);
-        await CheckAsync(watch with { Guest = back }, step: 7, new May(), third);
+        await CheckAsync(watch with { Guest = back }, step: 7, new May());
     }
 
     // Between a move and the arrival's commit the step being sent and the run's differ: a phone gets only what both allow.
@@ -207,7 +207,7 @@ public class QuizPrivacyTests : PollTestFixture
     }
 
     // Brings the room to the step, then searches everything each guest is sent or can read.
-    private async Task CheckAsync(Watch watch, int step, May may, PollRound? round = null)
+    private async Task CheckAsync(Watch watch, int step, May may)
     {
         var (quiz, guest, thai) = watch;
         await quiz.RunStepAsync(step);
@@ -215,7 +215,8 @@ public class QuizPrivacyTests : PollTestFixture
         await Factory.Services.GetRequiredService<IPollPublisher>().PublishAsync(quiz.Deck.DeckId, quiz.Deck.Slide);
         await Factory.Services.GetRequiredService<IAudienceEvents>().PublishAsync(new AudienceEnded(quiz.Deck.DeckId));
         var code = quiz.Deck.Code;
-        var answer = new { round = round?.Id.ToString() ?? Guid.NewGuid().ToString(), picks = new[] { 0 }, revision = 0 };
+        // Never the open round's id: an answer to that one is accepted once quizzes take answers.
+        var answer = new { round = Guid.NewGuid().ToString(), picks = new[] { 0 }, revision = 0 };
 
         foreach (var (who, language) in new[] { (guest, (string?)null), (thai, "th") })
         {

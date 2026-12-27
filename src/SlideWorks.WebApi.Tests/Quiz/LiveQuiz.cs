@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.Core.Polls;
+using SlideWorks.Core.Polls.Quiz;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Polls.Data;
 using SlideWorks.WebApi.Features.Quiz.Data;
@@ -45,6 +46,13 @@ public sealed record LiveQuiz(IServiceProvider Services, SeededPoll Deck, QuizRu
 
     public Task ShowAsync(Guid roundId, DateTimeOffset at)
         => ChangeAsync(db => db.PollRounds.Where(r => r.Id == roundId).ExecuteUpdateAsync(s => s.SetProperty(r => r.AnswerShownAt, at)));
+
+    // Corrects a closed round's answer: its Final stays as it was.
+    public Task CorrectAsync(Guid roundId, int option)
+        => ChangeAsync(db => db.PollRounds.Where(r => r.Id == roundId).ExecuteUpdateAsync(s => s.SetProperty(r => r.Correct, option)));
+
+    public Task ScoringAsync(QuizScoringMode scoring)
+        => ChangeAsync(db => db.QuizRuns.Where(r => r.Id == Run.Id).ExecuteUpdateAsync(s => s.SetProperty(r => r.Scoring, scoring)));
 
     public Task DropAsync(PollRound round, DateTimeOffset at)
         => ChangeAsync(db => db.PollRounds.Where(r => r.Id == round.Id).ExecuteUpdateAsync(s => s.SetProperty(r => r.ClosedAt, at)));
