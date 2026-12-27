@@ -13,6 +13,7 @@ import {
   shareListRequest,
 } from '../../components/sharing/shareListRequest';
 import { putSharing } from '../api';
+import { pinFoot } from './pinFoot';
 import { VisibilityConfirmDialog } from '../pages/VisibilityConfirmDialog';
 import { EveryoneChoice } from './EveryoneChoice';
 import { privatePagesNote } from './privatePagesNote';
@@ -26,6 +27,9 @@ type PlaybookShareFormProps = {
   onClose(): void;
   onSaved(sharing: ItemSharingView): void;
 };
+
+// A refusal in the pinned foot takes at most this much of the screen, so very large text leaves the form in reach.
+const FOOT_REFUSAL = 'max-h-[35dvh] w-full overflow-y-auto';
 
 function levels(view: ItemSharingView, others: boolean) {
   const teams = view.directory !== null;
@@ -72,15 +76,28 @@ export function PlaybookShareForm({
   const inputRef = useRef<HTMLInputElement>(null);
   const saveRef = useRef<HTMLButtonElement>(null);
 
+  // The people field and the words under it, a hint or a reason, in the middle of what the pinned buttons leave.
+  const showField = () => {
+    inputRef.current?.focus();
+    inputRef.current?.scrollIntoView({ block: 'center' });
+  };
+
+  // A refusal in the foot is about what was sent: it goes once that changes, and gives the form its room back.
+  const clearFootRefusal = () => {
+    if (error !== null && !isShareListError(error.message)) setError(null);
+  };
+
   // Save is disabled while the call runs, so focus is put back once it is enabled again.
   useEffect(() => {
-    if (focus) (focus.target === 'input' ? inputRef : saveRef).current?.focus();
+    if (!focus) return;
+    if (focus.target === 'input') showField();
+    else saveRef.current?.focus();
   }, [focus]);
 
   const save = async (makePagesPublic: boolean) => {
     const listed = shareListRequest(list, view.owner.email);
     if (!listed) {
-      inputRef.current?.focus();
+      showField();
       return;
     }
     // With no team before or after, teams are left out: the server then keeps any added meanwhile.
@@ -144,21 +161,22 @@ export function PlaybookShareForm({
                 {...option}
                 checked={level === option.level}
                 autoFocus={view.level === option.level}
-                onPick={setLevel}
+                onPick={(next) => {
+                  setLevel(next);
+                  clearFootRefusal();
+                }}
               >
                 {option.level === 'public' && (
-                  <EveryoneChoice value={everyone} onChange={setEveryone} />
+                  <EveryoneChoice
+                    value={everyone}
+                    onChange={(next) => {
+                      setEveryone(next);
+                      clearFootRefusal();
+                    }}
+                  />
                 )}
               </LevelOption>
             ))}
-            {levelError && (
-              <Refusal>
-                <b>Not shared.</b>
-                <p role="alert" data-testid={PLAYBOOK_SHARE_TEST_IDS.error}>
-                  {refusalWords(levelError)}
-                </p>
-              </Refusal>
-            )}
           </fieldset>
 
           <ShareList
@@ -167,27 +185,18 @@ export function PlaybookShareForm({
             directory={view.directory}
             paused={level === 'private'}
             value={list}
-            onChange={setList}
+            onChange={(next) => {
+              setList(next);
+              clearFootRefusal();
+            }}
             error={listError}
             inputRef={inputRef}
           />
 
-          {error?.limited && (
-            <Refusal
-              role="alert"
-              data-testid={PLAYBOOK_SHARE_TEST_IDS.limitError}
-              className="mx-[18px] mb-3"
-            >
-              <b>Not shared.</b>
-              <span>{error.message}</span>
-              <span>Nothing was saved and no emails went out.</span>
-            </Refusal>
-          )}
-
           {level === 'named' && listed && view.privatePages.length > 0 && (
             <p
               data-testid={PLAYBOOK_SHARE_TEST_IDS.privateNote}
-              className="mx-[18px] mb-3 rounded-md bg-accent-soft px-3 py-2 text-[12.5px] text-ink"
+              className="mx-[18px] mb-3 rounded-md bg-accent-soft px-3 py-2 text-[12.5px] wrap-anywhere text-ink"
             >
               {privatePagesNote(view.privatePages)}
             </p>
@@ -202,7 +211,29 @@ export function PlaybookShareForm({
 
           <CopyLinkRow link={view.link} />
 
-          <footer className="flex justify-end gap-2 border-t border-edge px-[18px] py-3">
+          <footer
+            ref={pinFoot}
+            className="dialog-foot flex flex-wrap items-center justify-end gap-2 px-[18px]"
+          >
+            {levelError && (
+              <Refusal className={FOOT_REFUSAL}>
+                <b>Not shared.</b>
+                <p role="alert" data-testid={PLAYBOOK_SHARE_TEST_IDS.error}>
+                  {refusalWords(levelError)}
+                </p>
+              </Refusal>
+            )}
+            {error?.limited && (
+              <Refusal
+                role="alert"
+                data-testid={PLAYBOOK_SHARE_TEST_IDS.limitError}
+                className={FOOT_REFUSAL}
+              >
+                <b>Not shared.</b>
+                <span>{error.message}</span>
+                <span>Nothing was saved and no emails went out.</span>
+              </Refusal>
+            )}
             <button
               type="button"
               data-testid={PLAYBOOK_SHARE_TEST_IDS.cancel}

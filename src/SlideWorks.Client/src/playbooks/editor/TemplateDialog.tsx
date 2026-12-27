@@ -4,6 +4,7 @@ import { ModalDialog } from '../../components/sharing/ModalDialog';
 import { TemplatePreview } from '../../look/TemplatePreview';
 import { OwnerTag, TemplateRow } from '../../look/TemplateRow';
 import { inGroups, paletteFor } from '../../look/templateLooks';
+import { pinFoot } from '../sharing/pinFoot';
 import { PLAYBOOK_EDITOR_TEST_IDS } from './testIds';
 
 export type TemplateDialogProps = {
@@ -46,8 +47,8 @@ export function TemplateDialog({ looks, selected, onUse, onClose }: TemplateDial
       widthClassName="max-w-4xl"
       onClose={onClose}
     >
-      <form className="grid max-h-[calc(100dvh-3rem)] overflow-y-auto" onSubmit={use}>
-        <header className="flex flex-wrap items-baseline gap-3 border-b border-edge px-5 py-3">
+      <form className="grid max-h-[calc(100dvh-3rem)] grid-cols-1 overflow-y-auto" onSubmit={use}>
+        <header className="flex flex-wrap items-baseline gap-3 border-b border-edge px-5 py-3 wrap-anywhere">
           <h2 id="playbook-template-heading" className="text-base font-bold text-ink">
             Choose a template
           </h2>
@@ -56,8 +57,11 @@ export function TemplateDialog({ looks, selected, onUse, onClose }: TemplateDial
           </span>
         </header>
 
-        <div className="grid gap-5 p-5 md:grid-cols-2">
-          <fieldset className="grid content-start gap-1.5" aria-label="Template">
+        <div className="grid grid-cols-1 gap-5 p-5 wrap-anywhere md:grid-cols-2">
+          <fieldset
+            className="grid min-w-0 grid-cols-1 content-start gap-1.5"
+            aria-label="Template"
+          >
             <TemplateRow
               {...row('')}
               title="Default template"
@@ -83,13 +87,13 @@ export function TemplateDialog({ looks, selected, onUse, onClose }: TemplateDial
           )}
         </div>
 
-        <footer className="flex flex-wrap items-center gap-2 border-t border-edge px-5 py-3">
+        <footer ref={pinFoot} className="dialog-foot flex flex-wrap items-center gap-2">
           <a
             href="/templates"
             target="_blank"
             rel="noopener"
             data-testid={PLAYBOOK_EDITOR_TEST_IDS.openTemplates}
-            className="mr-auto text-meta text-accent-dark underline"
+            className="tap mr-auto text-meta text-accent-dark underline"
           >
             Open Templates (new tab) ↗
           </a>

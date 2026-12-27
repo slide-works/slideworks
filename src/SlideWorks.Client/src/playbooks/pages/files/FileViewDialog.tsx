@@ -1,6 +1,7 @@
 import { useId, useRef } from 'react';
 import { ModalDialog } from '../../../components/sharing/ModalDialog';
 import { useCopyText } from '../../../components/useCopyText';
+import { pinFoot } from '../../sharing/pinFoot';
 import { fileSize } from './fileWords';
 import { PAGE_FILES_TEST_IDS } from './testIds';
 import type { OpenFile } from './useFileOpening';
@@ -38,7 +39,7 @@ export function FileViewDialog({
       widthClassName="max-w-4xl"
       onClose={onClose}
     >
-      <header className="grid gap-1 border-b border-edge p-4">
+      <header className="grid grid-cols-1 gap-1 border-b border-edge p-4 wrap-anywhere">
         <h3 id={titleId} className="font-mono text-base font-bold break-all text-ink">
           {file.name}
         </h3>
@@ -49,7 +50,7 @@ export function FileViewDialog({
         </span>
         <span className="text-meta text-ink-muted">Last changed {file.changed}</span>
       </header>
-      <div className="flex justify-end gap-1 border-b border-edge px-4 py-2">
+      <div className="flex flex-wrap justify-end gap-1 border-b border-edge px-4 py-2">
         <button
           type="button"
           data-testid={PAGE_FILES_TEST_IDS.copy}
@@ -81,7 +82,10 @@ export function FileViewDialog({
           {text}
         </pre>
       </div>
-      <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-edge px-4 py-3">
+      <footer
+        ref={pinFoot}
+        className="dialog-foot flex flex-wrap items-center justify-between gap-2 px-4"
+      >
         <span id={noteId} className="text-meta text-ink-muted">
           SlideWorks shows this file as text and never runs it.
         </span>

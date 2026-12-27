@@ -67,7 +67,7 @@ export function PlaybookShareDialog({
           {load.message}
         </p>
       )}
-      <footer className="flex justify-end border-t border-edge px-[18px] py-3">
+      <footer className="dialog-foot flex justify-end px-[18px]">
         <button
           type="button"
           data-testid={PLAYBOOK_SHARE_TEST_IDS.cancel}

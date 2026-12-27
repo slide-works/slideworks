@@ -1,5 +1,7 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { ModalDialog } from '../../components/sharing/ModalDialog';
+import { usePhone } from '../../platform/usePhone';
+import { pinFoot } from '../sharing/pinFoot';
 import { listPages, pageFailure } from './api';
 import { filesText } from './files/fileWords';
 import { FileViewDialog } from './files/FileViewDialog';
@@ -50,6 +52,8 @@ type Listing =
 
 function OpenPicker({ playbookName, inPlaybook, onPick, onClose }: Omit<PagePickerProps, 'open'>) {
   const titleId = useId();
+  // A phone has one scroll, the dialog's own, and reads a page under its row.
+  const phone = usePhone();
   const [scope, setScope] = useState<PageScope>('all');
   const [typed, setTyped] = useState('');
   const [q, setQ] = useState('');
@@ -137,6 +141,73 @@ function OpenPicker({ playbookName, inPlaybook, onPick, onClose }: Omit<PagePick
 
   const rows = listing.kind === 'loaded' ? listing.rows : [];
 
+  const rowShown = rows.some((row) => row.id === selected?.id);
+  const details = (
+    <div
+      data-testid={PICKER_TEST_IDS.preview}
+      className={`grid grid-cols-1 content-start gap-3 p-4 wrap-anywhere ${phone ? 'border-b border-edge' : ''}`}
+    >
+      {selected === null && (
+        <p className="text-meta text-ink-muted">Select a page to read it before you add it.</p>
+      )}
+      {selected !== null && (
+        <>
+          <div className="flex flex-wrap items-center gap-2 [&_.pill]:whitespace-normal">
+            <h3 className="min-w-0 text-base font-bold text-ink">{selected.name}</h3>
+            <VisibilityPill
+              visibility={selected.visibility}
+              label={sharingText(selected, selected.source === 'yours')}
+              testId={PICKER_TEST_IDS.previewVisibility}
+            />
+          </div>
+          {preview.kind === 'loading' && <p className="text-meta text-ink-muted">Loading…</p>}
+          {(preview.kind === 'gone' || preview.kind === 'failed') && (
+            <p
+              data-testid={PICKER_TEST_IDS.previewError}
+              role="alert"
+              className="text-meta text-ink-muted"
+            >
+              {preview.kind === 'gone' ? PAGE_GONE : preview.message}
+            </p>
+          )}
+          {preview.kind === 'loaded' && (
+            <>
+              <p className="text-meta text-ink-muted">
+                {preview.page.owner === null ? 'Yours' : `By ${preview.page.owner}`} · revision{' '}
+                {preview.page.revision} · {preview.page.text.length} characters
+                {preview.page.files.length > 0 && ` · ${filesText(preview.page.files.length)}`}
+              </p>
+              <pre
+                data-testid={PICKER_TEST_IDS.previewText}
+                className={`whitespace-pre-wrap rounded-lg bg-slate-900 p-3 font-mono text-xs text-white ${phone ? '' : 'max-h-64 overflow-auto'}`}
+              >
+                {preview.page.text}
+              </pre>
+              {preview.page.owner !== null && (
+                <p data-testid={PICKER_TEST_IDS.previewNote} className="text-meta text-ink-muted">
+                  You&apos;ll get {preview.page.owner}&apos;s later edits on the next run. If it
+                  goes private or is deleted, it shows as missing in your playbook.
+                </p>
+              )}
+              {preview.page.files.length > 0 && (
+                <Brings
+                  files={preview.page.files}
+                  error={opening.error}
+                  onView={(file) => void opening.view(file)}
+                  onDownload={(file) => void opening.download(file)}
+                />
+              )}
+            </>
+          )}
+        </>
+      )}
+    </div>
+  );
+
+  const note = (
+    <p className="text-meta text-ink-muted">It goes at the end. Move it in the list after.</p>
+  );
+
   const picker = (
     <ModalDialog
       labelledBy={titleId}
@@ -145,29 +216,54 @@ function OpenPicker({ playbookName, inPlaybook, onPick, onClose }: Omit<PagePick
       widthClassName="max-w-4xl"
       onClose={onClose}
     >
-      <div className="grid grid-cols-1 gap-0">
+      <div>
         <h2
           id={titleId}
           className="border-b border-edge p-4 text-base font-bold wrap-anywhere text-ink"
         >
           Add a page to “{playbookName}”
         </h2>
-        <div className="flex flex-wrap items-center gap-2 border-b border-edge p-3">
-          <input
-            type="search"
-            data-testid={PICKER_TEST_IDS.search}
-            aria-label="Search pages"
-            className="field min-w-0 flex-1 basis-52"
-            placeholder="Search by name, what it's for or owner"
-            value={typed}
-            onChange={(event) => setTyped(event.target.value)}
-          />
-          <ScopeChips scope={scope} testId={(s) => SCOPE_TEST_IDS[s]} onChange={setScope} />
+        <div
+          className={
+            phone ? 'contents' : 'flex flex-wrap items-center gap-2 border-b border-edge p-3'
+          }
+        >
+          {/* On a phone the search box alone stays at the top while the list scrolls under it. */}
+          <div
+            className={
+              phone
+                ? 'sticky top-0 z-10 border-b border-edge bg-panel p-3 [dialog:has(&)]:scroll-pt-20'
+                : 'contents'
+            }
+          >
+            <input
+              type="search"
+              data-testid={PICKER_TEST_IDS.search}
+              aria-label="Search pages"
+              className={`field min-w-0 ${phone ? 'w-full' : 'flex-1 basis-52'}`}
+              placeholder="Search by name, what it's for or owner"
+              value={typed}
+              onChange={(event) => setTyped(event.target.value)}
+            />
+          </div>
+          <div className={phone ? 'border-b border-edge px-3 py-2' : 'contents'}>
+            <ScopeChips scope={scope} testId={(s) => SCOPE_TEST_IDS[s]} onChange={setScope} />
+          </div>
         </div>
-        <div className="grid min-h-80 grid-cols-1 content-start sm:grid-cols-2 sm:content-stretch">
+        <div
+          className={
+            phone
+              ? 'grid grid-cols-1'
+              : 'grid min-h-80 grid-cols-1 content-start sm:grid-cols-2 sm:content-stretch'
+          }
+        >
           <div
             data-testid={PICKER_TEST_IDS.list}
-            className="max-h-64 overflow-y-auto border-b border-edge sm:max-h-96 sm:border-r sm:border-b-0"
+            className={
+              phone
+                ? ''
+                : 'max-h-64 overflow-y-auto border-b border-edge sm:max-h-96 sm:border-r sm:border-b-0'
+            }
           >
             {listing.kind === 'loading' && <p className="p-4 text-meta text-ink-muted">Loading…</p>}
             {listing.kind === 'failed' && (
@@ -198,6 +294,7 @@ function OpenPicker({ playbookName, inPlaybook, onPick, onClose }: Omit<PagePick
                 selectedId={selected?.id ?? null}
                 inPlaybook={inPlaybook}
                 onSelect={select}
+                details={phone ? details : null}
               />
             ))}
             {listing.kind === 'loaded' && listing.next !== null && (
@@ -219,75 +316,25 @@ function OpenPicker({ playbookName, inPlaybook, onPick, onClose }: Omit<PagePick
               </div>
             )}
           </div>
-          <div
-            data-testid={PICKER_TEST_IDS.preview}
-            className="grid grid-cols-1 content-start gap-3 p-4 wrap-anywhere"
-          >
-            {selected === null && (
-              <p className="text-meta text-ink-muted">
-                Select a page to read it before you add it.
+          {!phone && details}
+          {phone && selected !== null && !rowShown && details}
+        </div>
+        {phone && <div className="p-3">{note}</div>}
+        <footer
+          ref={pinFoot}
+          className="dialog-foot flex flex-wrap items-center justify-between gap-2 px-3"
+        >
+          <div className="min-w-0">
+            {selected !== null && (
+              <p
+                className={`text-meta font-semibold wrap-anywhere text-ink ${phone ? 'line-clamp-1' : 'line-clamp-2'}`}
+              >
+                {selected.name}
               </p>
             )}
-            {selected !== null && (
-              <>
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="min-w-0 text-base font-bold text-ink">{selected.name}</h3>
-                  <VisibilityPill
-                    visibility={selected.visibility}
-                    label={sharingText(selected, selected.source === 'yours')}
-                    testId={PICKER_TEST_IDS.previewVisibility}
-                  />
-                </div>
-                {preview.kind === 'loading' && <p className="text-meta text-ink-muted">Loading…</p>}
-                {(preview.kind === 'gone' || preview.kind === 'failed') && (
-                  <p
-                    data-testid={PICKER_TEST_IDS.previewError}
-                    role="alert"
-                    className="text-meta text-ink-muted"
-                  >
-                    {preview.kind === 'gone' ? PAGE_GONE : preview.message}
-                  </p>
-                )}
-                {preview.kind === 'loaded' && (
-                  <>
-                    <p className="text-meta text-ink-muted">
-                      {preview.page.owner === null ? 'Yours' : `By ${preview.page.owner}`} ·
-                      revision {preview.page.revision} · {preview.page.text.length} characters
-                      {preview.page.files.length > 0 &&
-                        ` · ${filesText(preview.page.files.length)}`}
-                    </p>
-                    <pre
-                      data-testid={PICKER_TEST_IDS.previewText}
-                      className="max-h-64 overflow-auto whitespace-pre-wrap rounded-lg bg-slate-900 p-3 font-mono text-xs text-white"
-                    >
-                      {preview.page.text}
-                    </pre>
-                    {preview.page.owner !== null && (
-                      <p
-                        data-testid={PICKER_TEST_IDS.previewNote}
-                        className="text-meta text-ink-muted"
-                      >
-                        You&apos;ll get {preview.page.owner}&apos;s later edits on the next run. If
-                        it goes private or is deleted, it shows as missing in your playbook.
-                      </p>
-                    )}
-                    {preview.page.files.length > 0 && (
-                      <Brings
-                        files={preview.page.files}
-                        error={opening.error}
-                        onView={(file) => void opening.view(file)}
-                        onDownload={(file) => void opening.download(file)}
-                      />
-                    )}
-                  </>
-                )}
-              </>
-            )}
+            {!phone && note}
           </div>
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-edge p-3">
-          <p className="text-meta text-ink-muted">It goes at the end. Move it in the list after.</p>
-          <div className="ml-auto flex gap-2">
+          <div className="ml-auto flex flex-wrap justify-end gap-2">
             <button
               type="button"
               data-testid={PICKER_TEST_IDS.cancel}
@@ -306,7 +353,7 @@ function OpenPicker({ playbookName, inPlaybook, onPick, onClose }: Omit<PagePick
               Add page
             </button>
           </div>
-        </div>
+        </footer>
       </div>
     </ModalDialog>
   );
@@ -372,6 +419,7 @@ function Group({
   selectedId,
   inPlaybook,
   onSelect,
+  details,
 }: {
   testId: string;
   title: string;
@@ -379,6 +427,8 @@ function Group({
   selectedId: string | null;
   inPlaybook: string[];
   onSelect(row: PageRowView): void;
+  // What is drawn under the chosen row.
+  details: ReactNode;
 }) {
   if (group.length === 0) return null;
   return (
@@ -415,6 +465,7 @@ function Group({
                 <span className="text-meta text-ink-muted">{row.purpose}</span>
               </span>
             </label>
+            {selectedId === row.id && details}
           </li>
         ))}
       </ul>

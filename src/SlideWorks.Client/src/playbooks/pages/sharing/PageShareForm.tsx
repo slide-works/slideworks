@@ -10,11 +10,15 @@ import {
   refusalWords,
   shareListRequest,
 } from '../../../components/sharing/shareListRequest';
+import { pinFoot } from '../../sharing/pinFoot';
 import { VisibilityConfirmDialog } from '../VisibilityConfirmDialog';
 import { getPage, putSharing } from '../api';
 import type { PageEditorView, PageUsedIn } from '../types';
 import { confirmWords } from './confirmWords';
 import { failureSentence } from './failureSentence';
+
+// A refusal in the pinned foot takes at most this much of the screen, so very large text leaves the form in reach.
+const FOOT_REFUSAL = 'max-h-[35dvh] w-full overflow-y-auto';
 
 function levelsOf({ server, directory }: ItemSharingView, others: boolean) {
   const who = directory ? 'People and teams below' : 'People below';
@@ -75,8 +79,21 @@ export function PageShareForm({
   const inputRef = useRef<HTMLInputElement>(null);
   const saveRef = useRef<HTMLButtonElement>(null);
 
+  // The people field and the words under it, a hint or a reason, in the middle of what the pinned buttons leave.
+  const showField = () => {
+    inputRef.current?.focus();
+    inputRef.current?.scrollIntoView({ block: 'center' });
+  };
+
+  // A refusal in the foot is about what was sent: it goes once that changes, and gives the form its room back.
+  const clearFootRefusal = () => {
+    if (error !== null && !isShareListError(error)) setError(null);
+  };
+
   useEffect(() => {
-    if (refocus) (refocus.target === 'input' ? inputRef : saveRef).current?.focus();
+    if (!refocus) return;
+    if (refocus.target === 'input') showField();
+    else saveRef.current?.focus();
   }, [refocus]);
 
   const busy = (value: boolean) => {
@@ -108,7 +125,7 @@ export function PageShareForm({
     event.preventDefault();
     const listed = shareListRequest(list, sharing.owner.email);
     if (!listed) {
-      inputRef.current?.focus();
+      showField();
       return;
     }
     // With no team before or after, teams are left out: the server then keeps any added meanwhile.
@@ -159,17 +176,12 @@ export function PageShareForm({
               {...option}
               checked={level === option.level}
               autoFocus={sharing.level === option.level}
-              onPick={setLevel}
+              onPick={(next) => {
+                setLevel(next);
+                clearFootRefusal();
+              }}
             />
           ))}
-          {error !== null && listError === null && (
-            <Refusal>
-              <b>Not shared.</b>
-              <p role="alert" data-testid="sharing-error">
-                {refusalWords(error)}
-              </p>
-            </Refusal>
-          )}
         </fieldset>
 
         <ShareList
@@ -178,7 +190,10 @@ export function PageShareForm({
           directory={sharing.directory}
           paused={level === 'private'}
           value={list}
-          onChange={setList}
+          onChange={(next) => {
+            setList(next);
+            clearFootRefusal();
+          }}
           error={listError}
           inputRef={inputRef}
         />
@@ -192,7 +207,18 @@ export function PageShareForm({
 
         <CopyLinkRow link={sharing.link} />
 
-        <footer className="flex justify-end gap-2 border-t border-edge px-[18px] py-3">
+        <footer
+          ref={pinFoot}
+          className="dialog-foot flex flex-wrap items-center justify-end gap-2 px-[18px]"
+        >
+          {error !== null && listError === null && (
+            <Refusal className={FOOT_REFUSAL}>
+              <b>Not shared.</b>
+              <p role="alert" data-testid="sharing-error">
+                {refusalWords(error)}
+              </p>
+            </Refusal>
+          )}
           <button
             type="button"
             data-testid="sharing-cancel"
