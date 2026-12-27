@@ -378,3 +378,37 @@ test.describe('PageEditor leaving', () => {
     await expect(question(page)).toHaveCount(0);
   });
 });
+
+test.describe('PageEditor leaving during a create', () => {
+  test('PageEditor_WhenLeftWhileTheCreateIsOut_ShouldNotMoveThePerson', async ({ mount, page }) => {
+    await stubApp(page);
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    let made = 0;
+    await page.route(/\/api\/pages$/, async (request) => {
+      if (request.request().method() !== 'POST') return request.fallback();
+      made += 1;
+      await held;
+      await request.fulfill({ status: 201, json: own });
+    });
+    await mount(app, inApp);
+    await page.getByTestId('goto-path').fill('/playbooks/pages/new');
+    await page.getByTestId('goto').click();
+    await page.getByLabel('Name', { exact: true }).fill(own.name);
+    await page.getByLabel('Text', { exact: true }).fill(own.text);
+    await page.getByLabel('What it is for').fill(own.purpose);
+    await page.getByTestId(PAGE_EDITOR_TEST_IDS.save).click();
+    await expect.poll(() => made).toBe(1);
+
+    await page.getByRole('link', { name: '← Pages' }).click();
+    await page.getByTestId('leave-go').click();
+    await expect(page.getByTestId('location')).toHaveText('/playbooks/pages');
+
+    const ended = page.waitForResponse((response) => response.request().method() === 'POST');
+    answer();
+    await (await ended).finished();
+    // Time for a move to happen, had one been coming.
+    await page.evaluate(() => new Promise((done) => setTimeout(done, 200)));
+    await expect(page.getByTestId('location')).toHaveText('/playbooks/pages');
+  });
+});

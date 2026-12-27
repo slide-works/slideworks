@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { createPage, getPage, pageFailure, savePage } from '../api';
 import type { PageEditorView, PageFailure, PageWrite } from '../types';
+import { useStillHere } from '../../useStillHere';
 
 export type PageSaveOptions = {
   // The page the form loaded: its id and revision are what a save goes against.
@@ -63,6 +64,7 @@ export async function runPageSave(
 export function usePageSave(options: PageSaveOptions): PageSave {
   const { view, isNew, onSaved, carried, leave } = options;
   const navigate = useNavigate();
+  const here = useStillHere();
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<PageFailure | null>(null);
   const [conflict, setConflict] = useState<PageConflict | null>(null);
@@ -76,7 +78,7 @@ export function usePageSave(options: PageSaveOptions): PageSave {
       if (outcome.kind === 'saved') {
         setConflict(null);
         onSaved(outcome.view);
-        if (isNew) {
+        if (isNew && here.current) {
           const path = `/playbooks/pages/${encodeURIComponent(outcome.view.id)}`;
           const open = () => void navigate(path, { state: carried?.() });
           if (leave) leave(open);
@@ -88,7 +90,7 @@ export function usePageSave(options: PageSaveOptions): PageSave {
         setFailure(outcome.failure);
       }
     },
-    [isNew, view.id, onSaved, navigate, carried, leave],
+    [isNew, view.id, onSaved, navigate, carried, leave, here],
   );
 
   return {

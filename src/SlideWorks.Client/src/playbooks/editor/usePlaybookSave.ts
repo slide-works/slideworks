@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { createPlaybook, getPlaybook, playbookFailure, savePlaybook } from '../api';
 import type { PlaybookEditorView, PlaybookFailure, PlaybookWrite } from '../types';
+import { useStillHere } from '../useStillHere';
 
 export type PlaybookSaveOptions = {
   // The playbook the form loaded: its id and revision are what a save goes against.
@@ -78,6 +79,7 @@ export function usePlaybookSave({
   leave,
 }: PlaybookSaveOptions): PlaybookSave {
   const navigate = useNavigate();
+  const here = useStillHere();
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<PlaybookFailure | null>(null);
   const [conflict, setConflict] = useState<PlaybookEditorView | null>(null);
@@ -95,7 +97,7 @@ export function usePlaybookSave({
       if (outcome.kind === 'saved') {
         setConflict(null);
         onSaved(outcome.view);
-        if (isNew) {
+        if (isNew && here.current) {
           const path = `/playbooks/${encodeURIComponent(outcome.view.id)}`;
           leave(() => void navigate(path, { state: carried?.() }));
         }
@@ -108,7 +110,7 @@ export function usePlaybookSave({
         setFailure(outcome.failure);
       }
     },
-    [isNew, view.id, onSaved, navigate, carried, leave],
+    [isNew, view.id, onSaved, navigate, carried, leave, here],
   );
 
   return {
