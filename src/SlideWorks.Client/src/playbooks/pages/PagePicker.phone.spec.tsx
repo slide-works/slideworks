@@ -116,25 +116,45 @@ test.describe('on the smallest phone', () => {
     await expect(hint).toHaveCount(0);
   });
 
-  test('PagePicker_WhenAPageLowDownCannotBeRead_ShouldShowTheReason', async ({ mount, page }) => {
-    await stubPagesApi(page, {
-      list: { json: { pages: twelve, nextCursor: null } },
-      get: { status: 404, json: { error: 'not_found', message: 'Not found.' } },
-    });
-    await mount(picker);
-    const dialog = page.getByTestId(PAGES_TEST_IDS.picker);
-    const row = dialog.getByTestId(PICKER_TEST_IDS.row('pg_5'));
-    await expect(row).toBeVisible();
-    await fontsLoaded(page);
-    // The row at the foot of what shows, so what comes under it is out of sight.
-    await row.evaluate((el) => el.scrollIntoView({ block: 'end' }));
-    const at = (await row.boundingBox())!;
-    await page.touchscreen.tap(at.x + at.width / 2, at.y + at.height / 2);
+  for (const large of [false, true]) {
+    test(`PagePicker_WhenAPageLowDownCannotBeRead_ShouldShowTheReason${large ? ' at 200% text' : ''}`, async ({
+      mount,
+      page,
+    }) => {
+      await stubPagesApi(page, {
+        list: { json: { pages: twelve, nextCursor: null } },
+        get: { status: 404, json: { error: 'not_found', message: 'Not found.' } },
+      });
+      await mount(picker);
+      if (large) await page.addStyleTag({ content: 'html { font-size: 200% }' });
+      const dialog = page.getByTestId(PAGES_TEST_IDS.picker);
+      const row = dialog.getByTestId(PICKER_TEST_IDS.row('pg_5'));
+      await expect(row).toBeVisible();
+      await fontsLoaded(page);
+      // The row at the foot of what shows, so what comes under it is out of sight.
+      await row.evaluate((el) => el.scrollIntoView({ block: 'end' }));
+      const at = (await row.boundingBox())!;
+      // At 200% a row is taller than what shows above the foot: tap near its top.
+      if (large) await row.tap({ position: { x: 20, y: 10 } });
+      else await page.touchscreen.tap(at.x + at.width / 2, at.y + at.height / 2);
 
-    const reason = dialog.getByRole('alert');
-    await expect(reason).toHaveAttribute('data-testid', PICKER_TEST_IDS.previewError);
-    await expectUncovered(reason);
-  });
+      const reason = dialog.getByRole('alert');
+      await expect(reason).toHaveAttribute('data-testid', PICKER_TEST_IDS.previewError);
+      if (!large) return expectUncovered(reason);
+      // Too tall for the screen, maybe: as much of it as fits between the search box and the foot.
+      await expect
+        .poll(async () => {
+          const search = (await dialog.getByTestId(PICKER_TEST_IDS.search).boundingBox())!;
+          const foot = (await dialog.locator('footer').boundingBox())!;
+          const box = (await reason.boundingBox())!;
+          // The search box's bar is 0.75rem of padding and a line under it.
+          const head = search.y + search.height + 25;
+          const shown = Math.min(box.y + box.height, foot.y) - Math.max(box.y, head);
+          return shown - Math.min(box.height, foot.y - head);
+        })
+        .toBeGreaterThanOrEqual(-2);
+    });
+  }
 
   test('PagePicker_WhenTheLoadErrorIsLong_ShouldNotWidenTheDialog', async ({ mount, page }) => {
     await stubPagesApi(page, {

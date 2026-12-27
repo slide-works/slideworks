@@ -142,8 +142,19 @@ function OpenPicker({ playbookName, inPlaybook, onPick, onClose }: Omit<PagePick
   // The reason a page can't be read comes after the tap, under the row: on a phone it can land below the screen.
   const unreadable = preview.kind === 'gone' || preview.kind === 'failed';
   const reason = useRef<HTMLParagraphElement>(null);
+  const searchBar = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    if (phone && unreadable) reason.current?.scrollIntoView({ block: 'nearest' });
+    const text = reason.current;
+    const bar = searchBar.current;
+    const dialog = text?.closest('dialog');
+    const foot = dialog?.querySelector('footer');
+    if (!phone || !unreadable || !text || !bar || !dialog || !foot) return;
+    // What shows between the pinned search box and foot. Text too tall for it starts at its first line.
+    // scrollIntoView keeps a fixed room for the search box, which at large text leaves one line.
+    const top = dialog.getBoundingClientRect().top + bar.offsetHeight;
+    const box = text.getBoundingClientRect();
+    const under = box.bottom - foot.getBoundingClientRect().top;
+    dialog.scrollTop += under > 0 ? Math.min(under, box.top - top) : Math.min(0, box.top - top);
   }, [phone, unreadable, selected]);
 
   // Add waits for the selected page's text: a page the person has not been able to read is not added.
@@ -247,6 +258,7 @@ function OpenPicker({ playbookName, inPlaybook, onPick, onClose }: Omit<PagePick
         >
           {/* On a phone the search box alone stays at the top while the list scrolls under it. */}
           <div
+            ref={searchBar}
             className={
               phone
                 ? 'sticky top-0 z-10 border-b border-edge bg-panel p-3 [dialog:has(&)]:scroll-pt-20'
