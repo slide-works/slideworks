@@ -3,6 +3,9 @@ using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.Core.Polls;
 using SlideWorks.Core.Polls.Quiz;
 using SlideWorks.WebApi.Data;
+using SlideWorks.WebApi.Features.Render.Print;
+using SlideWorks.WebApi.Tests.Mcp;
+using SlideWorks.WebApi.Tests.Slides;
 using SlideWorks.WebApi.Tests.Support;
 using SlideWorks.WebApi.Tests.Support.Storage;
 
@@ -65,6 +68,29 @@ public class QuizDataTests : PollTestFixture
         rounds.Count.ShouldBe(2);
         rounds.Single(r => r.Kind == PollKind.Slide).Number.ShouldBe(1);
         rounds.Single(r => r.Id == question.Id).ClosedAt.ShouldBeNull();
+    }
+
+    // The poll's arrival, results and print each read the slide's rounds, and a quiz round is none of them.
+    [Test]
+    public async Task Arrival_WhenTheSlideWasAQuiz_ShouldOpenAFirstPollRound()
+    {
+        var seeded = await SeedPollAsync();
+        await Quiz.QuizAsync(seeded.SlideId);
+        var run = await Quiz.RunAsync(seeded.SlideId, seeded.SessionId);
+        var question = await Quiz.OpenAsync(run, 1);
+        await Quiz.CloseAsync(question.Id);
+        await Rows.LayoutAsync(seeded.SlideId, "poll", POLL_SLOTS);
+        var printedBefore = await PrintAsync(seeded);
+        await MoveAsync(seeded.DeckId, seeded.OtherSlide);
+
+        await MoveAsync(seeded.DeckId, seeded.Slide);
+
+        await using var agent = await McpTestClient.ConnectAsAsync(Factory, SignedInAs);
+        var results = await SlideCalls.OkAsync(agent, "get_poll_results", new { deck = seeded.DeckId, slide = seeded.Slide });
+        var listed = results.GetProperty("sessions").EnumerateArray().Single().GetProperty("rounds").EnumerateArray().ToList();
+        printedBefore.ShouldBeEmpty();
+        listed.ShouldHaveSingleItem().GetProperty("number").GetInt32().ShouldBe(1);
+        (await OpenKindsAsync(seeded.SessionId)).ShouldBe([PollKind.Slide]);
     }
 
     [Test]
@@ -157,6 +183,12 @@ public class QuizDataTests : PollTestFixture
         var player = await db.QuizPlayers.AsNoTracking().SingleAsync(p => p.SessionId == seeded.SessionId);
         (player.Name, player.Assigned, player.FromQuestion).ShouldBe(("Marcus", true, 2));
         player.RefusedKeys.ShouldBeEmpty();
+    }
+
+    private async Task<IReadOnlyList<PrintPoll>> PrintAsync(SeededPoll seeded)
+    {
+        await using var scope = Factory.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<IPrintPollResults>().ReadAsync(seeded.DeckId, seeded.SessionId, CancellationToken.None);
     }
 
     private async Task<List<PollKind>> OpenKindsAsync(Guid sessionId)
