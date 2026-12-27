@@ -32,41 +32,105 @@ public class DeckRecovery(
             .Where(d => d.OwnerId == presenterId && d.DeletedAt != null)
             .OrderByDescending(d => d.DeletedAt)
             .ThenBy(d => d.Id)
-            .Select(d => new { d.Id, d.Title, DeletedAt = d.DeletedAt!.Value })
+            .Select(d => new { d.Id, d.Title, d.DeletedWithId, d.UpdatedAt, DeletedAt = d.DeletedAt!.Value })
             .ToListAsync();
-        return new DecksTrashView(decks.Select(d =>
-            // TODO(B3): the titles of the decks that went to Trash with this one.
-            new DeletedDeckRow(d.Id, d.Title, DeletedLabel(dates.Ago(d.DeletedAt)), DecksInside: [])).ToList());
+        // A family is one row, the parent's: the decks that went with it are named in it, newest first.
+        var inside = decks.Where(d => d.DeletedWithId != null)
+            .OrderByDescending(d => d.UpdatedAt)
+            .ThenBy(d => d.Id, StringComparer.Ordinal)
+            .ToLookup(d => d.DeletedWithId!, d => d.Title, StringComparer.Ordinal);
+        return new DecksTrashView(decks.Where(d => d.DeletedWithId == null).Select(d =>
+            new DeletedDeckRow(d.Id, d.Title, DeletedLabel(dates.Ago(d.DeletedAt)), [.. inside[d.Id]])).ToList());
     }
 
     // "Deleted 5 min ago": on its own a time does not say what happened then.
     private static string DeletedLabel(string ago) => $"Deleted {(ago == "Yesterday" ? "yesterday" : ago)}";
 
-    public async Task RestoreAsync(string deckId, bool confirmed, string? tool)
+    // Brings back the deck and exactly the decks that went to Trash with it, and answers how many those are (C6).
+    public async Task<int> RestoreAsync(string deckId, bool confirmed, string? tool)
     {
         if (!confirmed)
         {
             throw new BadRequestException("Confirm restoration of the specific deck and its previous sharing before restoring it");
         }
 
-        await using (await locks.AcquireAsync(LiveKeys.PresentLock(deckId)))
+        // What to lock, read first. Nothing is answered from it: the owner check comes under the locks.
+        var presenterId = actor.PresenterId;
+        var readParentId = await db.Decks.IgnoreQueryFilters()
+            .Where(d => d.Id == deckId && d.OwnerId == presenterId)
+            .Select(d => d.ParentId)
+            .SingleOrDefaultAsync();
+        var readWent = await WentWith(deckId).Select(d => d.Id).ToListAsync();
+
+        List<string> changed;
+        int count;
+        await using (await DeckDeletion.LockPresentingAsync(locks, [deckId, .. readWent]))
         {
             await using var transaction = await db.Database.BeginTransactionAsync();
-            await db.LockAsync($"deck:{deckId}");
+            string[] lockIds = [deckId, .. readWent];
+            await DeckDeletion.LockDecksAsync(db, readParentId is null ? lockIds : [.. lockIds, readParentId]);
             if (!await access.IsDeletedOwnerAsync(deckId, actor))
             {
                 throw new NotFoundException(DeckReader.NOT_FOUND);
             }
             var deck = await db.Decks.IgnoreQueryFilters().SingleOrDefaultAsync(d => d.Id == deckId && d.DeletedAt != null)
                 ?? throw new NotFoundException(DeckReader.NOT_FOUND);
-            deck.DeletedAt = null;
-            deck.Revision += 1;
+            if (deck.DeletedWithId is { } withId)
+            {
+                var title = await db.Decks.IgnoreQueryFilters().Where(d => d.Id == withId).Select(d => d.Title).SingleAsync();
+                throw new ConflictException($"This deck went to Trash with \"{title}\". Restore that deck to bring it back.");
+            }
+            var went = await WentWith(deckId).ToListAsync();
+            if (deck.ParentId != readParentId || !went.Select(d => d.Id).ToHashSet(StringComparer.Ordinal).SetEquals(readWent))
+            {
+                throw new ConflictException("This deck changed since you last looked. Try again.");
+            }
+
+            // Back inside its parent if that is still live, top level and one the owner can edit; else at top level.
+            var parentId = deck.ParentId;
+            if (parentId != null
+                && !(await db.Decks.AnyAsync(p => p.Id == parentId && !db.Decks.Any(above => above.Id == p.ParentId))
+                    && await access.CanEditAsync(parentId, actor)))
+            {
+                deck.ParentId = null;
+            }
+
             deck.UpdatedAt = clock.GetUtcNow();
-            await activity.RecordAsync(deckId, ActivityEntry.By(actor, tool, "restored the deck"));
-            await db.SaveChangesAsync();
+            await BringBackAsync(deck, tool);
+            // UpdatedAt stays on the decks that went with it, as it did when they were deleted.
+            foreach (var inside in went)
+            {
+                inside.DeletedWithId = null;
+                await BringBackAsync(inside, tool);
+            }
             await transaction.CommitAsync();
+
+            count = went.Count;
+            changed = [deckId, .. went.Select(d => d.Id)];
+            if (deck.ParentId != null)
+            {
+                changed.Add(deck.ParentId);
+            }
         }
 
-        await events.PublishAsync(new DeckChanged(deckId));
+        foreach (var id in changed)
+        {
+            await events.PublishAsync(new DeckChanged(id));
+        }
+        return count;
+    }
+
+    private IQueryable<Deck> WentWith(string deckId)
+    {
+        var presenterId = actor.PresenterId;
+        return db.Decks.IgnoreQueryFilters().Where(d => d.DeletedWithId == deckId && d.DeletedAt != null && d.OwnerId == presenterId);
+    }
+
+    private async Task BringBackAsync(Deck deck, string? tool)
+    {
+        deck.DeletedAt = null;
+        deck.Revision += 1;
+        await activity.RecordAsync(deck.Id, ActivityEntry.By(actor, tool, "restored the deck"));
+        await db.SaveChangesAsync();
     }
 }

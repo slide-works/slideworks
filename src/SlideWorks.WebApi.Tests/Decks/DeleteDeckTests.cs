@@ -43,7 +43,7 @@ public class DeleteDeckTests : ApiTestFixture
         {
             var result = await DeleteOnWireAsync(owner, deck, ",\"confirmed\":true");
             IsError(result).ShouldBeFalse(result.GetRawText());
-            result.GetProperty("structuredContent").GetRawText().ShouldBe("""{"deleted":true}""");
+            result.GetProperty("structuredContent").GetRawText().ShouldBe("""{"deleted":true,"decks_inside":0,"decks_moved_out":0}""");
         }
         else
         {
