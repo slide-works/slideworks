@@ -700,8 +700,11 @@ Ask the agent for a deck, for example: "Make a 10-slide deck on why small batche
 | `upload_page_file`, `get_page_file` | Add a file of up to 10 MB to a page you own or can edit, or read a file that comes with a page you can see. See [playbooks.md](playbooks.md) |
 | `image_guide` | Which picture to make when the `code`, `chart` and `bars` layouts can't show it: the guide, or with a `kind` that picture's data fields and a `draw.mjs` script that draws it on the agent's computer. With [server previews](#server-previews) on, the server draws the picture instead. See [previews.md](previews.md) |
 | `chart_guide`, `data_guide` | Read-only guides in Markdown: which chart shows a number and how SlideWorks draws it, and how to summarise raw data into one |
-| `set_sharing` | Private, anyone with the link, or named people |
-| `list_decks`, `get_deck`, `get_deck_url` | Read decks back and get the link to present. `get_deck` also returns the Q&A settings as `qa` and each session's reaction totals as `reactions`. With `detail` `summary` the slides are cut down to number, layout, part and headline (120 characters at most); `qa` and `reactions` stay |
+| `set_sharing` | Private, anyone with the link, or named people. On a deck that holds others it covers them too |
+| `set_parent` | Puts a deck inside another, or takes it out. To put one inside, it must be yours and you need Can edit on the other deck. See [deck-groups.md](deck-groups.md) |
+| `create_folder`, `rename_folder`, `delete_folder`, `move_to_folder` | Your folders on the Decks page, which nobody else sees. Deleting a folder keeps its decks |
+| `pin_deck` | Pins a deck to the top of your Decks page, or unpins it |
+| `list_decks`, `get_deck`, `get_deck_url` | Read decks back and get the link to present. `list_decks` also lists decks you can only view (`access` `read`), while `get_deck` needs edit access. Both give each deck's `folder`, `pinned`, `parent` and `hidden_parent` (your deck is inside one you can't open), and `list_decks` your `folders`. `get_deck` also returns the Q&A settings as `qa` and each session's reaction totals as `reactions`. With `detail` `summary` the slides are cut down to number, layout, part and headline (120 characters at most); `qa` and `reactions` stay |
 
 Open the link the agent returns, or find the deck in the library. The deck page shows the slides, the speaker notes and a log of every change, with the agent's name. **Present** opens the player, which works with the keyboard, clicks and swipes on a laptop or a phone.
 
