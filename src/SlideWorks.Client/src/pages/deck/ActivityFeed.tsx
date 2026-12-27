@@ -65,7 +65,7 @@ function merged(rows: ActivityRow[]): Change[] {
 
 // One change: "Claude added slide 16 · 2 min ago · via MCP". A person's own change (isMe, set by the server) reads
 // "You", on an owner's or a writer's page alike; anyone else's reads by name. An agent keeps the AI tile.
-function Row({ row, count }: { row: ActivityRow; count: number }) {
+function Row({ row, count, more }: { row: ActivityRow; count: number; more: boolean }) {
   return (
     <li data-testid="activity-row" className="flex gap-2.5 text-meta">
       <span aria-hidden className="shrink-0">
@@ -85,7 +85,13 @@ function Row({ row, count }: { row: ActivityRow; count: number }) {
       <span className="min-w-0 wrap-anywhere">
         <span className="text-ink">
           <b className="font-semibold">{row.isMe ? 'You' : row.actor}</b> {row.summary}
-          {count > 1 && <span className="font-semibold"> ×{count}</span>}
+          {count > 1 && (
+            <span className="font-semibold">
+              {' '}
+              ×{count}
+              {more && '+'}
+            </span>
+          )}
         </span>
         <span className="sr-only"> · </span>
         <span className="block text-xs text-ink-muted">
@@ -108,6 +114,8 @@ export function ActivityFeed({ rows }: ActivityFeedProps) {
   const [open, setOpen] = useState(false);
   const changes = merged(rows);
   const more = changes.length > SHORT;
+  // A full list may have been cut inside its last run, so that run's count is a minimum.
+  const cutOff = rows.length >= MOST ? changes.at(-1)?.key : undefined;
   return (
     <section
       data-testid="deck-activity"
@@ -119,7 +127,7 @@ export function ActivityFeed({ rows }: ActivityFeedProps) {
       ) : (
         <ul className="grid gap-3">
           {changes.slice(0, SHORT).map(({ key, row, count }) => (
-            <Row key={key} row={row} count={count} />
+            <Row key={key} row={row} count={count} more={key === cutOff} />
           ))}
         </ul>
       )}
@@ -172,7 +180,7 @@ export function ActivityFeed({ rows }: ActivityFeedProps) {
               className="relative grid grid-cols-1 content-start gap-3 overflow-y-auto p-4"
             >
               {changes.map(({ key, row, count }) => (
-                <Row key={key} row={row} count={count} />
+                <Row key={key} row={row} count={count} more={key === cutOff} />
               ))}
             </ul>
           </div>

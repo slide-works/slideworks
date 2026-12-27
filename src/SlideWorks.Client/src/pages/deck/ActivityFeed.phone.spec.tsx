@@ -90,4 +90,44 @@ test.describe('on a phone', () => {
     await expect(page.getByTestId('activity-row')).toHaveCount(5);
     await expect(page.getByTestId('deck-activity')).not.toContainText('×');
   });
+
+  test('Activity_WhenOnlyOneOfTwoRowsIsMine_ShouldKeepBothRows', async ({ mount, page }) => {
+    // Same name and avatar: only isMe tells them apart.
+    await mount(<ActivityFeed rows={[{ ...ada, isMe: true }, ada]} />);
+
+    await expect(page.getByTestId('activity-row')).toHaveCount(2);
+    await expect(page.getByTestId('deck-activity')).not.toContainText('×');
+  });
+
+  test('Activity_WhenARunReachesTheLastRowSent_ShouldSayThereMayBeMore', async ({
+    mount,
+    page,
+  }) => {
+    await mount(<ActivityFeed rows={Array<ActivityRow>(50).fill(agent)} />);
+
+    await expect(page.getByTestId('activity-row')).toContainText('added a slide ×50+');
+  });
+
+  test('Activity_WhenARunEndsAShorterList_ShouldCountItExactly', async ({ mount, page }) => {
+    await mount(<ActivityFeed rows={Array<ActivityRow>(49).fill(agent)} />);
+
+    await expect(page.getByTestId('activity-row')).toContainText('added a slide ×49');
+    await expect(page.getByTestId('activity-row')).not.toContainText('+');
+  });
+
+  test('Activity_WhenOnlyTheLastRunReachesTheLimit_ShouldMarkOnlyThatOne', async ({
+    mount,
+    page,
+  }) => {
+    await mount(
+      <ActivityFeed
+        rows={[...Array<ActivityRow>(2).fill(ada), ...Array<ActivityRow>(48).fill(agent)]}
+      />,
+    );
+
+    const rows = page.getByTestId('activity-row');
+    await expect(rows.first()).toContainText('edited slide 2 ×2');
+    await expect(rows.first()).not.toContainText('+');
+    await expect(rows.last()).toContainText('added a slide ×48+');
+  });
 });
