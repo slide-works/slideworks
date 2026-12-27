@@ -35,9 +35,12 @@ public class DeckRecovery(
             .Select(d => new { d.Id, d.Title, d.DeletedWithId, d.UpdatedAt, DeletedAt = d.DeletedAt!.Value })
             .ToListAsync();
         // A family is one row, the parent's: the decks that went with it are named in it, newest first. DeletedWithId counts
-        // only while that parent is in Trash itself: a server without families restores one row and leaves it set.
-        var trashed = decks.Select(d => d.Id).ToHashSet(StringComparer.Ordinal);
-        var withParent = decks.Where(d => d.DeletedWithId != null && trashed.Contains(d.DeletedWithId)).ToList();
+        // only while the two share their DeletedAt, as one delete writes it: a server without families restores one row and
+        // leaves it set, and either deck may have been deleted again since.
+        var deletedAt = decks.ToDictionary(d => d.Id, d => d.DeletedAt, StringComparer.Ordinal);
+        var withParent = decks
+            .Where(d => d.DeletedWithId != null && deletedAt.TryGetValue(d.DeletedWithId, out var parentAt) && parentAt == d.DeletedAt)
+            .ToList();
         var inside = withParent
             .OrderByDescending(d => d.UpdatedAt)
             .ThenBy(d => d.Id, StringComparer.Ordinal)
@@ -80,9 +83,9 @@ public class DeckRecovery(
             }
             var deck = await db.Decks.IgnoreQueryFilters().SingleOrDefaultAsync(d => d.Id == deckId && d.DeletedAt != null)
                 ?? throw new NotFoundException(DeckReader.NOT_FOUND);
-            // Only a parent still in Trash keeps the deck with it.
+            // Only the delete that took both keeps the deck with its parent.
             if (deck.DeletedWithId is { } withId
-                && await db.Decks.IgnoreQueryFilters().Where(d => d.Id == withId && d.DeletedAt != null).Select(d => d.Title).SingleOrDefaultAsync() is { } title)
+                && await db.Decks.IgnoreQueryFilters().Where(d => d.Id == withId && d.DeletedAt == deck.DeletedAt).Select(d => d.Title).SingleOrDefaultAsync() is { } title)
             {
                 throw new ConflictException($"This deck went to Trash with \"{title}\". Restore that deck to bring it back.");
             }
@@ -138,7 +141,8 @@ public class DeckRecovery(
     private IQueryable<Deck> WentWith(string deckId)
     {
         var presenterId = actor.PresenterId;
-        return db.Decks.IgnoreQueryFilters().Where(d => d.DeletedWithId == deckId && d.DeletedAt != null && d.OwnerId == presenterId);
+        return db.Decks.IgnoreQueryFilters().Where(d => d.DeletedWithId == deckId && d.DeletedAt != null && d.OwnerId == presenterId
+            && db.Decks.IgnoreQueryFilters().Any(p => p.Id == deckId && p.DeletedAt == d.DeletedAt));
     }
 
     private IQueryable<Deck> StillNaming(IReadOnlyCollection<string> deckIds)

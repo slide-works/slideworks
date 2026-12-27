@@ -262,6 +262,90 @@ public class RestoreFamilyTests : ApiTestFixture
         rows[below].ParentId.ShouldBeNull();
     }
 
+    // In the next three the two versions take turns, so a DeletedWithId from an earlier delete outlives it and its parent is in
+    // Trash again for another reason. The clock moves between the steps: only one delete's decks share its time.
+    [Test]
+    public async Task Restore_WhenTheDeckMovedOnBeforeTheOldServerDeletedIt_ShouldNotBringItBackWithItsOldParent()
+    {
+        using var owner = ClientFor(TestUser.NewApproved());
+        var parent = await SharingApi.CreateDeckAsync(owner, "Series");
+        var inside = await InsideAsync(Factory, owner, parent, "Part one");
+        var next = await SharingApi.CreateDeckAsync(owner, "Next series");
+        using var deleted = await DeleteAsync(owner, parent, inside);
+        deleted.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await OldServerWritesAsync(inside, deletedAt: null);
+        await FamilySeed.PutInsideAsync(Factory, inside, next);
+        Clock.Advance(TimeSpan.FromMinutes(1));
+        await OldServerWritesAsync(inside, Clock.GetUtcNow());
+        await FamilySeed.PutInsideAsync(Factory, next, await SharingApi.CreateDeckAsync(owner, "Above"));
+
+        using var response = await RestoreAsync(owner, parent);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent, await response.Content.ReadAsStringAsync());
+        (await RowsAsync(Factory, inside))[inside].DeletedAt.ShouldNotBeNull();
+        (await TrashIdsAsync(owner)).ShouldBe([inside]);
+    }
+
+    [Test]
+    public async Task Restore_WhenTheParentWasDeletedAgainWithoutTheDeck_ShouldLeaveItInTrashInItsOwnRow()
+    {
+        using var owner = ClientFor(TestUser.NewApproved());
+        var parent = await SharingApi.CreateDeckAsync(owner, "Series");
+        var inside = await InsideAsync(Factory, owner, parent, "Part one");
+        using var deleted = await DeleteAsync(owner, parent, inside);
+        deleted.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await OldServerWritesAsync(parent, deletedAt: null);
+        Clock.Advance(TimeSpan.FromMinutes(1));
+        using var again = await DeleteAsync(owner, parent);
+        again.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        var trash = await TrashIdsAsync(owner);
+        using var response = await RestoreAsync(owner, parent);
+
+        trash.ShouldBe([parent, inside]);
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent, await response.Content.ReadAsStringAsync());
+        (await RowsAsync(Factory, inside))[inside].DeletedAt.ShouldNotBeNull();
+    }
+
+    [Test]
+    public async Task Trash_WhenTheOldParentWentWithAnotherFamily_ShouldStillListTheDeck()
+    {
+        using var owner = ClientFor(TestUser.NewApproved());
+        var parent = await SharingApi.CreateDeckAsync(owner, "Series");
+        var inside = await InsideAsync(Factory, owner, parent, "Part one");
+        using var deleted = await DeleteAsync(owner, parent, inside);
+        deleted.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await OldServerWritesAsync(parent, deletedAt: null);
+        var above = await SharingApi.CreateDeckAsync(owner, "Above");
+        await FamilySeed.PutInsideAsync(Factory, parent, above);
+        Clock.Advance(TimeSpan.FromMinutes(1));
+        using var again = await DeleteAsync(owner, above, parent);
+        again.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        (await TrashIdsAsync(owner)).ShouldBe([above, inside]);
+        using var response = await RestoreAsync(owner, inside);
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent, await response.Content.ReadAsStringAsync());
+    }
+
+    // The fixture's clock starts on a whole second; neither database keeps every tick, and the family's times must still match.
+    [Test]
+    public async Task Restore_WhenTheDeleteTimeHasMoreDigitsThanTheDatabaseKeeps_ShouldStillBringTheFamilyBack()
+    {
+        using var owner = ClientFor(TestUser.NewApproved());
+        var parent = await SharingApi.CreateDeckAsync(owner, "Series");
+        var inside = await InsideAsync(Factory, owner, parent, "Part one");
+        Clock.Advance(TimeSpan.FromTicks(7_654_321));
+        using var deleted = await DeleteAsync(owner, parent, inside);
+        deleted.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        var trash = await TrashIdsAsync(owner);
+        using var response = await RestoreAsync(owner, parent);
+
+        trash.ShouldBe([parent]);
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent, await response.Content.ReadAsStringAsync());
+        (await RowsAsync(Factory, inside))[inside].DeletedAt.ShouldBeNull();
+    }
+
     private async Task OldServerWritesAsync(string deck, DateTimeOffset? deletedAt)
     {
         await using var scope = Factory.Services.CreateAsyncScope();
