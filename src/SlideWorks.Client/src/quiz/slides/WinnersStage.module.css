@@ -77,6 +77,10 @@
   font: 800 100px/1 var(--sw-font-head);
 }
 
+.unnamed + .block {
+  color: var(--sw-muted);
+}
+
 .step[data-place='1'] .block {
   height: 330px;
 }

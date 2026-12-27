@@ -52,7 +52,8 @@
 .track i {
   display: block;
   height: 100%;
-  background: var(--sw-accent-light);
+  border-radius: var(--sw-radius-md);
+  background: var(--sw-accent);
 }
 
 .points {
