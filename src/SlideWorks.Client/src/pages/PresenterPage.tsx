@@ -292,6 +292,7 @@ function PresenterWindow() {
           <FoldSwitchBar
             to="remote"
             changed={folded}
+            connected={status === 'live'}
             onLostFocus={() => mainRef.current?.focus()}
           />
         </div>

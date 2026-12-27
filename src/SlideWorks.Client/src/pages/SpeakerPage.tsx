@@ -458,6 +458,7 @@ function SpeakerMode({
               <FoldSwitchBar
                 to="window"
                 changed={unfolded}
+                connected={live}
                 onLostFocus={() => (other ? focusTakeControl() : nextRef.current?.focus())}
               />
               <NowSlide view={view} slide={state.slide} step={state.step} black={state.black} />

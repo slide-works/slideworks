@@ -90,6 +90,33 @@ test('FoldSwitch_WhenTheScreenGoesBack_ShouldGoAway', async ({ mount, page }) =>
   await expect(page.getByTestId('presenter-page')).toBeFocused();
 });
 
+for (const [name, route, ready, to, link, notice] of [
+  ['remote', remote, remoteReady, OPEN, toWindow, 'speaker-reconnecting'],
+  ['window', presenterWindow, windowReady, FOLDED, toRemote, 'presenter-reconnecting'],
+] as const) {
+  test(`FoldSwitch_WhenTheConnectionIsLost_ShouldWaitUntilItIsBack on the ${name}`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize(to === OPEN ? FOLDED : OPEN);
+    const { hub } = await openPresenterWindow(page, { view: shown, holdJoin: true });
+    await mount(<AppRoutes />, route);
+    await expect.poll(() => hub.presentationJoins.length).toBe(1);
+    hub.releasePresentationJoins();
+    await ready(page);
+    await page.setViewportSize(to);
+    await expect(link(page)).toBeVisible();
+
+    hub.drop();
+
+    await expect(page.getByTestId(notice)).toBeVisible();
+    await expect(line(page)).toHaveCount(0);
+    await expect.poll(() => hub.presentationJoins.length).toBe(2);
+    hub.releasePresentationJoins();
+    await expect(link(page)).toBeVisible();
+  });
+}
+
 test('FoldSwitch_WhenTheKeyboardMakesThePageLow_ShouldNotShow', async ({ mount, page }) => {
   await page.setViewportSize(OPEN);
   await openPresenterWindow(page, { view: shown });

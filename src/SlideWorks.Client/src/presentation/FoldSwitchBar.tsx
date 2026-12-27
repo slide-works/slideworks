@@ -51,12 +51,14 @@ function useTyping() {
 type Props = {
   to: Other;
   changed: boolean;
+  // The talk is live on this page. Without that the other page would only say it is joining.
+  connected: boolean;
   // The line went away while it had the focus.
   onLostFocus(): void;
 };
 
 // It takes no room: the page puts it where it lies over the top of the slide.
-export function FoldSwitchBar({ to, changed, onLostFocus }: Props) {
+export function FoldSwitchBar({ to, changed, connected, onLostFocus }: Props) {
   const typing = useTyping();
   // Close counts for this change only.
   const [closed, setClosed] = useState(false);
@@ -65,7 +67,7 @@ export function FoldSwitchBar({ to, changed, onLostFocus }: Props) {
   // The live region is always there, so the line is announced as it appears.
   return (
     <div aria-live="polite" className="absolute inset-x-0 top-0 z-20">
-      {changed && !closed && !typing && (
+      {changed && connected && !closed && !typing && (
         <Line to={to} onClose={() => setClosed(true)} onLostFocus={onLostFocus} />
       )}
     </div>
