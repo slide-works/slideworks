@@ -60,6 +60,53 @@ describe('arrange', () => {
     expect(familyOf(result.rest[0]).newerInside).toBeNull();
   });
 
+  it('moves a family above a later deck for a newer deck from the other list', () => {
+    const inRest = draw(
+      [deck('solo', 5), deck('talk', 2)],
+      [deck('theirs', 9, { parentId: 'talk' })],
+    );
+    const inShared = draw(
+      [deck('mine', 9, { parentId: 'talk' })],
+      [deck('solo', 5), deck('talk', 2)],
+    );
+
+    expect(names(inRest.rest)).toEqual(['talk[theirs]', 'solo']);
+    expect(names(inShared.shared)).toEqual(['talk[mine]', 'solo']);
+  });
+
+  it('orders pins by their own change time, not by a newer deck inside', () => {
+    const result = draw([
+      deck('inside', 9, { parentId: 'talk' }),
+      deck('solo', 7, { pinned: true }),
+      deck('talk', 5, { pinned: true }),
+    ]);
+
+    expect(names(result.pinned)).toEqual(['solo', 'talk[inside]']);
+  });
+
+  it('shows only the matching deck inside when the parent matches too', () => {
+    const result = draw(
+      [
+        deck('talk', 5, { title: 'Plan' }),
+        deck('a', 4, { parentId: 'talk', title: 'Plan part one' }),
+        deck('b', 3, { parentId: 'talk' }),
+      ],
+      [],
+      { search: 'plan' },
+    );
+
+    expect(names(result.rest)).toEqual(['talk[a]']);
+    expect(familyOf(result.rest[0]).openedBySearch).toBe(true);
+  });
+
+  it('treats a row whose parent is itself inside a deck as top level', () => {
+    const own = [deck('x', 9, { parentId: 'p' }), deck('q', 7, { folderId: 'fld_a' })];
+    const shared = [deck('p', 8, { parentId: 'q' })];
+
+    expect(drawn(draw(own, shared))).toEqual({ pinned: [], rest: ['x', 'q[p]'], shared: [] });
+    expect(countsOf(own, shared)).toEqual({ all: 2, none: 1, byFolder: { fld_a: 2 } });
+  });
+
   it('keeps the same row objects', () => {
     const talk = deck('talk', 5);
     const inside = deck('a', 4, { parentId: 'talk' });

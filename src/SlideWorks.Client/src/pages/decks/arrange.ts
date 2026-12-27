@@ -123,10 +123,17 @@ function merge<T extends ArrangeRow>(own: readonly T[], shared: readonly T[]): T
   return rows.concat(shared.slice(next));
 }
 
-/** Every row's family by the row's id. A row whose parent isn't among the rows is top level. */
+/**
+ * Every row's family by the row's id. A row is top level when its parent isn't among the rows, or isn't top level
+ * itself: own and shared rows are read separately, so a move between the reads can leave a chain.
+ */
 function familiesOf<T extends ArrangeRow>(rows: readonly T[], own: ReadonlySet<T>) {
   const byId = new Map(rows.map((row) => [row.id, row]));
-  const parentOf = (row: T) => (row.parentId === null ? undefined : byId.get(row.parentId));
+  const listedParent = (row: T) => (row.parentId === null ? undefined : byId.get(row.parentId));
+  const parentOf = (row: T) => {
+    const parent = listedParent(row);
+    return parent && !listedParent(parent) ? parent : undefined;
+  };
   const familyOf = new Map<string, Family<T>>();
   for (const row of rows) {
     if (!parentOf(row)) familyOf.set(row.id, { deck: row, own: own.has(row), inside: [] });
