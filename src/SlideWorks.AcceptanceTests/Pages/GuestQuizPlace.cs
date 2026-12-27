@@ -23,6 +23,12 @@ public sealed class GuestQuizPlace(IPage page)
     // "2 of 3 right", with the time in accuracy
     public ILocator Right => page.GetByTestId("quiz-place-right");
 
+    // The total time, on an accuracy leaderboard
+    public ILocator Time => page.GetByTestId("quiz-place-time");
+
+    // "Nobody scored this time", in place of a place
+    public ILocator Nobody => page.GetByTestId("quiz-place-nobody");
+
     // "You won. Take a bow."
     public ILocator Won => page.GetByTestId("quiz-place-won");
 

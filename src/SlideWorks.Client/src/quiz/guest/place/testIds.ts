@@ -12,6 +12,10 @@ export const QUIZ_PLACE_TEST_IDS = {
   moved: 'quiz-place-moved',
   // "2 of 3 right", with the time in accuracy
   right: 'quiz-place-right',
+  // The total time, on an accuracy leaderboard
+  time: 'quiz-place-time',
+  // "Nobody scored this time", in place of a place
+  nobody: 'quiz-place-nobody',
   // "You won. Take a bow."
   won: 'quiz-place-won',
   // "Look up" and the line under it
