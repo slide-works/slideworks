@@ -123,7 +123,7 @@ export function FamilyRows({ entry, section, list, spaced }: FamilyRowsProps) {
               )}
               {hidden && (
                 <span data-testid="deck-hidden-parent" className="text-xs text-ink-muted">
-                  Inside a deck you can no longer open
+                  Inside a deck that is no longer shared with you
                 </span>
               )}
             </Notes>

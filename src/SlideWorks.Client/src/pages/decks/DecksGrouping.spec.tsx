@@ -270,7 +270,7 @@ test('a row with a hidden parent is top level and says so', async ({ mount, page
 
   const board = rowOf(page, DECK.board);
   await expect(board.getByTestId('deck-hidden-parent')).toHaveText(
-    'Inside a deck you can no longer open',
+    'Inside a deck that is no longer shared with you',
   );
   await expect(board).toHaveAttribute('draggable', 'true');
   await expect(board).not.toHaveAttribute('data-deck-drop');
