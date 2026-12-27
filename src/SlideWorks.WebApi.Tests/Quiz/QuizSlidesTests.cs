@@ -82,6 +82,22 @@ public class QuizSlidesTests : PollTestFixture
         line.ShouldBe($"{typeof(QuizSlides).FullName}: The quiz settings of slide {seeded.SlideId} of deck {seeded.DeckId} don't fit its questions");
     }
 
+    [TestCase("""{"title":"Gone"}""")]
+    [TestCase("""{"title":"No list","questions":"none"}""")]
+    [TestCase("""{"title":"No options","questions":[{"question":"Which?"}]}""")]
+    public async Task Find_WhenTheSlotsNoLongerListQuestions_ShouldBeNull(string slots)
+    {
+        var seeded = await SeedPollAsync();
+        await Quiz.QuizAsync(seeded.SlideId);
+        await Rows.LayoutAsync(seeded.SlideId, "quiz", slots);
+
+        var found = await FindAsync(seeded.DeckId, seeded.Slide);
+
+        found.ShouldBeNull();
+        _logged().Where(l => l.Contains(seeded.DeckId, StringComparison.Ordinal)).ShouldHaveSingleItem()
+            .ShouldBe($"{typeof(QuizSlides).FullName}: The questions of slide {seeded.SlideId} of deck {seeded.DeckId} can't be read");
+    }
+
     // A quiz that reads well until its column is replaced, what FindAsync then gives and the one line it logs for the deck.
     // The callers compare the whole line, so it holds nothing of what the slide or its settings say.
     private async Task<(SeededPoll Seeded, QuizSlide? Found, string Line)> FindWithColumnAsync(string column)

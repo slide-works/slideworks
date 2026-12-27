@@ -24,12 +24,29 @@ public class QuizSlides(AppDbContext db, ILogger<QuizSlides> logger) : IQuizSlid
             logger.LogError("The quiz settings of slide {SlideId} of deck {DeckId} can't be read", found.Slide.Id, deckId);
             return null;
         }
-        var content = QuizContent.Of(found.Slide.SlotsJson);
+        if (ContentOf(found.Slide.SlotsJson) is not { } content)
+        {
+            logger.LogError("The questions of slide {SlideId} of deck {DeckId} can't be read", found.Slide.Id, deckId);
+            return null;
+        }
         if (!settings.Fits(content))
         {
             logger.LogError("The quiz settings of slide {SlideId} of deck {DeckId} don't fit its questions", found.Slide.Id, deckId);
             return null;
         }
         return new QuizSlide(found.Slide, content, settings);
+    }
+
+    // Null for slots that don't list questions as a quiz's do, such as those of a template's own layout of that name.
+    private static QuizContent? ContentOf(string slotsJson)
+    {
+        try
+        {
+            return QuizContent.Of(slotsJson);
+        }
+        catch (Exception e) when (e is KeyNotFoundException or InvalidOperationException)
+        {
+            return null;
+        }
     }
 }
