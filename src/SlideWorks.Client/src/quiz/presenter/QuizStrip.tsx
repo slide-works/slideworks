@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { TimeLeft } from '../../time/presenter/TimeLeft';
 import { remoteQuizOf } from '../slides/roomQuiz';
 import { QuizConfirm } from './QuizConfirm';
@@ -22,6 +22,9 @@ const STAGES = {
 export function QuizStrip({ deckId }: { deckId: string }) {
   const control = useQuizControl(deckId);
   const { view, quiz, buttons, busy, pending, error } = control;
+  // Whether the presenter dismissed the message showing now. The next call clears the error, and so this.
+  const [dismissed, setDismissed] = useState(false);
+  if (error === null && dismissed) setDismissed(false);
 
   // A button that had focus goes when the quiz moves on: focus stays in the strip, not on the page, where a second
   // Enter would press the talk's Next.
@@ -54,7 +57,7 @@ export function QuizStrip({ deckId }: { deckId: string }) {
         )
           focusInside.current = false;
       }}
-      className="outline-none mx-4 mt-3 grid gap-2.5 rounded-xl border border-gray-800 bg-[#111827] p-2.5 text-sm [@media(max-height:600px)]:mt-1 [@media(max-height:600px)]:gap-1 [@media(max-height:600px)]:p-1.5"
+      className="relative outline-none mx-4 mt-3 grid gap-2.5 rounded-xl border border-gray-800 bg-[#111827] p-2.5 text-sm [@media(max-height:600px)]:mt-1 [@media(max-height:600px)]:gap-1 [@media(max-height:600px)]:p-1.5"
     >
       {safe === null || Stage === null ? (
         <p data-testid={IDS.idle} className="text-slate-400 italic">
@@ -66,7 +69,7 @@ export function QuizStrip({ deckId }: { deckId: string }) {
             <span
               data-testid={IDS.state}
               data-phase={safe.phase ?? safe.stage}
-              className="rounded-full border border-white/25 px-2 py-0.5 text-xs font-semibold text-slate-100 forced-colors:border-2"
+              className="rounded-full border border-white/25 px-2 py-0.5 text-xs font-semibold text-slate-100 forced-colors:border-2 [@media(max-height:600px)]:py-0"
             >
               {quizStateWord(safe)}
             </span>
@@ -87,10 +90,29 @@ export function QuizStrip({ deckId }: { deckId: string }) {
           />
         </>
       )}
-      {error !== null && (
-        <p data-testid={IDS.error} role="alert" className="text-sm text-red-200">
-          {error}
-        </p>
+      {/* Laid over the slide preview, as on a poll (PollStrip): a row here would be under the fold, or move the buttons. */}
+      {error !== null && !dismissed && (
+        <div className="absolute inset-x-0 bottom-full z-10 mb-1 flex items-start gap-1 rounded-xl border border-red-300/40 bg-red-950 p-2">
+          <p
+            data-testid={IDS.error}
+            role="alert"
+            className="min-w-0 flex-1 py-2.5 text-sm text-red-200"
+          >
+            {error}
+          </p>
+          <button
+            type="button"
+            aria-label="Dismiss this message"
+            className="grid size-11 shrink-0 place-items-center rounded-lg border border-white/25 text-lg leading-none text-red-100 focus-visible:outline-2 focus-visible:outline-indigo-300 forced-colors:border-2"
+            onClick={() => {
+              setDismissed(true);
+              // The button is going away: focus goes to the strip, not to the page.
+              root.current?.focus();
+            }}
+          >
+            <span aria-hidden>×</span>
+          </button>
+        </div>
       )}
       {control.asking !== null && (
         <QuizConfirm

@@ -7,7 +7,8 @@ import { wholeNumber } from './standingsWords';
 export function PlaceEntry({ row, scoring }: { row: RoomRow; scoring: QuizScoring }) {
   return (
     <>
-      {row.place !== null && `${row.place}. `}
+      {/* A no-break space, so no line ends between a place and its name. */}
+      {row.place !== null && `${row.place}.\u00a0`}
       <bdi>{row.name}</bdi>, {wholeNumber(row.points)}
       {scoring === 'accuracy' && ` in ${(row.timeMs / 1000).toFixed(1)} s`}
     </>

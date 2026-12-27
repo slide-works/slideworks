@@ -33,6 +33,10 @@ const ON_QUESTION: Readonly<
 // doesn't do what has taken its place: the second click of a double click, or a click as a question opens by itself.
 export const GUARD_MS = 500;
 
+// Longer after a question that opened by itself, as its 3 s ran out: Close is then where Start the clock now was, under
+// a thumb that was on its way there. Another device's early start counts too.
+export const OPENED_GUARD_MS = 1000;
+
 // A button waiting for its yes, with where the quiz stood when it was asked.
 type Asked = { button: QuizButton; run: string; step: number; phase: QuizControl['phase'] };
 
@@ -94,18 +98,20 @@ export function useQuizControl(deckId: string): QuizControlValue {
 
   const guarded = useRef(false);
   const guardTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const guard = useCallback(() => {
+  const guard = useCallback((ms = GUARD_MS) => {
     guarded.current = true;
     clearTimeout(guardTimer.current);
     guardTimer.current = setTimeout(() => {
       guarded.current = false;
-    }, GUARD_MS);
+    }, ms);
   }, []);
   useEffect(() => () => clearTimeout(guardTimer.current), []);
   // A new run, step or phase under the thumb (not the first one seen). A layout effect, so it is armed as the new
   // buttons appear.
   const moved = view !== null && quiz !== null ? `${quiz.run}:${quiz.step}:${quiz.phase}` : null;
   const lastMoved = useRef(moved);
+  // The `moved` of the opening this device asked for with Start the clock now.
+  const startedEarly = useRef<string | null>(null);
   if (sent !== null && sent.from !== moved) setSent(null);
   const pending = sent !== null && sent.from === moved ? sent.action : null;
   const busy = pending !== null;
@@ -115,7 +121,14 @@ export function useQuizControl(deckId: string): QuizControlValue {
       sending.current = null;
     }
     if (moved === null) return;
-    if (lastMoved.current !== null && lastMoved.current !== moved) guard();
+    const last = lastMoved.current;
+    if (last !== null && last !== moved) {
+      const opened =
+        moved.endsWith(':open') &&
+        [':ready', ':waiting'].some((from) => last === moved.replace(/:open$/, from));
+      guard(opened && startedEarly.current !== moved ? OPENED_GUARD_MS : GUARD_MS);
+      startedEarly.current = null;
+    }
     lastMoved.current = moved;
   }, [moved, guard]);
 
@@ -177,9 +190,13 @@ export function useQuizControl(deckId: string): QuizControlValue {
       if (question === null) return;
       call = () => ON_QUESTION[action](deckId, at, { run: quiz.run, question });
     }
+    const early = action === 'start' && quiz.phase === 'ready';
+    if (early) startedEarly.current = `${quiz.run}:${quiz.step}:open`;
     const answer = request(at, action, call);
     const since = acted.current;
     const answered = await answer;
+    // A start that failed leaves the question to open by itself.
+    if (early && !answered) startedEarly.current = null;
     // The new run starts on the start screen, even when its view arrived before the answer. A presenter who has sent
     // or moved anything since stays where they are.
     if (answered && action === 'again' && acted.current === since) latestShow.current.toStep(0);

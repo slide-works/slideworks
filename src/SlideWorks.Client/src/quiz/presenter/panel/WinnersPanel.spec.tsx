@@ -32,6 +32,7 @@ test('reveals each place from the panel', async ({ mount, page }) => {
 
   await expect(rows(page)).toHaveCount(3);
   await expect(rows(page).first()).toHaveText('1. Captain Rollback, 2,550');
+  expect(await rows(page).first().textContent()).toContain('1.\u00a0Captain');
   await expect(rows(page).nth(2)).toContainText('3. ');
   await expect(page.getByTestId(IDS.note)).toHaveText('Only you see this until you reveal it.');
   await expect(page.getByTestId(IDS.results)).toHaveCount(0);
@@ -52,7 +53,8 @@ test('reveals each place from the panel', async ({ mount, page }) => {
   }
 
   await expect(page.getByTestId(IDS.note)).toHaveText('The room sees everyone on the podium.');
-  await expect(page.getByTestId(IDS.results)).toHaveText('Who picked what');
+  await expect(page.getByTestId(IDS.results)).toHaveText('Who picked what (new tab)');
+  await expect(page.getByTestId(IDS.results)).toHaveAccessibleName('Who picked what (new tab)');
   await expect(page.getByTestId(IDS.results)).toHaveAttribute('href', '/decks/deck-1/quiz-results');
   await expect(page.getByTestId(PANEL.again)).toHaveText('Play the quiz again');
   await expect(page.getByTestId(PANEL.next)).toHaveCount(0);

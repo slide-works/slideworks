@@ -91,7 +91,8 @@ test('runs a question from get ready to its answer', async ({ mount, page }) => 
   );
 
   api.setControl(quiz('open', 200));
-  await settle(page);
+  // It opened by itself, which holds the buttons off for 1 s.
+  await page.clock.runFor(1100);
   await page.getByTestId(PANEL.close).click();
   await expect.poll(() => calls(api)).toEqual(['close']);
   pushPollControl(hub, quiz('closedAnswered', 300));

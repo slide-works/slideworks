@@ -37,6 +37,15 @@ test('sums up who leads', async ({ mount, page }) => {
   pushPollControl(hub, view('boardUp', 2, 200, { board: level, lead: 0 }));
   await expect(summary).toHaveText(`Captain Rollback and ${second.name} are level on points.`);
 
+  const three = {
+    ...up.quiz!.board!,
+    rows: up.quiz!.board!.rows.map((row) => ({ ...row, points: first.points })),
+  };
+  pushPollControl(hub, view('boardUp', 2, 250, { board: three, lead: 0 }));
+  await expect(summary).toHaveText('Several people are level on points.');
+  pushPollControl(hub, view('boardUp', 2, 260, { board: three, lead: 0, playing: 3 }));
+  await expect(summary).toHaveText('3 people are level on points.');
+
   pushPollControl(hub, view('boardTwoPlayers', 2, 300));
   await expect(summary).toContainText('leads by 10 points.');
   await expect(page.getByTestId(IDS.note)).toHaveText('The room sees the top three.');

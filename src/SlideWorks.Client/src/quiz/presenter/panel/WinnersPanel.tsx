@@ -71,7 +71,7 @@ export function WinnersPanel({
           rel="noreferrer"
           className="min-h-8 content-center justify-self-start rounded-md text-xs font-semibold text-[#a5b4fc] underline focus-visible:outline-2 focus-visible:outline-indigo-300"
         >
-          Who picked what
+          Who picked what<span className="sr-only"> (new tab)</span>
         </a>
       )}
       {keyHint}

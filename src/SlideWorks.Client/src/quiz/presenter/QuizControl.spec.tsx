@@ -399,7 +399,8 @@ test('holds P off after a press and as the quiz moves by itself', async ({ mount
   await expect(page.getByTestId(PANEL.state)).toHaveText('Open');
   await page.keyboard.press('p');
   expect(api.calls.map((call) => call.call)).toEqual(['start']);
-  await settle(page);
+  // An opening nobody pressed is held off for 1 s.
+  await page.clock.runFor(1100);
   await page.keyboard.press('p');
   await expect.poll(() => api.calls.map((call) => call.call)).toEqual(['start', 'close']);
 });

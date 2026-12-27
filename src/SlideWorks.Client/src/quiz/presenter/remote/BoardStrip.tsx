@@ -22,7 +22,7 @@ export function BoardStrip(stage: QuizStripStageProps) {
       {board !== null && (
         <p className="min-w-0 wrap-anywhere">
           <span data-testid={IDS.summary}>
-            <LeadSentence board={board} lead={quiz.lead} />
+            <LeadSentence board={board} lead={quiz.lead} played={quiz.playing} />
           </span>{' '}
           {questionsLeft(quiz.of - board.after)}
         </p>
