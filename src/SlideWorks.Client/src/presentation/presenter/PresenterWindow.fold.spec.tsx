@@ -4,6 +4,7 @@ import { AppRoutes } from '../../AppRoutes';
 import { foldHalfOpen, unfold, type Fold } from '../../test-support/halfOpen';
 import { openPresenterWindow, presenterWindowRoute } from '../../test-support/openPresenterWindow';
 import { fontsLoaded } from '../../test-support/phone';
+import { TABLET_SIZES } from '../../test-support/tabletSizes';
 
 // The presenter window on a foldable half open on a table (SW-2028).
 
@@ -284,6 +285,26 @@ test('Window_WhenHalfOpenWithLargeText_ShouldReachEveryControlInMore', async ({ 
       await expect(panel).toHaveCount(0);
     }
   }
+});
+
+test('Window_WhenHalfOpenOnALowScreen_ShouldKeepNextsPictureUntilTheTextIsLarge', async ({
+  mount,
+  page,
+}) => {
+  await open(mount, page);
+  const fold = await foldHalfOpen(page, TABLET_SIZES.duoSideways);
+  const picture = page.getByTestId('presenter-next').locator(':scope > div');
+  await expect(picture).toBeVisible();
+  const shown = (await picture.boundingBox())!;
+  expect(shown.width).toBeGreaterThanOrEqual(78);
+  expect(shown.height).toBeGreaterThanOrEqual(44);
+  const note = await box(page, 'presenter-next-note');
+  expect(note.y).toBeGreaterThanOrEqual(shown.y + shown.height);
+  expect(await misplaced(page.getByTestId('presenter-next'), fold)).toEqual([]);
+
+  await page.evaluate(() => void (document.documentElement.style.fontSize = '200%'));
+
+  await expect(picture).toBeHidden();
 });
 
 test('Window_WhenHalfOpened_ShouldKeepTheNotesPlace', async ({ mount, page }) => {

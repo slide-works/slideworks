@@ -115,8 +115,11 @@ const NOTES =
 // heading and the lines around the picture.
 const NOW_FITS =
   'min-h-0 [container-type:size] *:mx-auto *:w-full *:max-w-[calc((100cqh-3.5rem)*16/9)]';
-const NEXT_FITS =
-  'min-h-0 [container-type:size] *:mx-auto *:w-full *:max-w-[calc((100cqh-4rem)*16/9)] [@container(max-height:9rem)]:*:max-w-full [@container(max-height:9rem)]:[&>section>div]:hidden';
+const NEXT_SIZED =
+  'min-h-0 [container-type:size] *:mx-auto *:w-full *:max-w-[calc((100cqh-4rem)*16/9)]';
+// A cell too low for a picture worth seeing keeps the heading and the note only. Half open, a smaller one still helps.
+const NEXT_FITS = `${NEXT_SIZED} [@container(max-height:9rem)]:*:max-w-full [@container(max-height:9rem)]:[&>section>div]:hidden`;
+const NEXT_FITS_HALF_OPEN = `${NEXT_SIZED} [@container(max-height:6rem)]:*:max-w-full [@container(max-height:6rem)]:[&>section>div]:hidden`;
 // With large text on a short screen an open panel would have next to no height: Now and Next keep their headings only.
 const HEADING_ONLY = '[@container_room_(max-height:14rem)]:[&>section>:not(h2)]:hidden';
 
@@ -206,7 +209,7 @@ function halfOpenGrid(notes: boolean, panel: boolean): PresenterGridClasses {
     grid: `${TABLET_GRID} ${columns} ${rows} ${areas}`,
     now: `${NOW} ${NOW_FITS}`,
     side: 'contents',
-    next: `${NEXT} ${NEXT_FITS} overflow-hidden`,
+    next: `${NEXT} ${NEXT_FITS_HALF_OPEN} overflow-hidden`,
     nextRow: false,
     panels: panel ? PANELS : 'contents',
     notes: NOTES,
