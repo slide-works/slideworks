@@ -214,12 +214,18 @@ test('AskToLeave_WhenTheMoveIsOutsideTheApp_ShouldNotAskAgain', async ({ mount, 
   expect(await reloadAsks(page)).toBe(false);
 });
 
-test('AskToLeave_WhenTheMoveNeverHappens_ShouldAskAgainNextTime', async ({ mount, page }) => {
-  await mount(<LeaveHarness />, atEditor);
-  await type(page);
+// Sign-out whose call fails: askToLeave is answered with "Leave" and nothing is navigated.
+async function leaveWithoutMoving(page: Page) {
   await page.getByRole('button', { name: 'Sign out, failing' }).click();
   await page.getByTestId('leave-go').click();
   await expect(page.getByTestId('answers')).toHaveText('true');
+}
+
+test('AskToLeave_WhenTheMoveNeverHappens_ShouldAskAgainNextTime', async ({ mount, page }) => {
+  await mount(<LeaveHarness />, atEditor);
+  await type(page);
+  await leaveWithoutMoving(page);
+  await send(page, 'harness:askagain');
 
   await page.getByRole('link', { name: 'Another page' }).click();
 
@@ -231,15 +237,124 @@ test('AskToLeave_WhenBackFollowsAFailedMove_ShouldAsk', async ({ mount, page }) 
   await mount(<LeaveHarness />);
   await page.getByRole('link', { name: 'Open the editor' }).click();
   await type(page);
-  await page.getByRole('button', { name: 'Sign out, failing' }).click();
-  await page.getByTestId('leave-go').click();
-  await expect(page.getByTestId('answers')).toHaveText('true');
+  await leaveWithoutMoving(page);
+  await send(page, 'harness:askagain');
 
-  // Without a tap or a key first, as the browser's own Back button gives none.
-  await page.getByTestId('history-back').dispatchEvent('click');
+  await page.getByTestId('history-back').click();
 
   await expect(page.getByTestId('leave-dialog')).toBeVisible();
   await expect(page.getByTestId('location')).toHaveText('/edit');
+});
+
+test('AskToLeave_WhenLeaveIsDoubleTapped_ShouldNotAskAboutTheLaterMove', async ({
+  mount,
+  page,
+}) => {
+  await mount(<LeaveHarness />, atEditor);
+  await type(page);
+  await page.getByRole('button', { name: 'Ask' }).click();
+  await page.getByTestId('leave-go').dblclick();
+  await expect(page.getByTestId('answers')).toHaveText('true');
+
+  // The move comes when the call it waited for is back.
+  await send(page, 'harness:go', '/signin');
+
+  await expect(page.getByTestId('location')).toHaveText('/signin');
+  await expect(page.getByTestId('leave-dialog')).toBeHidden();
+});
+
+test('AskToLeave_WhenThePageIsTappedBeforeTheMove_ShouldNotAskAboutIt', async ({ mount, page }) => {
+  await mount(<LeaveHarness />, atEditor);
+  await type(page);
+  await leaveWithoutMoving(page);
+
+  await page.mouse.click(600, 500);
+  await page.keyboard.press('Shift');
+  await send(page, 'harness:go', '/signin');
+
+  await expect(page.getByTestId('location')).toHaveText('/signin');
+  await expect(page.getByTestId('leave-dialog')).toBeHidden();
+});
+
+test('AskToLeave_WhenAskedAgainAfterAFailedMove_ShouldGuardEveryWayOut', async ({
+  mount,
+  page,
+}) => {
+  await mount(<LeaveHarness />);
+  await page.getByRole('link', { name: 'Open the editor' }).click();
+  await type(page);
+  await leaveWithoutMoving(page);
+  await send(page, 'harness:askagain');
+
+  expect(await reloadAsks(page)).toBe(true);
+  const ways = [
+    () => page.getByRole('link', { name: 'Another page' }).click(),
+    () => page.getByTestId('history-back').click(),
+    () => send(page, 'harness:go', '/second'),
+  ];
+  for (const way of ways) {
+    await way();
+    await page.getByTestId('leave-stay').click();
+    await expect(page.getByTestId('leave-dialog')).toBeHidden();
+    await expect(page.getByTestId('location')).toHaveText('/edit');
+  }
+});
+
+test('AskAgain_WhenTheGuardIsAlreadyOn_ShouldChangeNothing', async ({ mount, page }) => {
+  await mount(<LeaveHarness />, atEditor);
+  await type(page);
+  await page.getByRole('button', { name: 'Ask' }).click();
+  await expect(page.getByTestId('leave-dialog')).toBeVisible();
+
+  await send(page, 'harness:askagain');
+
+  // The open question stays open, and its answer still counts for the move that follows.
+  await expect(page.getByTestId('leave-dialog')).toBeVisible();
+  await expect(page.getByTestId('answers')).toHaveText('');
+  await page.getByTestId('leave-go').click();
+  await expect(page.getByTestId('answers')).toHaveText('true');
+  await send(page, 'harness:go', '/signin');
+  await expect(page.getByTestId('location')).toHaveText('/signin');
+});
+
+test('AskToLeave_WhenTheEditorThatAnsweredIsGone_ShouldLeaveTheNextOneGuarded', async ({
+  mount,
+  page,
+}) => {
+  await mount(<LeaveHarness />, atEditor);
+  await type(page);
+  await leaveWithoutMoving(page);
+  await send(page, 'harness:unmount');
+  await expect(page.getByLabel('Name')).toBeHidden();
+  await send(page, 'harness:mount');
+  await type(page);
+
+  await page.getByRole('link', { name: 'Another page' }).click();
+
+  await expect(page.getByTestId('leave-dialog')).toBeVisible();
+  await expect(page.getByTestId('location')).toHaveText('/edit');
+});
+
+test('AskToLeave_WhenTheSaveFinishesWhileAsking_ShouldResolveTrue', async ({ mount, page }) => {
+  await mount(<LeaveHarness />, atEditor);
+  await type(page);
+  await page.getByRole('button', { name: 'Ask' }).click();
+  await expect(page.getByTestId('leave-dialog')).toBeVisible();
+
+  await send(page, 'harness:saved');
+
+  await expect(page.getByTestId('answers')).toHaveText('true');
+  await expect(page.getByTestId('leave-dialog')).toBeHidden();
+  await expect(page.getByTestId('location')).toHaveText('/edit');
+});
+
+test('LeaveGuard_WhenTheTextIsSaved_ShouldNotLetTheBrowserAsk', async ({ mount, page }) => {
+  await mount(<LeaveHarness />, atEditor);
+  await type(page);
+  await send(page, 'harness:saved');
+  await expect(page.getByLabel('Name')).toHaveAttribute('data-unsaved', 'false');
+
+  expect(await reloadAsks(page)).toBe(false);
 });
 
 test('AskToLeave_WhenTheEditorUnmounts_ShouldResolveTrue', async ({ mount, page }) => {

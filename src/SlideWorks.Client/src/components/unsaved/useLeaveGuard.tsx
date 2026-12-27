@@ -24,13 +24,9 @@ export function useLeaveGuard({
     unsavedRef.current = unsaved;
   });
   const off = useRef(false);
-  // Set after askToLeave is answered with "Leave": the move the caller then makes is not asked about. It ends with
-  // that move, or with the person's next tap or key, which means the move never happened.
-  const endPass = useRef<(() => void) | null>(null);
-  const clearPass = useCallback(() => {
-    endPass.current?.();
-    endPass.current = null;
-  }, []);
+  // Set after askToLeave is answered with "Leave": the move the caller then makes is not asked about. It lasts until
+  // the next navigation, whatever the person taps meanwhile, or until the caller says with askAgain that it failed.
+  const passed = useRef(false);
 
   const pending = useRef<Pending | null>(null);
   const [asking, setAsking] = useState(false);
@@ -43,18 +39,14 @@ export function useLeaveGuard({
     asked?.resolve(leave);
   }, []);
 
-  const shouldBlock = useCallback<BlockerFunction>(
-    ({ currentLocation, nextLocation, historyAction }) => {
-      if (off.current || currentLocation.pathname === nextLocation.pathname) return false;
-      if (endPass.current !== null) {
-        clearPass();
-        // Back and Forward are the person's own, never the move that was asked about.
-        if (historyAction !== 'POP') return false;
-      }
-      return unsavedRef.current;
-    },
-    [clearPass],
-  );
+  const shouldBlock = useCallback<BlockerFunction>(({ currentLocation, nextLocation }) => {
+    if (currentLocation.pathname === nextLocation.pathname) return false;
+    if (passed.current) {
+      passed.current = false;
+      return false;
+    }
+    return !off.current && unsavedRef.current;
+  }, []);
   const blocker = useBlocker(shouldBlock);
 
   // Saved while the question was open: there is nothing to ask about, so what was waiting goes ahead.
@@ -66,30 +58,34 @@ export function useLeaveGuard({
   }, [unsaved, blocker]);
 
   useEffect(() => {
-    const unregister = registerAsk(() => {
-      if (!unsavedRef.current) return Promise.resolve(true);
-      if (pending.current === null) {
-        let resolve: (leave: boolean) => void = () => {};
-        const promise = new Promise<boolean>((done) => {
-          resolve = done;
-        });
-        pending.current = { promise, resolve };
-        setAsking(true);
-      }
-      return pending.current.promise;
+    const unregister = registerAsk({
+      ask: () => {
+        if (!unsavedRef.current) return Promise.resolve(true);
+        if (pending.current === null) {
+          let resolve: (leave: boolean) => void = () => {};
+          const promise = new Promise<boolean>((done) => {
+            resolve = done;
+          });
+          pending.current = { promise, resolve };
+          setAsking(true);
+        }
+        return pending.current.promise;
+      },
+      askAgain: () => {
+        passed.current = false;
+      },
     });
     return () => {
       unregister();
-      clearPass();
       pending.current?.resolve(true);
       pending.current = null;
     };
-  }, [clearPass]);
+  }, []);
 
   useEffect(() => {
     if (!unsaved && !busy) return;
     const ask = (event: BeforeUnloadEvent) => {
-      if (off.current || endPass.current !== null) return;
+      if (off.current || passed.current) return;
       event.preventDefault();
     };
     window.addEventListener('beforeunload', ask);
@@ -115,14 +111,7 @@ export function useLeaveGuard({
 
   const go = () => {
     if (pending.current !== null) {
-      clearPass();
-      const end = () => clearPass();
-      document.addEventListener('pointerdown', end, true);
-      document.addEventListener('keydown', end, true);
-      endPass.current = () => {
-        document.removeEventListener('pointerdown', end, true);
-        document.removeEventListener('keydown', end, true);
-      };
+      passed.current = true;
       answer(true);
     }
     if (blocker.state === 'blocked') blocker.proceed();

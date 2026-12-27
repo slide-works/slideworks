@@ -1,13 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { HistoryButtons } from '../../../test-support/HistoryButtons';
 import { LocationProbe } from '../../../test-support/LocationProbe';
-import { askToLeave } from '../askToLeave';
+import { askAgain, askToLeave } from '../askToLeave';
 import { useLeaveGuard } from '../useLeaveGuard';
 
 // Component tests only. "/" links to an editor at "/edit", which guards one text box. A spec moves the harness from
-// outside an open dialog with window events: harness:go (a navigation the app makes), harness:saved, harness:saving
-// and harness:unmount.
+// outside an open dialog with window events: harness:go (a navigation the app makes), harness:saved, harness:saving,
+// harness:askagain (a caller's move failed), harness:unmount and harness:mount.
 export function LeaveHarness() {
   const [answers, setAnswers] = useState<string[]>([]);
   const [gone, setGone] = useState(false);
@@ -16,11 +16,16 @@ export function LeaveHarness() {
   useEffect(() => {
     const go = (event: Event) => void navigate((event as CustomEvent<string>).detail);
     const unmount = () => setGone(true);
+    const remount = () => setGone(false);
     window.addEventListener('harness:go', go);
     window.addEventListener('harness:unmount', unmount);
+    window.addEventListener('harness:mount', remount);
+    window.addEventListener('harness:askagain', askAgain);
     return () => {
       window.removeEventListener('harness:go', go);
       window.removeEventListener('harness:unmount', unmount);
+      window.removeEventListener('harness:mount', remount);
+      window.removeEventListener('harness:askagain', askAgain);
     };
   }, [navigate]);
   return (
@@ -44,6 +49,11 @@ function Editor({ onAnswer }: { onAnswer(leave: boolean): void }) {
   const navigate = useNavigate();
   const unsaved = typed !== saved;
   const { dialog, leave } = useLeaveGuard({ unsaved, busy, what: 'playbook' });
+  // Written after the guard's own effects, so a spec that reads it knows the guard has caught up.
+  const nameRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (nameRef.current) nameRef.current.dataset.unsaved = String(unsaved);
+  }, [unsaved]);
   useEffect(() => {
     const save = () => setSaved(typed);
     const saving = () => setBusy(true);
@@ -56,7 +66,12 @@ function Editor({ onAnswer }: { onAnswer(leave: boolean): void }) {
   }, [typed]);
   return (
     <>
-      <input aria-label="Name" value={typed} onChange={(event) => setTyped(event.target.value)} />
+      <input
+        ref={nameRef}
+        aria-label="Name"
+        value={typed}
+        onChange={(event) => setTyped(event.target.value)}
+      />
       <Link to="/other">Another page</Link>
       <button type="button" onClick={() => void navigate('?tab=two')}>
         Change the search

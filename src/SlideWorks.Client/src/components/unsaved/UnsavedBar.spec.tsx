@@ -1,5 +1,8 @@
 import { test, expect } from '@playwright/experimental-ct-react';
+import { SIDEWAYS } from '../../test-support/phone';
+import { stubApi } from '../../test-support/stubApi';
 import { BarHarness } from './testing/BarHarness';
+import { ShellBarHarness } from './testing/ShellBarHarness';
 
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 360, height: 740 }, hasTouch: true });
@@ -38,6 +41,33 @@ test.describe('on a phone', () => {
 
     await expect(page.getByTestId('unsaved-bar')).toBeHidden();
     expect(await page.evaluate(() => document.body.style.paddingBottom)).toBe('');
+  });
+});
+
+test.describe('on a phone held sideways', () => {
+  test.use(SIDEWAYS);
+
+  test('UnsavedBar_WhenTheUserMenuIsOpen_ShouldNotCoverSignOut', async ({ mount, page }) => {
+    await stubApi(page, { '/api/signin/options': { json: { proxy: false, signOutUrl: null } } });
+    await mount(<ShellBarHarness />);
+    // What a tap in the middle of the element would land on is the element or something inside it.
+    const onTop = (testId: string) =>
+      page.getByTestId(testId).evaluate((element) => {
+        const { x, y, width, height } = element.getBoundingClientRect();
+        return element.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+      });
+    await expect(page.getByTestId('unsaved-bar')).toBeVisible();
+    expect(await onTop('unsaved-bar')).toBe(true);
+
+    await page.getByTestId('user-menu-button').click();
+    const signOut = page.getByTestId('user-menu-signout');
+    await signOut.scrollIntoViewIfNeeded();
+
+    // The menu does reach under the bar here, so this is about which is on top.
+    const bar = (await page.getByTestId('unsaved-bar').boundingBox())!;
+    const item = (await signOut.boundingBox())!;
+    expect(item.y + item.height).toBeGreaterThan(bar.y);
+    expect(await onTop('user-menu-signout')).toBe(true);
   });
 });
 
