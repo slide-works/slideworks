@@ -416,7 +416,9 @@ function SpeakerMode({
           className="flex min-h-0 flex-1 flex-col overflow-y-auto sideways:contents"
         >
           <div className="mt-2 grid shrink-0 gap-3 sideways:col-start-1 sideways:row-span-2 sideways:row-start-2 sideways:min-h-0 sideways:content-start sideways:overflow-y-auto">
-            <PresenterWindowNote onClosed={() => nextRef.current?.focus()} />
+            <PresenterWindowNote
+              onClosed={() => (other ? focusTakeControl() : nextRef.current?.focus())}
+            />
             {/* In the scrolling part, so a tall notice never pushes Next or the notes off the screen. */}
             {status !== 'live' && (
               <div

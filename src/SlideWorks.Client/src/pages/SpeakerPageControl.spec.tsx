@@ -15,6 +15,7 @@ import { LocationProbe } from '../test-support/LocationProbe';
 import { stubPollControlApi } from '../test-support/stubPollControlApi';
 import { stubQaControlApi } from '../test-support/stubQaControlApi';
 import { QA_STRIP_TEST_IDS as QA } from '../qa/testIds';
+import { PHONE } from '../test-support/phone';
 import { POLL_STRIP_TEST_IDS as POLL } from '../polls/testIds';
 import { me } from '../test-support/fixtures/screens';
 import { stubApi } from '../test-support/stubApi';
@@ -246,4 +247,35 @@ test('SpeakerPage_WhenAnotherPhoneTakesControlWithTheQuestionsSheetOpen_ShouldCl
   // Not forced: a sheet still up would take the tap.
   await page.getByTestId(IDS.controlTakeControl).click();
   await expect.poll(() => hub.takeControls).toEqual([deckId]);
+});
+
+test.describe('on a phone', () => {
+  test.use(PHONE);
+
+  for (const holder of ['this', 'another'] as const) {
+    test(`SpeakerPage_WhenTheNoteIsClosedAnd${holder === 'this' ? 'This' : 'Another'}PhoneHasControl_ShouldKeepTheFocus`, async ({
+      mount,
+      page,
+    }) => {
+      const hub = await open(page);
+      await mount(<AppRoutes />, { hooksConfig: { route: `/decks/${deckId}/present` } });
+      await live(page);
+      if (holder === 'another') {
+        hub.pushPresentationControl({ ...presentationControl(), deckId });
+        await expect(page.getByTestId(IDS.controlBanner)).toBeVisible();
+      }
+
+      await page
+        .getByTestId('presenter-window-note')
+        .getByRole('button', { name: 'Close' })
+        .click();
+
+      await expect(page.getByTestId('presenter-window-note')).toHaveCount(0);
+      await expect(
+        holder === 'this'
+          ? page.getByTestId('speaker-next')
+          : page.getByTestId(IDS.controlTakeControl),
+      ).toBeFocused();
+    });
+  }
 });

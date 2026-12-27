@@ -20,11 +20,16 @@ export function PresenterWindowNote({ onClosed }: { onClosed(): void }) {
   return (
     <div
       data-testid="presenter-window-note"
-      className="mx-4 flex items-start gap-2 rounded-xl border border-white/15 bg-white/5 px-3 py-1 text-sm"
+      className="mx-4 flex items-start gap-1 rounded-xl border border-white/15 bg-white/5 pr-0 pl-3 text-[13px] leading-5"
     >
-      <p className="m-0 min-w-0 flex-1 py-2">
-        This is the phone remote.{' '}
-        <Link to={`/decks/${id}/present?window=1`} className="tap text-[#8ea5ff] underline">
+      {/* On touch the link's padding makes its box 44 px, and the margins take that room back, so the note is no taller
+          than Close. The box reaches over the sentence and the gap below, neither a control; words never overlap. */}
+      <p className="m-0 min-w-0 flex-1">
+        <span className="block">This is the phone remote.</span>
+        <Link
+          to={`/decks/${id}/present?window=1`}
+          className="relative text-[#8ea5ff] underline pointer-coarse:-my-3 pointer-coarse:block pointer-coarse:w-fit pointer-coarse:py-3"
+        >
           Open the presenter window instead
         </Link>
       </p>
