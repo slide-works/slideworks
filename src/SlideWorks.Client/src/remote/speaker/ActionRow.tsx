@@ -41,7 +41,7 @@ function Action({
       aria-pressed={pressed}
       disabled={disabled}
       onClick={onClick}
-      className={`grid justify-items-center gap-1 rounded-xl bg-white/5 px-1 py-2 text-center text-[11px] leading-tight font-medium text-slate-400 focus-visible:outline-2 focus-visible:outline-indigo-300 disabled:opacity-40 ${pressedClass}`}
+      className={`grid justify-items-center gap-1 rounded-xl bg-white/5 px-1 py-2 text-center text-[11px] sideways:min-h-11 sideways:content-center sideways:gap-0.5 sideways:py-1 leading-tight font-medium text-slate-400 focus-visible:outline-2 focus-visible:outline-indigo-300 disabled:opacity-40 ${pressedClass}`}
     >
       {children}
       {label}
@@ -62,7 +62,9 @@ export function ActionRow({
   slidesRef,
 }: Props) {
   return (
-    <div className={`grid gap-1.5 px-4 pb-4 ${joinBar ? 'grid-cols-4' : 'grid-cols-3'}`}>
+    <div
+      className={`grid gap-1.5 px-4 pb-4 sideways:pb-2 ${joinBar ? 'grid-cols-4' : 'grid-cols-3'}`}
+    >
       <Action
         testId="speaker-slides"
         label="Slides"

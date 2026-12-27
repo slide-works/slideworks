@@ -33,7 +33,7 @@ export function NavButtons({
         aria-label={previous ? `Previous: ${previous}` : 'Previous: at the start of the deck'}
         disabled={disabled || previous === null}
         onClick={onPrevious}
-        className="grid h-14 place-items-center rounded-2xl bg-white/10 text-slate-200 focus-visible:outline-2 focus-visible:outline-indigo-300 active:scale-[.98] disabled:opacity-40 motion-reduce:active:scale-100"
+        className="grid h-14 place-items-center sideways:h-12 rounded-2xl bg-white/10 text-slate-200 focus-visible:outline-2 focus-visible:outline-indigo-300 active:scale-[.98] disabled:opacity-40 motion-reduce:active:scale-100"
       >
         <svg
           aria-hidden
@@ -53,7 +53,7 @@ export function NavButtons({
         aria-label={next ? `Next: ${next}` : 'Next: at the end of the deck'}
         disabled={disabled || next === null}
         onClick={onNext}
-        className="grid h-14 place-items-center rounded-2xl bg-[#3b5bdb] text-base font-semibold text-white focus-visible:outline-2 focus-visible:outline-indigo-300 active:scale-[.98] disabled:opacity-40 motion-reduce:active:scale-100"
+        className="grid h-14 place-items-center sideways:h-12 rounded-2xl bg-[#3b5bdb] text-base font-semibold text-white focus-visible:outline-2 focus-visible:outline-indigo-300 active:scale-[.98] disabled:opacity-40 motion-reduce:active:scale-100"
       >
         Next
       </button>

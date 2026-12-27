@@ -1,10 +1,12 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
 import { AppRoutes } from '../AppRoutes';
+import { CAPTIONS_TEST_IDS } from '../captions/testIds';
 import { POLL_STRIP_TEST_IDS as POLL_STRIP } from '../polls/testIds';
 import { QA_STRIP_TEST_IDS } from '../qa/testIds';
 import { QUIZ_STRIP_TEST_IDS as QUIZ_STRIP } from '../quiz/presenter/testIds';
 import { quizControlView } from '../test-support/fixtures/quizStates';
+import { presentationControl } from '../test-support/fixtures/presenting';
 import { expectTouchSize } from '../test-support/phone';
 import { notesInView } from '../test-support/remoteInView';
 import { deckId, POLL_SLIDE, settled, stubRemote } from '../test-support/remoteLive';
@@ -31,8 +33,8 @@ for (const { width, height, lines } of [
   { width: 320, height: 568, lines: 2 },
   { width: 360, height: 640, lines: 2 },
   { width: 360, height: 740, lines: 3 },
-  { width: 740, height: 360, lines: 2 },
-  { width: 844, height: 390, lines: 2 },
+  { width: 740, height: 360, lines: 4 },
+  { width: 844, height: 390, lines: 4 },
 ]) {
   for (const timed of [false, true]) {
     test.describe(`${width}x${height}${timed ? ' with a time limit' : ''}`, () => {
@@ -146,3 +148,24 @@ for (const [width, height] of [
     });
   }
 }
+
+test.describe('740x360 while another phone has control', () => {
+  test('Remote_WithTheControlBanner_ShouldKeepThreeLinesOfNotes', async ({ mount, page }) => {
+    await page.setViewportSize({ width: 740, height: 360 });
+    const hub = await stubRemote(page, true);
+    await mount(<AppRoutes />, { hooksConfig: { route: `/remote/${deckId}` } });
+    await settled(page, true);
+
+    hub.pushPresentationControl({ ...presentationControl(), deckId });
+
+    const banner = page.getByTestId(CAPTIONS_TEST_IDS.controlBanner);
+    await expect(banner).toBeVisible();
+    await expectTouchSize(page.getByTestId(CAPTIONS_TEST_IDS.controlTakeControl));
+    expect((await notesInView(page)).lines).toBeGreaterThanOrEqual(3);
+    // The strips start right under the banner.
+    const box = (await banner.boundingBox())!;
+    const strip = (await page.getByTestId(POLL_STRIP.fold).boundingBox())!;
+    expect(strip.y - (box.y + box.height)).toBeGreaterThanOrEqual(0);
+    expect(strip.y - (box.y + box.height)).toBeLessThanOrEqual(12);
+  });
+});

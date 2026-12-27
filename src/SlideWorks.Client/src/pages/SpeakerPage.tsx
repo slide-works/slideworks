@@ -57,6 +57,12 @@ const PAGE_CLASS =
 const SIDEWAYS_CLASS =
   'sideways:grid pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:grid sideways:grid-cols-2 pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:grid-cols-2 sideways:grid-rows-[auto_minmax(0,1fr)_auto] pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:grid-rows-[auto_minmax(0,1fr)_auto] sideways:px-0 pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:px-0';
 
+// Where the right column's strips and notes start there: at the top of the screen, or right under the banner.
+const NOTES_FROM_TOP =
+  'sideways:row-span-2 pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:row-span-2 sideways:row-start-1 pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:row-start-1';
+const NOTES_UNDER_BANNER =
+  'sideways:row-start-2 pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:row-start-2';
+
 // On a short touch screen the space between the parts closes up, so two lines of notes stay in view with two strips
 // folded at 320x568. No button gets smaller.
 
@@ -471,7 +477,10 @@ function SpeakerMode({
               skipDeepDives={skip}
             />
           </div>
-          <div className="flex grow flex-col sideways:col-start-2 pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:col-start-2 sideways:row-start-2 pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:row-start-2 sideways:min-h-0 pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:min-h-0 sideways:overflow-y-auto pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:overflow-y-auto">
+          {/* Beside the slide, the status line's row is empty on this side unless the banner is in it. */}
+          <div
+            className={`flex grow flex-col ${other === null ? NOTES_FROM_TOP : NOTES_UNDER_BANNER} sideways:col-start-2 pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:col-start-2 sideways:min-h-0 pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:min-h-0 sideways:overflow-y-auto pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:overflow-y-auto`}
+          >
             {/* While another phone holds control, nothing here may change the talk: a disabled fieldset disables
                   every button inside it, the Q&A sheet's too. */}
             <StripRow disabled={other !== null}>
