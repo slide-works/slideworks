@@ -170,11 +170,13 @@ test('Tab goes from the popover to its first control', async ({ mount, page }) =
 
   await page.keyboard.press('Tab');
 
-  await expect(page.locator('[data-testid="row-menu"] select:focus')).toHaveCount(1);
+  await expect(page.getByRole('button', { name: /^Take it out of/ })).toBeFocused();
 });
 
 // A key still down when the focus reaches an action repeats on it.
 async function repeatOn(page: Page, action: Locator) {
+  // The first press lands on the panel, which does nothing with it.
+  await page.getByTestId('row-menu').focus();
   await page.keyboard.down('Enter');
   await action.focus();
   await page.keyboard.down('Enter');
