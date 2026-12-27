@@ -12,6 +12,12 @@ import { SLIDE_DIALOG_TEST_IDS as IDS } from './testIds';
 import { useFitWidth } from './useFitWidth';
 
 const SLIDE_WIDTH = 1920;
+// On a sideways phone the slide is limited by the height left under the title row, so all of it shows at 16:9. The rem
+// is the dialog's margin, that row and the padding above the slide; a live talk adds its line to the row.
+const SHORT_SCREEN =
+  '[@media(pointer:coarse)_and_(max-height:500px)]:max-w-[calc((100dvh-8.5rem)*16/9)]';
+const SHORT_SCREEN_LIVE =
+  '[@media(pointer:coarse)_and_(max-height:500px)]:max-w-[calc((100dvh-10.25rem)*16/9)]';
 // How far a finger travels sideways before it counts as a swipe.
 const SWIPE_PX = 50;
 
@@ -44,6 +50,10 @@ export function SlideDialog({
 
   // After ModalDialog's showModal, which would leave focus on Present: the heading is what a screen reader reads out.
   useEffect(() => heading.current?.focus(), []);
+  // A step can remove the control that had focus (the checks' "Show fewer", a switch): the heading takes it back.
+  useEffect(() => {
+    if (document.activeElement === document.body) heading.current?.focus();
+  }, [slide.number]);
 
   const step = (by: number) => {
     const number = slide.number + by;
@@ -101,7 +111,7 @@ export function SlideDialog({
         widthClassName="max-w-[860px] max-sm:m-0 max-sm:h-dvh max-sm:max-h-dvh max-sm:w-full max-sm:max-w-full max-sm:rounded-none"
         onClose={onClose}
       >
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-edge px-4 py-3">
+        <div className="sticky top-0 z-20 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-edge bg-panel px-4 py-3">
           <h3
             id="slide-dialog-title"
             ref={heading}
@@ -133,7 +143,7 @@ export function SlideDialog({
         <div className="grid grid-cols-1 gap-3 p-4">
           <div
             data-testid={IDS.slide}
-            className="touch-pan-y"
+            className={`mx-auto w-full touch-pan-y ${view.join.live ? SHORT_SCREEN_LIVE : SHORT_SCREEN}`}
             onTouchStart={onTouchStart}
             onTouchEnd={onTouchEnd}
           >

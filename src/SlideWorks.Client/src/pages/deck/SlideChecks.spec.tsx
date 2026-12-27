@@ -244,6 +244,70 @@ test("opening another deck drops the first deck's findings", async ({ mount, pag
   await expect(page.getByTestId('slide-check')).toHaveCount(0);
 });
 
+const manyNotes = (slide: number) => [
+  finding(slide, 'overflow', 'error', 'stored', 'First error.'),
+  finding(slide, 'smallText', 'error', 'stored', 'Second error.'),
+  ...[1, 2, 3, 4].map((n) => finding(slide, 'textOnImage', 'note', 'stored', `Note ${n}.`)),
+];
+
+test('SlideChecks_WhenThereAreManyNotes_ShouldFoldThemAfterTheErrors', async ({ mount, page }) => {
+  await stubApi(page, { [deckPath]: { json: withFindings(manyNotes(1)) } });
+  await mount(<DeckPageChecksHarness measured={[]} />, route);
+  await page.getByTestId('deck-thumb-select').first().click();
+  const rows = page.getByTestId('slide-check');
+  await expect(rows).toContainText(['First error.', 'Second error.', 'Note 1.', 'Note 2.']);
+  await expect(rows).toHaveCount(4);
+
+  const all = page.getByRole('button', { name: 'Show all 6 checks' });
+  await expect(all).toHaveAttribute('aria-expanded', 'false');
+  await all.press('Enter');
+
+  await expect(rows).toHaveCount(6);
+  const fewer = page.getByRole('button', { name: 'Show fewer' });
+  await expect(fewer).toBeFocused();
+  await expect(fewer).toHaveAttribute('aria-expanded', 'true');
+  await fewer.press('Enter');
+  await expect(rows).toHaveCount(4);
+  await expect(all).toBeFocused();
+});
+
+test('SlideChecks_WhenThreeOrFewerFindings_ShouldShowThemAllWithNoButton', async ({
+  mount,
+  page,
+}) => {
+  const notes = [1, 2, 3].map((n) => finding(1, 'textOnImage', 'note', 'stored', `Note ${n}.`));
+  await stubApi(page, { [deckPath]: { json: withFindings(notes) } });
+  await mount(<DeckPageChecksHarness measured={[]} />, route);
+  await page.getByTestId('deck-thumb-select').first().click();
+
+  await expect(page.getByTestId('slide-check')).toHaveCount(3);
+  await expect(page.getByRole('button', { name: /^Show / })).toHaveCount(0);
+});
+
+test('SlideChecks_WhenAnotherSlideOpens_ShouldStartFolded', async ({ mount, page }) => {
+  await stubApi(page, {
+    [deckPath]: { json: withFindings([...manyNotes(1), ...manyNotes(2)]) },
+  });
+  await mount(<DeckPageChecksHarness measured={[]} />, route);
+  await page.getByTestId('deck-thumb-select').first().click();
+  const rows = page.getByTestId('slide-check');
+  await page.getByRole('button', { name: 'Show all 6 checks' }).click();
+  await expect(rows).toHaveCount(6);
+
+  await page.getByTestId('slide-dialog-next').click();
+  await expect(rows).toHaveCount(4);
+  await page.getByTestId('slide-dialog-previous').click();
+  await expect(rows).toHaveCount(4);
+
+  // A step to a slide without the button leaves focus in the dialog.
+  await page.getByRole('button', { name: 'Show all 6 checks' }).click();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByTestId('slide-dialog-title')).toHaveText('Slide 2 of 3');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByTestId('slide-dialog-title')).toHaveText('Slide 3 of 3');
+  await expect(page.getByTestId('slide-dialog-title')).toBeFocused();
+});
+
 test('screenshot: deck page with checks', async ({ mount, page }) => {
   await stubApi(page, {
     [deckPath]: {

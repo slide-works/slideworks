@@ -43,7 +43,7 @@ export function EmailChips({ emails, pending, error, onPending, onChange }: Emai
             <li
               key={email}
               data-testid="sharing-chip"
-              className="inline-flex max-w-full items-center gap-1 rounded-full bg-panel-2 py-0.5 pr-1 pl-2.5 text-meta text-ink"
+              className="inline-flex max-w-full items-center gap-1 rounded-full bg-panel-2 py-0.5 pr-1 pl-2.5 text-meta text-ink pointer-coarse:py-0 pointer-coarse:pr-0"
             >
               <span data-testid="sharing-chip-email" className="min-w-0 wrap-anywhere">
                 {email}
@@ -52,7 +52,7 @@ export function EmailChips({ emails, pending, error, onPending, onChange }: Emai
                 type="button"
                 data-testid="sharing-chip-remove"
                 aria-label={`Remove ${email}`}
-                className="grid size-5 shrink-0 place-items-center rounded-full text-ink-muted hover:bg-edge hover:text-ink"
+                className="tap grid size-5 shrink-0 place-items-center rounded-full text-ink-muted hover:bg-edge hover:text-ink"
                 onClick={() => onChange(emails.filter((other) => other !== email))}
               >
                 ×
