@@ -163,9 +163,9 @@ function Picture({
   total: number;
 }) {
   const { ref, scale } = useFitWidth<HTMLDivElement>(SLIDE_WIDTH);
-  const drawn = (
-    <SlideRenderer slide={slide} deck={deck} total={total} step={Number.MAX_SAFE_INTEGER} />
-  );
+  // A quiz has nobody to name at its last step, so it shows its start screen, as in other stills.
+  const step = slide.layout === 'quiz' ? 0 : Number.MAX_SAFE_INTEGER;
+  const drawn = <SlideRenderer slide={slide} deck={deck} total={total} step={step} />;
   return (
     <div ref={ref} aria-hidden inert className="pointer-events-none absolute inset-0">
       <div

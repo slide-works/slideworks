@@ -182,6 +182,16 @@ export const SLIDE_SAMPLES: { [L in LayoutName]: Slots[L] } = {
   },
   guess: { question: 'How many releases did we make last year?', lowest: 0, highest: 500 },
   pin: { question: 'Where does your work wait the longest?', image: picture },
+  quiz: {
+    title: 'How well do you know our releases?',
+    questions: [
+      {
+        question: 'Which change is quickest to review?',
+        options: ['A small one', 'A large one', 'One with no tests'],
+      },
+      { question: 'A flag lets a change ship before its launch.', kind: 'true-false' },
+    ],
+  },
   code: {
     kicker: 'Ship it',
     headline: 'A flag lets the change ship before the launch',

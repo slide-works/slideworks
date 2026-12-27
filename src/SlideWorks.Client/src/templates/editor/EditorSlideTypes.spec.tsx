@@ -54,6 +54,7 @@ test('draws every layout the template allows, asking for nothing', async ({ moun
   expect(await namesOf(page)).toEqual([...LAYOUT_NAMES]);
   await showAll(page);
   await expect(page.getByTestId('layout-join')).toContainText('123 456');
+  await expect(page.getByTestId('layout-quiz')).toHaveAttribute('data-stage', 'start');
   await expect(page.locator('iframe')).toHaveCount(0);
   await page.waitForLoadState('networkidle');
   expect(requests).toEqual([]);
