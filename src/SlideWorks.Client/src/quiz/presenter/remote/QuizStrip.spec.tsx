@@ -184,10 +184,12 @@ for (const [name, sample, step] of [
 ] as const) {
   test(`screenshot: the remote on ${name}`, async ({ mount, page }) => {
     await stubs(page, view(sample, step));
+    // The clock stands still before the strip is mounted, so a slow machine shows the same seconds left.
     await page.clock.install({ time: 0 });
+    await page.clock.pauseAt(10_000);
     const component = await mount(remote(step));
     await unfold(page);
-    await page.clock.pauseAt(10_000);
+    await settle(page);
     await expect(page.getByTestId(STRIP.state)).toBeVisible();
     await expect(component).toHaveScreenshot(`quiz-remote-${sample}.png`);
   });
