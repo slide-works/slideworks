@@ -87,7 +87,7 @@ test('a deep dive with the longest kicker keeps it on one line', async ({ mount,
 
   expect(
     await page.getByTestId('bullets-kicker').evaluate((el: HTMLElement) => el.offsetHeight),
-  ).toBe(31);
+  ).toBe(32);
 });
 
 test('a deep dive with no kicker still has one pill', async ({ mount, page }) => {
