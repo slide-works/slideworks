@@ -2,7 +2,8 @@ import { test, expect } from '@playwright/experimental-ct-react';
 import type { Locator, Page } from 'playwright/test';
 import type { DecksLibraryView } from '../../../api/types';
 import { DeckDragHarness } from '../../../test-support/DeckDragHarness';
-import { DECK, FOLDER, changedLibrary } from '../../../test-support/stubLibrary';
+import { DECK, FOLDER, changedLibrary, stubLibrary } from '../../../test-support/stubLibrary';
+import { DecksPage } from '../../DecksPage';
 
 // The grouped library with the pinned shared deck open for editing, so that it takes decks.
 const editable = changedLibrary({ [DECK.checklist]: { access: 'write' } });
@@ -262,4 +263,25 @@ test('a pinned deck’s two rows drag the same deck', async ({ mount, page }) =>
   await expect
     .poll(() => moves)
     .toEqual(Array(2).fill(`moveToFolder ${DECK.shipSmaller} ${FOLDER.leadership}`));
+});
+
+test('on the page, a row dragged by its title files the deck in the rail’s folder', async ({
+  mount,
+  page,
+}) => {
+  await stubLibrary(page);
+  const sent: unknown[] = [];
+  await page.route('**/api/decks/*/folder', (request) => {
+    sent.push(request.request().postDataJSON());
+    return request.fulfill({ status: 204 });
+  });
+  await (mount as (component: React.ReactElement, options: object) => Promise<unknown>)(
+    <DecksPage />,
+    { hooksConfig: { route: '/decks' } },
+  );
+  const title = row(page, DECK.shipSmaller).getByTestId('deck-title');
+
+  await drag(page, title, folder(page, FOLDER.leadership));
+
+  await expect.poll(() => sent).toEqual([{ folderId: FOLDER.leadership }]);
 });
