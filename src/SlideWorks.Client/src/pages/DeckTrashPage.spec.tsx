@@ -53,7 +53,7 @@ test('Trash_WhenUsingScreenContract_ShouldRenderServerLabelsUnchanged', async ({
   await expect(page.getByTestId('deleted-deck-row')).toContainText('Planning draft');
   await expect(page.getByTestId('deck-deleted-label')).toHaveText('Deleted 5 min ago');
   await expect(page.getByTestId('deck-restore')).toHaveAccessibleName(
-    'Restore deck "Planning draft"',
+    'Restore all 2: "Planning draft" and the decks inside it',
   );
 });
 
@@ -331,4 +331,43 @@ test('Trash_WhenRestoreCompletesAfterLeaving_ShouldNotNavigateBack', async ({ mo
   await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
   await expect(page.getByTestId('location')).toHaveText('/decks');
   await expect(page.getByTestId('decks-page')).toBeVisible();
+});
+
+test('Trash_WhenDecksCameTogether_ShouldShowOneRowAndRestoreThemAsOne', async ({ mount, page }) => {
+  const posts: string[] = [];
+  const family: DeckTrashView = {
+    decks: [
+      { ...trash.decks[0], decksInside: ['Session 2', 'Session 1'] },
+      { ...trash.decks[1], decksInside: ['Notes'] },
+    ],
+  };
+  await stubApi(page, { '/api/decks/trash': { json: family } });
+  await page.route('**/api/decks/*/restore', async (route) => {
+    posts.push(new URL(route.request().url()).pathname);
+    await route.fulfill({ status: 204 });
+  });
+  await mount(subject(), at);
+  const rows = page.getByTestId('deleted-deck-row');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText('with 2 decks inside');
+  await expect(rows.nth(1)).toContainText('with 1 deck inside');
+  await expect(rows.nth(1).getByTestId('deck-restore')).toHaveText('Restore all 2');
+  const restore = rows.nth(0).getByTestId('deck-restore');
+  await expect(restore).toHaveText('Restore all 3');
+  await expect(restore).toHaveAccessibleName(
+    'Restore all 3: "Team planning" and the decks inside it',
+  );
+  await restore.click();
+
+  const dialog = page.getByRole('dialog', { name: 'Restore "Team planning"?' });
+  await expect(dialog).toContainText(
+    'These 3 decks will return to your library. Restoring also restores their previous sharing and links.',
+  );
+  await expect(dialog.getByRole('listitem')).toHaveText(['Session 2', 'Session 1']);
+  await expect(page.getByTestId('deck-restore-cancel')).toBeFocused();
+  await expect(page.getByTestId('deck-restore-confirm')).toHaveText('Restore all 3');
+  await page.getByTestId('deck-restore-confirm').click();
+
+  await expect(page.getByTestId('location')).toHaveText('/decks/RestoreDeck01');
+  expect(posts).toEqual([restorePath]);
 });

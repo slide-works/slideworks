@@ -59,14 +59,16 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
   // Latest wins: every read takes the next number, and only the newest read's
   // answer is shown, so a re-read (DeckChanged, a sharing save) that overlaps
   // another or outlives a move to another deck never lands an older snapshot.
+  // A read overtaken by another settles when that one does.
   const latest = useRef(0);
+  const newest = useRef({ seq: 0, settled: Promise.resolve() });
 
   const read = useCallback(() => {
     const seq = ++latest.current;
     const show = (next: Load) => {
       if (seq === latest.current) setResult({ id, load: next });
     };
-    return api.get<DeckPageView>(`/api/decks/${encodeURIComponent(id)}`).then(
+    const answered = api.get<DeckPageView>(`/api/decks/${encodeURIComponent(id)}`).then(
       (view) => show({ kind: 'loaded', view }),
       (error: unknown) => {
         if (error instanceof ApiError && error.status === 404) show({ kind: 'notFound' });
@@ -77,6 +79,11 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
           });
       },
     );
+    const settled: Promise<void> = answered.then(() =>
+      newest.current.seq > seq ? newest.current.settled : undefined,
+    );
+    newest.current = { seq, settled };
+    return settled;
   }, [id]);
 
   const reReadOnJoin = useReReadOnJoin(read, latest);
@@ -207,6 +214,7 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
         view={view}
         onShare={() => setSharing(true)}
         onDeleted={onDeleted}
+        reread={read}
         onTalkLengthSaved={() => void read()}
       />
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_18rem]">

@@ -4,7 +4,7 @@ import { GoTo } from '../test-support/GoTo';
 import { LocationProbe } from '../test-support/LocationProbe';
 import { NavigationTypeProbe } from '../test-support/NavigationTypeProbe';
 import { deckPage, flatLibrary, looks, me } from '../test-support/fixtures/screens';
-import { gate } from '../test-support/gate';
+import { gate, settle } from '../test-support/gate';
 import { stubApi } from '../test-support/stubApi';
 import { stubDeckHub } from '../test-support/stubDeckHub';
 
@@ -82,3 +82,71 @@ for (const moveAway of [false, true]) {
     }
   });
 }
+
+test('DeckPage_WhenDecksInsideChanged_ShouldWaitForTheNewestListBeforeConfirming', async ({
+  mount,
+  page,
+}) => {
+  const hub = await stubDeckHub(page);
+  const first = gate();
+  const second = gate();
+  const bodies: unknown[] = [];
+  let reads = 0;
+  const inside = (...titles: string[]) => titles.map((title) => ({ id: title, title, mine: true }));
+  await stubApi(page, {
+    '/api/me': { json: me },
+    '/api/looks': { json: looks },
+    '/api/decks': { json: flatLibrary },
+  });
+  await page.route(`**${deckPath}`, async (route) => {
+    if (route.request().method() === 'DELETE') {
+      bodies.push(route.request().postDataJSON());
+      return bodies.length > 1
+        ? route.fulfill({ status: 204 })
+        : route.fulfill({
+            status: 409,
+            json: { error: 'decksInsideChanged', message: 'Look at the list and confirm again.' },
+          });
+    }
+    const mine = (reads += 1);
+    if (mine === 3) await first.opened;
+    if (mine === 4) await second.opened;
+    const titles = mine < 3 ? ['Old'] : mine === 3 ? ['Old', 'Newer'] : ['Old', 'Newer', 'Newest'];
+    return route.fulfill({ json: { ...deckPage, decksInside: inside(...titles) } });
+  });
+  await mount(<AppRoutes />, { hooksConfig: { route: `/decks/${deckPage.id}` } });
+  await expect.poll(() => hub.joined).toContain(deckPage.id);
+  await expect.poll(() => reads).toBe(2);
+  await page.getByTestId('deck-delete').click();
+  const dialog = page.getByTestId('deck-delete-dialog');
+  const confirm = page.getByTestId('deck-delete-confirm');
+  await expect(dialog.getByRole('listitem')).toHaveText(['Old']);
+
+  try {
+    await confirm.click();
+    await expect(dialog.getByRole('alert')).toHaveText('Look at the list and confirm again.');
+    await expect.poll(() => reads).toBe(3);
+    await expect(confirm).toBeDisabled();
+    await expect(page.getByTestId('deck-delete-cancel')).toBeEnabled();
+    hub.push({ type: 'deckChanged', deckId: deckPage.id });
+    await expect.poll(() => reads).toBe(4);
+    // The overtaken read's answer is dropped, so there is still no new list to confirm.
+    const overtaken = page.waitForResponse(`**${deckPath}`);
+    first.release();
+    await overtaken;
+    await settle(page);
+    await expect(dialog.getByRole('listitem')).toHaveText(['Old']);
+    await expect(confirm).toBeDisabled();
+  } finally {
+    first.release();
+    second.release();
+  }
+
+  await expect(dialog.getByRole('listitem')).toHaveText(['Old', 'Newer', 'Newest']);
+  await confirm.click();
+  await expect(page.getByTestId('decks-page')).toBeVisible();
+  expect(bodies).toEqual([
+    { confirmed: true, inside: ['Old'] },
+    { confirmed: true, inside: ['Old', 'Newer', 'Newest'] },
+  ]);
+});

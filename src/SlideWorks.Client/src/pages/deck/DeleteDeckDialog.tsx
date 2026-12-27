@@ -1,19 +1,53 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../../api/client';
 import { ModalDialog } from '../../components/sharing/ModalDialog';
 
 type DeleteDeckDialogProps = {
   id: string;
   title: string;
+  // The caller's own decks inside: they go to Trash with this one.
+  inside: readonly { id: string; title: string }[];
+  // How many decks inside are other people's: they are taken out.
+  others: number;
+  // Reads the list again; resolves once the answer is shown.
+  reread(): Promise<void>;
   onDeleted(): void;
   onClose(): void;
 };
 
-export function DeleteDeckDialog({ id, title, onDeleted, onClose }: DeleteDeckDialogProps) {
+// The titles of the decks that go together, scrolling so that the dialog's buttons stay in view.
+export function DeckTitleList({ label, titles }: { label: string; titles: readonly string[] }) {
+  return (
+    <ul
+      aria-label={label}
+      tabIndex={0}
+      className="max-h-[30dvh] list-disc overflow-y-auto rounded-panel border border-edge py-2 pr-3 pl-7 text-meta wrap-anywhere text-ink"
+    >
+      {titles.map((title, index) => (
+        <li key={index}>{title}</li>
+      ))}
+    </ul>
+  );
+}
+
+export function DeleteDeckDialog({
+  id,
+  title,
+  inside,
+  others,
+  reread,
+  onDeleted,
+  onClose,
+}: DeleteDeckDialogProps) {
   const titleId = useId();
   const descriptionId = useId();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // A refused list is being read again: nothing to confirm until it shows.
+  const [rereading, setRereading] = useState(false);
+  const errorMessage = useRef<HTMLParagraphElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
   const submitting = useRef(false);
   const mounted = useRef(false);
 
@@ -23,6 +57,20 @@ export function DeleteDeckDialog({ id, title, onDeleted, onClose }: DeleteDeckDi
       mounted.current = false;
     };
   }, []);
+
+  // The browser focuses the first thing that can take it, which is the list when there is one. This runs after the
+  // modal has opened.
+  useLayoutEffect(() => {
+    cancel.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    if (error !== null) errorMessage.current?.focus();
+  }, [error]);
+
+  const count = inside.length;
+  const decks = count + 1;
+  const confirmText = count === 0 ? 'Delete deck' : `Delete ${decks} decks`;
 
   const close = () => {
     if (!submitting.current) onClose();
@@ -35,7 +83,7 @@ export function DeleteDeckDialog({ id, title, onDeleted, onClose }: DeleteDeckDi
     setError(null);
     try {
       await api.del<void>(`/api/decks/${encodeURIComponent(id)}`, {
-        body: { confirmed: true },
+        body: { confirmed: true, ...(count > 0 && { inside: inside.map((deck) => deck.id) }) },
       });
     } catch (failure) {
       if (!mounted.current) return;
@@ -46,8 +94,15 @@ export function DeleteDeckDialog({ id, title, onDeleted, onClose }: DeleteDeckDi
           ? (failure.detail ?? failure.message)
           : "Couldn't delete this deck. Check your connection and try again.",
       );
+      if (failure instanceof ApiError && failure.code === 'decksInsideChanged') {
+        setRereading(true);
+        await reread();
+        if (mounted.current) setRereading(false);
+      }
       return;
     }
+    // While the modal is open the page behind it is inert, and can't take the focus.
+    content.current?.closest('dialog')?.close();
     onDeleted();
   };
 
@@ -59,16 +114,36 @@ export function DeleteDeckDialog({ id, title, onDeleted, onClose }: DeleteDeckDi
       widthClassName="max-w-md"
       onClose={close}
     >
-      <div className="grid gap-4 p-5">
-        <h2 id={titleId} className="text-base font-bold text-ink">
-          Delete &quot;{title}&quot;?
+      <div ref={content} className="grid gap-4 p-5">
+        <h2 id={titleId} className="text-base font-bold wrap-anywhere text-ink">
+          {count === 0 ? (
+            <>Delete &quot;{title}&quot;?</>
+          ) : (
+            `Delete “${title}” and the ${count === 1 ? 'deck' : `${count} decks`} inside it?`
+          )}
         </h2>
-        <p id={descriptionId} className="text-meta text-ink-muted">
-          This deck will move to Trash. It will be removed for everyone, and shared links will stop
-          working. Only the owner can restore it from Trash.
-        </p>
+        <div id={descriptionId} className="grid gap-2 text-meta text-ink-muted">
+          <p>
+            {count === 0
+              ? 'This deck will move to Trash. It will be removed for everyone, and shared links will stop working. Only the owner can restore it from Trash.'
+              : `${decks} decks will move to Trash. They will be removed for everyone, and shared links will stop working. Only the owner can restore them from Trash.`}
+          </p>
+          {others > 0 && (
+            <p>
+              {others === 1
+                ? '1 deck inside belongs to someone else. It will be taken out, not deleted.'
+                : `${others} decks inside belong to other people. They will be taken out, not deleted.`}
+            </p>
+          )}
+        </div>
+        {count > 0 && (
+          <DeckTitleList
+            label="Decks inside that will move to Trash"
+            titles={inside.map((deck) => deck.title)}
+          />
+        )}
         {error !== null && (
-          <p role="alert" className="text-meta text-bad">
+          <p ref={errorMessage} role="alert" tabIndex={-1} className="text-meta text-bad">
             {error}
           </p>
         )}
@@ -76,8 +151,8 @@ export function DeleteDeckDialog({ id, title, onDeleted, onClose }: DeleteDeckDi
           <button
             type="button"
             className="btn-ghost"
+            ref={cancel}
             data-testid="deck-delete-cancel"
-            autoFocus
             disabled={pending}
             onClick={close}
           >
@@ -87,11 +162,15 @@ export function DeleteDeckDialog({ id, title, onDeleted, onClose }: DeleteDeckDi
             type="button"
             data-testid="deck-delete-confirm"
             className="btn-danger"
-            aria-label={`Delete deck "${title}"`}
-            disabled={pending}
+            aria-label={
+              count === 0
+                ? `Delete deck "${title}"`
+                : `${confirmText}: "${title}" and the decks inside it`
+            }
+            disabled={pending || rereading}
             onClick={remove}
           >
-            {pending ? 'Deleting…' : 'Delete deck'}
+            {pending ? 'Deleting…' : confirmText}
           </button>
         </div>
       </div>

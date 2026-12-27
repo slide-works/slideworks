@@ -1,9 +1,22 @@
 import { useState } from 'react';
+import type { DeckInsideRow } from '../../api/types';
 import { DeleteDeckDialog } from './DeleteDeckDialog';
 
-type DeleteDeckButtonProps = { id: string; title: string; onDeleted(): void };
+type DeleteDeckButtonProps = {
+  id: string;
+  title: string;
+  decksInside: readonly DeckInsideRow[];
+  reread(): Promise<void>;
+  onDeleted(): void;
+};
 
-export function DeleteDeckButton({ id, title, onDeleted }: DeleteDeckButtonProps) {
+export function DeleteDeckButton({
+  id,
+  title,
+  decksInside,
+  reread,
+  onDeleted,
+}: DeleteDeckButtonProps) {
   const [open, setOpen] = useState(false);
 
   return (
@@ -21,6 +34,9 @@ export function DeleteDeckButton({ id, title, onDeleted }: DeleteDeckButtonProps
         <DeleteDeckDialog
           id={id}
           title={title}
+          inside={decksInside.filter((deck) => deck.mine)}
+          others={decksInside.filter((deck) => !deck.mine).length}
+          reread={reread}
           onDeleted={onDeleted}
           onClose={() => setOpen(false)}
         />

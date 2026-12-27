@@ -1,5 +1,6 @@
 import type { FunctionComponent } from 'react';
 import type { DecksLibraryView, LibraryRow } from '../../../api/types';
+import { DeleteDeckDialog } from '../../deck/DeleteDeckDialog';
 
 export type DeleteHostProps = {
   deck: LibraryRow;
@@ -9,5 +10,21 @@ export type DeleteHostProps = {
   onDeleted(): void;
 };
 
-// Where a delete is confirmed, at the page's root so that it outlives the popover. Draws nothing yet.
-export const DeleteHost: FunctionComponent<DeleteHostProps> = () => null;
+// Where a delete is confirmed, at the page's root so that it outlives the popover.
+export const DeleteHost: FunctionComponent<DeleteHostProps> = ({
+  deck,
+  library,
+  reload,
+  onCancel,
+  onDeleted,
+}) => (
+  <DeleteDeckDialog
+    id={deck.id}
+    title={deck.title}
+    inside={library.decks.filter((row) => row.parentId === deck.id)}
+    others={library.sharedWithMe.filter((row) => row.parentId === deck.id).length}
+    reread={reload}
+    onClose={onCancel}
+    onDeleted={onDeleted}
+  />
+);
