@@ -314,10 +314,11 @@ for (const language of CATALOGUE_LANGUAGES as readonly UiLanguage[]) {
       if (kind === 'word-cloud') hub.pushWordCloud({ ...closed, type: 'wordCloud', words: [] });
       else hub.pushOpenText({ ...closed, type: 'openText', answers: [] });
 
-      const sentence = createI18n(language).t('You didn’t tap {button}, so nothing was sent.', {
-        button,
-      });
-      expect(sentence).toContain(button);
+      const say = (name: string) =>
+        createI18n(language).t('You didn’t tap {button}, so nothing was sent.', { button: name });
+      // The translation takes the button's name, not words of its own: a longer label would hold the short one too.
+      expect(say('§')).toContain('§');
+      const sentence = say(button);
       const card = page.getByTestId(kind === 'word-cloud' ? IDS.wordCard : IDS.answerCard);
       await expect(card.getByText(sentence, { exact: true })).toBeVisible();
       await component.unmount();
