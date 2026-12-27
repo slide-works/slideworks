@@ -9,9 +9,10 @@ import type { AudienceStatus } from '../../guest/useAudience';
 import { openResponseErrorSentence } from '../errors';
 import { OPEN_RESPONSE_TEST_IDS as IDS } from '../testIds';
 import { holdsText, useOpenResponse } from '../useOpenResponse';
-import { CARD, FIELD, HINT, KIND, SEND } from './cardLook';
+import { CARD, FIELD, HINT, KIND } from './cardLook';
 import { ClosedLines } from './ClosedLines';
 import { PrivacyLine } from './PrivacyLine';
+import { SendRow } from './SendRow';
 import { useClosedFocus } from './useClosedFocus';
 
 const MAX_TEXT_LENGTH = 200;
@@ -48,6 +49,8 @@ export function OpenAnswerCard({
   // Time running out, or a failed Send, is said as such. A late answer has its own line.
   const failed = left && !response.late && (response.timedOut || refused === draft);
   const offline = !!view?.clock && status !== 'live';
+  // The round the last send got through for, until the guest types again.
+  const [sentFor, setSentFor] = useState<string | null>(null);
   const focus = useClosedFocus(closed);
 
   const open = view?.phase === 'open';
@@ -63,8 +66,12 @@ export function OpenAnswerCard({
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (await response.sendText(draft)) setDraft('');
-    else setRefused(draft);
+    const round = view && view.phase !== 'draft' ? view.round : null;
+    setSentFor(null);
+    if (await response.sendText(draft)) {
+      setDraft('');
+      setSentFor(round);
+    } else setRefused(draft);
     box.current?.focus();
   };
 
@@ -109,21 +116,28 @@ export function OpenAnswerCard({
                 maxLength={MAX_TEXT_LENGTH}
                 value={draft}
                 disabled={view.phase !== 'open'}
-                onChange={(change) => setDraft(change.target.value)}
+                onChange={(change) => {
+                  setSentFor(null);
+                  setDraft(change.target.value);
+                }}
                 className={`min-h-20 ${FIELD}`}
               />
               <p className={HINT}>{t('Up to {max} characters.', { max: MAX_TEXT_LENGTH })}</p>
-              <button
-                type="submit"
-                data-testid={IDS.submit}
+              <SendRow
                 disabled={view.phase !== 'open' || response.sending || draft.trim() === ''}
-                className={SEND}
-              >
-                {t('Send')}
-              </button>
+                sent={view.phase === 'open' && sentFor === view.round}
+              />
             </>
           )}
         </form>
+      )}
+      {view && view.mineText !== '' && (
+        <p
+          data-testid={IDS.mine}
+          className="rounded-lg bg-[#eef2ff] px-3 py-2 [overflow-wrap:anywhere]"
+        >
+          {view.mineText}
+        </p>
       )}
       {offline && <p data-testid={GUEST_CLOCK_TEST_IDS.offline}>{offlineWithLimit(t)}</p>}
       {response.late && (
@@ -138,14 +152,6 @@ export function OpenAnswerCard({
           className={view ? 'text-[#b91c1c]' : 'text-[#fca5a5]'}
         >
           {closed ? notSent(t) : openResponseErrorSentence(response.error!.code, t)}
-        </p>
-      )}
-      {view && view.mineText !== '' && (
-        <p
-          data-testid={IDS.mine}
-          className="rounded-lg bg-[#eef2ff] px-3 py-2 [overflow-wrap:anywhere]"
-        >
-          {view.mineText}
         </p>
       )}
       {room && room.answers.length > 0 && (

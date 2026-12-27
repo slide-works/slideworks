@@ -142,7 +142,10 @@ for (const { pointer, hasTouch } of [
   test.describe(`the wide menu with ${pointer}`, () => {
     test.use({ hasTouch, viewport: { width: 844, height: 390 } });
 
-    test('UserMenu_OnAWideScreen_ShouldSizeItsButtonAndRowsForThePointer', async ({ mount, page }) => {
+    test('UserMenu_OnAWideScreen_ShouldSizeItsButtonAndRowsForThePointer', async ({
+      mount,
+      page,
+    }) => {
       await openRoute(mount, page, '/decks', 844, false);
       await page.setViewportSize({ width: 844, height: 390 });
       const button = page.getByTestId('user-menu-button');

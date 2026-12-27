@@ -9,9 +9,10 @@ import type { AudienceStatus } from '../../guest/useAudience';
 import { openResponseErrorSentence } from '../errors';
 import { OPEN_RESPONSE_TEST_IDS as IDS } from '../testIds';
 import { holdsWords, useOpenResponse } from '../useOpenResponse';
-import { CARD, FIELD, HINT, KIND, SEND } from './cardLook';
+import { CARD, FIELD, HINT, KIND } from './cardLook';
 import { ClosedLines } from './ClosedLines';
 import { PrivacyLine } from './PrivacyLine';
+import { SendRow } from './SendRow';
 import { useClosedFocus } from './useClosedFocus';
 
 const SLOTS = [0, 1, 2] as const;
@@ -53,6 +54,8 @@ export function WordCard({
   // Time running out, or a failed Send, is said as such. A late answer has its own line.
   const failed = left && !response.late && (response.timedOut || refused === drafts);
   const offline = !!view?.clock && status !== 'live';
+  // The round the last send got through for, until the guest types again.
+  const [sentFor, setSentFor] = useState<string | null>(null);
   const focus = useClosedFocus(closed);
 
   const open = view?.phase === 'open';
@@ -68,9 +71,13 @@ export function WordCard({
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    const round = view && view.phase !== 'draft' ? view.round : null;
+    setSentFor(null);
     const sent = await response.sendWords(drafts.filter((word) => word.trim() !== ''));
-    if (sent) setDrafts(['', '', '']);
-    else setRefused(drafts);
+    if (sent) {
+      setDrafts(['', '', '']);
+      setSentFor(round);
+    } else setRefused(drafts);
     first.current?.focus();
   };
 
@@ -127,9 +134,10 @@ export function WordCard({
                   maxLength={MAX_WORD_LENGTH}
                   value={drafts[slot]}
                   disabled={view.phase !== 'open'}
-                  onChange={(change) =>
-                    setDrafts(drafts.map((word, at) => (at === slot ? change.target.value : word)))
-                  }
+                  onChange={(change) => {
+                    setSentFor(null);
+                    setDrafts(drafts.map((word, at) => (at === slot ? change.target.value : word)));
+                  }}
                   className={FIELD}
                 />
               ))}
@@ -139,17 +147,26 @@ export function WordCard({
                   max: MAX_WORD_LENGTH,
                 })}
               </p>
-              <button
-                type="submit"
-                data-testid={IDS.submit}
+              <SendRow
                 disabled={view.phase !== 'open' || response.sending || !typed}
-                className={SEND}
-              >
-                {t('Send')}
-              </button>
+                sent={view.phase === 'open' && sentFor === view.round}
+              />
             </>
           )}
         </form>
+      )}
+      {view && view.mineWords.length > 0 && (
+        <ul data-testid={IDS.mine} aria-label={t('Your words')} className="flex flex-wrap gap-1.5">
+          {view.mineWords.map((word) => (
+            <li
+              key={word}
+              data-testid={IDS.mineEntry}
+              className="rounded-full bg-[#eef2ff] px-2.5 py-0.5"
+            >
+              {word}
+            </li>
+          ))}
+        </ul>
       )}
       {offline && <p data-testid={GUEST_CLOCK_TEST_IDS.offline}>{offlineWithLimit(t)}</p>}
       {response.late && (
@@ -165,19 +182,6 @@ export function WordCard({
         >
           {closed ? notSent(t) : openResponseErrorSentence(response.error!.code, t)}
         </p>
-      )}
-      {view && view.mineWords.length > 0 && (
-        <ul data-testid={IDS.mine} aria-label={t('Your words')} className="flex flex-wrap gap-1.5">
-          {view.mineWords.map((word) => (
-            <li
-              key={word}
-              data-testid={IDS.mineEntry}
-              className="rounded-full bg-[#eef2ff] px-2.5 py-0.5"
-            >
-              {word}
-            </li>
-          ))}
-        </ul>
       )}
       {room && room.words.length > 0 && (
         <ul

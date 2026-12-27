@@ -5,6 +5,7 @@ export const OPEN_RESPONSE_TEST_IDS = {
   question: 'open-response-question',
   input: 'open-response-input',
   submit: 'open-response-submit',
+  sent: 'open-response-sent',
   mine: 'open-response-mine',
   mineEntry: 'open-response-mine-entry',
   room: 'open-response-room',

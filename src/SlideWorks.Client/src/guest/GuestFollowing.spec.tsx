@@ -617,3 +617,67 @@ test('puts the sideways hint off while a word cloud is open', async ({ mount, pa
   await expect(page.getByTestId(OPEN.input).first()).toBeEnabled();
   await expect(hintOf(page)).toBeHidden();
 });
+
+for (const layout of ['word-cloud', 'open-text'] as const) {
+  const cloud = layout === 'word-cloud';
+  test(`GuestFollowing_WhenASendSucceedsOn${cloud ? 'AWordCloud' : 'AnOpenQuestion'}_ShouldShowItWasSentWithoutScrolling`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    const current = { ...view.state.current!, layout, slots: { question: 'One word for today?' } };
+    const state = { ...view.state, current };
+    const hub = await stubDeckHub(page, { audience: { state } });
+    await stubApi(page, { '/api/join/482913': { json: { ...view, state } } });
+    const round = {
+      phase: 'open' as const,
+      round: 'round_1',
+      number: 1,
+      revision: 1,
+      revealed: false,
+      guests: 0,
+      question: 'One word for today?',
+    };
+    await stubOpenResponses(page, {
+      slide: current.index,
+      view: cloud
+        ? { ...round, kind: 'word-cloud', mineWords: [] }
+        : { ...round, kind: 'open-text', mineText: '' },
+    });
+    await mount(<AppRoutes />, { hooksConfig: { route: '/j/482913' } });
+    const box = page.getByTestId(OPEN.input).first();
+    await expect(box).toBeEnabled();
+    const slide = page.getByTestId(GUEST_TEST_IDS.slide);
+    await expect.poll(async () => (await slide.boundingBox())!.height).toBeLessThanOrEqual(96);
+
+    await box.fill('Calm');
+    await page.getByTestId(OPEN.submit).click();
+
+    const sent = page.getByTestId(OPEN.sent);
+    await expect(sent).toHaveText('Answer sent');
+    await expect(sent).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTestId(OPEN.mine)).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTestId(OPEN.mine)).toHaveText('Calm');
+    await expect(box).toBeFocused();
+
+    await box.fill('Glad');
+    await expect(sent).toHaveText('');
+
+    await page.getByTestId(OPEN.submit).click();
+    await expect(sent).toHaveText('Answer sent');
+
+    // The round closes: the slide is full size again.
+    const closed = {
+      phase: 'closed' as const,
+      round: 'round_1',
+      number: 1,
+      revision: 2,
+      slide: current.index,
+      guests: 1,
+    };
+    if (cloud) hub.pushWordCloud({ ...closed, type: 'wordCloud', words: [] } as never);
+    else hub.pushOpenText({ ...closed, type: 'openText', answers: [] } as never);
+    await expect.poll(async () => (await slide.boundingBox())!.height).toBeGreaterThan(150);
+    await expect(sent).toHaveCount(0);
+  });
+}

@@ -231,8 +231,8 @@ export function GuestFollowing({
   // A poll's card takes the screen on a phone: the slide only repeats its question (and in two panes stays).
   const activity = state.activity;
   const choicePoll = activity?.type === 'poll' && activity.ask === undefined;
-  // A question's card scrolls with the page on one pane, and while it is open the slide above it is small. A word cloud
-  // or open question slide has its own card in the slot.
+  // A question's card scrolls with the page on one pane, and while it is open the slide above it is small, as it is
+  // over an open card of a word cloud or open question slide, which has its own card in the slot.
   const question =
     activity?.type === 'poll' &&
     activity.ask !== undefined &&
@@ -354,7 +354,7 @@ export function GuestFollowing({
                     current={current}
                     room={state.room}
                     dimmed={reconnecting}
-                    small={!two && question && activity?.phase === 'open'}
+                    small={!two && (cardOpen || (question && activity?.phase === 'open'))}
                     lang={state.language?.code}
                     poll={pollBars}
                     quizOpened={quizOpened}
