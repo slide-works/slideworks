@@ -1,13 +1,17 @@
 import { expect, test } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
 import { AppRoutes } from '../../AppRoutes';
+import { OPEN_PRESENTER_IDS } from '../../openResponses/presenter/testIds';
 import { POLL_PANEL_TEST_IDS } from '../../polls/testIds';
 import { QA_PANEL_TEST_IDS } from '../../qa/testIds';
 import { presenterView } from '../../test-support/fixtures/presenting';
+import { quizControlView } from '../../test-support/fixtures/quizStates';
 import { openPresenterWindow, presenterWindowRoute } from '../../test-support/openPresenterWindow';
-import { fontsLoaded } from '../../test-support/phone';
+import { expectTouchSize, fontsLoaded } from '../../test-support/phone';
+import { stubPollControlApi } from '../../test-support/stubPollControlApi';
 import { pushQaControl, stubQaControlApi } from '../../test-support/stubQaControlApi';
 import { PHONE_SIZES, TABLET_SIZES } from '../../test-support/tabletSizes';
+import { QUIZ_PANEL_TEST_IDS } from '../../quiz/presenter/testIds';
 
 // The box a tablet's open panels share: where it is scrolled to when the presenter opens the questions, and what moves it.
 
@@ -159,3 +163,132 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     else expect(steps).toBeGreaterThan(1);
   });
 }
+
+const ANSWERS_SLIDE = 7;
+
+// An open question of open answers, on its slide.
+const answers = (page: Page) =>
+  page.route('**/api/decks/*/slides/*/response', (route) =>
+    route.request().url().includes(`/slides/${ANSWERS_SLIDE}/`)
+      ? route.fulfill({
+          json: {
+            kind: 'open-text',
+            phase: 'open',
+            round: 'round_1',
+            number: 1,
+            revision: 4,
+            results: 'live',
+            opens: 'arrival',
+            revealed: true,
+            guests: 3,
+            entries: [1, 2, 3].map((number) => ({
+              number,
+              text: `Answer ${number}`,
+              hidden: false,
+            })),
+          },
+        })
+      : route.fulfill({ status: 404, json: {} }),
+  );
+
+const ROUNDS = [
+  { kind: 'poll', says: 'Poll open', slide: POLL_SLIDE, testId: POLL_PANEL_TEST_IDS.panel },
+  { kind: 'answers', says: 'Answers open', slide: ANSWERS_SLIDE, testId: OPEN_PRESENTER_IDS.panel },
+  { kind: 'quiz', says: 'Quiz open', slide: POLL_SLIDE, testId: QUIZ_PANEL_TEST_IDS.panel },
+];
+
+const wayBack = (page: Page) => page.getByTestId('presenter-panel-open');
+
+// The box the button and the questions are in, whatever panel is above them.
+const boxOfQuestions = (page: Page) =>
+  page.getByTestId(QA_PANEL_TEST_IDS.panel).locator('xpath=..');
+
+// Whether the button lies over any of the words of the questions' heading, or over its tabs and sort.
+const covered = (page: Page) =>
+  wayBack(page).evaluate((button, testId) => {
+    const b = button.getBoundingClientRect();
+    const panel = document.querySelector(`[data-testid="${testId}"]`)!;
+    const words = document.createRange();
+    words.selectNodeContents(panel.querySelector('h2')!);
+    const under = [
+      words.getBoundingClientRect(),
+      ...[...panel.querySelectorAll('h2 ~ div button, h2 ~ div select')].map((el) =>
+        el.getBoundingClientRect(),
+      ),
+    ];
+    return under.filter(
+      (it) => it.left < b.right && it.right > b.left && it.top < b.bottom && it.bottom > b.top,
+    ).length;
+  }, QA_PANEL_TEST_IDS.panel);
+
+for (const round of ROUNDS) {
+  for (const [name, size] of Object.entries(LOW)) {
+    test(`PanelButton_WhenTheOpen_${round.kind}_IsScrolledPastAt${name}_ShouldTakeThePresenterBack`, async ({
+      mount,
+      page,
+    }) => {
+      const { toSlide } = await open(mount, page, size);
+      if (round.kind === 'answers') await answers(page);
+      if (round.kind === 'quiz')
+        await stubPollControlApi(page, deckId, {
+          polls: [quizControlView('open', { slide: POLL_SLIDE })],
+        });
+      toSlide(round.slide);
+      const panel = page.getByTestId(round.testId);
+      await expect(panel).toBeVisible();
+      await expect(wayBack(page)).toHaveCount(0);
+
+      await page.getByTestId('presenter-tool-questions').tap();
+
+      await expect(wayBack(page)).toHaveAccessibleName(round.says);
+      await expect.poll(() => headingOffset(page)).toBeLessThan(1);
+      await expectTouchSize(wayBack(page));
+      await expect(wayBack(page)).not.toBeFocused();
+      await expect(page.getByRole('alert')).toHaveCount(0);
+      await expect(wayBack(page)).toBeInViewport({ ratio: 1 });
+      expect(await covered(page)).toBe(0);
+
+      // With a part of the panel back in the box, there is no button.
+      await boxOfQuestions(page).evaluate((el) => el.scrollBy(0, -20));
+      await expect(wayBack(page)).toHaveCount(0);
+      await boxOfQuestions(page).evaluate((el) => el.scrollBy(0, 20));
+      await expect(wayBack(page)).toBeVisible();
+
+      await wayBack(page).tap();
+
+      await expect(wayBack(page)).toHaveCount(0);
+      await expect.poll(() => boxOfQuestions(page).evaluate((el) => el.scrollTop)).toBe(0);
+      await expect(panel).toBeFocused();
+    });
+  }
+}
+
+test('PanelButton_WhenTheRoundIsNotOpen_ShouldNotBeDrawn', async ({ mount, page }) => {
+  const { toSlide } = await open(mount, page, LOW.duoSideways);
+  toSlide(POLL_SLIDE);
+  await page.getByTestId(POLL_PANEL_TEST_IDS.close).tap();
+  await expect(page.getByTestId(POLL_PANEL_TEST_IDS.newRound)).toBeVisible();
+
+  await page.getByTestId('presenter-tool-questions').tap();
+
+  await expect.poll(() => headingOffset(page)).toBeLessThan(1);
+  await settle(page);
+  await expect(wayBack(page)).toHaveCount(0);
+});
+
+test.describe('with a mouse', () => {
+  test.use({ hasTouch: false });
+
+  test('PanelButton_WhenUsedWithAMouse_ShouldNotBeDrawn', async ({ mount, page }) => {
+    const { toSlide } = await open(mount, page, { width: 1280, height: 500 });
+    toSlide(POLL_SLIDE);
+    await expect(page.getByTestId(POLL_PANEL_TEST_IDS.close)).toBeVisible();
+    await page.getByTestId('presenter-tool-questions').click();
+    await expect(page.getByTestId(QA_PANEL_TEST_IDS.panel)).toBeVisible();
+
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await settle(page);
+
+    await expect(wayBack(page)).toHaveCount(0);
+  });
+});

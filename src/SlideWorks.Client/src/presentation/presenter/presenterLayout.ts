@@ -80,7 +80,18 @@ const TABLET_BOX = 'relative flex min-h-0 flex-1 flex-col overflow-hidden';
 const TABLET_GRID = 'grid min-h-0 flex-1 gap-3 overflow-hidden p-3';
 const NOW = 'grid min-w-0 content-start [grid-area:now]';
 const NEXT = 'group/next min-w-0 [grid-area:next]';
-const PANELS = 'flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto [grid-area:panel]';
+// Under another panel the questions' heading is as high as the button stuck to the top of the box (PANEL_OPEN), which
+// then stands beside it and covers neither the heading nor what is under it.
+const PANELS =
+  'flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto [grid-area:panel] [&>section:not(.sr-only)~[data-testid=qa-panel]>h2]:flex [&>section:not(.sr-only)~[data-testid=qa-panel]>h2]:min-h-11 [&>section:not(.sr-only)~[data-testid=qa-panel]>h2]:items-center';
+
+// The button back to an open poll or answers, at the top right of the panels' box. Its row has no height, and takes back
+// the gap under it.
+export const PANEL_OPEN = {
+  row: 'sticky top-0 z-10 -mb-3 h-0 shrink-0',
+  button:
+    'absolute top-0 right-0 inline-flex min-h-11 min-w-11 cursor-pointer items-center gap-1.5 rounded-md border border-[#334155] bg-[#1e293b] px-3 font-semibold whitespace-nowrap text-white shadow-lg focus-visible:outline-2 focus-visible:outline-[#93a8ff]',
+};
 const NOTES = 'flex min-h-0 min-w-0 flex-col [grid-area:notes]';
 // A cell that has a height of its own, and a 16:9 picture in it that is no higher than the cell. The rem are the
 // heading and the lines around the picture.
