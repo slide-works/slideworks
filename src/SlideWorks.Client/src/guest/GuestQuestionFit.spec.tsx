@@ -236,6 +236,20 @@ test('GuestQuestion_WhenSendIsFocused_ShouldNotSitUnderThePinnedTabs', async ({ 
   expect(await uncovered(send)).toBe(true);
 });
 
+test('GuestQuestion_WhenANewRoundOpens_ShouldLeaveRoomForTheStatusBar', async ({ mount, page }) => {
+  await page.setViewportSize(SMALL_PHONE.viewport);
+  const first = questionActivity('scales');
+  const { hub, api } = await guest(page, mount, first);
+  await toBottom(page);
+
+  const second: PollActivity = { ...first, round: 'r2', number: 2 };
+  api.setView(unanswered(second));
+  hub.pushActivity(second);
+
+  await expect(id(page, CARD.round)).toHaveText('Round 2');
+  await expect.poll(async () => (await box(id(page, CARD.card))).y).toBeCloseTo(64, 0);
+});
+
 // What each type pins to the top of the screen, and something under it that can be brought into view.
 const STUCK = {
   grid: (page: Page) => [id(page, GRID_INPUT_TEST_IDS.words), id(page, CARD.card).locator('input')],
