@@ -11,8 +11,8 @@ public sealed class GuestAnswerCard(IPage page)
 
     public ILocator Submit => Root.GetByTestId("open-response-submit");
 
-    // What was typed and not sent, on a closed card.
-    public ILocator Typed => Root.Locator("blockquote");
+    // The whole card: a closed one has no box, and shows what was typed and not sent as text.
+    public ILocator Card => Root;
 
     public ILocator Mine => Root.GetByTestId("open-response-mine");
 

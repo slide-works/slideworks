@@ -205,7 +205,7 @@ public class Sw11TimeLimitJourneyTests : AcceptanceTest
 
         await Expect(typing.Submit).ToHaveCountAsync(0, new() { Timeout = PUSH_TIMEOUT });
         await Expect(typing.Box).ToHaveCountAsync(0);
-        await Expect(typing.Typed).ToHaveTextAsync(TYPED);
+        await Expect(typing.Card).ToContainTextAsync(TYPED);
         await Expect(typing.Error).ToHaveTextAsync("Your answer wasn’t sent.");
         await Expect(typing.Mine).ToHaveCountAsync(0);
         await Expect(sending.Mine).ToHaveTextAsync(SENT);
