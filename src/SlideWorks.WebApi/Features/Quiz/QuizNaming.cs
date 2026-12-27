@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using SlideWorks.Core.Polls.Quiz;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Quiz.Data;
+using SlideWorks.WebApi.Infrastructure.Database;
 
 namespace SlideWorks.WebApi.Features.Quiz;
 
@@ -168,6 +169,8 @@ public sealed class QuizNaming(IServiceScopeFactory scopes, TimeProvider clock, 
                 using var turn = await services.GetRequiredService<IQuizNameGate>().EnterAsync();
                 db.QuizPlayers.AddRange(added);
                 await using var transaction = await db.Database.BeginTransactionAsync();
+                // One server's batch at a time on Postgres: two, each holding names the other wants, would deadlock.
+                await db.LockAsync($"quiz-names:{sessionId}");
                 await db.SaveChangesAsync();
                 await transaction.CommitAsync();
             }

@@ -115,6 +115,39 @@ public class QuizNameRaceTests : PollTestFixture
         Factory.Services.GetRequiredService<FakeQuizChanges>().MarkedFor(seeded.DeckId).Count.ShouldBe(3);
     }
 
+    // A session that isn't there can't have players: the write fails, and only ids are told.
+    [Test]
+    public async Task Ask_WhenTheWriteFails_ShouldLogTheSessionAndNoGuest()
+    {
+        var sessionId = Guid.NewGuid();
+        var naming = Factory.Services.GetRequiredService<QuizNaming>();
+
+        naming.Ask(sessionId, "guest-nowhere", 1);
+        await Bounded.AwaitAsync(naming.DrainAsync(), "the queue");
+
+        _log.Lines.ShouldContain(line => line.Contains("QuizNaming", StringComparison.Ordinal) && line.Contains(sessionId.ToString(), StringComparison.Ordinal));
+        _log.Lines.ShouldNotContain(line => line.Contains("guest-nowhere", StringComparison.Ordinal));
+    }
+
+    [Test]
+    public async Task Stop_WhenNamesAreQueued_ShouldWaitForThem()
+    {
+        var seeded = await SeedQuizAsync();
+        var naming = Factory.Services.GetRequiredService<QuizNaming>();
+        _rendezvous.HoldNext();
+        naming.Ask(seeded.SessionId, "guest-ploy", 1);
+        await _rendezvous.Held.EnteredAsync();
+        naming.Ask(seeded.SessionId, "guest-noor", 1);
+
+        var stopping = naming.StopAsync(CancellationToken.None);
+        var stoppedEarly = stopping.IsCompleted;
+        _rendezvous.Held.Release();
+        await Bounded.AwaitAsync(stopping, "the stop");
+
+        stoppedEarly.ShouldBeFalse();
+        (await PlayersAsync(seeded)).Count.ShouldBe(2);
+    }
+
     // Someone else gets one of the batch's names between its choosing and its writing.
     [Test]
     public async Task Ensure_WhenTheNameIsTakenMeanwhile_ShouldGiveAnother()
