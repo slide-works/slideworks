@@ -255,13 +255,15 @@ function SpeakerMode({
   // The sheet is only open while live: a jump while reconnecting would go nowhere.
   const showSheet = sheetOpen && canDrive;
 
-  // A modal dialog left open in the part the sheet hides (the questions list, opened while the connection was lost)
-  // would keep the whole page inert, the sheet too. A layout effect, so it is closed before the sheet takes the focus.
-  useLayoutEffect(() => {
-    if (!showSheet) return;
+  // A modal dialog keeps everything but itself inert. One left open in the part the slides sheet hides (the questions
+  // list, opened while the connection was lost) would stop the sheet; one left open as another phone takes control sits
+  // in the disabled fieldset, so even its Close is off. Layout effects, so it is closed before anything takes the focus.
+  const closeDialogs = () =>
     remoteRef.current
       ?.querySelectorAll<HTMLDialogElement>('dialog[open]')
       .forEach((dialog) => dialog.close());
+  useLayoutEffect(() => {
+    if (showSheet) closeDialogs();
   }, [showSheet]);
 
   useEffect(() => {
@@ -274,11 +276,15 @@ function SpeakerMode({
 
   // When control moves to another phone, focus goes to Take control: the controls under the speaker's thumb are disabled.
   const holderId = other?.clientId ?? null;
-  useEffect(() => {
-    if (holderId === null) return;
+  const focusTakeControl = () =>
     pageRef.current
       ?.querySelector<HTMLElement>(`[data-testid="${CAPTIONS_TEST_IDS.controlTakeControl}"]`)
       ?.focus();
+  useLayoutEffect(() => {
+    if (holderId !== null) closeDialogs();
+  }, [holderId]);
+  useEffect(() => {
+    if (holderId !== null) focusTakeControl();
   }, [holderId]);
 
   // When the focused control goes away or is disabled under the speaker (the end or start of the deck, a drop to
