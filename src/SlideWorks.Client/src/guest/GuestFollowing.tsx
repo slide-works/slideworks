@@ -317,7 +317,10 @@ export function GuestFollowing({
           <div data-testid={GUEST_TEST_IDS.paneLeft} className={two ? styles.left : 'contents'}>
             <PortraitHint
               putOff={
-                state.activity?.ask != null || (choicePoll && state.activity?.phase === 'open')
+                state.activity?.ask != null ||
+                // Every screen of a quiz's question: its card needs the room, closed and shown too.
+                state.activity?.quiz?.stage === 'question' ||
+                (choicePoll && state.activity?.phase === 'open')
               }
             />
             {current ? (
