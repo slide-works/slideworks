@@ -1,4 +1,4 @@
-import { isValidElement, useState, type ReactNode, type Ref } from 'react';
+import { isValidElement, useState, type ReactNode, type RefObject } from 'react';
 import type { PresenterView } from '../../api/types';
 import { formatClock, formatElapsed } from '../format';
 import { TalkLength } from '../TalkLength';
@@ -14,7 +14,7 @@ export type TopBarTablet = {
   // The audience window: here now, here and since closed, or never here.
   audience: 'open' | 'closed' | 'never';
   onAudience(): void;
-  moreRef: Ref<HTMLButtonElement>;
+  moreRef: RefObject<HTMLButtonElement | null>;
 };
 
 type Props = {
@@ -276,7 +276,11 @@ export function PresenterTopBar({
             More
           </button>
         </header>
-        {!moreOpen && liveError && <div className="bg-[#c0362c]/25 px-4 py-2">{liveError}</div>}
+        {!moreOpen && liveError && (
+          <div data-under-bar className="bg-[#c0362c]/25 px-4 py-2">
+            {liveError}
+          </div>
+        )}
         {moreOpen && (
           <PresenterMoreMenu
             view={view}
@@ -288,6 +292,7 @@ export function PresenterTopBar({
             liveControls={liveControls?.(() => setMoreOpen(false))}
             liveError={liveError}
             onClose={() => setMoreOpen(false)}
+            button={moreRef}
           />
         )}
       </>

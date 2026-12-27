@@ -3,22 +3,28 @@ import { PHONE_QUERY } from '../../platform/usePhone';
 
 // Who gets the presenter window's touch layout, and the page classes that go with it.
 
-// Which way up a tablet is, or null: a mouse, or a phone that opened the window anyway.
-export type PresenterTablet = 'upright' | 'sideways' | null;
+// Which way up a tablet is, or a foldable half open with the fold across it, or null: a mouse, or a phone that opened
+// the window anyway.
+export type PresenterTablet = 'upright' | 'sideways' | 'halfOpen' | null;
 
 const COARSE = '(pointer: coarse)';
 const SIDEWAYS = '(orientation: landscape)';
+// Only some browsers report a fold; in the others a half-open screen is an ordinary tablet.
+const FOLD_ACROSS = '(vertical-viewport-segments: 2)';
 
 const matches = (query: string) => window.matchMedia(query).matches;
 
 // A tablet is a touch screen that is not a phone, so no size falls between the two.
 function read(): PresenterTablet {
   if (!matches(COARSE) || matches(PHONE_QUERY)) return null;
+  if (matches(FOLD_ACROSS)) return 'halfOpen';
   return matches(SIDEWAYS) ? 'sideways' : 'upright';
 }
 
 function subscribe(changed: () => void) {
-  const queries = [COARSE, PHONE_QUERY, SIDEWAYS].map((query) => window.matchMedia(query));
+  const queries = [COARSE, PHONE_QUERY, SIDEWAYS, FOLD_ACROSS].map((query) =>
+    window.matchMedia(query),
+  );
   for (const query of queries) query.addEventListener('change', changed);
   return () => {
     for (const query of queries) query.removeEventListener('change', changed);
@@ -33,6 +39,11 @@ const MOUSE_PAGE = 'flex min-h-dvh flex-col bg-[#0a0e16] text-[13px] text-[#e2e8
 const TABLET_PAGE =
   'flex h-dvh flex-col overflow-hidden bg-[#0a0e16] text-[13px] text-[#e2e8f0] outline-none';
 
+// Half open, the grid comes first, so its upper row is the upper half of the screen. The top bar, the lines under it and
+// the bottom bar follow. Only what is seen moves: the reading and Tab order stay. --fold-upper is the height of the upper
+// half, --fold-lower where the lower one begins.
+const HALF_OPEN_PAGE = `${TABLET_PAGE} [--fold-upper:env(viewport-segment-height_0_0,50dvh)] [--fold-lower:env(viewport-segment-top_0_1,50dvh)] [&>header]:order-1 [&>header]:border-t [&>[data-under-bar]]:order-1 [&>p]:order-1 [&>nav]:order-1`;
+
 // The classes of the page's outer element.
 export function presenterPageClass(tablet: PresenterTablet): string {
   switch (tablet) {
@@ -41,6 +52,8 @@ export function presenterPageClass(tablet: PresenterTablet): string {
     case 'upright':
     case 'sideways':
       return TABLET_PAGE;
+    case 'halfOpen':
+      return HALF_OPEN_PAGE;
   }
 }
 
@@ -163,6 +176,31 @@ function sidewaysNoNotesGrid(panel: boolean): PresenterGridClasses {
   };
 }
 
+// Half open: Now and the notes fill the upper half, Next and a panel the lower one. The gap between the two rows holds
+// the fold, however wide it is, and 12 px on each side of it.
+function halfOpenGrid(notes: boolean, panel: boolean): PresenterGridClasses {
+  const columns = 'grid-cols-[minmax(0,1fr)_minmax(0,1fr)]';
+  const rows =
+    'grid-rows-[calc(var(--fold-upper)-24px)_minmax(0,1fr)] gap-y-[calc(var(--fold-lower)-var(--fold-upper)+24px)]';
+  const areas = notes
+    ? panel
+      ? "[grid-template-areas:'now_notes'_'next_panel']"
+      : "[grid-template-areas:'now_notes'_'next_next']"
+    : panel
+      ? "[grid-template-areas:'now_now'_'next_panel']"
+      : "[grid-template-areas:'now_now'_'next_next']";
+  return {
+    box: TABLET_BOX,
+    grid: `${TABLET_GRID} ${columns} ${rows} ${areas}`,
+    now: `${NOW} ${NOW_FITS}`,
+    side: 'contents',
+    next: `${NEXT} ${NEXT_FITS} overflow-hidden`,
+    nextRow: false,
+    panels: panel ? PANELS : 'contents',
+    notes: NOTES,
+  };
+}
+
 export function presenterGridClasses(
   tablet: PresenterTablet,
   { notes, panel }: { notes: boolean; panel: boolean },
@@ -174,6 +212,8 @@ export function presenterGridClasses(
       return uprightGrid(notes, panel);
     case 'sideways':
       return notes ? sidewaysGrid(panel) : sidewaysNoNotesGrid(panel);
+    case 'halfOpen':
+      return halfOpenGrid(notes, panel);
   }
 }
 
@@ -191,7 +231,16 @@ export const TABLET_NEXT_CLASSES = {
     'group-data-[next=row]/next:[@container(max-height:95px)]:col-start-1 group-data-[next=row]/next:[@container(max-height:95px)]:col-span-2',
 };
 
-// Where the typed slide number shows: above the bottom bar, and sideways on the right half, clear of Next.
+// Where the typed slide number shows: above the bottom bar, and sideways on the right half, clear of Next. Half open,
+// above the top bar too, which is down there.
 export function typedSlideClass(tablet: PresenterTablet): string {
-  return tablet === 'sideways' ? 'fixed right-0 bottom-20 left-1/2' : 'fixed inset-x-0 bottom-20';
+  switch (tablet) {
+    case null:
+    case 'upright':
+      return 'fixed inset-x-0 bottom-20';
+    case 'sideways':
+      return 'fixed right-0 bottom-20 left-1/2';
+    case 'halfOpen':
+      return 'fixed inset-x-0 bottom-32';
+  }
 }

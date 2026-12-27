@@ -1,8 +1,9 @@
-import { useId, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
 import type { PresenterView } from '../../api/types';
 import { formatClock, formatElapsed } from '../format';
 import { TalkLength } from '../TalkLength';
 import type { PresentationState, TimerCommand } from '../types';
+import { usePresenterTablet } from './presenterLayout';
 import type { TopBarTablet } from './PresenterTopBar';
 
 type Props = {
@@ -16,7 +17,14 @@ type Props = {
   liveControls?: ReactNode;
   liveError?: ReactNode;
   onClose(): void;
+  // The More button, which the panel opens above on a half-open screen.
+  button: RefObject<HTMLButtonElement | null>;
 };
+
+// Under the top bar; half open, between the fold and the More button, which is near the bottom then.
+const UNDER_BAR = 'top-14 bottom-auto max-h-[calc(100dvh-3.5rem-72px)]';
+const ABOVE_BUTTON =
+  'top-auto bottom-(--more-bottom) max-h-[calc(100dvh-var(--fold-lower)-var(--more-bottom)-8px)]';
 
 const BUTTON =
   'inline-flex min-h-11 min-w-11 items-center justify-center rounded-md bg-white/10 px-3 font-semibold hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-[#8ea5ff]';
@@ -25,8 +33,8 @@ const SECTION = 'grid grid-cols-1 gap-2 empty:hidden';
 
 // The presenter window's More panel on a tablet: everything the one-row top bar leaves out. A modal dialog, so the page
 // behind is inert and the talk's keys are off; Esc, Close or a tap beside it closes it. It sits between the two bars
-// (under the top one's h-14, which grows with the text) and scrolls inside itself; its name, Close and a live error stay
-// at its top.
+// (under the top one's h-14, which grows with the text), or above its button in the lower half of a half-open screen,
+// and scrolls inside itself; its name, Close and a live error stay at its top.
 export function PresenterMoreMenu({
   view,
   state,
@@ -37,11 +45,13 @@ export function PresenterMoreMenu({
   liveControls,
   liveError,
   onClose,
+  button,
 }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   // Whether the press began on the backdrop: one that began in the panel and ended beside it doesn't close it.
   const pressedBeside = useRef(false);
   const audienceHint = useId();
+  const halfOpen = usePresenterTablet() === 'halfOpen';
 
   useLayoutEffect(() => {
     const dialog = ref.current;
@@ -53,6 +63,17 @@ export function PresenterMoreMenu({
     };
   }, []);
 
+  useLayoutEffect(() => {
+    if (!halfOpen) return;
+    const place = () => {
+      const top = button.current!.getBoundingClientRect().top;
+      ref.current!.style.setProperty('--more-bottom', `${window.innerHeight - top + 4}px`);
+    };
+    place();
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  }, [halfOpen, button]);
+
   const length = state.talkMinutes === null ? null : formatElapsed(state.talkMinutes * 60 * 1000);
   const devices = state.connected.filter((c) => c.role === 'audience' || c.role === 'phone');
 
@@ -61,7 +82,7 @@ export function PresenterMoreMenu({
       ref={ref}
       data-testid="presenter-more-panel"
       aria-label="More controls"
-      className="fixed top-14 right-2 bottom-auto left-auto m-0 max-h-[calc(100dvh-3.5rem-72px)] w-[min(20rem,calc(100%-1rem))] overflow-y-auto overscroll-contain rounded-xl border border-gray-800 bg-[#111827] p-0 text-[0.8125rem] text-slate-100 backdrop:bg-black/50"
+      className={`fixed ${halfOpen ? ABOVE_BUTTON : UNDER_BAR} right-2 left-auto m-0 w-[min(20rem,calc(100%-1rem))] overflow-y-auto overscroll-contain rounded-xl border border-gray-800 bg-[#111827] p-0 text-[0.8125rem] text-slate-100 backdrop:bg-black/50`}
       onPointerDown={(event) => {
         pressedBeside.current = event.target === event.currentTarget;
       }}

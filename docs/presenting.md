@@ -23,6 +23,8 @@ Only the owner's signed-in sessions can drive a talk, on the laptop or from a ph
 - Notes use a font size you can change; the size is kept in this browser only.
 - Clicking a slide in the **Overview** jumps there. The overview groups slides by part.
 
+On a foldable held **half open** on a table, with the fold across the screen, the window splits at the fold. **Now** and the notes fill the upper half (**Now** alone with the notes hidden). The lower half holds **Next**, an open poll or other panel, the top bar and the bottom bar, and **More** opens there. Nothing lies on the fold. This works only in browsers that report the fold; in the others the window looks as it does on a tablet.
+
 ### Keys
 
 | Key | Does |
