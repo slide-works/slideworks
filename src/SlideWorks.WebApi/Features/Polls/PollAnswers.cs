@@ -21,11 +21,14 @@ namespace SlideWorks.WebApi.Features.Polls;
 //
 // A round that isn't the open poll's may be the quiz's (SW-11 C8). There the first answer that arrives counts: a guest who
 // has one in the round sent gets it again, open or closed, whatever this one says. Else the quiz's round must be open, the
-// picks exactly one of the question's options, and a guest without a name is given one before the answer is queued. The
-// reply is the guest's own pick and time, never whether it is right. Nothing here needs the quiz's settings: an open round
-// takes answers even when they no longer read.
+// picks exactly one of the question's options. The reply is the guest's own pick and time, never whether it is right.
+// Nothing here needs the quiz's settings: an open round takes answers even when they no longer read.
+//
+// An answer never waits for a name: naming a room takes seconds, and what counts is when the answer arrived. A guest without
+// a name is given one once the answer is stored, and the answer stands when that fails. A repeat tries again, as the guest's
+// next read does: the standings leave out an answer whose guest has no player row.
 [RegisterPerRequest(For = typeof(IPollAnswers))]
-public class PollAnswers(AppDbContext db, GuestPollViews views, PollRows rows, AnswerLimiter limiter, IRoundAnswerWriter writer, IRoundValuesWriter valuesWriter, QuizRoundRows quizRounds, IQuizPlayers players) : IPollAnswers
+public class PollAnswers(AppDbContext db, GuestPollViews views, PollRows rows, AnswerLimiter limiter, IRoundAnswerWriter writer, IRoundValuesWriter valuesWriter, QuizRoundRows quizRounds, IQuizPlayers players, ILogger<PollAnswers> log) : IPollAnswers
 {
     private const string OPTIONS_SLOT = "options";
     private const string PICK_EXACTLY_ONE = "picks: pick exactly one";
@@ -155,14 +158,25 @@ public class PollAnswers(AppDbContext db, GuestPollViews views, PollRows rows, A
         var open = await quizRounds.UnclosedAsync(sessionId);
         if (open?.Id != asked || open.OpenedAt is null)
         {
-            var earlier = await db.PollAnswers.AsNoTracking()
-                .Where(a => a.RoundId == asked && a.GuestId == guestId
-                    && db.PollRounds.Any(r => r.Id == a.RoundId && r.SessionId == sessionId && r.Kind == PollKind.Quiz))
+            var earlier = await (
+                    from answer in db.PollAnswers.AsNoTracking()
+                    where answer.RoundId == asked && answer.GuestId == guestId
+                    join r in db.PollRounds on answer.RoundId equals r.Id
+                    where r.SessionId == sessionId && r.Kind == PollKind.Quiz
+                    select new
+                    {
+                        Answer = answer,
+                        r.Question,
+                        Named = db.QuizPlayers.Any(p => p.SessionId == sessionId && p.GuestId == guestId),
+                    })
                 .SingleOrDefaultAsync();
-            return earlier is null ? null : new AnswerResult.Accepted(earlier.Picks, earlier.Revision, ElapsedMs: earlier.ElapsedMs);
+            if (earlier is null)
+            {
+                return null;
+            }
+            await NameAsync(earlier.Named, sessionId, guestId, earlier.Question, asked);
+            return Stored(earlier.Answer.Picks, earlier.Answer.Revision, earlier.Answer.ElapsedMs);
         }
-        // One query for the slide, the guest's answer and whether they have a name, so that a named guest's answer reads no
-        // more than a poll's does.
         // A left join, not a nested select: SQLite has no APPLY.
         var found = await (
                 from s in db.Slides.AsNoTracking()
@@ -179,7 +193,8 @@ public class PollAnswers(AppDbContext db, GuestPollViews views, PollRows rows, A
             .SingleAsync();
         if (found.Mine is { } stored)
         {
-            return new AnswerResult.Accepted(stored.Picks, stored.Revision, ElapsedMs: stored.ElapsedMs);
+            await NameAsync(found.Named, sessionId, guestId, open.Question, open.Id);
+            return Stored(stored.Picks, stored.Revision, stored.ElapsedMs);
         }
         if (request.Picks is not { } picks)
         {
@@ -194,14 +209,33 @@ public class PollAnswers(AppDbContext db, GuestPollViews views, PollRows rows, A
         {
             return new AnswerResult.Invalid($"picks: unknown option {picks[0]}");
         }
-        if (!found.Named)
-        {
-            await players.EnsureAsync(sessionId, guestId, open.Question);
-        }
         var target = new PollRoundRef(found.DeckId, PollKind.Quiz, found.Position + 1, open.SlideId, sessionId.ToString(), open.Id.ToString(), optionCount);
-        return await writer.ReplaceAsync(target, guestId, picks, expectedRevision: 0, arrived: arrived) is RoundWrite.Written written
-            ? new AnswerResult.Accepted(written.Picks, written.Revision, ElapsedMs: written.ElapsedMs)
-            : null;
+        if (await writer.ReplaceAsync(target, guestId, picks, expectedRevision: 0, arrived: arrived) is not RoundWrite.Written written)
+        {
+            return null;
+        }
+        await NameAsync(found.Named, sessionId, guestId, open.Question, open.Id);
+        return Stored(written.Picks, written.Revision, written.ElapsedMs);
+    }
+
+    private static AnswerResult.Accepted Stored(IReadOnlyList<int> picks, int revision, int? elapsedMs)
+        => new(picks, revision, ElapsedMs: elapsedMs);
+
+    // Gives a guest whose answer is stored a name, when they have none. A failure is logged and no more: the answer stands.
+    private async Task NameAsync(bool named, Guid sessionId, string guestId, int? question, Guid roundId)
+    {
+        if (named)
+        {
+            return;
+        }
+        try
+        {
+            await players.EnsureAsync(sessionId, guestId, question);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            log.LogError(e, "No player was made for an answer in round {RoundId}", roundId);
+        }
     }
 
     // The question's number of options, or the most there can be when the slots no longer read: they can break while a
