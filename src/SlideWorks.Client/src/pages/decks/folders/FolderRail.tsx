@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type FunctionComponent } from 'react';
+import { useEffect, useRef, useState, type FunctionComponent } from 'react';
 import { createFolder, renameFolder } from '../../../api/deckGroups';
 import type { DeckFolderView, DecksLibraryView, LibraryRow } from '../../../api/types';
 import { countsOf, type Place } from '../arrange';
+import { useBeside } from './beside';
 import { FolderActions } from './FolderActions';
 import { FolderNameField } from './FolderNameField';
 
@@ -12,18 +13,6 @@ export type FolderRailProps = {
   onPlace(place: Place): void;
   reload(): Promise<void>;
 };
-
-// The page puts the rail beside the list from this width, where the tables no longer scroll sideways.
-const BESIDE_QUERY = '(width >= 68rem)';
-
-function subscribe(changed: () => void) {
-  const query = window.matchMedia(BESIDE_QUERY);
-  query.addEventListener('change', changed);
-  return () => query.removeEventListener('change', changed);
-}
-
-const useBeside = () =>
-  useSyncExternalStore(subscribe, () => window.matchMedia(BESIDE_QUERY).matches);
 
 const OPTION =
   'flex w-full min-w-0 items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-meta font-medium text-ink-muted hover:bg-panel-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent aria-[current=true]:bg-accent-soft aria-[current=true]:text-accent-dark';
@@ -162,7 +151,7 @@ export const FolderRail: FunctionComponent<FolderRailProps> = ({
       ref={root}
       aria-label="Folders"
       data-testid="folder-rail"
-      className="grid min-w-0 content-start gap-1 min-[68rem]:sticky min-[68rem]:top-[4.5rem] min-[68rem]:max-h-[calc(100dvh-5.5rem)] min-[68rem]:w-52 min-[68rem]:shrink-0 min-[68rem]:overflow-y-auto min-[68rem]:p-0.5"
+      className={`grid min-w-0 content-start gap-1 ${beside ? 'sticky top-[4.5rem] max-h-[calc(100dvh-5.5rem)] w-52 shrink-0 overflow-y-auto p-0.5' : ''}`}
     >
       {beside ? (
         <>

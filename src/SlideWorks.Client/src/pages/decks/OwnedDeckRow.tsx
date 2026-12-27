@@ -18,7 +18,10 @@ export function OwnedDeckRow({
   menuOpen,
 }: RowProps & { row: LibraryRow & { own: true } }) {
   const sharing = (
-    <td className="px-3 py-2">
+    // Among the shared decks, which have a column more, the pill may wrap.
+    <td
+      className={`px-3 py-2 ${columns === 'shared' ? '[&>span]:inline-block [&>span]:rounded-lg [&>span]:whitespace-normal' : ''}`}
+    >
       <SharingPill sharing={row.sharing} viewerCount={row.viewerCount} teamCount={row.teamCount} />
     </td>
   );
@@ -52,7 +55,7 @@ export function OwnedDeckRow({
       <td
         data-testid="deck-updated"
         data-label="Updated"
-        className="px-3 py-2 text-right font-mono text-[12.5px] whitespace-nowrap text-ink-muted"
+        className={`px-3 py-2 text-right font-mono text-[12.5px] text-ink-muted ${columns === 'own' ? 'whitespace-nowrap' : ''}`}
       >
         {row.updatedLabel}
       </td>

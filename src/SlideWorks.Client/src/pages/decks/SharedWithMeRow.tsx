@@ -84,7 +84,7 @@ export function SharedWithMeRow({
       <td
         data-testid="deck-updated"
         data-label="Updated"
-        className="px-3 py-2 text-right font-mono text-[12.5px] whitespace-nowrap text-ink-muted"
+        className={`px-3 py-2 text-right font-mono text-[12.5px] text-ink-muted ${columns === 'own' ? 'whitespace-nowrap' : ''}`}
       >
         {row.updatedLabel}
       </td>

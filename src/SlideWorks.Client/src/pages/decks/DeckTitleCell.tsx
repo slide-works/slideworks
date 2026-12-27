@@ -10,7 +10,7 @@ type DeckTitleCellProps = {
   toggle?: ReactNode;
   // A deck inside another one.
   indented?: boolean;
-  // Pills and lines under the subtitle.
+  // Pills and lines after the subtitle, on its line where there is room.
   notes?: ReactNode;
 };
 
@@ -41,8 +41,10 @@ export function DeckTitleCell({
           >
             {title}
           </Link>
-          {subtitle && <small className="line-clamp-2 text-xs text-ink-faint">{subtitle}</small>}
-          {notes}
+          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+            {subtitle && <small className="line-clamp-2 text-xs text-ink-faint">{subtitle}</small>}
+            {notes}
+          </div>
         </div>
       </div>
     </td>

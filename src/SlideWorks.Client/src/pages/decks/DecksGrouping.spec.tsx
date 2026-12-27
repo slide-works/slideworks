@@ -1,7 +1,8 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
 import { LocationProbe } from '../../test-support/LocationProbe';
-import { deckCover, decksLibrary } from '../../test-support/fixtures/screens';
+import { AppRoutes } from '../../AppRoutes';
+import { deckCover, decksLibrary, me } from '../../test-support/fixtures/screens';
 import { callProp } from '../../test-support/slotProbe';
 import { stubApi } from '../../test-support/stubApi';
 import { DECK, FOLDER, changedLibrary, stubLibrary } from '../../test-support/stubLibrary';
@@ -58,6 +59,21 @@ for (const width of [1200, 360]) {
     }
   });
 }
+
+test('the family toggle is 44 px each way on a phone, and leaves the titles in line', async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 900 });
+  await stubLibrary(page);
+  await mount(<DecksPage />, at('/decks'));
+
+  const box = (await toggleOf(page, 'Q4 platform review').boundingBox())!;
+  expect([box.width, box.height]).toEqual([44, 44]);
+  const titleStart = async (id: string) =>
+    (await rowOf(page, id).getByTestId('deck-title').boundingBox())!.x;
+  expect(await titleStart(DECK.review)).toBe(await titleStart(DECK.board));
+});
 
 test('in a mixed table the owner shares the subtitle’s line', async ({ mount, page }) => {
   await stubLibrary(page);
@@ -342,38 +358,85 @@ test('a family with 30 decks inside fits 360 px, with long names', async ({ moun
   expect(await width()).toBeLessThanOrEqual(360);
 });
 
-test('with the folder rail beside them, both tables keep a row’s actions on one line', async ({
-  mount,
-  page,
-}) => {
-  await page.setViewportSize({ width: 1200, height: 900 });
+// Through the app, so the page has the margins and the greatest width it has there. My deck is inside a parent shared
+// with me, which is the widest row there is: indented, in the table with a column more.
+for (const width of [360, 768, 900, 1088, 1151, 1152, 1280]) {
+  test(`every button is in view and on one line at ${width} px`, async ({ mount, page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await stubLibrary(
+      page,
+      changedLibrary({
+        [DECK.appendix]: { parentId: DECK.onboarding, updatedLabel: '11 days ago' },
+      }),
+    );
+    await stubApi(page, {
+      '/api/me': { json: me },
+      '/api/decks/*/cover': { json: deckCover },
+    });
+    await mount(<AppRoutes />, at('/decks'));
+    await toggleOf(page, 'Q4 platform review').click();
+    await toggleOf(page, 'Onboarding: week one').click();
+    const actions = page.locator('tr[data-deck-id] .card-actions > div');
+    await expect(actions).toHaveCount(7);
+    await page.evaluate(() => document.fonts.ready);
+
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
+    const tables = page.locator('table');
+    await expect(tables).toHaveCount(2);
+    expect(
+      await tables.evaluateAll((all) =>
+        all.map((table) => table.parentElement!.scrollWidth - table.parentElement!.clientWidth),
+      ),
+    ).toEqual([0, 0]);
+    // How far apart the middles of each row's star, ⋯ and Present are, and how far right they reach.
+    const rows = await actions.evaluateAll((all) =>
+      all.map((row) => {
+        const boxes = [...row.children].map((child) =>
+          (child.querySelector('button') ?? child).getBoundingClientRect(),
+        );
+        const middles = boxes.map((box) => box.top + box.height / 2);
+        return {
+          apart: Math.round(Math.max(...middles) - Math.min(...middles)),
+          right: Math.max(...boxes.map((box) => box.right)),
+        };
+      }),
+    );
+    expect(rows.map((row) => row.apart)).toEqual(Array(7).fill(0));
+    expect(Math.max(...rows.map((row) => row.right))).toBeLessThanOrEqual(width);
+  });
+}
+
+test('the "inside" pill is beside the subtitle where there is room', async ({ mount, page }) => {
   await stubLibrary(page);
   await mount(<DecksPage />, at('/decks'));
-  await toggleOf(page, 'Q4 platform review').click();
-  await expect(page.getByTestId('folder-rail')).toBeVisible();
-  const actions = page.locator('tr[data-deck-id] .card-actions > div');
-  await expect(actions).toHaveCount(7);
-  await page.evaluate(() => document.fonts.ready);
 
-  // Each row's star, ⋯ and Present share one middle, and no table scrolls sideways.
-  const middles = await actions.evaluateAll((rows) =>
-    rows.map((row) => {
-      const found = [...row.children].map((child) => {
-        const box = child.getBoundingClientRect();
-        return box.top + box.height / 2;
-      });
-      return Math.round(Math.max(...found) - Math.min(...found));
-    }),
-  );
-  expect(middles).toEqual(Array(7).fill(0));
-  const tables = page.locator('table');
-  await expect(tables).toHaveCount(2);
-  expect(
-    await tables.evaluateAll((all) =>
-      all.map((table) => table.parentElement!.scrollWidth - table.parentElement!.clientWidth),
-    ),
-  ).toEqual([0, 0]);
+  const row = rowOf(page, DECK.review);
+  const middle = async (box: Promise<{ y: number; height: number } | null>) => {
+    const { y, height } = (await box)!;
+    return y + height / 2;
+  };
+  const subtitle = row.locator('small').boundingBox();
+  const pill = row.getByTestId('family-count').boundingBox();
+  expect(Math.abs((await middle(subtitle)) - (await middle(pill)))).toBeLessThan(4);
 });
+
+for (const [width, words] of [
+  [1280, 'Nothing in this folder yet. Drag a deck here, or use ⋯ on a deck.'],
+  [1151, 'Nothing here yet. Use ⋯ on a deck to move it here.'],
+] as const) {
+  test(`an empty folder at ${width} px offers only what works there`, async ({ mount, page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await stubLibrary(page, {
+      ...decksLibrary,
+      folders: [...decksLibrary.folders, { id: 'fld_Empty0000000', name: 'Customer talks' }],
+    });
+    await mount(<DecksPage />, at('/decks?folder=fld_Empty0000000'));
+
+    await expect(page.getByTestId('folder-empty')).toHaveText(words);
+  });
+}
 
 for (const [name, width, height] of [
   ['laptop', 1200, 760],

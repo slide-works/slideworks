@@ -52,10 +52,6 @@ export function rowClass(indented: boolean | undefined) {
 
 const PILL = 'rounded-md bg-accent-soft px-1.5 text-xs text-accent-dark wrap-anywhere';
 
-function Notes({ children }: { children: ReactNode }) {
-  return <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">{children}</div>;
-}
-
 function Row({ row, ...props }: RowProps & { row: LibraryRow }) {
   return row.own ? <OwnedDeckRow row={row} {...props} /> : <SharedWithMeRow row={row} {...props} />;
 }
@@ -79,10 +75,11 @@ export function FamilyRows({ entry, section, list, spaced }: FamilyRowsProps) {
   const hidden = deck.own && deck.hiddenParentId !== null;
 
   const toggle = inside ? (
+    // On a phone it is the only way to open a parent: 44 px each way, the margins keeping its place in the row.
     <button
       type="button"
       data-testid="family-toggle"
-      className="h-8 w-6 shrink-0 cursor-pointer rounded-md text-ink-muted hover:bg-panel-2 focus-visible:outline-2 focus-visible:outline-accent"
+      className="h-8 w-6 shrink-0 cursor-pointer max-md:-mx-2.5 max-md:-my-1.5 max-md:h-11 max-md:w-11 rounded-md text-ink-muted hover:bg-panel-2 focus-visible:outline-2 focus-visible:outline-accent"
       aria-expanded={open}
       aria-label={`Decks inside ${deck.title}`}
       onClick={() => list.toggle(deck.id, !open)}
@@ -106,10 +103,10 @@ export function FamilyRows({ entry, section, list, spaced }: FamilyRowsProps) {
         actions={list.actions(deck, section)}
         notes={
           (inside > 0 || folder !== null || hidden || entry.kind === 'alone') && (
-            <Notes>
+            <>
               {entry.kind === 'alone' && <span className={PILL}>in {entry.parentTitle}</span>}
               {inside > 0 && (
-                <span data-testid="family-count" className={PILL}>
+                <span data-testid="family-count" className={`${PILL} lg:whitespace-nowrap`}>
                   {inside} inside{newer && `, ${newer.updatedLabel}`}
                 </span>
               )}
@@ -126,7 +123,7 @@ export function FamilyRows({ entry, section, list, spaced }: FamilyRowsProps) {
                   Inside a deck that is no longer shared with you
                 </span>
               )}
-            </Notes>
+            </>
           )
         }
       />

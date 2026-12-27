@@ -11,6 +11,7 @@ import { DecksTable, type DecksTableSection } from './decks/DecksTable';
 import { DeleteHost } from './decks/families/DeleteHost';
 import { SharedNotice } from './decks/families/SharedNotice';
 import type { DeckList, SectionName } from './decks/FamilyRows';
+import { useBeside } from './decks/folders/beside';
 import { FolderRail } from './decks/folders/FolderRail';
 import { RowMenu } from './decks/menu/RowMenu';
 import { NoMatch } from './decks/NoMatch';
@@ -37,6 +38,7 @@ export function DecksPage() {
   const newDeckButton = useRef<HTMLButtonElement>(null);
   const searchBox = useRef<HTMLInputElement>(null);
   const rootRef = useRef<HTMLElement>(null);
+  const beside = useBeside();
 
   // The families the person opened. A search keeps its own choices, so clearing it brings these back.
   const [openFamilies, setOpenFamilies] = useState<ReadonlySet<string>>(new Set());
@@ -283,7 +285,7 @@ export function DecksPage() {
       {view === null && failure === null && <DecksLoading />}
 
       {view && (
-        <div className="flex flex-col gap-5 min-[68rem]:flex-row min-[68rem]:items-start">
+        <div className={`flex gap-5 ${beside ? 'items-start' : 'flex-col'}`}>
           {(everyRow.length > 0 || view.folders.length > 0) && (
             <FolderRail
               library={view}
@@ -293,12 +295,14 @@ export function DecksPage() {
               reload={reload}
             />
           )}
-          <div className="grid min-w-0 grid-cols-1 gap-5 min-[68rem]:flex-1">
+          <div className={`grid min-w-0 grid-cols-1 gap-5 ${beside ? 'flex-1' : ''}`}>
             {view.decks.length === 0 && place === 'all' && !noMatch && <DecksEmpty />}
             {sections.length > 0 && <DecksTable sections={sections} list={list} />}
             {nothing && !searching && place !== 'all' && (
               <p data-testid="folder-empty" className="panel px-4 py-8 text-center text-ink-muted">
-                Nothing in this folder yet. Drag a deck here, or use ⋯ on a deck.
+                {beside
+                  ? 'Nothing in this folder yet. Drag a deck here, or use ⋯ on a deck.'
+                  : 'Nothing here yet. Use ⋯ on a deck to move it here.'}
               </p>
             )}
             {shared.length > 0 && <SharedDecksTable entries={shared} list={list} />}
