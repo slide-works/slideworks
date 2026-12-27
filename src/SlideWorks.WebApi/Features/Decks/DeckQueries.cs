@@ -113,7 +113,7 @@ public class DeckQueries(
         var teamCount = await ListedTeams().CountAsync(g => g.DeckId == deck.Id);
         var placement = (await PlacementsAsync(presenterId, await FoldersAsync(presenterId))).GetValueOrDefault(deck.Id);
         return new DeckStanding(
-            Shown(isOwner || (hasParent && reach.ParentId == parent!.Id), reach, SharingSummary.From(deck.Sharing, viewerCount, teamCount)),
+            Shown(isOwner || (hasParent && reach.MadeFromParentId == parent!.Id), reach, SharingSummary.From(deck.Sharing, viewerCount, teamCount)),
             hasParent ? parent!.Id : null,
             // The family's folder is the parent's (C3).
             hasParent ? null : placement.FolderId,
@@ -219,7 +219,7 @@ public class DeckQueries(
         DeckRow Row(ReadDeck d, bool isOwn)
         {
             var parentId = d.ParentId != null && library.Contains(d.ParentId) ? d.ParentId : null;
-            var sharing = Shown(isOwn || (parentId != null && reach[d.Id].ParentId == parentId), reach[d.Id], SharingSummary.From(d.Sharing, d.ViewerCount, d.TeamCount));
+            var sharing = Shown(isOwn || (parentId != null && reach[d.Id].MadeFromParentId == parentId), reach[d.Id], SharingSummary.From(d.Sharing, d.ViewerCount, d.TeamCount));
             var placement = placements.GetValueOrDefault(d.Id);
             return new DeckRow(
                 d.Id,

@@ -12,7 +12,7 @@ public sealed record DeckReach(
 {
     // The live parent these were joined with, or null. It comes from the same reads as the lists, so a caller that read the
     // deck's parent separately can tell whether it has moved since. Set by ReachAsync only.
-    public string? ParentId { get; init; }
+    public string? MadeFromParentId { get; init; }
 
     public SharingSummary ToSummary() => SharingSummary.From(Level, People.Count, Teams.Count);
 
