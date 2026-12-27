@@ -253,6 +253,8 @@ function OpenEditor({ id }: { id: string }) {
     await reload();
     stale.current = false;
     setFailure(null);
+    // A change that had no answer before the refusal is given up too: the draft is as the server has it.
+    setOptimistic({});
   };
 
   const discardDraft = async () => {
