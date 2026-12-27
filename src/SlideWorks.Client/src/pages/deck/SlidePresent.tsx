@@ -50,14 +50,20 @@ export function SlidePresent({
   const hint = <span className="text-xs text-ink-muted">The player in this tab.</span>;
 
   return (
-    <div ref={rootRef} className="relative" onKeyDown={closeOnEscape} onBlur={closeOnFocusLeaving}>
+    <div
+      ref={rootRef}
+      className="relative min-w-0"
+      onKeyDown={closeOnEscape}
+      onBlur={closeOnFocusLeaving}
+    >
       <div className="flex items-stretch gap-px">
         <Link
           to={here}
           data-testid={IDS.present}
-          className="btn-primary rounded-r-none no-underline"
+          className="btn-primary min-w-0 rounded-r-none no-underline"
         >
-          {from ? `▶ Present from slide ${number}` : '▶ Present'}
+          {/* Cut short rather than wrapped, so the dialog's title row keeps its height on every slide. */}
+          <span className="truncate">{from ? `▶ Present from slide ${number}` : '▶ Present'}</span>
         </Link>
         <button
           ref={arrowRef}
