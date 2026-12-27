@@ -13,8 +13,7 @@ using SlideWorks.WebApi.Features.Live;
 using SlideWorks.WebApi.Features.Look;
 using SlideWorks.WebApi.Features.Sharing;
 using SlideWorks.WebApi.Features.Sharing.Email;
-using SlideWorks.WebApi.Features.Sharing.Lists;
-using SlideWorks.WebApi.Features.TeamDirectory;
+using SlideWorks.WebApi.Features.Sharing.Sources;
 using SlideWorks.WebApi.Features.TeamDirectory.Data;
 using SlideWorks.WebApi.Features.Templates;
 using SlideWorks.WebApi.Infrastructure;
@@ -26,6 +25,10 @@ namespace SlideWorks.WebApi.Features.Decks;
 // read is an AsNoTracking projection, deleted slides never count or show, and time labels are formatted here from
 // TimeProvider. The deck page is for the owner and for people with write access (C4, C5): anyone else, readers included,
 // gets 404 "Deck not found".
+//
+// What a caller is told of a deck's parent, and so the level and counts they see, is decided here (SW-1922 C3): they have
+// the parent when they own it or it is shared with them by name. A person who has only the deck inside is told nothing of
+// it, and sees the deck's own level and counts, except that a deck anyone with the link can open reads as link.
 [RegisterPerRequest]
 public class DeckQueries(
     AppDbContext db,
@@ -38,8 +41,7 @@ public class DeckQueries(
     ITemplates templates,
     IStoredSlideChecks storedChecks,
     IDisplayDates dates,
-    IGroupMembership membership,
-    IShareList shareList,
+    IDeckSources sources,
     IAvatars avatars)
 {
     public const int ACTIVITY_MAX = 50;
@@ -49,12 +51,8 @@ public class DeckQueries(
         var presenterId = PresenterId();
         var connected = await db.AgentTokens.AsNoTracking().AnyAsync(t => t.PresenterId == presenterId && t.RevokedAt == null);
         var folders = await FoldersAsync(presenterId);
-        var placements = await PlacementsAsync(presenterId, folders);
-        return new DecksLibraryView(
-            await OwnDecksAsync(presenterId, placements),
-            await SharedWithMeAsync(presenterId, placements),
-            folders,
-            new ConnectAgent(!connected, urls.AdvertisedMcp));
+        var (own, shared) = await RowsAsync(presenterId, await PlacementsAsync(presenterId, folders));
+        return new DecksLibraryView(own, shared, folders, new ConnectAgent(!connected, urls.AdvertisedMcp));
     }
 
     public async Task<DeckPageView> PageAsync(string deckId)
@@ -62,12 +60,11 @@ public class DeckQueries(
         await RequireEditorAsync(deckId);
         var isOwner = await access.IsOwnerAsync(deckId, actor);
         var deck = await db.RequireDeckAsync(deckId, tracking: false);
+        var standing = await StandingAsync(deck);
         var slides = await db.Slides.AsNoTracking()
             .Where(s => s.DeckId == deckId && s.DeletedAt == null)
             .OrderBy(s => s.Position)
             .ToListAsync();
-        var teamCount = await ListedTeams().CountAsync(g => g.DeckId == deckId);
-        var viewerCount = await db.DeckViewers.AsNoTracking().CountAsync(v => v.DeckId == deckId);
         var entries = await activity.ListAsync(deckId, ACTIVITY_MAX);
         var template = await templates.ForDeckAsync(deck, CancellationToken.None);
         var findings = await storedChecks.CheckAsync(deckId, [.. Enumerable.Range(1, slides.Count)], CancellationToken.None);
@@ -85,7 +82,7 @@ public class DeckQueries(
             Access: isOwner ? "owner" : "write",
             DeckLinks.Play(deck.Id, deck.Slug),
             await joinViews.ForAsync(deck),
-            SharingSummary.From(deck.Sharing, viewerCount, teamCount),
+            standing.Sharing,
             DeckParts.Read(deck),
             looks.PageOf(deck, template),
             slides.Select(slide => DeckPageSlide.From(deck, slide, template)).ToList(),
@@ -99,24 +96,44 @@ public class DeckQueries(
             deck.TalkMinutes,
             users[deck.OwnerId].Name,
             avatars.For(users[deck.OwnerId]),
-            // TODO(A2): the live decks inside, for the owner.
-            DecksInside: []);
+            isOwner ? await DecksInsideAsync(deckId) : []);
     }
 
-    // list_decks: the decks the agent's presenter owns, newest change first, then the decks shared with them with write
-    // access (access "write", newest change first), with absolute player links. Read shares are not listed (C4), and a
-    // deck at level private is not listed for a person with write (C5, D12).
+    // Where one deck the caller can open stands for them: what get_deck and the deck page say beyond its content.
+    public async Task<DeckStanding> StandingAsync(Deck deck)
+    {
+        var presenterId = PresenterId();
+        var reach = (await sources.ReachAsync([deck.Id])).GetValueOrDefault(deck.Id) ?? throw new NotFoundException(DeckReader.NOT_FOUND);
+        // A parent in Trash isn't read, so the deck inside it stands as top level.
+        var parent = await db.Decks.AsNoTracking().Where(d => d.Id == deck.ParentId).Select(d => new { d.Id, d.OwnerId }).SingleOrDefaultAsync();
+        var hasParent = parent != null
+            && (parent.OwnerId == presenterId || (!string.IsNullOrWhiteSpace(actor.Email) && await sources.IsNamedToAsync(parent.Id, actor.Email)));
+        var isOwner = deck.OwnerId == presenterId;
+        var viewerCount = await db.DeckViewers.AsNoTracking().CountAsync(v => v.DeckId == deck.Id);
+        var teamCount = await ListedTeams().CountAsync(g => g.DeckId == deck.Id);
+        var placement = (await PlacementsAsync(presenterId, await FoldersAsync(presenterId))).GetValueOrDefault(deck.Id);
+        return new DeckStanding(
+            Shown(isOwner || hasParent, reach, SharingSummary.From(deck.Sharing, viewerCount, teamCount)),
+            hasParent ? parent!.Id : null,
+            // The family's folder is the parent's (C3).
+            hasParent ? null : placement.FolderId,
+            placement.Pinned,
+            HiddenParent: isOwner && parent != null && !hasParent);
+    }
+
+    // list_decks: the decks the agent's presenter owns, newest change first, then every deck shared with them by name,
+    // view-only ones too (access "read", D22), newest change first, with absolute player links. Their own folders come
+    // with them; nobody else's folders or pins do (D13). A deck at level private is not listed for a person it names.
     public async Task<ListDecksResult> ListForAgentAsync()
     {
         var presenterId = PresenterId();
-        var placements = await PlacementsAsync(presenterId, await FoldersAsync(presenterId));
-        var own = (await OwnDecksAsync(presenterId, placements)).Select(row => ListedDeck.From(row, urls.Deck(row.Id, row.Slug), "owner"));
-        var shared = (await SharedWithMeAsync(presenterId, placements)).Where(row => row.Access == "write")
-            .Select(row => ListedDeck.From(
-                new DeckRow(row.Id, row.Slug, row.Title, row.Subtitle, row.SlideCount, row.LastChange, row.Sharing, row.ViewerCount, row.UpdatedLabel, row.PlayUrl, row.TeamCount, row.ParentId, row.FolderId, row.Pinned, row.UpdatedAt, HiddenParentId: null),
-                urls.Deck(row.Id, row.Slug),
-                row.Access));
-        return new(own.Concat(shared).ToList());
+        var folders = await FoldersAsync(presenterId);
+        var (own, shared) = await RowsAsync(presenterId, await PlacementsAsync(presenterId, folders));
+        return new(
+            own.Select(row => ListedDeck.From(row, urls.Deck(row.Id, row.Slug)))
+                .Concat(shared.Select(row => ListedDeck.From(row, urls.Deck(row.Id, row.Slug))))
+                .ToList(),
+            folders);
     }
 
     // get_deck_url: the absolute player link, to one slide (#n) or one step of it (#n.s) when given. Slide is 1-based
@@ -180,14 +197,72 @@ public class DeckQueries(
             p => (p.FolderId != null && live.Contains(p.FolderId) ? p.FolderId : null, p.PinnedAt != null));
     }
 
-    private async Task<IReadOnlyList<DeckRow>> OwnDecksAsync(Guid presenterId, IReadOnlyDictionary<string, (string? FolderId, bool Pinned)> placements)
+    // The rows of the library: the caller's own decks, and the decks of others that IDeckSources.NamedToAsync names them
+    // on, each newest change first. Who each deck is open to is read once for the whole answer, so the number of reads
+    // doesn't grow with the number of decks.
+    private async Task<(IReadOnlyList<DeckRow> Own, IReadOnlyList<SharedDeckRow> Shared)> RowsAsync(
+        Guid presenterId, IReadOnlyDictionary<string, (string? FolderId, bool Pinned)> placements)
+    {
+        var named = string.IsNullOrWhiteSpace(actor.Email)
+            ? new Dictionary<string, NamedGrant>(StringComparer.Ordinal)
+            : await sources.NamedToAsync(actor.Email);
+        var namedIds = named.Keys.ToList();
+        var own = await ReadDecksAsync(db.Decks.Where(d => d.OwnerId == presenterId));
+        var shared = await ReadDecksAsync(db.Decks.Where(d => namedIds.Contains(d.Id) && d.OwnerId != presenterId));
+        var reach = await sources.ReachAsync([.. own.Concat(shared).Select(d => d.Id)]);
+        var ownIds = own.Select(d => d.Id).ToHashSet(StringComparer.Ordinal);
+        var library = shared.Select(d => d.Id).Concat(ownIds).ToHashSet(StringComparer.Ordinal);
+        // Which of the parents the caller doesn't have are live: one in Trash is no parent at all.
+        var missingIds = own.Select(d => d.ParentId).OfType<string>().Where(id => !library.Contains(id)).Distinct().ToList();
+        var hidden = await db.Decks.AsNoTracking().Where(d => missingIds.Contains(d.Id)).Select(d => d.Id).ToListAsync();
+
+        DeckRow Row(ReadDeck d, bool isOwn)
+        {
+            var parentId = d.ParentId != null && library.Contains(d.ParentId) ? d.ParentId : null;
+            var sharing = Shown(isOwn || parentId != null, reach[d.Id], SharingSummary.From(d.Sharing, d.ViewerCount, d.TeamCount));
+            var placement = placements.GetValueOrDefault(d.Id);
+            return new DeckRow(
+                d.Id,
+                d.Slug,
+                d.Title,
+                d.Subtitle,
+                d.SlideCount,
+                d.LastChange == null ? null : LastChange.From(d.LastChange, isOwn),
+                sharing.Level,
+                sharing.ViewerCount,
+                dates.Ago(d.UpdatedAt),
+                DeckLinks.Play(d.Id, d.Slug),
+                sharing.TeamCount,
+                parentId,
+                // The family's folder is the parent's (C3).
+                FolderId: parentId == null ? placement.FolderId : null,
+                placement.Pinned,
+                d.UpdatedAt,
+                HiddenParentId: isOwn && d.ParentId != null && hidden.Contains(d.ParentId) ? d.ParentId : null);
+        }
+
+        var ownerIds = shared.Select(d => d.OwnerId).Distinct().ToList();
+        var owners = await db.Users.AsNoTracking().Where(u => ownerIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id);
+        // A deck deleted since its row was read has no reach, and drops out.
+        return (
+            own.Where(d => reach.ContainsKey(d.Id)).Select(d => Row(d, isOwn: true)).ToList(),
+            shared.Where(d => reach.ContainsKey(d.Id))
+                .Select(d => SharedDeckRow.From(
+                    Row(d, isOwn: false),
+                    owners[d.OwnerId].Name,
+                    avatars.For(owners[d.OwnerId]),
+                    named[d.Id].Access == DeckViewerAccess.Write ? "write" : "read",
+                    named[d.Id].Through,
+                    canTakeOut: d.ParentId != null && ownIds.Contains(d.ParentId)))
+                .ToList());
+    }
+
+    private async Task<IReadOnlyList<ReadDeck>> ReadDecksAsync(IQueryable<Deck> decks)
     {
         var listedTeams = ListedTeams();
-        var decks = await db.Decks.AsNoTracking()
-            .Where(d => d.OwnerId == presenterId)
+        return await decks.AsNoTracking()
             .OrderByDescending(d => d.UpdatedAt)
-            .Select(d => new
-            {
+            .Select(d => new ReadDeck(
                 d.Id,
                 d.Slug,
                 d.Title,
@@ -195,106 +270,49 @@ public class DeckQueries(
                 d.Sharing,
                 d.UpdatedAt,
                 d.ParentId,
-                SlideCount = db.Slides.Count(s => s.DeckId == d.Id && s.DeletedAt == null),
-                ViewerCount = db.DeckViewers.Count(v => v.DeckId == d.Id),
-                TeamCount = listedTeams.Count(g => g.DeckId == d.Id),
-                LastChange = db.ActivityEntries.Where(e => e.DeckId == d.Id).OrderByDescending(e => e.At).ThenByDescending(e => e.Id).FirstOrDefault(),
-            })
+                d.OwnerId,
+                db.Slides.Count(s => s.DeckId == d.Id && s.DeletedAt == null),
+                db.DeckViewers.Count(v => v.DeckId == d.Id),
+                listedTeams.Count(g => g.DeckId == d.Id),
+                db.ActivityEntries.Where(e => e.DeckId == d.Id).OrderByDescending(e => e.At).ThenByDescending(e => e.Id).FirstOrDefault()))
             .ToListAsync();
-        // A parent in Trash isn't in this answer, so the deck inside it reads as top level.
-        var ownIds = decks.Select(d => d.Id).ToHashSet(StringComparer.Ordinal);
-        return decks
-            .Select(d =>
-            {
-                // TODO(A2): a parent owned by someone else, and HiddenParentId.
-                var parentId = d.ParentId != null && ownIds.Contains(d.ParentId) ? d.ParentId : null;
-                var placement = placements.GetValueOrDefault(d.Id);
-                return new DeckRow(
-                    d.Id,
-                    d.Slug,
-                    d.Title,
-                    d.Subtitle,
-                    d.SlideCount,
-                    d.LastChange == null ? null : LastChange.From(d.LastChange, isOwner: true),
-                    d.Sharing,
-                    d.ViewerCount,
-                    dates.Ago(d.UpdatedAt),
-                    DeckLinks.Play(d.Id, d.Slug),
-                    d.TeamCount,
-                    parentId,
-                    // The family's folder is the parent's (C3).
-                    FolderId: parentId == null ? placement.FolderId : null,
-                    placement.Pinned,
-                    d.UpdatedAt,
-                    HiddenParentId: null);
-            })
-            .ToList();
     }
 
-    // Decks that someone else owns and that list the caller's email, compared case-insensitively, or a team the caller is
-    // on, at level named or link (C5: at private the list is kept but the deck is paused for them, D12). A deck appears
-    // once, with the higher of the caller's accesses, the team's name when only it gives that much, and a link to the player.
-    private async Task<IReadOnlyList<SharedDeckRow>> SharedWithMeAsync(Guid presenterId, IReadOnlyDictionary<string, (string? FolderId, bool Pinned)> placements)
+    // The level and counts a caller is shown (C3): the deck's whole reach for its owner and for someone who has its
+    // parent; for anyone else the deck's own, so that a parent they don't have changes nothing, except that a deck anyone
+    // with the link can open says so.
+    private static SharingSummary Shown(bool seesReach, DeckReach reach, SharingSummary own)
     {
-        if (string.IsNullOrWhiteSpace(actor.Email))
+        if (seesReach)
         {
-            return [];
+            return reach.ToSummary();
         }
-        var email = ViewerEmails.Normalize(actor.Email);
-        var teams = membership.GroupIdsOf(email);
-        var teamGrants = db.DeckGroupGrants.Where(g => g.RemovedAt == null && teams.Contains(g.GroupId));
-        var listedTeams = ListedTeams();
-        var decks = await db.Decks.AsNoTracking()
-            .Where(d => d.Sharing != DeckSharing.Private
-                && d.OwnerId != presenterId
-                && (db.DeckViewers.Any(v => v.DeckId == d.Id && v.Email == email) || teamGrants.Any(g => g.DeckId == d.Id)))
-            .OrderByDescending(d => d.UpdatedAt)
-            .Select(d => new
-            {
-                d.Id,
-                d.Slug,
-                d.Title,
-                d.Subtitle,
-                d.Sharing,
-                d.UpdatedAt,
-                Write = db.DeckViewers.Any(v => v.DeckId == d.Id && v.Email == email && v.Access == DeckViewerAccess.Write)
-                    || teamGrants.Any(g => g.DeckId == d.Id && g.Access == DeckViewerAccess.Write),
-                d.OwnerId,
-                SlideCount = db.Slides.Count(s => s.DeckId == d.Id && s.DeletedAt == null),
-                ViewerCount = db.DeckViewers.Count(v => v.DeckId == d.Id),
-                TeamCount = listedTeams.Count(g => g.DeckId == d.Id),
-                LastChange = db.ActivityEntries.Where(e => e.DeckId == d.Id).OrderByDescending(e => e.At).ThenByDescending(e => e.Id).FirstOrDefault(),
-            })
-            .ToListAsync();
-        var ownerIds = decks.Select(d => d.OwnerId).Distinct().ToList();
-        var owners = await db.Users.AsNoTracking().Where(u => ownerIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id);
-        var through = await shareList.ThroughAsync(ShareKind.Deck, [.. decks.Select(d => d.Id)], email);
-        return decks
-            .Select(d => SharedDeckRow.From(
-                new DeckRow(
-                    d.Id,
-                    d.Slug,
-                    d.Title,
-                    d.Subtitle,
-                    d.SlideCount,
-                    d.LastChange == null ? null : LastChange.From(d.LastChange, isOwner: false),
-                    d.Sharing,
-                    d.ViewerCount,
-                    dates.Ago(d.UpdatedAt),
-                    DeckLinks.Play(d.Id, d.Slug),
-                    d.TeamCount,
-                    // TODO(A2): ParentId, and no FolderId when it is set.
-                    ParentId: null,
-                    placements.GetValueOrDefault(d.Id).FolderId,
-                    placements.GetValueOrDefault(d.Id).Pinned,
-                    d.UpdatedAt,
-                    HiddenParentId: null),
-                owners[d.OwnerId].Name,
-                avatars.For(owners[d.OwnerId]),
-                d.Write ? "write" : "read",
-                through.GetValueOrDefault(d.Id),
-                // TODO(A2): true when the caller owns the parent.
-                canTakeOut: false))
-            .ToList();
+        return reach.Level == DeckSharing.Link ? own with { Level = DeckSharing.Link } : own;
     }
+
+    // The live decks inside, newest change first, other people's among them (C8).
+    private async Task<IReadOnlyList<DeckInsideRow>> DecksInsideAsync(string deckId)
+    {
+        var presenterId = PresenterId();
+        return await db.Decks.AsNoTracking()
+            .Where(d => d.ParentId == deckId)
+            .OrderByDescending(d => d.UpdatedAt)
+            .Select(d => new DeckInsideRow(d.Id, d.Title, d.OwnerId == presenterId))
+            .ToListAsync();
+    }
+
+    // What a library row is made from.
+    private sealed record ReadDeck(
+        string Id,
+        string Slug,
+        string Title,
+        string? Subtitle,
+        DeckSharing Sharing,
+        DateTimeOffset UpdatedAt,
+        string? ParentId,
+        Guid OwnerId,
+        int SlideCount,
+        int ViewerCount,
+        int TeamCount,
+        ActivityEntryRow? LastChange);
 }

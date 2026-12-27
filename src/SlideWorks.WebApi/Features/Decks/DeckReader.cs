@@ -34,7 +34,8 @@ public class DeckReader(
     IDeckTranslations translations,
     TranslationsSummary translationsSummary,
     TranslationMerge merge,
-    IDeckSources sources)
+    IDeckSources sources,
+    DeckQueries queries)
 {
     public const string NOT_FOUND = "Deck not found";
 
@@ -98,6 +99,7 @@ public class DeckReader(
             throw new NotFoundException(NOT_FOUND);
         }
         var deck = await LoadDeckAsync(deckId);
+        var standing = await queries.StandingAsync(deck);
         var translationSettings = await translations.ForDeckAsync(deckId);
         var translated = RequestedLanguage.For(translationSettings, language);
         var slides = await LiveSlidesAsync(deckId);
@@ -109,8 +111,8 @@ public class DeckReader(
         IReadOnlyList<LineView>? LinesOf(Slide slide) =>
             translated is null ? null : TranslationMerge.For(slide, template, translationSettings, translated).Lines;
         return summary
-            ? GetDeckSummary.From(deck, slides, template, url, settings, reactions, translationsView, LinesOf)
-            : GetDeckResult.From(deck, slides, template, url, settings, reactions, translationsView, LinesOf);
+            ? GetDeckSummary.From(deck, standing, slides, template, url, settings, reactions, translationsView, LinesOf)
+            : GetDeckResult.From(deck, standing, slides, template, url, settings, reactions, translationsView, LinesOf);
     }
 
     // Each session's reaction totals per slide of this deck, newest session first. The totals are rows of the Q&A feature,

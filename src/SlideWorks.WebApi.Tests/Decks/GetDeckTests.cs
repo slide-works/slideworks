@@ -1,3 +1,4 @@
+using System.Text.Json;
 using SlideWorks.WebApi.Tests.Mcp;
 using SlideWorks.WebApi.Tests.Support;
 
@@ -55,4 +56,27 @@ public class GetDeckTests : ApiTestFixture
         unknownIsError.ShouldBeTrue();
         unknown.GetString().ShouldBe("Deck not found");
     }
+
+    [Test]
+    public async Task GetDeck_WhenTheDeckIsInAFolderOrAnotherDeck_ShouldSayWhereItSits()
+    {
+        await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
+        var parent = await DeckSeed.CreateDeckAsync(agent, "Series");
+        var deck = await DeckSeed.CreateDeckAsync(agent, "Part two");
+        var folder = await FamilySeed.FolderAsync(Factory, TestUser.Sam, "Talks");
+        await FamilySeed.PlaceAsync(Factory, TestUser.Sam, deck, folder, pinned: true);
+        var (_, alone) = await agent.CallToolAsync("get_deck", new { deck });
+        await FamilySeed.PutInsideAsync(Factory, deck, parent);
+
+        var (isError, inside) = await agent.CallToolAsync("get_deck", new { deck });
+
+        isError.ShouldBeFalse(inside.ToString());
+        Places(alone).ShouldBe((null, folder, true, false));
+        // The family's folder is the parent's.
+        Places(inside).ShouldBe((parent, null, true, false));
+    }
+
+    private static (string? Parent, string? Folder, bool Pinned, bool HiddenParent) Places(JsonElement deck)
+        => (deck.GetProperty("parent").GetString(), deck.GetProperty("folder").GetString(),
+            deck.GetProperty("pinned").GetBoolean(), deck.GetProperty("hidden_parent").GetBoolean());
 }
