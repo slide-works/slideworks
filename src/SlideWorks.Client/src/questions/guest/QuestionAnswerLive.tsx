@@ -15,6 +15,8 @@ export type QuestionAnswerLiveProps = {
   status: AudienceStatus;
   polls: AudiencePolls;
   presenter: string;
+  // What scrolls the card.
+  scroll?: 'own' | 'page';
 };
 
 function rulesOf(activity: PollActivity): QuestionInputRules {
@@ -34,6 +36,7 @@ export function QuestionAnswerLive({
   status,
   polls,
   presenter,
+  scroll,
 }: QuestionAnswerLiveProps) {
   const rules = useMemo(() => rulesOf(activity), [activity]);
   const create = () => new QuestionAnswerSession(code, polls, slide, activity, status, rules);
@@ -61,6 +64,7 @@ export function QuestionAnswerLive({
       onSend={session.send}
       onClear={session.clear}
       onEdit={session.edit}
+      scroll={scroll}
     />
   );
 }

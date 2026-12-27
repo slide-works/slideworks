@@ -6,6 +6,8 @@ import { audienceState, guestView } from '../test-support/fixtures/guestStates';
 import { pollActivity } from '../test-support/fixtures/pollStates';
 import { questionActivity, questionGuestView } from '../test-support/fixtures/questionStates';
 import { decodeQr } from '../test-support/decodeQr';
+import { stubOpenResponses } from '../openResponses/stubOpenResponses';
+import { OPEN_RESPONSE_TEST_IDS as OPEN } from '../openResponses/testIds';
 import { stubApi } from '../test-support/stubApi';
 import { stubDeckHub } from '../test-support/stubDeckHub';
 import { stubPollApi } from '../test-support/stubPollApi';
@@ -564,13 +566,54 @@ for (const type of ['scales', 'ranking', 'points'] as const) {
   });
 }
 
-test('leaves a question at least 240 px on a 360 × 740 phone', async ({ mount, page }) => {
+test('gives a question’s card its whole height on a 360 × 740 phone, for the page to scroll', async ({
+  mount,
+  page,
+}) => {
   const hub = await guestPageAt(page, mount, 360, 740);
 
   hub.pushActivity(questionActivity('scales'));
 
   await expect(questionCard(page)).toBeVisible();
   await expect
-    .poll(async () => (await questionCard(page).boundingBox())!.height)
-    .toBeGreaterThanOrEqual(240);
+    .poll(() => questionCard(page).evaluate((el) => el.scrollHeight - el.clientHeight))
+    .toBe(0);
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => document.scrollingElement!.scrollHeight - document.scrollingElement!.clientHeight,
+      ),
+    )
+    .toBeGreaterThan(0);
+});
+
+test('puts the sideways hint off while a word cloud is open', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const current = {
+    ...view.state.current!,
+    layout: 'word-cloud' as const,
+    slots: { question: 'One word for today?' },
+  };
+  const state = { ...view.state, current };
+  await stubDeckHub(page, { audience: { state } });
+  await stubApi(page, { '/api/join/482913': { json: { ...view, state } } });
+  await stubOpenResponses(page, {
+    slide: current.index,
+    view: {
+      kind: 'word-cloud',
+      question: 'One word for today?',
+      phase: 'open',
+      round: 'round_1',
+      number: 1,
+      revision: 1,
+      revealed: true,
+      guests: 0,
+      mineWords: [],
+    },
+  });
+
+  await mount(<AppRoutes />, { hooksConfig: { route: '/j/482913' } });
+
+  await expect(page.getByTestId(OPEN.input).first()).toBeEnabled();
+  await expect(hintOf(page)).toBeHidden();
 });

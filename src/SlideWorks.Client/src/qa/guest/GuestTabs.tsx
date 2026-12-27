@@ -121,9 +121,9 @@ export function GuestTabs({ tab, onTab, activity, room, presenter, children }: G
   const pollDot = openPoll !== null && tab === 'questions';
 
   const on = room !== null && room.questions !== 'off';
-  // A poll's card can be longer than the phone, and the page does the scrolling: the reactions and tabs stay at the
-  // foot of the screen over it. Not on a screen too short to spare the room.
-  const pinned = !two && activity?.type === 'poll' && activity.ask === undefined;
+  // A poll's or a question's card can be longer than the phone, and the page does the scrolling: the reactions and tabs
+  // stay at the foot of the screen over it. Not on a screen too short to spare the room.
+  const pinned = !two && activity?.type === 'poll';
   // For the card under a Q&A slide. Focus was in the panel that hides, so it goes to the tab that is now selected.
   const openQuestions = useCallback(() => {
     setSwitchNote(false);

@@ -28,6 +28,8 @@ export type ActivitySlotProps = {
   onPollBars?(bars: PollBarsSeen | null): void;
   // Whether the guest has anything picked on a poll's card.
   onPollPicked?(picked: boolean): void;
+  // What scrolls a question's card: its own box, or the page.
+  questionScroll?: 'own' | 'page';
 };
 
 // The card below the mirrored slide: it fills the space under the progress. A poll on screen takes it over with its
@@ -42,6 +44,7 @@ export function ActivitySlot({
   qaSlide,
   onPollBars,
   onPollPicked,
+  questionScroll = 'own',
 }: ActivitySlotProps) {
   const t = useT();
   const openQuestions = useContext(OpenQuestionsContext);
@@ -55,7 +58,8 @@ export function ActivitySlot({
         <section
           data-testid={GUEST_TEST_IDS.activity}
           aria-label={t('Activity')}
-          className="flex min-h-0 flex-1 flex-col"
+          // Scrolled by the page, the slot is as tall as the card: nothing holds it to the screen.
+          className={`flex flex-1 flex-col ${questionScroll === 'page' ? '' : 'min-h-0'}`}
         >
           <QuestionAnswerLive
             code={code}
@@ -64,6 +68,7 @@ export function ActivitySlot({
             status={status}
             polls={polls}
             presenter={presenter}
+            scroll={questionScroll}
           />
         </section>
       );

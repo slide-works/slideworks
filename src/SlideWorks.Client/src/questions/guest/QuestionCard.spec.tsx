@@ -746,8 +746,10 @@ async function guestPage(
 
 const route = { hooksConfig: { route: '/j/482913' } };
 const scroller = (page: Page) => id(page, IDS.scroll);
-const scrollTop = (page: Page) => scroller(page).evaluate((el) => el.scrollTop);
-const toBottom = (page: Page) => scroller(page).evaluate((el) => (el.scrollTop = el.scrollHeight));
+// On a phone the page scrolls the card.
+const scrollTop = (page: Page) => page.evaluate(() => window.scrollY);
+const toBottom = (page: Page) =>
+  page.evaluate(() => window.scrollTo(0, document.scrollingElement!.scrollHeight));
 // Swipes up on what shows of the card, as a thumb does, until Send shows in full or twenty swipes are gone.
 async function swipeToSend(page: Page) {
   const touch = await page.context().newCDPSession(page);
@@ -779,11 +781,12 @@ async function swipeToSend(page: Page) {
 const noSideways = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
-test('scrolls the whole card and leaves the slide where it is', async ({ mount, page }) => {
+test('scrolls the whole card with the page, slide and all', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
   await guestPage(page, open, viewOf(open));
   await mount(<AppRoutes />, route);
   await expect(id(page, IDS.send)).toBeVisible();
-  const slide = await id(page, GUEST_TEST_IDS.slide).boundingBox();
+  const slide = (await id(page, GUEST_TEST_IDS.slide).boundingBox())!;
   const heading = (await id(page, IDS.question).boundingBox())!;
   expect(await scrollTop(page)).toBe(0);
   await expect(id(page, IDS.send)).not.toBeInViewport();
@@ -792,12 +795,8 @@ test('scrolls the whole card and leaves the slide where it is', async ({ mount, 
 
   await expect(id(page, IDS.send)).toBeInViewport();
   expect((await id(page, IDS.question).boundingBox())!.y).toBeLessThan(heading.y);
-  expect(await id(page, GUEST_TEST_IDS.slide).boundingBox()).toEqual(slide);
-  expect(
-    await page.evaluate(
-      () => document.scrollingElement!.scrollHeight - document.scrollingElement!.clientHeight,
-    ),
-  ).toBe(0);
+  expect((await id(page, GUEST_TEST_IDS.slide).boundingBox())!.y).toBeLessThan(slide.y);
+  expect(await scroller(page).evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
 });
 
 test('keeps scroll and focus when results arrive', async ({ mount, page }) => {
