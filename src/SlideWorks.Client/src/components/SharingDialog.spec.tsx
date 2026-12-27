@@ -605,7 +605,7 @@ for (const { name, inside, words } of [
     name: 'Hidden',
     inside: { title: null, sharing: { level: 'named', viewerCount: 1, teamCount: 0 } },
     words:
-      'This deck is inside a deck you can no longer open, so it is also open to 1 person. To stop that, take it out on the Decks page.',
+      'This deck is inside a deck that is no longer shared with you, so it is also open to 1 person. To stop that, take it out on the Decks page.',
   },
 ] as const) {
   test(`SharingDialog_WhenInsideA${name}Parent_ShouldSayWhoElseCanOpenIt`, async ({

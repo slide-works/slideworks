@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
-import { sharingWithTeams } from '../../test-support/fixtures/screens';
+import { sharingInsideParent, sharingWithTeams } from '../../test-support/fixtures/screens';
 import { SharingDialogHarness } from '../../test-support/SharingDialogHarness';
 
 const deckId = '7Kq2xYp9LmQa';
@@ -59,5 +59,22 @@ test('SharingForm_WhenTeamsAreRefused_ShouldSayItUnderTheFieldAndFocusIt', async
   await expect(page.getByTestId('sharing-email-input')).toHaveAttribute(
     'aria-describedby',
     'sharing-people-error',
+  );
+});
+
+test('SharingForm_WhenADeckWithTeamsIsInsideAnother_ShouldSayTeamsInTheNamedHint', async ({
+  mount,
+  page,
+}) => {
+  await page.route(`**/api/decks/${deckId}/sharing`, (route) =>
+    route.fulfill({ json: sharingInsideParent }),
+  );
+  await mount(<SharingDialogHarness deckId={deckId} />);
+  await page.getByTestId('open-sharing').click();
+
+  const named = page.getByTestId('sharing-level-named');
+  await expect(named).toContainText('Only people and teams below');
+  await expect(named).toContainText(
+    'Only people and teams below, and whoever can open the deck it is inside',
   );
 });

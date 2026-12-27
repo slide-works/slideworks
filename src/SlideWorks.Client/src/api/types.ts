@@ -73,7 +73,7 @@ export type DeckRow = {
   pinned: boolean;
   // ISO, UTC. Only for ordering a family that mixes own and shared rows, compared as text; labels come from the server.
   updatedAt: string;
-  // The caller's deck is inside a parent they can no longer open.
+  // The caller's deck is inside a parent that is no longer shared with them.
   hiddenParentId: string | null;
 };
 

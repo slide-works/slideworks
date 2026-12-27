@@ -73,6 +73,7 @@ import {
   looks,
   me,
   sampleDeck,
+  sharingInsideParent,
   sharingWithTeams,
   deckPrint,
   teamPeople,
@@ -656,7 +657,7 @@ describe('screen JSON examples', () => {
   it('give every nullable field a non-null value', () => {
     for (const screen of [me, adminUsers, teamSearch]) expect(nullPaths(screen)).toEqual([]);
     // The one person with no account has no name or avatar (D24); everything else is filled.
-    for (const screen of [sharingWithTeams, itemSharing])
+    for (const screen of [sharingInsideParent, itemSharing])
       expect(nullPaths(screen)).toEqual(['$.people[1].name', '$.people[1].avatar']);
     expect(nullPaths(teamPeople)).toEqual(['$.people[1].name']);
     expect(nullPaths(deckPlay)).toEqual([...partNulls, ...builtInLookNulls]);
@@ -859,6 +860,7 @@ describe('screen JSON examples', () => {
     expect(ACTOR_KINDS).toContain(sharingWithTeams.lastChange!.actorKind);
     expectTeams(sharingWithTeams.teams);
     expect(sorted(sharingWithTeams.directory!)).toEqual(DIRECTORY);
+    expect(LEVELS).toContain(sharingInsideParent.inside!.sharing.level);
   });
 
   it('item-sharing.json matches ItemSharingView', () => {

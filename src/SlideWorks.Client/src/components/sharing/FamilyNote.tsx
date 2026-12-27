@@ -25,7 +25,7 @@ function insideWords({ title, sharing }: NonNullable<SharingView['inside']>): st
   const { level, viewerCount: people, teamCount: teams } = sharing;
   const who = shareLabel({ level, shared: { people, teams } }).toLowerCase();
   if (title === null) {
-    return `This deck is inside a deck you can no longer open, so it is also open to ${who}. To stop that, take it out on the Decks page.`;
+    return `This deck is inside a deck that is no longer shared with you, so it is also open to ${who}. To stop that, take it out on the Decks page.`;
   }
   return `This deck is inside "${title}", so it is also open to ${who}.`;
 }

@@ -33,7 +33,7 @@ function levelsFor(
       level: 'named',
       title: withTeams ? 'Only people and teams below' : 'Only people below',
       hint: inside
-        ? 'Only people below, and whoever can open the deck it is inside'
+        ? `Only ${withTeams ? 'people and teams' : 'people'} below, and whoever can open the deck it is inside`
         : withTeams
           ? 'They sign in with their own email.'
           : 'They sign in with these emails.',
