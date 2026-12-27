@@ -45,7 +45,7 @@ export const SlideThumb = memo(function SlideThumb({
           className="pointer-events-none absolute top-0 left-0 origin-top-left"
           style={{ transform: `scale(${scale})`, visibility: scale > 0 ? 'visible' : 'hidden' }}
         >
-          <SlideRenderer slide={slide} deck={deck} total={total} step={slide.steps} />
+          <SlideRenderer slide={slide} deck={deck} total={total} step={slide.steps} still />
         </div>
         <button
           id={selectId}

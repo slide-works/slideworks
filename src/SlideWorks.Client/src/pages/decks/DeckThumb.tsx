@@ -99,6 +99,7 @@ function CoverThumb({
             }}
             total={cover.view.total}
             step={cover.view.slide.steps}
+            still
           />
         </div>
       )}

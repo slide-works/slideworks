@@ -66,7 +66,13 @@ function PreviewSlide({
         className="pointer-events-none absolute top-0 left-0 origin-top-left"
         style={{ transform: `scale(${scale})`, visibility: scale > 0 ? 'visible' : 'hidden' }}
       >
-        <SlideRenderer slide={slide} deck={deck} total={total} step={Number.MAX_SAFE_INTEGER} />
+        <SlideRenderer
+          slide={slide}
+          deck={deck}
+          total={total}
+          step={Number.MAX_SAFE_INTEGER}
+          still
+        />
       </div>
     </div>
   );

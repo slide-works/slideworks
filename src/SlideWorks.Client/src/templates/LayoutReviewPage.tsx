@@ -681,6 +681,7 @@ function Render({
           deck={{ title: '', author: null, parts: [], look, deepDives: [] }}
           total={1}
           step={step}
+          still
         />
         {safeArea ? (
           <div

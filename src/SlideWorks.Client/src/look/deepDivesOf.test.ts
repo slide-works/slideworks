@@ -127,6 +127,19 @@ describe('deepDivesOf', () => {
     ]);
   });
 
+  it('lists a quiz slide by its title', () => {
+    const slides = [
+      {
+        number: 4,
+        part: 1,
+        deepDive: true,
+        layout: 'quiz' as const,
+        slots: { title: 'On-call basics', questions: [{ question: 'Who do you page first?' }] },
+      },
+    ];
+    expect(deepDivesOf(slides)).toEqual([{ part: 1, number: 4, headline: 'On-call basics' }]);
+  });
+
   it('is empty when no slide is flagged', () => {
     expect(deepDivesOf(sampleDeck.slides.map((slide) => ({ ...slide, deepDive: false })))).toEqual(
       [],

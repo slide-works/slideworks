@@ -241,6 +241,7 @@ export function PrintPage() {
                         deck={slideDeck}
                         total={deck.slides.length}
                         step={slide.steps}
+                        still
                       />
                     </PollScreenProvider>
                   </section>

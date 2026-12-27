@@ -47,7 +47,7 @@ export type SlideFrameProps = {
 // The deck's frame around a slide (D4, D5; SW-2 mockup sections 04 and 05):
 // the light or the dark surface (data-surface; surface.css points the light
 // tokens at the night set on dark), the night backdrop on the always-dark
-// layouts (data-dark), the look layers, the top strip, then the template's
+// layouts without chrome (data-dark; a quiz's dark steps are a dark content slide), the look layers, the top strip, then the template's
 // chrome after the deck's overrides (look.template.chrome):
 // - the part tracker on content slides, when the chrome has it and the layout
 //   does not opt out (NO_TRACKER_LAYOUTS);
@@ -99,7 +99,7 @@ export function SlideFrame({
         data-testid="slide-frame"
         data-layout={layout}
         data-surface={surface}
-        data-dark={LAYOUT_SURFACE[layout] === 'dark' ? 'true' : 'false'}
+        data-dark={chromeless && LAYOUT_SURFACE[layout] === 'dark' ? 'true' : 'false'}
         data-deep-dive={deepDive ? 'true' : 'false'}
       >
         <div className="sw-layers" data-testid="slide-layers">

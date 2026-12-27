@@ -194,7 +194,13 @@ function LargeSlide({ view, slide }: { view: DeckPageView; slide: DeckPageSlide 
         className="pointer-events-none absolute top-0 left-0 origin-top-left"
         style={{ transform: `scale(${scale})`, visibility: scale > 0 ? 'visible' : 'hidden' }}
       >
-        <SlideRenderer slide={slide} deck={deck} total={view.slides.length} step={slide.steps} />
+        <SlideRenderer
+          slide={slide}
+          deck={deck}
+          total={view.slides.length}
+          step={slide.steps}
+          still
+        />
       </div>
     </div>
   );

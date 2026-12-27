@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react';
+import { quizStepAt } from '../quiz/slides/stage';
 import { lookStyle } from '../look/lookStyle';
 import { CustomLayout, UnknownLayout } from './custom/CustomLayout';
 import { LAYOUTS } from './layouts';
@@ -34,13 +35,15 @@ type SlideRendererProps = {
   deck: SlideDeck;
   total: number;
   step: number;
+  // A still picture of the slide: a quiz draws its start screen, whatever the step. Other layouts draw as ever.
+  still?: boolean;
 };
 
 // One slide at its fixed 1920×1080 size, through the layout registry inside
 // the theme frame. The player and the deck page's thumbnails scale it to fit.
 // The deck's look goes on the slide's root as --sw-* custom properties, so
 // changing the look re-skins every slide, dark ones included (SW-2 L10).
-export function SlideRenderer({ slide, deck, total, step }: SlideRendererProps) {
+export function SlideRenderer({ slide, deck, total, step, still = false }: SlideRendererProps) {
   // A layout that is not a built-in is a custom one, if the deck's look has it. Own keys only: a
   // name such as constructor is not a built-in.
   const builtIn = Object.hasOwn(LAYOUTS, slide.layout);
@@ -53,7 +56,16 @@ export function SlideRenderer({ slide, deck, total, step }: SlideRendererProps) 
     ? (LAYOUTS[slide.layout] as ComponentType<LayoutProps<LayoutName>>)
     : undefined;
   const own = custom?.surface ?? (builtIn ? LAYOUT_SURFACE[slide.layout] : 'light');
-  const surface = slide.surface ?? (own === 'either' ? 'light' : own);
+  // A quiz picks its surface by the step: dark on its start and winners screens, light on the others, whatever
+  // surface the slide came with. Slots that aren't a quiz's keep the slide's.
+  const shown = still && slide.layout === 'quiz' ? 0 : step;
+  const stage = slide.layout === 'quiz' ? quizStepAt(slide.slots, shown)?.stage : undefined;
+  const surface =
+    stage === undefined
+      ? (slide.surface ?? (own === 'either' ? 'light' : own))
+      : stage === 'start' || stage === 'winners'
+        ? 'dark'
+        : 'light';
   return (
     <div
       data-testid={`slide-${slide.number}`}
@@ -81,7 +93,7 @@ export function SlideRenderer({ slide, deck, total, step }: SlideRendererProps) 
         <SlidePartContext value={slide.part}>
           <SlideNumberContext value={slide.number}>
             {Layout !== undefined ? (
-              <Layout slots={slide.slots} step={step} deck={deck} />
+              <Layout slots={slide.slots} step={shown} deck={deck} />
             ) : custom !== undefined ? (
               <CustomLayout
                 layout={custom}
