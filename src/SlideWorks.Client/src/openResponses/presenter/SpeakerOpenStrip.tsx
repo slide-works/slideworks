@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { OpenResponsePhase } from '../types';
-import { StripLine } from '../../polls/presenter/PollStrip';
+import { StripLine } from '../../remote/speaker/StripLine';
 import { OFF_LOOK, useStripFold } from '../../remote/speaker/StripFold';
 import { PRESENTER_CLOCK_TEST_IDS } from '../../time/testIds';
 import { OPEN_PRESENTER_IDS as IDS } from './testIds';

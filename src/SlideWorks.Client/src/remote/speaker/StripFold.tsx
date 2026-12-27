@@ -11,17 +11,29 @@ export const OFF_LOOK =
 // Whether the row is off: another phone holds control.
 const RowOff = createContext(false);
 
-// The choice lasts as long as the component that calls this. `forceOpen` (an action the speaker took was refused) opens
+// The choice lasts as long as the component that calls this, or longer where the caller keeps it: `kept` is how it
+// starts and `onChoose` hears the speaker's presses. `forceOpen` (an action the speaker took was refused) opens
 // the strip when it turns true, and the speaker may fold it again. In a row that is off it opens nothing: its fold
 // button could not fold it again.
-export function useStripFold({ forceOpen }: { forceOpen: boolean }) {
+export function useStripFold({
+  forceOpen,
+  kept = false,
+  onChoose,
+}: {
+  forceOpen: boolean;
+  kept?: boolean;
+  onChoose?(open: boolean): void;
+}) {
   const off = useContext(RowOff);
-  const [fold, setFold] = useState({ open: forceOpen && !off, forced: forceOpen });
+  const [fold, setFold] = useState({ open: (kept || forceOpen) && !off, forced: forceOpen });
   if (fold.forced !== forceOpen)
     setFold({ open: fold.open || (forceOpen && !off), forced: forceOpen });
   return {
     open: fold.open,
-    toggle: () => setFold((now) => ({ ...now, open: !now.open })),
+    toggle: () => {
+      setFold({ ...fold, open: !fold.open });
+      onChoose?.(!fold.open);
+    },
     // Folded strips share a row when both fit; an open one takes a row of its own. In rem, so large text stacks them.
     rootClass: fold.open
       ? 'strip-fold min-w-0 basis-full'

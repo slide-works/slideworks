@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { OFF_LOOK, StripFoldButton, useStripFold } from '../../remote/speaker/StripFold';
-import { TimeLeft } from '../../time/presenter/TimeLeft';
+import { OFF_LOOK, useStripFold } from '../../remote/speaker/StripFold';
+import { StripLine } from '../../remote/speaker/StripLine';
 import { PRESENTER_CLOCK_TEST_IDS } from '../../time/testIds';
-import type { RoundClock } from '../../time/types';
-import { useCountdown } from '../../time/useCountdown';
 import type { PollPhase } from '../types';
 import { useCalmAnnouncement } from '../guest/useCalmAnnouncement';
 import { POLL_STRIP_TEST_IDS } from '../testIds';
@@ -27,48 +25,6 @@ const STOP = `${BUTTON} border-red-300/40 bg-red-600/25 text-red-200`;
 // last tap landed (Close where Open was, on a double tap or a fast response) must not take that tap. The buttons are
 // not drawn disabled for this time, so the strip does not flicker.
 const TAP_GUARD_MS = 500;
-
-// A strip's one line on the remote: how the round stands and, with a time limit, the time left. It serves the
-// open-response strip too. `count` is what was last heard from guests. `stale` (a read or the live watch failed) ends
-// the line with "not updating"; with a clock as well, the count, out of date by then, makes room.
-export function StripLine({
-  testId,
-  state,
-  count,
-  clock,
-  stale,
-  open,
-  onToggle,
-}: {
-  testId: string;
-  state: string;
-  count: string;
-  clock: RoundClock | null | undefined;
-  stale: boolean;
-  open: boolean;
-  onToggle(): void;
-}) {
-  const countdown = useCountdown(clock);
-  const summary = stale && clock ? state : `${state} · ${count}`;
-  const ending = stale ? ' · not updating' : '';
-  return (
-    <StripFoldButton
-      testId={testId}
-      label={`${summary}${countdown ? ` · ${countdown.seconds} s left` : ''}${ending}`}
-      open={open}
-      onToggle={onToggle}
-    >
-      {summary}
-      {clock && (
-        <>
-          {' · '}
-          <TimeLeft clock={clock} />
-        </>
-      )}
-      {ending}
-    </StripFoldButton>
-  );
-}
 
 // The poll strip on the presenter's phone remote (SW-6 V8), between the slide and the notes. It folds to one line with
 // the state and the answer count; open, it adds the rate and the controls the phase allows. Nothing at all, and no
