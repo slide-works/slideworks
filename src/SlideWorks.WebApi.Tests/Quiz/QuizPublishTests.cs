@@ -22,7 +22,12 @@ public class QuizPublishTests : PollTestFixture
 {
     private FakeQuizBoards Boards => Factory.Services.GetRequiredService<FakeQuizBoards>();
 
-    protected override void ConfigurePollServices(IServiceCollection services) => FakeQuizBoards.AddTo(services);
+    // The running of the quiz is faked too: this class writes the rows itself, so a move must change none.
+    protected override void ConfigurePollServices(IServiceCollection services)
+    {
+        FakeQuizBoards.AddTo(services);
+        FakeQuizRounds.AddTo(services);
+    }
 
     [Test]
     public async Task Control_InEachPhase_ShouldMatchItsSample()
