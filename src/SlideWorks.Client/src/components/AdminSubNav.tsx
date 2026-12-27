@@ -25,16 +25,22 @@ export function AdminSubNav() {
 
   const rowRef = useRef<HTMLElement>(null);
   const { pathname } = useLocation();
-  // On a phone the row scrolls sideways: bring the current link into it, without moving the page.
+  // On a phone the row scrolls sideways: bring the current link into it, without moving the page. Again when a link grows,
+  // as when the count or the web font arrives.
   useLayoutEffect(() => {
     const row = rowRef.current!;
-    const link = row.querySelector('[aria-current="page"]');
-    if (link === null) return;
-    const seen = row.getBoundingClientRect();
-    const box = link.getBoundingClientRect();
-    if (box.right > seen.right) row.scrollLeft += box.right - seen.right + 2;
-    else if (box.left < seen.left) row.scrollLeft -= seen.left - box.left + 2;
-  }, [pathname, waiting]);
+    const bring = () => {
+      const link = row.querySelector('[aria-current="page"]');
+      if (link === null) return;
+      const seen = row.getBoundingClientRect();
+      const box = link.getBoundingClientRect();
+      if (box.right > seen.right) row.scrollLeft += box.right - seen.right + 2;
+      else if (box.left < seen.left) row.scrollLeft -= seen.left - box.left + 2;
+    };
+    const observer = new ResizeObserver(bring);
+    for (const part of row.children) observer.observe(part);
+    return () => observer.disconnect();
+  }, [pathname]);
 
   return (
     <nav

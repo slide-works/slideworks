@@ -12,7 +12,7 @@ export function AdminLink({ me }: { me: MeView }) {
       to="/admin/users"
       data-testid="admin-link"
       aria-current={current ? 'page' : undefined}
-      className={`tap inline-block rounded-md px-2.5 py-1 text-meta font-medium no-underline ${current ? 'bg-panel-2 text-ink' : 'text-ink-muted hover:bg-panel-2 hover:text-ink'}`}
+      className={`tap rounded-md px-2.5 py-1 text-meta font-medium no-underline ${current ? 'bg-panel-2 text-ink' : 'text-ink-muted hover:bg-panel-2 hover:text-ink'}`}
     >
       {me.pendingRequests > 0 ? (
         <>

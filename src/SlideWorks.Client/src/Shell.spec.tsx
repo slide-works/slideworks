@@ -68,18 +68,27 @@ for (const width of [768, 844]) {
   });
 }
 
-test('Shell_WhenTextIsNormalOnAWideScreen_ShouldKeepTheBarOnOneLine', async ({ mount, page }) => {
-  await openRoute(mount, page, '/decks', 768);
-  await fontsLoaded(page);
-  const middles = [];
-  for (const part of [
-    page.getByRole('banner').getByRole('link', { name: 'SlideWorks' }),
-    page.getByRole('banner').getByRole('navigation'),
-    page.getByTestId('admin-link'),
-    page.getByTestId('user-menu-button'),
-  ]) {
-    const box = (await part.boundingBox())!;
-    middles.push(box.y + box.height / 2);
-  }
-  expect(Math.max(...middles) - Math.min(...middles)).toBeLessThan(2);
-});
+for (const hasTouch of [false, true]) {
+  test.describe(hasTouch ? 'on touch' : 'with a mouse', () => {
+    test.use({ hasTouch });
+
+    test('Shell_WhenTextIsNormalOnAWideScreen_ShouldKeepTheBarOnOneLine', async ({
+      mount,
+      page,
+    }) => {
+      await openRoute(mount, page, '/decks', 768);
+      await fontsLoaded(page);
+      const middles = [];
+      for (const part of [
+        page.getByRole('banner').getByRole('link', { name: 'SlideWorks' }),
+        page.getByRole('banner').getByRole('navigation'),
+        page.getByTestId('admin-link'),
+        page.getByTestId('user-menu-button'),
+      ]) {
+        const box = (await part.boundingBox())!;
+        middles.push(box.y + box.height / 2);
+      }
+      expect(Math.max(...middles) - Math.min(...middles)).toBeLessThan(2);
+    });
+  });
+}

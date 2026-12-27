@@ -77,4 +77,25 @@ test.describe('on a phone', () => {
     });
     await expectNoSidewaysScroll(page);
   });
+
+  test('AdminLinks_WhenALinkGrowsLater_ShouldKeepTheCurrentOneInView', async ({ mount, page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await stubApi(page, { '/api/me': { json: { ...me, isAdmin: true, pendingRequests: 12 } } });
+    await mount(
+      <div className="p-4">
+        <AdminSubNav />
+      </div>,
+      { hooksConfig: { route: '/admin/directory' } },
+    );
+    await fontsLoaded(page);
+    const current = nav(page).getByRole('link', { name: 'Team directory' });
+    await expect(current).toBeInViewport({ ratio: 1 });
+
+    // As a web font that arrives late does.
+    await nav(page)
+      .getByRole('link', { name: 'Translations' })
+      .evaluate((link) => (link.style.letterSpacing = '4px'));
+
+    await expect(current).toBeInViewport({ ratio: 1 });
+  });
 });

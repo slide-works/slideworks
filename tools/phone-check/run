@@ -93,6 +93,8 @@ dll="$web/bin/Debug/net10.0/SlideWorks.WebApi.dll"
 # The app's content root is its project folder, where wwwroot is. exec keeps $! the app's own process id.
 (
   cd "$web"
+  # Settings of the shell could point the app at a real database.
+  unset "${!SLIDEWORKS_@}"
   export ASPNETCORE_ENVIRONMENT=Production ASPNETCORE_URLS="$base" SLIDEWORKS_PUBLIC_URL="$base"
   export SLIDEWORKS_DB_PATH="$data/slide-works.db" SLIDEWORKS_DATA_PATH="$data"
   export SLIDEWORKS_AUTH_PROXY_EMAIL_HEADER=X-Phone-Check-Email SLIDEWORKS_MCP_GATEWAY_EMAIL_HEADER=X-Phone-Check-Email
