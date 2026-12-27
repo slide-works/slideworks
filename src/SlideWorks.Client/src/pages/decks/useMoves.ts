@@ -28,6 +28,8 @@ export type Moves = {
 // What Undo sends back.
 type Back = { parentId: string | null; folderId: string | null; fromParentId: string | null };
 
+type Change = (later: (then: () => void) => void) => Promise<unknown>;
+
 type Page = {
   reload(): Promise<void>;
   titleOf(deckId: string): string;
@@ -44,38 +46,38 @@ export function useMoves({ reload, titleOf, openFamily }: Page): Moves {
   // State is a render behind a second call in the same event.
   const out = useRef(false);
 
-  // What a change returns is done once the list has been read again, as the controls come back: a notice that showed
-  // any sooner would offer an Undo that does nothing yet.
-  async function run(change: () => Promise<(() => void) | void>): Promise<boolean> {
+  // A change hands `later` what to do once the list has been read again, as the controls come back: a notice that
+  // showed any sooner would offer an Undo that does nothing yet.
+  async function run(change: Change): Promise<boolean> {
     if (out.current) return false;
     out.current = true;
     setBusy(true);
     setError(null);
     let made = true;
-    let afterwards: (() => void) | void = undefined;
+    let afterwards = () => {};
     try {
-      afterwards = await change();
+      await change((then) => (afterwards = then));
     } catch (failed) {
       made = false;
       setError(failureWords(failed));
     }
     await reload();
-    afterwards?.();
+    afterwards();
     out.current = false;
     setBusy(false);
     return made;
   }
 
   // A move: the next one puts the last one's notice away.
-  const move = (change: () => Promise<(() => void) | void>) =>
-    run(() => {
+  const move = (change: Change) =>
+    run((later) => {
       setMoved(null);
-      return change();
+      return change(later);
     });
 
   return {
     putInside: (deck, parentId) =>
-      move(async () => {
+      move(async (later) => {
         const result = await moveDeck(deck.id, {
           parentId,
           folderId: deck.folderId,
@@ -95,7 +97,7 @@ export function useMoves({ reload, titleOf, openFamily }: Page): Moves {
           folderId: result.previousFolderId,
           fromParentId: result.parentId,
         };
-        return () => setMoved({ notice, back });
+        later(() => setMoved({ notice, back }));
       }),
     takeOut: (deck, folderId) =>
       move(async () => {
@@ -106,10 +108,10 @@ export function useMoves({ reload, titleOf, openFamily }: Page): Moves {
     undo: () =>
       moved === null
         ? Promise.resolve(false)
-        : run(async () => {
+        : run(async (later) => {
             await moveDeck(moved.notice.deckId, moved.back);
             if (moved.back.parentId !== null) openFamily(moved.back.parentId);
-            return () => setMoved(null);
+            later(() => setMoved(null));
           }),
     dismiss: () => {
       setMoved(null);
