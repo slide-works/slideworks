@@ -393,6 +393,50 @@ test('Panels_WhenVotesMoveTheFirstQuestionInView_ShouldKeepTheOthersInPlace', as
   await expectInPlace(page, next, place);
 });
 
+test('Panels_WhenVotesLiftAQuestionFromBelowTheBox_ShouldKeepTheOneReadInPlace', async ({
+  mount,
+  page,
+}) => {
+  const { hub, row, questions, view } = await readingAQuestion(mount, page, POLL_SLIDE);
+  const place = await rowPlace(row);
+  // Neither in view nor last: the rows under it don't move when it goes.
+  const lifted = rows(page).nth(-2);
+  await expect(lifted).not.toBeInViewport();
+  const voted = await lifted.getAttribute('data-testid');
+
+  pushQaControl(hub, {
+    ...view,
+    seq: view.seq + 2,
+    questions: questions.map((q) =>
+      qaPanelRowTestId(q.number) === voted ? { ...q, votes: 100 } : q,
+    ),
+  });
+  await expect(rows(page).first()).toHaveAttribute('data-testid', voted!);
+
+  await expectInPlace(page, row, place);
+});
+
+test('Panels_WhenThePollGoesWithTheQuestionsJustShortOfTheTop_ShouldKeepTheFirstInView', async ({
+  mount,
+  page,
+}) => {
+  const { toSlide } = await readingAQuestion(mount, page, POLL_SLIDE);
+  const questions = page.getByTestId(QA_PANEL_TEST_IDS.panel);
+  const by = await rowPlace(questions);
+  await panelsBox(page).evaluate((el, by) => el.scrollBy(0, by - 12), by);
+  await settle(page);
+  expect(Math.abs((await rowPlace(questions)) - 12)).toBeLessThan(1);
+  const first = rows(page).first();
+  await expect(first).toBeInViewport({ ratio: 1 });
+
+  toSlide(NO_POLL_SLIDE);
+  await expect(page.getByTestId(POLL_PANEL_TEST_IDS.close)).toHaveCount(0);
+
+  await settle(page);
+  // Not held to the pixel: the box can't go above its own top, and the heading loses height with no panel above.
+  await expect(first).toBeInViewport({ ratio: 1 });
+});
+
 test('Panels_WhenAnAnswerArrivesAboveTheQuestions_ShouldKeepHideOnTheSameAnswer', async ({
   mount,
   page,

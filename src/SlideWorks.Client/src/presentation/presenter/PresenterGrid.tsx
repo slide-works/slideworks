@@ -216,7 +216,10 @@ function usePanelsWatch(
 }
 
 // The question rows from the first one in view down, each with how far below the box's top it is.
-type Place = { list: string; rows: { id: string | undefined; top: number }[] };
+type Place = { list: string; rows: { id: string | undefined; top: number; inView: boolean }[] };
+
+// How far below the box's top the questions' panel may rest and still count as at it: a finger rarely stops on the line.
+const NEAR_TOP = 24;
 
 const questionRows = (box: HTMLElement) => [
   ...box.querySelectorAll<HTMLElement>(`[data-testid="${QA_PANEL_TEST_IDS.rows}"] > li`),
@@ -235,7 +238,7 @@ function placeIn(box: HTMLElement): Place | null {
   if (box.scrollTop <= 0) return null;
   const { top, bottom } = box.getBoundingClientRect();
   const questions = box.querySelector(`[data-testid="${QA_PANEL_TEST_IDS.panel}"]`);
-  if (questions !== null && questions.getBoundingClientRect().top > top + 1) return null;
+  if (questions !== null && questions.getBoundingClientRect().top > top + NEAR_TOP) return null;
   const rows = questionRows(box);
   const first = rows.findIndex((row) => {
     const at = row.getBoundingClientRect();
@@ -244,22 +247,26 @@ function placeIn(box: HTMLElement): Place | null {
   if (first < 0) return null;
   return {
     list: listShown(box),
-    rows: rows
-      .slice(first)
-      .map((row) => ({ id: row.dataset.testid, top: row.getBoundingClientRect().top - top })),
+    rows: rows.slice(first).map((row) => {
+      const at = row.getBoundingClientRect();
+      return { id: row.dataset.testid, top: at.top - top, inView: at.top < bottom };
+    }),
   };
 }
 
-// Scrolls by the smallest distance one of the remembered rows still there has moved, so that a row that votes sent
-// elsewhere in the list isn't followed. A tab or sort the presenter changed is left as it falls.
+// Scrolls by the smallest distance one of the rows that were in view has moved, so that a row that votes sent elsewhere
+// in the list isn't followed. The rows below the box count only when none of those is left. A tab or sort the presenter changed is left as it falls.
 function holdPlace(box: HTMLElement, place: Place) {
   if (place.list !== listShown(box)) return;
   const rows = questionRows(box);
   const { top } = box.getBoundingClientRect();
-  const moves = place.rows.flatMap((kept) => {
+  const there = place.rows.flatMap((kept) => {
     const row = rows.find((it) => it.dataset.testid === kept.id);
-    return row === undefined ? [] : [row.getBoundingClientRect().top - top - kept.top];
+    if (row === undefined) return [];
+    return [{ move: row.getBoundingClientRect().top - top - kept.top, inView: kept.inView }];
   });
+  const seen = there.filter((row) => row.inView);
+  const moves = (seen.length > 0 ? seen : there).map((row) => row.move);
   if (moves.length === 0) return;
   const moved = moves.reduce((least, move) => (Math.abs(move) < Math.abs(least) ? move : least));
   if (Math.abs(moved) >= 0.5) box.scrollTop += moved;
