@@ -35,7 +35,7 @@ export type SignInOptionsView = {
 // POST /api/signin/password: where to go now the session cookie is set.
 export type PasswordSignInView = { returnTo: string };
 
-// GET /api/admin/users
+// GET /api/admin/users?q=&page=
 export type AdminUserRow = {
   id: string;
   name: string;
@@ -50,7 +50,15 @@ export type AdminUserRow = {
   changedBy: string | null;
 };
 
-export type AdminUsersView = { users: AdminUserRow[]; pendingCount: number; adminCount: number };
+// One page of the matches: total counts them all, pendingCount and adminCount count everyone.
+export type AdminUsersView = {
+  users: AdminUserRow[];
+  pendingCount: number;
+  adminCount: number;
+  total: number;
+  page: number;
+  pageSize: number;
+};
 
 export type LastChange = { actor: string; actorKind: ActorKind; via: Via; summary: string };
 

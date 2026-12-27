@@ -43,6 +43,13 @@ public sealed class TemplatesPage(IPage page)
 
     public static ILocator SharingOf(ILocator row) => row.GetByTestId("template-sharing");
 
+    // A row of your own: its ⋯ button, and in the menu it opens, the Download link and Archive.
+    public static ILocator MoreOf(ILocator row) => row.GetByTestId("template-row-more");
+
+    public static ILocator DownloadOf(ILocator row) => row.GetByTestId("template-row-download");
+
+    public static ILocator ArchiveOf(ILocator row) => row.GetByTestId("template-row-archive");
+
     // The row in a group whose name is exactly name.
     public ILocator Row(string kind, string name) =>
         Group(kind).GetByTestId("template-row").Filter(new LocatorFilterOptions

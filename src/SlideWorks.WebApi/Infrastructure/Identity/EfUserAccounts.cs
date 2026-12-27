@@ -17,13 +17,26 @@ public class EfUserAccounts(AppDbContext db, TimeProvider clock) : IUserAccounts
     // Shared with EfUserDirectory's first-admin bootstrap, so both rules about "who is an admin" take turns.
     public const string ADMINS_LOCK = "admins";
 
-    public async Task<IReadOnlyList<User>> ListAsync()
-        => await db.Users.AsNoTracking()
-            .OrderBy(u => u.Access == UserAccess.Pending ? 0 : u.Access == UserAccess.Approved ? 1 : 2)
-            .ThenBy(u => u.Access == UserAccess.Pending ? "" : u.Name)
-            .ThenBy(u => u.CreatedAt)
-            .ThenBy(u => u.Id)
-            .ToListAsync();
+    public async Task<IReadOnlyList<User>> ListAsync() => await Ordered(db.Users.AsNoTracking()).ToListAsync();
+
+    public async Task<UserPage> PageAsync(string? search, int? page, int pageSize)
+    {
+        var users = db.Users.AsNoTracking();
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            // Contains translates to a literal match, so %, _ and \ are not wildcards.
+            var needle = search.Trim().ToLowerInvariant();
+            users = users.Where(u => AppDbContext.FoldCase(u.Name).Contains(needle) || AppDbContext.FoldCase(u.Email).Contains(needle));
+        }
+        var total = await users.CountAsync();
+        var shown = Math.Clamp(page ?? 1, 1, Math.Max(1, (total + pageSize - 1) / pageSize));
+        return new UserPage(await Ordered(users).Skip((shown - 1) * pageSize).Take(pageSize).ToListAsync(), total, shown);
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, string>> NamesAsync(IReadOnlyCollection<Guid> ids)
+        => await db.Users.AsNoTracking().Where(u => ids.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Name);
+
+    public Task<int> AdminCountAsync() => db.Users.CountAsync(u => u.IsAdmin);
 
     public Task<User?> FindAsync(Guid id) => db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == id);
 
@@ -75,6 +88,13 @@ public class EfUserAccounts(AppDbContext db, TimeProvider clock) : IUserAccounts
             u => u.Access == UserAccess.Pending || (u.Access == UserAccess.Rejected && u.InactiveByDirectory),
             UserAccess.Approved,
             isAdmin: null);
+
+    private static IQueryable<User> Ordered(IQueryable<User> users)
+        => users
+            .OrderBy(u => u.Access == UserAccess.Pending ? 0 : u.Access == UserAccess.Approved ? 1 : 2)
+            .ThenBy(u => u.Access == UserAccess.Pending ? "" : u.Name)
+            .ThenBy(u => u.CreatedAt)
+            .ThenBy(u => u.Id);
 
     private async Task<AccountChange> ChangeAsync(
         Guid id,

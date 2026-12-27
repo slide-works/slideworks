@@ -23,6 +23,12 @@ public sealed class InterleavedRevoke(IUserAccounts inner, RevokeInterleave inte
 
     public Task<IReadOnlyList<User>> ListAsync() => inner.ListAsync();
 
+    public Task<UserPage> PageAsync(string? search, int? page, int pageSize) => inner.PageAsync(search, page, pageSize);
+
+    public Task<IReadOnlyDictionary<Guid, string>> NamesAsync(IReadOnlyCollection<Guid> ids) => inner.NamesAsync(ids);
+
+    public Task<int> AdminCountAsync() => inner.AdminCountAsync();
+
     public Task<User?> FindAsync(Guid id) => inner.FindAsync(id);
 
     public Task<int> PendingCountAsync() => inner.PendingCountAsync();

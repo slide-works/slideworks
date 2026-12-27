@@ -1,4 +1,7 @@
+using System.Data.Common;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace SlideWorks.WebApi.Data;
@@ -15,4 +18,31 @@ public class SqliteAppDbContext(DbContextOptions<SqliteAppDbContext> options) : 
     }
 
     protected override string BoolSql(bool value) => value ? "1" : "0";
+
+    // SQLite's own lower() folds ASCII letters only, so each connection gets one that folds them all, as Postgres does.
+    protected override string FoldCaseSql => FoldCaseInterceptor.NAME;
+
+    protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
+        => optionsBuilder.AddInterceptors(FoldCaseInterceptor.Instance);
+
+    // EF calls one or the other by how the connection was opened, so both are overridden.
+#pragma warning disable AG0022
+    private sealed class FoldCaseInterceptor : DbConnectionInterceptor
+    {
+        public const string NAME = "fold_case";
+
+        public static readonly FoldCaseInterceptor Instance = new();
+
+        public override void ConnectionOpened(DbConnection connection, ConnectionEndEventData eventData) => Register(connection);
+
+        public override Task ConnectionOpenedAsync(DbConnection connection, ConnectionEndEventData eventData, CancellationToken cancellationToken = default)
+        {
+            Register(connection);
+            return Task.CompletedTask;
+        }
+
+        private static void Register(DbConnection connection)
+            => ((SqliteConnection)connection).CreateFunction(NAME, (string value) => value.ToLowerInvariant(), isDeterministic: true);
+    }
+#pragma warning restore AG0022
 }

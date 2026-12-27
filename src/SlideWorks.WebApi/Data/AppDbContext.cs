@@ -166,8 +166,16 @@ public abstract class AppDbContext(DbContextOptions options) : DbContext(options
     // The SQL spelling of a boolean in a filter or check: SQLite stores 0 and 1, Postgres has TRUE and FALSE.
     protected abstract string BoolSql(bool value);
 
+    // The SQL function behind FoldCase.
+    protected abstract string FoldCaseSql { get; }
+
+    // Lower-cases any letter, for a search that ignores case. Only callable inside a query.
+    public static string FoldCase(string value) => throw new NotSupportedException("FoldCase only runs in a query.");
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.HasDbFunction(typeof(AppDbContext).GetMethod(nameof(FoldCase), [typeof(string)])!).HasName(FoldCaseSql).IsBuiltIn();
+
         modelBuilder.Entity<User>(user =>
         {
             user.HasIndex(u => u.Email).IsUnique();

@@ -5,6 +5,7 @@ export const SLIDE_DIALOG_TEST_IDS = {
   // "Slide 7 of 12"
   title: 'slide-dialog-title',
   slide: 'slide-dialog-slide',
+  details: 'slide-dialog-details',
   previous: 'slide-dialog-previous',
   next: 'slide-dialog-next',
   close: 'slide-dialog-close',

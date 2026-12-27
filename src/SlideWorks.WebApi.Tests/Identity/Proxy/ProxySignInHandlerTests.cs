@@ -94,6 +94,20 @@ public class ProxySignInHandlerTests : ApiTestFixture
     }
 
     [Test]
+    public async Task SignIn_WhenProxySendsAHandle_ShouldStoreTheNameAndNotAdoptAgain()
+    {
+        var email = NewEmail();
+        using var client = ProxyClient(email, "grace.hopper");
+
+        using var first = await client.GetAsync("/");
+        using var second = await client.GetAsync("/");
+
+        second.Headers.Contains("Set-Cookie").ShouldBeFalse();
+        using var me = await client.GetAsync("/api/me");
+        (await me.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("name").GetString().ShouldBe("Grace Hopper");
+    }
+
+    [Test]
     public async Task SignIn_WhenCookieIsForSomeoneElse_ShouldReplaceIt()
     {
         var firstEmail = NewEmail();

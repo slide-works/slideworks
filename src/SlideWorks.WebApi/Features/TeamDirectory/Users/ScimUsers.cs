@@ -1,5 +1,6 @@
 using Agoda.IoC.Core;
 using Microsoft.EntityFrameworkCore;
+using SlideWorks.Core.People;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Accounts;
 using SlideWorks.WebApi.Features.OAuth.Stores;
@@ -49,7 +50,7 @@ public sealed class ScimUsers(AppDbContext db, IUserAccounts accounts, IAgentTok
         {
             Id = Guid.NewGuid(),
             Email = email,
-            Name = Name(body.DisplayName) ?? email[..email.IndexOf('@', StringComparison.Ordinal)],
+            Name = Name(body.DisplayName) ?? DisplayName.NameFromEmail(email),
             CreatedAt = now,
             Access = active ? UserAccess.Approved : UserAccess.Rejected,
             AccessChangedAt = now,
@@ -98,8 +99,8 @@ public sealed class ScimUsers(AppDbContext db, IUserAccounts accounts, IAgentTok
         }
     }
 
-    public static string? Name(string? displayName)
-        => FreeText.WithoutNul(displayName)?.Trim() is { Length: > 0 } name ? name : null;
+    // Null when the directory sent no name to use, which leaves a stored name as it is.
+    public static string? Name(string? displayName) => DisplayName.UsableName(FreeText.WithoutNul(displayName));
 
     private static ScimException Taken() => new(StatusCodes.Status409Conflict, TAKEN, "uniqueness");
 

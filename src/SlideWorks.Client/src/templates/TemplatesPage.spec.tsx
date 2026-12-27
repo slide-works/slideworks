@@ -17,6 +17,9 @@ const page_ = () => (
   </LocationProbe>
 );
 
+const openMore = (page: Page, name: string) =>
+  page.getByRole('button', { name: `More actions for ${name}` }).click();
+
 const rowsOf = (page: Page, group: string) =>
   page.getByRole('rowgroup', { name: group }).getByTestId(TEMPLATES_TEST_IDS.row);
 
@@ -178,7 +181,8 @@ test('archive asks first and reports a failure', async ({ mount, page }) => {
   });
   await mount(page_(), route);
 
-  await page.getByRole('button', { name: `Archive ${mine.name}` }).click();
+  await openMore(page, mine.name);
+  await page.getByRole('menuitem', { name: `Archive ${mine.name}` }).click();
   const dialog = page.getByRole('dialog', { name: `Archive "${mine.name}"?` });
   await expect(dialog).toContainText('3 decks keep this look. Nobody can pick it for a new deck.');
   expect(requests.filter((r) => r.call === 'archive')).toEqual([]);
@@ -205,7 +209,8 @@ test('archive says so itself when the server gave no sentence', async ({ mount, 
   await stubTemplatesApi(page, { archive: { status: 500, json: {} } });
   await mount(page_(), route);
 
-  await page.getByRole('button', { name: `Archive ${draft.name}` }).click();
+  await openMore(page, draft.name);
+  await page.getByRole('menuitem', { name: `Archive ${draft.name}` }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('button', { name: 'Archive' }).click();
   await expect(dialog.getByRole('alert')).toHaveText(`Could not archive ${draft.name}. Try again.`);
@@ -219,21 +224,41 @@ test('archive returns focus to the row', async ({ mount, page }) => {
   await stubTemplatesApi(page, { list: [{ json: templates }, { json: archivedList }] });
   await mount(page_(), route);
 
-  const button = page.getByRole('button', { name: `Archive ${draft.name}` });
+  const button = page.getByRole('button', { name: `More actions for ${draft.name}` });
+  const archive = page.getByRole('menuitem', { name: `Archive ${draft.name}` });
   await button.click();
+  await archive.click();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(button).toBeFocused();
 
   await button.click();
+  await archive.click();
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
   await expect(button).toBeFocused();
 
-  const gone = page.getByRole('button', { name: `Archive ${mine.name}` });
-  await gone.click();
+  // An archived template keeps its menu, for Download, but no longer offers Archive.
+  const kept = page.getByRole('button', { name: `More actions for ${mine.name}` });
+  await kept.click();
+  await page.getByRole('menuitem', { name: `Archive ${mine.name}` }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Archive' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(gone).toHaveCount(0);
+  await expect(rowsOf(page, 'Yours').first()).toContainText('Archived');
+  await expect(kept).toBeFocused();
+  await kept.click();
+  await expect(page.getByRole('menuitem')).toHaveText(['Download']);
+});
+
+test('archive focuses the heading when the row is gone', async ({ mount, page }) => {
+  await stubTemplatesApi(page, {
+    list: [{ json: templates }, { json: { ...templates, mine: [draft] } }],
+  });
+  await mount(page_(), route);
+
+  await openMore(page, mine.name);
+  await page.getByRole('menuitem', { name: `Archive ${mine.name}` }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Archive' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Templates', level: 1 })).toBeFocused();
 });
 
@@ -314,7 +339,8 @@ test('offers the download of a draft-only template too', async ({ mount, page })
   await stubTemplatesApi(page);
   await mount(page_(), route);
 
-  const link = page.getByRole('link', { name: `Download ${draft.name} as a bundle` });
+  await openMore(page, draft.name);
+  const link = page.getByRole('menuitem', { name: `Download ${draft.name} as a bundle` });
   await expect(link).toHaveAttribute('href', `/api/templates/${draft.id}/bundle`);
 });
 
@@ -322,10 +348,78 @@ test('downloads a template of mine as a bundle', async ({ mount, page }) => {
   await stubTemplatesApi(page);
   await mount(page_(), route);
 
-  const link = page.getByRole('link', { name: `Download ${mine.name} as a bundle` });
+  await openMore(page, mine.name);
+  const link = page.getByRole('menuitem', { name: `Download ${mine.name} as a bundle` });
+  await expect(link).toHaveJSProperty('tagName', 'A');
   await expect(link).toHaveAttribute('href', `/api/templates/${mine.id}/bundle`);
   await expect(link).toHaveAttribute('download', '');
 });
+
+test('the row menu downloads and closes, by pointer, Enter and Space', async ({ mount, page }) => {
+  await stubTemplatesApi(page);
+  await page.route('**/bundle', (route) =>
+    route.fulfill({
+      body: 'PK',
+      headers: { 'content-disposition': 'attachment; filename="kit.zip"' },
+    }),
+  );
+  await mount(page_(), route);
+  const more = page.getByRole('button', { name: `More actions for ${mine.name}` });
+  const link = page.getByRole('menuitem', { name: `Download ${mine.name} as a bundle` });
+
+  for (const press of [
+    () => link.click(),
+    () => page.keyboard.press('Enter'),
+    () => page.keyboard.press('Space'),
+  ]) {
+    await more.click();
+    await expect(link).toBeFocused();
+    const download = page.waitForEvent('download');
+    await press();
+    await download;
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await expect(more).toBeFocused();
+  }
+});
+
+// Every name, font and palette at its longest: the table stays inside its panel, and rows stay short.
+for (const width of [768, 1024, 1100, 1440]) {
+  test(`long names do not overflow the table at ${width}px`, async ({ mount, page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const long = 'Agentic Engineering Workshops for Platform and Product Teams · Dark';
+    const row = {
+      ...mine,
+      name: long,
+      shortName: 'agentic-engineering-workshops-for-platform-and-product-teams-dark',
+      type: 'Northwind Sans Stemless Condensed / Northwind Sans Text Extended',
+      palette: long,
+      paletteLocked: true,
+      draftWaiting: true,
+    };
+    await stubTemplatesApi(page, { list: { json: { ...templates, mine: [row] } } });
+    await mount(page_(), route);
+
+    const table = page.getByRole('table', { name: 'Templates' });
+    await expect(table).toBeVisible();
+    expect(
+      await table.evaluate((element) => element.scrollWidth - element.parentElement!.clientWidth),
+    ).toBeLessThanOrEqual(0);
+    const yours = rowsOf(page, 'Yours');
+    expect((await yours.boundingBox())!.height).toBeLessThan(110);
+    const actions = [
+      yours.getByRole('link', { name: `Edit ${long}` }),
+      yours.getByRole('button', { name: `Share ${long}` }),
+      yours.getByRole('button', { name: `More actions for ${long}` }),
+    ];
+    const boxes = await Promise.all(actions.map(async (action) => (await action.boundingBox())!));
+    expect(new Set(boxes.map((box) => Math.round(box.y + box.height / 2))).size).toBe(1);
+    expect(boxes[2].x + boxes[2].width).toBeLessThanOrEqual(width);
+    // What is cut short is still there to read.
+    await expect(yours.getByTitle(row.type)).toContainText(row.type);
+    await expect(yours.getByTitle(`${long} · locked`)).toHaveText(`${long} · locked`);
+    await expect(yours.getByTitle(row.shortName)).toHaveText(row.shortName);
+  });
+}
 
 test('screenshot: templates page', async ({ mount, page }) => {
   // The built-in rows draw their pictures from the looks, under the name the list gives them.

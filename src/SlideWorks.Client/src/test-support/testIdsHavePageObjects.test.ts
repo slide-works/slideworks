@@ -18,6 +18,9 @@ const pagesDir = new URL('../../../SlideWorks.AcceptanceTests/Pages/', import.me
 // seeded with the ids unused on the day the guard was added; shrink it as page objects grow. Keys are the id as it is
 // written in testIds.ts (a template id is cut at its first ${).
 const UNUSED_TEST_IDS: Record<string, string> = {
+  'slide-types': 'covered by CT; no acceptance journey',
+  'slide-type': 'covered by CT; no acceptance journey',
+  'slide-dialog-details': 'covered by CT; no acceptance journey',
   'captions-speaker-button': "page object lands with SW-884's journeys",
   'captions-speaker-sheet': "page object lands with SW-884's journeys",
   'captions-speaker-start': "page object lands with SW-884's journeys",

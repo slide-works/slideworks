@@ -5,6 +5,7 @@ import { ApiError, api } from '../api/client';
 import type { DeckPlayView, MeView } from '../api/types';
 import { LookPreview } from '../look/LookPreview';
 import { templatesApi } from './api';
+import { SlideTypes } from './slideTypes/SlideTypes';
 import { TEMPLATES_TEST_IDS } from './testIds';
 import type { TemplatePublicView } from './types';
 
@@ -139,51 +140,55 @@ export function TemplatePublicPage() {
 
   const { view } = load;
   return (
-    <main
-      data-testid={TEMPLATES_TEST_IDS.publicPage}
-      className="mx-auto grid max-w-3xl gap-4 px-4 py-10"
-    >
-      <header className="grid gap-1">
-        <h1
-          ref={headingRef}
-          tabIndex={-1}
-          data-testid="template-public-name"
-          className="text-lg font-bold tracking-tight text-ink outline-none"
-        >
-          {view.name}
-        </h1>
-        {view.owner !== '' && (
-          <p data-testid="template-public-owner" className="text-meta text-ink-muted">
-            By {view.owner}
-          </p>
-        )}
-        {view.purpose !== '' && (
-          <p data-testid="template-public-purpose" className="text-sm text-ink">
-            {view.purpose}
-          </p>
-        )}
-      </header>
+    <main data-testid={TEMPLATES_TEST_IDS.publicPage} className="grid gap-8 px-4 py-10">
+      {/* 46rem: the width inside this padding of the max-w-3xl page it was. */}
+      <div className="mx-auto grid w-full max-w-184 gap-4">
+        <header className="grid gap-1">
+          <h1
+            ref={headingRef}
+            tabIndex={-1}
+            data-testid="template-public-name"
+            className="text-lg font-bold tracking-tight text-ink outline-none"
+          >
+            {view.name}
+          </h1>
+          {view.owner !== '' && (
+            <p data-testid="template-public-owner" className="text-meta text-ink-muted">
+              By {view.owner}
+            </p>
+          )}
+          {view.purpose !== '' && (
+            <p data-testid="template-public-purpose" className="text-sm text-ink">
+              {view.purpose}
+            </p>
+          )}
+        </header>
 
-      <figure className="grid gap-2" data-testid="template-public-preview">
-        <LookPreview look={view.look} slides={PREVIEW_SLIDES} />
-        <figcaption className="sr-only">{describeTemplatePreview(view)}</figcaption>
-      </figure>
+        <figure className="grid gap-2" data-testid="template-public-preview">
+          <LookPreview look={view.look} slides={PREVIEW_SLIDES} />
+          <figcaption className="sr-only">{describeTemplatePreview(view)}</figcaption>
+        </figure>
 
-      <div className="grid justify-items-start gap-2">
-        <button
-          ref={useButtonRef}
-          type="button"
-          data-testid="template-public-use"
-          className="btn-primary"
-          onClick={() => void use()}
-        >
-          {signedOut ? 'Sign in to use this template' : 'Use this template'}
-        </button>
-        {error !== null && (
-          <p role="alert" data-testid="template-public-error" className="text-meta text-bad">
-            {error}
-          </p>
-        )}
+        <div className="grid justify-items-start gap-2">
+          <button
+            ref={useButtonRef}
+            type="button"
+            data-testid="template-public-use"
+            className="btn-primary"
+            onClick={() => void use()}
+          >
+            {signedOut ? 'Sign in to use this template' : 'Use this template'}
+          </button>
+          {error !== null && (
+            <p role="alert" data-testid="template-public-error" className="text-meta text-bad">
+              {error}
+            </p>
+          )}
+        </div>
+      </div>
+
+      <div className="mx-auto w-full max-w-6xl">
+        <SlideTypes look={view.look} />
       </div>
     </main>
   );
