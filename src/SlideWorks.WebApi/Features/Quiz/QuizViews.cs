@@ -74,6 +74,8 @@ public class QuizViews(
         var (text, options) = question is null ? ("", (IReadOnlyList<string>)[]) : (question.Question, []);
         var answered = 0;
         IReadOnlyList<int> counts = [];
+        // What the poll's own field says: the guests now, or, once the round closed, the guests then.
+        var there = joined;
         RoundClock? roundClock = null;
         if (at.Round is { OpenedAt: not null } round)
         {
@@ -88,7 +90,7 @@ public class QuizViews(
             {
                 var final = FinalOf(round);
                 (text, options, answered, counts) = (final.Question ?? "", final.Options, final.Answered, final.Counts);
-                joined = round.JoinedAtClose ?? joined;
+                there = round.JoinedAtClose ?? joined;
             }
         }
         var correct = question is null ? (int?)null : at.Round?.Correct ?? quiz.Settings.Correct[at.Step.Question!.Value - 1];
@@ -117,7 +119,7 @@ public class QuizViews(
             OpensIn(at, now),
             now.ToUnixTimeMilliseconds(),
             players.Count,
-            await roster.CountAsync(sessionId.ToString()),
+            joined,
             standings.Count,
             [.. players.OrderByDescending(p => p.CreatedAt).ThenBy(p => p.Id).Take(WALL_NAMES).Select(p => p.Name)],
             correct,
@@ -136,7 +138,7 @@ public class QuizViews(
             Question = text,
             Options = options,
             Answered = answered,
-            Joined = joined,
+            Joined = there,
             Counts = counts,
             AnswerShown = at.Phase == QuizPhase.Shown,
             Clock = roundClock,
@@ -240,9 +242,9 @@ public class QuizViews(
         var closed = at.Round is { ClosedAt: not null } round ? FinalOf(round) : null;
         var asked = quiz.Content.Questions[number - 1];
         var (question, options) = closed is null ? (asked.Question, asked.Options) : (closed.Question ?? "", closed.Options);
-        var settings = await translations.ForDeckAsync(quiz.Slide.DeckId);
         if (language is not null)
         {
+            var settings = await translations.ForDeckAsync(quiz.Slide.DeckId);
             var slide = closed is null ? quiz.Slide : AsClosed(quiz.Slide, number, asked.Kind, closed);
             var merged = QuizContent.Of((await languages.MergeAsync(slide, language, settings)).Slots.GetRawText()).Questions[number - 1];
             (question, options) = (merged.Question, merged.Options);

@@ -13,6 +13,7 @@ namespace SlideWorks.WebApi.Tests.Quiz;
 // 1 question 1, 2 its leaderboard, 3 question 2, 4 question 3, 5 to 8 the winners.
 public sealed record LiveQuiz(IServiceProvider Services, SeededPoll Deck, QuizRun Run)
 {
+    public const int STEPS = 8;
     public const string Q1 = "ONE-TEXT";
     public const string Q2 = "TWO-TEXT";
     public const string Q3 = "THREE-TEXT";
@@ -33,7 +34,10 @@ public sealed record LiveQuiz(IServiceProvider Services, SeededPoll Deck, QuizRu
     {
         var seed = new QuizRowSeed(services);
         await seed.QuizAsync(deck.SlideId, slotsJson: SLOTS);
-        return new LiveQuiz(services, deck, await seed.RunAsync(deck.SlideId, deck.SessionId));
+        var quiz = new LiveQuiz(services, deck, await seed.RunAsync(deck.SlideId, deck.SessionId));
+        // The seed leaves the poll slide's step count; the feed clamps the presenter's step to it.
+        await quiz.ChangeAsync(db => db.Slides.Where(s => s.Id == deck.SlideId).ExecuteUpdateAsync(s => s.SetProperty(x => x.Steps, STEPS)));
+        return quiz;
     }
 
     // Saves the run's step, as arriving at it does, without moving the presenter.

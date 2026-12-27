@@ -14,7 +14,7 @@ namespace SlideWorks.WebApi.Features.Polls;
 
 // The only place a PollActivity is built (V3, V5): from the deck's live audience session, the presenter's slide in SW-4's
 // presentation state (past the end of the deck, the last slide, as the feed shows it), and the poll's rounds on that slide
-// in the session. Null outside phase live, with no presentation, and on a slide that is not a poll. The phase follows the presenter's view (PollReader): the unclosed round's (draft or
+// in the session. Null outside phase live, with no presentation, and on a slide that is not a poll. A quiz slide's activity is IQuizViews' (SW-11 C10). The phase follows the presenter's view (PollReader): the unclosed round's (draft or
 // open), else closed when the last round opened is still current (PollReader.IsCurrent, SW-10 C4), else draft. In draft, Round is null and Number is the number the round will
 // get. A closed round shows the option texts from its Final. Correct, and a guess's real number (Answer, SW-10
 // C6), are the settings only once the answer is shown.

@@ -117,6 +117,7 @@ public class QuizPrivacyTests : PollTestFixture
 
         var state = await guest.Connection.InvokeAsync<JsonElement>("JoinAudience", quiz.Deck.Code);
 
+        state.GetProperty("current").GetProperty("step").GetInt32().ShouldBe(sentStep);
         var slots = state.GetProperty("current").GetProperty("slots").GetRawText();
         slots.ShouldContain("Quiz title");
         _texts.SelectMany(t => t).Concat(_options.SelectMany(o => o)).ShouldAllBe(marker => !slots.Contains(marker));
@@ -242,6 +243,18 @@ public class QuizPrivacyTests : PollTestFixture
             {
                 Check(json, may, $"step {step}, {language ?? "primary"}, {path}");
             }
+            // The slide itself has the question and, once it opens, the options.
+            foreach (var (path, json) in received.Where(r => r.Path is "hub" or "join"))
+            {
+                var slide = path == "join" ? json.GetProperty("state").GetProperty("current") : json.GetProperty("current");
+                slide.GetProperty("step").GetInt32().ShouldBe(step);
+                if (may.Question is { } current)
+                {
+                    var asked = slide.GetProperty("slots").GetProperty("questions")[current - 1];
+                    asked.GetProperty("question").GetString().ShouldBe(_texts[current - 1][language is null ? 0 : 1], $"step {step}, {path}");
+                    asked.GetProperty("options").GetArrayLength().ShouldBe(may.Options && _options[current - 1].Length > 0 ? LiveOptions(current) : 0, $"step {step}, {path}");
+                }
+            }
             // What may be seen is there, so the search looks in the right place.
             var all = string.Concat(received.Select(r => r.Json.GetRawText()));
             if (may.Question is { } number)
@@ -258,6 +271,8 @@ public class QuizPrivacyTests : PollTestFixture
             }
         }
     }
+
+    private static int LiveOptions(int question) => (question == 1 ? LiveQuiz.Q1_OPTIONS : LiveQuiz.Q3_OPTIONS).Length;
 
     private static void Check(JsonElement json, May may, string at)
     {
