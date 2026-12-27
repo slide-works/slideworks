@@ -19,5 +19,7 @@ beforeMount<HooksConfig>(async ({ App, hooksConfig }) => {
     ),
     { initialEntries: [hooksConfig?.route ?? '/'] },
   );
-  return <RouterProvider router={router} />;
+  // The router catches what a component throws while drawing, so it is handed back to the page: specs that listen for
+  // `pageerror` must still see it.
+  return <RouterProvider router={router} onError={(error) => window.reportError(error)} />;
 });
