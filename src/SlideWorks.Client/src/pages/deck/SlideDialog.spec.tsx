@@ -241,6 +241,36 @@ test('SlideDialog_WhenArrowKeysArePressed_ShouldStepExceptInAFieldOrTheMenu', as
   await expect(title(page)).toHaveText('Slide 2 of 3');
 });
 
+test('SlideDialog_WhenArrowsArePressedQuickly_ShouldMoveOneSlideForEachAndStopAtTheEnds', async ({
+  mount,
+  page,
+}) => {
+  await stubs(page, longerDeckPage);
+  await mount(app, at('#1'));
+  await expect(title(page)).toBeFocused();
+  // All in one turn of the page, so no slide is drawn between two presses.
+  const press = (key: string, times: number) =>
+    title(page).evaluate(
+      (heading, [name, count]) => {
+        for (let n = 0; n < Number(count); n++)
+          heading.dispatchEvent(new KeyboardEvent('keydown', { key: String(name), bubbles: true }));
+      },
+      [key, times] as const,
+    );
+
+  await press('ArrowRight', 3);
+  await expect(title(page)).toHaveText('Slide 4 of 4');
+  await expect(location(page)).toHaveText(`${pagePath}#4`);
+
+  await press('ArrowLeft', 2);
+  await expect(title(page)).toHaveText('Slide 2 of 4');
+
+  await press('ArrowLeft', 3);
+  await expect(title(page)).toHaveText('Slide 1 of 4');
+  await press('ArrowRight', 1);
+  await expect(title(page)).toHaveText('Slide 2 of 4');
+});
+
 test('SlideDialog_WhenSwiped_ShouldStep', async ({ mount, page }) => {
   await stubs(page);
   await mount(app, at('#2'));

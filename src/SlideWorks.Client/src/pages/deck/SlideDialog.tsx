@@ -47,17 +47,26 @@ export function SlideDialog({
   // True when a press started outside the dialog with no menu open, so its click closes the dialog.
   const pressedOutside = useRef(false);
   const swipeFrom = useRef<{ x: number; y: number } | null>(null);
+  // The slide last asked for and not yet shown: a quick second step counts from it, not from the one still drawn.
+  const asked = useRef<number | null>(null);
 
   // After ModalDialog's showModal, which would leave focus on Present: the heading is what a screen reader reads out.
   useEffect(() => heading.current?.focus(), []);
   // A step can remove the control that had focus (the checks' "Show fewer", a switch): the heading takes it back.
   useEffect(() => {
     if (document.activeElement === document.body) heading.current?.focus();
+    if (asked.current === slide.number) asked.current = null;
   }, [slide.number]);
+  // A slide added or deleted meanwhile: what was asked for may be gone.
+  useEffect(() => {
+    asked.current = null;
+  }, [total]);
 
   const step = (by: number) => {
-    const number = slide.number + by;
-    if (view.slides.some((candidate) => candidate.number === number)) onStep(number);
+    const number = (asked.current ?? slide.number) + by;
+    if (!view.slides.some((candidate) => candidate.number === number)) return;
+    asked.current = number;
+    onStep(number);
   };
 
   function onKeyDown(event: KeyboardEvent) {
