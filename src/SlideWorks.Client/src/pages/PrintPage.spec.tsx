@@ -294,3 +294,23 @@ test('PrintPage sets data-error naming the image when an image fails to load', a
     'Rendering failed: image img_logo0001',
   );
 });
+
+test('PrintPage draws a quiz as a still, its start screen', async ({ mount, page }) => {
+  const quiz = {
+    ...sampleDeck.slides[0]!,
+    number: 1,
+    layout: 'quiz' as const,
+    steps: 5,
+    slots: {
+      title: 'On-call basics: what did you learn?',
+      questions: [{ question: 'Who do you page first?', options: ['Primary', 'Everyone'] }],
+    },
+  };
+  await stubPrint(page, { ...deckPrint, deck: { ...sampleDeck, slides: [quiz] } });
+
+  await mount(<AppRoutes />, { hooksConfig: { route: route(sampleDeck.id) } });
+
+  await expect(page.getByTestId('print-deck')).toHaveAttribute('data-ready', 'true');
+  await expect(page.getByTestId('quiz-question-count')).toHaveText('1 question');
+  await expect(page.getByTestId('quiz-podium-block')).toHaveCount(0);
+});

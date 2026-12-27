@@ -13,8 +13,10 @@ export type QuizLive = {
   clock?: RoundClock;
 };
 
-// Every stage gets the slide's slots and `live`, which is null without live data.
-type StageProps = { slots: QuizSlots; live: QuizLive | null };
+// Every stage gets the slide's slots and `live`, which is null without live data. `arriving` is true while the deck is
+// live and the quiz's own step isn't the one being drawn: `live` is null then too, and the stage must show nothing the
+// room may not see yet, such as a question's options before it opens.
+type StageProps = { slots: QuizSlots; live: QuizLive | null; arriving: boolean };
 
 export type StartStageProps = StageProps;
 
@@ -29,19 +31,18 @@ export type WinnersStageProps = StageProps & { revealed: number };
 
 const isText = (value: unknown) => typeof value === 'string';
 
+// A question of ours is true-false, whose answers are words of the app, or lists its options. A phone's slots blank
+// the questions it mustn't see to an empty text and `options: []`, which still counts.
+function isQuestion({ question, kind, options }: QuizQuestion): boolean {
+  if (!isText(question)) return false;
+  if (options === undefined) return kind === 'true-false';
+  return Array.isArray(options) && options.every(isText);
+}
+
 // The step a quiz slide draws for `step`, held within its steps, or null for slots that aren't a quiz's (a template's
-// own quiz layout): those have no stages, only a title.
+// own quiz layout): those have no stages, only a title. A quiz has a text title and questions of ours.
 export function quizStepAt(slots: QuizSlots, step: number): QuizStep | null {
   const steps = quizSteps(slots);
-  if (
-    steps.length === 0 ||
-    !slots.questions.every(
-      ({ question, options }) =>
-        isText(question) &&
-        (options === undefined || (Array.isArray(options) && options.every(isText))),
-    )
-  ) {
-    return null;
-  }
+  if (steps.length === 0 || !isText(slots.title) || !slots.questions.every(isQuestion)) return null;
   return steps[Math.min(Math.max(step, 0), steps.length - 1)] ?? null;
 }

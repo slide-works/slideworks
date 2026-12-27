@@ -5,6 +5,8 @@ import type { QuizSlots, SlideDeck } from '../../slides/slots';
 import { SLOTS } from '../../test-support/fixtures/layoutSlots/quiz';
 import { lookViewOf } from '../../test-support/fixtures/lookViewOf';
 import { stubApi } from '../../test-support/stubApi';
+import { QuestionStage } from './QuestionStage';
+import { StillQuizContext } from './StillQuizContext';
 
 test.use({ viewport: { width: 1920, height: 1080 } });
 
@@ -77,8 +79,66 @@ test('draws each step without live data', async ({ mount, page }) => {
 });
 
 test('draws a question light whatever surface the slide came with', async ({ mount, page }) => {
-  await mount(<SlideRenderer slide={quiz(SLOTS, 'light')} deck={deck} total={5} step={0} />);
+  const slideAt = (surface: 'light' | 'dark', step: number) => (
+    <SlideRenderer slide={quiz(SLOTS, surface)} deck={deck} total={5} step={step} />
+  );
+  const component = await mount(slideAt('dark', 1));
+  await expect(page.getByTestId('quiz-question')).toBeVisible();
+  await expect(frame(page)).toHaveAttribute('data-surface', 'light');
+  // And the other way round: a start screen is dark though the slide came light.
+  await component.update(slideAt('light', 0));
+  await expect(page.getByTestId('quiz-question-count')).toBeVisible();
   await expect(frame(page)).toHaveAttribute('data-surface', 'dark');
+});
+
+test('draws an arriving question without its options', async ({ mount, page }) => {
+  const stage = (arriving: boolean) => (
+    <QuestionStage
+      slots={SLOTS}
+      number={1}
+      question={SLOTS.questions[0]!}
+      live={null}
+      arriving={arriving}
+    />
+  );
+  const component = await mount(stage(false));
+  await expect(page.getByTestId('quiz-tile')).toHaveCount(3);
+  await component.update(stage(true));
+  await expect(page.getByTestId('quiz-question')).toHaveText('Who do you page first?');
+  await expect(page.getByTestId('quiz-kicker')).toHaveText('Quiz · Pick one');
+  await expect(page.getByTestId('quiz-tile')).toHaveCount(0);
+});
+
+test('draws what a page provides in place of a still start screen, light', async ({
+  mount,
+  page,
+}) => {
+  const provided = (still: boolean) => (
+    <StillQuizContext value={<p data-testid="made-up">A made-up board</p>}>
+      {slideOf(SLOTS, 0, still)}
+    </StillQuizContext>
+  );
+  const component = await mount(provided(true));
+  await expect(page.getByTestId('made-up')).toHaveText('A made-up board');
+  await expect(page.getByTestId('quiz-question-count')).toHaveCount(0);
+  await expect(frame(page)).toHaveAttribute('data-surface', 'light');
+  // Not a still: the start screen, dark, whatever is provided.
+  await component.update(provided(false));
+  await expect(page.getByTestId('quiz-question-count')).toBeVisible();
+  await expect(page.getByTestId('made-up')).toHaveCount(0);
+  await expect(frame(page)).toHaveAttribute('data-surface', 'dark');
+});
+
+test('draws the slots a phone gets, with the other questions blanked', async ({ mount, page }) => {
+  const blanked = {
+    title: 'On-call basics',
+    questions: [
+      { question: '', kind: 'pick', options: [] },
+      { question: 'An incident ends when the alert stops.', kind: 'true-false' },
+    ],
+  };
+  await mount(slideOf(blanked, 2));
+  await expect(page.getByTestId('quiz-tile')).toHaveText(['ATrue', 'BFalse']);
 });
 
 test('draws one question and no leaderboard', async ({ mount, page }) => {
@@ -113,6 +173,8 @@ test('survives slots of another layout', async ({ mount, page }) => {
     { title: 'Old quiz', questions: [{ prompt: 'one' }] },
     { title: 'Old quiz', questions: [{ question: 'one', options: [{ text: 'a' }] }] },
     { title: 'Old quiz', questions: 'one' },
+    { title: 'Old quiz', questions: [{ question: 'one' }] },
+    { title: 'Old quiz', questions: [{ question: 'one', answer: 'two' }] },
   ];
   const layout = page.getByTestId('layout-quiz');
   const headline = page.getByTestId('quiz-headline');
@@ -122,8 +184,18 @@ test('survives slots of another layout', async ({ mount, page }) => {
     await expect(headline).toHaveText('Old quiz');
     await expect(layout.locator('.sw-body')).toHaveCount(0);
   }
-  // No title either: an empty slide, still in its frame.
-  await component.update(slideOf({ headline: 'Another layout' }, 1));
-  await expect(layout).toHaveCount(1);
-  await expect(headline).toHaveCount(0);
+  // No text title: an empty slide, still in its frame.
+  const untitled: unknown[] = [
+    { headline: 'Another layout' },
+    { headline: 'Another layout', questions: [{ question: 'one' }] },
+    { headline: 'Another layout', questions: [{ question: 'one', options: ['a', 'b'] }] },
+    { title: { text: 'x' }, questions: [{ question: 'one' }] },
+    { title: { text: 'x' }, questions: [{ question: 'one', options: ['a', 'b'] }] },
+  ];
+  for (const slots of untitled) {
+    await component.update(slideOf(slots, 0));
+    await expect(layout).toHaveCount(1);
+    await expect(headline).toHaveCount(0);
+    await expect(page.getByTestId('quiz-question-count')).toHaveCount(0);
+  }
 });

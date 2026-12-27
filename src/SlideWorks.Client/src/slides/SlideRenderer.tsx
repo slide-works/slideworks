@@ -1,5 +1,6 @@
-import type { ComponentType } from 'react';
+import { useContext, type ComponentType } from 'react';
 import { quizStepAt } from '../quiz/slides/stage';
+import { StillQuizContext } from '../quiz/slides/StillQuizContext';
 import { lookStyle } from '../look/lookStyle';
 import { CustomLayout, UnknownLayout } from './custom/CustomLayout';
 import { LAYOUTS } from './layouts';
@@ -60,10 +61,13 @@ export function SlideRenderer({ slide, deck, total, step, still = false }: Slide
   // surface the slide came with. Slots that aren't a quiz's keep the slide's.
   const shown = still && slide.layout === 'quiz' ? 0 : step;
   const stage = slide.layout === 'quiz' ? quizStepAt(slide.slots, shown)?.stage : undefined;
+  // What the page draws in place of a still quiz's start screen; the layout reads it, and gets null anywhere else.
+  const provided = useContext(StillQuizContext);
+  const inPlace = still && stage === 'start' ? provided : null;
   const surface =
     stage === undefined
       ? (slide.surface ?? (own === 'either' ? 'light' : own))
-      : stage === 'start' || stage === 'winners'
+      : inPlace === null && (stage === 'start' || stage === 'winners')
         ? 'dark'
         : 'light';
   return (
@@ -92,18 +96,20 @@ export function SlideRenderer({ slide, deck, total, step, still = false }: Slide
       >
         <SlidePartContext value={slide.part}>
           <SlideNumberContext value={slide.number}>
-            {Layout !== undefined ? (
-              <Layout slots={slide.slots} step={shown} deck={deck} />
-            ) : custom !== undefined ? (
-              <CustomLayout
-                layout={custom}
-                slots={slide.slots as unknown as { [name: string]: unknown }}
-                step={step}
-                steps={slide.steps ?? 0}
-              />
-            ) : (
-              <UnknownLayout />
-            )}
+            <StillQuizContext value={inPlace}>
+              {Layout !== undefined ? (
+                <Layout slots={slide.slots} step={shown} deck={deck} />
+              ) : custom !== undefined ? (
+                <CustomLayout
+                  layout={custom}
+                  slots={slide.slots as unknown as { [name: string]: unknown }}
+                  step={step}
+                  steps={slide.steps ?? 0}
+                />
+              ) : (
+                <UnknownLayout />
+              )}
+            </StillQuizContext>
           </SlideNumberContext>
         </SlidePartContext>
       </SlideFrame>
