@@ -11,8 +11,8 @@
   margin: 0;
   overflow-wrap: anywhere;
   color: var(--sw-ink);
-  /* The size is set by the three-line fit in StatementLayout.tsx, from 210 px to 110 px. */
-  font: 800 210px/1 var(--sw-font-head);
+  /* The size is set by the three-line fit in StatementLayout.tsx, from 160 px to 110 px. */
+  font: 800 160px/1 var(--sw-font-head);
   letter-spacing: -0.035em;
 }
 

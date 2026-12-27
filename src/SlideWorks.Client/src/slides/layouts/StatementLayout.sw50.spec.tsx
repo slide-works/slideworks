@@ -130,18 +130,18 @@ test('emphasis names the sub', async ({ mount, page }) => {
   await expect(page.getByTestId('statement-sub').getByTestId('emphasis')).toHaveText('learn');
 });
 
-test('font size stays between 110 and 210 px', async ({ mount, page }) => {
+test('font size stays between 110 and 160 px', async ({ mount, page }) => {
   await stubApi(page, {});
   const component = await mount(render(statement({ statement: 'Short' })));
   await page.evaluate(() => document.fonts.ready);
   const size = () =>
     page.getByTestId('statement-text').evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
-  expect(await size()).toBe(210);
+  expect(await size()).toBe(160);
   await component.update(render(statement(fitFixture('statementMaxWide').slots as StatementSlots)));
   await page.evaluate(() => document.fonts.ready);
   const shrunk = await size();
   expect(shrunk).toBeGreaterThanOrEqual(110);
-  expect(shrunk).toBeLessThanOrEqual(210);
+  expect(shrunk).toBeLessThanOrEqual(160);
 });
 
 async function drawn(page: Page) {

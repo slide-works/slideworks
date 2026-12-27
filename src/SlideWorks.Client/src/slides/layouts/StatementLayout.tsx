@@ -7,7 +7,7 @@ import type { LayoutProps } from '../slots';
 import { useFitText, type FitBudget } from '../useFitText';
 import styles from './StatementLayout.module.css';
 
-// The sentence is set at 210 px in at most three shown lines, the validator's
+// The sentence is set at 160 px in at most three shown lines, the validator's
 // limit, and shrinks to keep them, never below 110 px. It also keeps to the
 // height left under the kicker and over the sub line.
 const CONTENT_HEIGHT = 846;
@@ -17,13 +17,16 @@ function sentenceHeight(heading: HTMLElement): number {
   const parent = heading.parentElement;
   const kicker = parent?.querySelector<HTMLElement>('[data-testid="statement-kicker"]');
   const sub = parent?.querySelector<HTMLElement>('[data-testid="statement-sub"]');
-  const above = kicker === null || kicker === undefined ? 0 : kicker.offsetHeight + 22;
+  const above =
+    kicker === null || kicker === undefined
+      ? 0
+      : kicker.offsetHeight + parseFloat(getComputedStyle(kicker).marginBottom);
   const below = sub === null || sub === undefined ? 0 : SUB_GAP + sub.offsetHeight;
   return CONTENT_HEIGHT - above - below;
 }
 
 const STATEMENT_FIT: FitBudget = {
-  start: 210,
+  start: 160,
   floor: 110,
   lines: 3,
   lineHeight: 1,

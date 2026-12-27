@@ -53,7 +53,7 @@ test('the body starts at y = 376 under a kicker and a two-line headline', async 
   const headline = await top(page, 'rules-headline');
   const body = await top(page, 'body');
   expect(kicker.top).toBe(150);
-  expect(kicker.height).toBe(20);
+  expect(kicker.height).toBe(32);
   expect(headline.top).toBe(192);
   // Two 64 px lines at a 1.08 line height: 138.24 px.
   expect(headline.height).toBeCloseTo(2 * 64 * 1.08, 0);
@@ -125,7 +125,7 @@ for (const [kind, text] of [
   });
 }
 
-test('a 60-character kicker of wide capitals draws on one row inside x 1800', async ({
+test('a 60-character kicker of wide capitals shrinks to one row inside x 1800', async ({
   mount,
   page,
 }) => {
@@ -134,7 +134,13 @@ test('a 60-character kicker of wide capitals draws on one row inside x 1800', as
 
   const frame = (await page.getByTestId('slide-frame').boundingBox())!;
   const kicker = (await page.getByTestId('rules-kicker').boundingBox())!;
-  expect(kicker.height).toBe(20);
+  const size = await page
+    .getByTestId('rules-kicker')
+    .evaluate((element) => parseFloat(getComputedStyle(element).fontSize));
+  expect(size).toBeGreaterThanOrEqual(20);
+  expect(size).toBeLessThan(32);
+  expect(kicker.height).toBe(size);
+  expect((await top(page, 'rules-headline')).top).toBe(192);
   expect(kicker.x + kicker.width - frame.x).toBeLessThanOrEqual(1800);
   // The box is the block, not the text: the drawn text must not spill out of it either.
   const drawn = await page.getByTestId('rules-kicker').evaluate((element) => {

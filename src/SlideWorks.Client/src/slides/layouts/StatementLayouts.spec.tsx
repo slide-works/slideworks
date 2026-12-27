@@ -173,12 +173,12 @@ test('quote and attribution', async ({ mount, page }) => {
   );
   await expect(page.getByTestId('quote-attribution')).toHaveText('Team lead, payments squad');
   await expect(page.getByTestId('slide-footer')).toBeVisible();
-  // The quote opens with the shared Kicker block: 20 px/1 at the content top.
+  // The quote opens with the shared Kicker block: 32 px/1 at the content top.
   const frame = (await page.getByTestId('slide-frame').boundingBox())!;
   const kicker = (await page.getByTestId('quote-kicker').boundingBox())!;
   expect(kicker.y - frame.y).toBe(150);
-  expect(kicker.height).toBe(20);
-  expect(await fontSize(page, 'quote-kicker')).toBe(20);
+  expect(kicker.height).toBe(32);
+  expect(await fontSize(page, 'quote-kicker')).toBe(32);
 });
 
 test('big number value caption source', async ({ mount, page }) => {
