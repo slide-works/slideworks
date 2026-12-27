@@ -95,7 +95,8 @@ export function QaPanelTabs({ tabs, selected, onSelect, sort, onSort, tabId, pan
         data-testid={IDS.tabs}
         role="tablist"
         aria-label="Questions by state"
-        className="flex flex-wrap items-center gap-1 pointer-coarse:gap-2"
+        // On touch the tabs take their places in the outer row, so the sort button shares their last line.
+        className="flex flex-wrap items-center gap-1 pointer-coarse:contents"
         onKeyDown={onTabKey}
       >
         {tabs.map(({ tab, count }) => {

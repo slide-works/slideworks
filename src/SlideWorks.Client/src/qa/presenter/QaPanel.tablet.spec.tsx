@@ -54,3 +54,18 @@ test('QuestionsPanel_WhenPanelIs276PxWide_ShouldKeepEveryControlInside', async (
   await expectFingerControls(shown);
   await expectAllInside(shown);
 });
+
+test('QuestionsPanel_WhenPanelIs276PxWide_ShouldHaveTabsAndSortOnTwoLines', async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize({ width: 600, height: 481 });
+  await mount(panel(276));
+  await fontsLoaded(page);
+
+  const lines = new Set<number>();
+  for (const id of [IDS.tabOpen, IDS.tabReview, IDS.tabAnswered, IDS.tabHidden, IDS.sort])
+    lines.add(Math.round((await page.getByTestId(id).boundingBox())!.y));
+  expect(lines.size).toBe(2);
+  await expect(page.getByRole('tablist').getByRole('tab')).toHaveCount(4);
+});
