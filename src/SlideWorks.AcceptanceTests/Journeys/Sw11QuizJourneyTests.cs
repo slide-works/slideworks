@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using SlideWorks.AcceptanceTests.Journeys.Support;
 using SlideWorks.AcceptanceTests.Pages;
@@ -36,7 +37,8 @@ public class Sw11QuizJourneyTests : AcceptanceTest
     [Test]
     public async Task Speed_WhenThreeGuestsPlay_ShouldRevealTheFastest()
     {
-        var talk = await PresentQuizAsync(Page, Context, "speed", "onArrival");
+        // Twenty seconds, for a new phone to load and three guests to answer in turn.
+        var talk = await PresentQuizAsync(Page, Context, "speed", "onArrival", 20);
         await using var noorContext = await OpenPhoneContextAsync(Browser);
         var noor = await JoinAsync(noorContext, talk);
         await using var ployContext = await OpenPhoneContextAsync(Browser);
@@ -52,21 +54,19 @@ public class Sw11QuizJourneyTests : AcceptanceTest
         await NameAsync(ploy, "Ploy");
         await Expect(screen.WallNames).ToHaveCountAsync(2, PushedCount);
 
-        // Getting ready: no answer anywhere yet.
-        await talk.Presenter.PressAsync("ArrowRight");
-        await Expect(screen.GetReady).ToBeVisibleAsync(Pushed);
-        await Expect(screen.Tiles).ToHaveCountAsync(0);
-        await Expect(ploy.Question.Answer(0)).ToHaveCountAsync(0);
-
         // The clock starts by itself. Each answer is in before the next guest taps.
+        await talk.Presenter.PressAsync("ArrowRight");
         await AnswerAsync(ploy, 0);
         await Expect(screen.Tiles).ToHaveCountAsync(3, PushedCount);
-        await AnswerAsync(noor, 0);
+        var sent = await noor.Page.RunAndWaitForRequestAsync(
+            () => AnswerAsync(noor, 0),
+            request => request.Method == "PUT" && request.Url.EndsWith("/poll/answer", StringComparison.Ordinal));
 
         // A second tap, on another answer, changes nothing.
         await noor.Question.Answer(1).DispatchEventAsync("click");
         await Expect(noor.Question.Answer(0)).ToHaveAttributeAsync("aria-pressed", "true");
         await Expect(noor.Question.Answer(1)).ToHaveAttributeAsync("aria-pressed", "false");
+        await AssertTheFirstPickStandsAsync(noor, sent);
         await Expect(panel.Answered).ToHaveTextAsync("2 answers", PushedText);
         await ExpectAnswerHiddenAsync(screen, noor, ploy);
 
@@ -79,6 +79,7 @@ public class Sw11QuizJourneyTests : AcceptanceTest
         await PressAsync(panel.Answer, screen.TileCorrect(0));
         await Expect(screen.TileCount(0)).ToContainTextAsync("2");
         await Expect(screen.TileCount(1)).ToContainTextAsync("0");
+        await Expect(screen.GotRight).ToBeVisibleAsync();
         await Expect(ploy.Question.Verdict).ToContainTextAsync("You’re 1st of 2.", PushedPart);
         await Expect(noor.Question.Verdict).ToContainTextAsync("You’re 2nd of 2.", PushedPart);
         await Expect(noor.Question.Correct).ToBeVisibleAsync();
@@ -87,6 +88,7 @@ public class Sw11QuizJourneyTests : AcceptanceTest
         await Expect(places.BoardNames).ToHaveTextAsync(["Ploy", "Noor"], PushedText);
         await Expect(ploy.Place.Place).ToHaveTextAsync("1st", PushedText);
         await Expect(noor.Place.Place).ToHaveTextAsync("2nd", PushedText);
+        await ExpectNoNameOnCardAsync(ploy, "Noor");
 
         // The third guest arrives as question 2 gets ready, is given a name and answers last.
         await talk.Presenter.PressAsync("ArrowRight");
@@ -112,6 +114,7 @@ public class Sw11QuizJourneyTests : AcceptanceTest
         await Expect(ploy.Place.LookUp).ToBeVisibleAsync(Pushed);
         await Expect(ploy.Place.Place).ToHaveCountAsync(0);
         await Expect(places.PodiumNames).ToHaveCountAsync(0);
+        await ExpectNoNameOnCardAsync(ploy, "Noor");
         foreach (var name in new[] { "Ploy", "Noor", thirdName })
         {
             await Expect(screen.Root).Not.ToContainTextAsync(name);
@@ -121,10 +124,12 @@ public class Sw11QuizJourneyTests : AcceptanceTest
         await Expect(places.PodiumNames).ToHaveTextAsync([thirdName], PushedText);
         await Expect(screen.Root).Not.ToContainTextAsync("Ploy");
         await Expect(screen.Root).Not.ToContainTextAsync("Noor");
+        await ExpectNoNameOnCardAsync(ploy, "Noor");
         await talk.Presenter.PressAsync("ArrowRight");
         await Expect(places.PodiumNames).ToHaveTextAsync(["Noor", thirdName], PushedText);
         await Expect(screen.Root).Not.ToContainTextAsync("Ploy");
         await Expect(ploy.Place.Place).ToHaveCountAsync(0);
+        await ExpectNoNameOnCardAsync(ploy, "Noor");
         await talk.Presenter.PressAsync("ArrowRight");
 
         // The blocks stand second, first, third.
@@ -174,8 +179,10 @@ public class Sw11QuizJourneyTests : AcceptanceTest
         await Expect(strip.State).ToHaveTextAsync("Waiting", PushedText);
         await Expect(ploy.Question.WillStart).ToBeVisibleAsync(Pushed);
         await Expect(screen.Tiles).ToHaveCountAsync(0);
-        await PressAsync(strip.Start, strip.Start.Filter(new() { HasText = "Start the clock now" }));
+        await Expect(ploy.Question.Answer(0)).ToHaveCountAsync(0);
+        await StartAsync(strip);
         await AnswerAsync(ploy, 0);
+        await Expect(screen.Tiles).ToHaveCountAsync(3, PushedCount);
         await Expect(noor.Clock.Seconds).ToHaveTextAsync(LateInTheRound, new() { Timeout = CLOSE_TIMEOUT });
         await AnswerAsync(noor, 0);
         await Expect(strip.Answered).ToHaveTextAsync("2 of 2 answered", PushedText);
@@ -194,7 +201,7 @@ public class Sw11QuizJourneyTests : AcceptanceTest
         // Question 2: Noor is first by a moment, which is far less than Ploy's lead on question 1.
         await remote.Next.ClickAsync();
         await Expect(strip.State).ToHaveTextAsync("Waiting", PushedText);
-        await PressAsync(strip.Start, strip.Start.Filter(new() { HasText = "Start the clock now" }));
+        await StartAsync(strip);
         await AnswerAsync(noor, 0);
         await AnswerAsync(ploy, 0);
         await ClosedByTheClockAsync(strip.State, noor, ploy);
@@ -242,11 +249,10 @@ public class Sw11QuizJourneyTests : AcceptanceTest
         await JumpAsync(talk, AFTER);
         await Expect(panel.Root).ToHaveCountAsync(0);
         await JumpAsync(talk, QUIZ);
-        await Expect(panel.State).ToHaveTextAsync("Closed", PushedText);
+        await ShowAnswerAtOnceAsync(panel, screen);
+        await Expect(panel.State).ToHaveTextAsync("Answer shown", PushedText);
         await Expect(panel.Question).ToHaveTextAsync(FIRST_QUESTION);
         await Expect(panel.Answered).ToHaveTextAsync("1 answer");
-        await Expect(screen.Status).ToHaveTextAsync("Closed", PushedText);
-        await PressAsync(panel.Answer, screen.TileCorrect(0));
         await Expect(ploy.Question.Verdict).ToContainTextAsync("You got it.", PushedPart);
 
         await talk.Presenter.PressAsync("ArrowRight");
@@ -267,12 +273,13 @@ public class Sw11QuizJourneyTests : AcceptanceTest
         await JumpAsync(talk, AFTER);
         await Expect(ploy.Card.Root).ToHaveCountAsync(0, PushedCount);
         await MoveAsync(talk, "ArrowLeft", QUIZ);
-        await Expect(panel.State).ToHaveTextAsync("Closed", PushedText);
+        // Sooner than the ten seconds would have closed it.
+        await Expect(panel.State).ToHaveTextAsync("Closed", new() { Timeout = 5_000 });
         await Expect(panel.Question).ToHaveTextAsync(SECOND_QUESTION);
         await Expect(panel.Answered).ToHaveTextAsync("1 answer");
         await Expect(ploy.Question.Closed).ToBeVisibleAsync(Pushed);
         await Expect(ploy.Clock.Root).ToHaveCountAsync(0);
-        await PressAsync(panel.Answer, screen.TileCorrect(0));
+        await ShowAnswerAtOnceAsync(panel, screen);
         await Expect(ploy.Question.Verdict).ToContainTextAsync("You got it.", PushedPart);
 
         await talk.Presenter.PressAsync("ArrowRight");
@@ -283,7 +290,7 @@ public class Sw11QuizJourneyTests : AcceptanceTest
         await Expect(panel.Next).ToHaveTextAsync("Reveal the winner", PushedText);
         await JumpAsync(talk, AFTER);
         await Expect(panel.Root).ToHaveCountAsync(0);
-        await MoveAsync(talk, "ArrowLeft", QUIZ);
+        await JumpAsync(talk, QUIZ);
         await Expect(panel.Next).ToHaveTextAsync("Reveal the winner", PushedText);
         await Expect(places.PodiumBlocks).ToHaveCountAsync(3, PushedCount);
         await Expect(places.PodiumNames).ToHaveCountAsync(0);
@@ -297,7 +304,8 @@ public class Sw11QuizJourneyTests : AcceptanceTest
 
     // Sam's deck over MCP: a join slide, a quiz of two questions with a leaderboard between them and a quote. Then Sam
     // goes live and the audience window opens. The presenter is on slide 1 when this returns.
-    public static async Task<Talk> PresentQuizAsync(IPage page, IBrowserContext context, string scoring, string opens)
+    public static async Task<Talk> PresentQuizAsync(
+        IPage page, IBrowserContext context, string scoring, string opens, int limit = 10)
     {
         var quiz = new Dictionary<string, object?>
         {
@@ -311,7 +319,7 @@ public class Sw11QuizJourneyTests : AcceptanceTest
                     new { question = SECOND_QUESTION, kind = "true-false" },
                 },
             },
-            ["quiz"] = new { scoring, limit = 10, opens, correct = new[] { 1, 1 } },
+            ["quiz"] = new { scoring, limit, opens, correct = new[] { 1, 1 } },
         };
         Dictionary<string, object?>[] slides =
         [
@@ -395,30 +403,52 @@ public class Sw11QuizJourneyTests : AcceptanceTest
         }
     }
 
-    // A presenter button that the quiz has just put there takes no press for a moment, and nothing on screen says when
-    // that is over. So it is pressed again until the screen shows that the press took. `button` must be one that goes
-    // once it has worked, so that it can't act twice.
+    // One press. While the quiz's buttons take none they say so (aria-disabled), and the click waits for that to go.
     public static async Task PressAsync(ILocator button, ILocator done)
     {
-        await Assertions.Expect(button).ToBeVisibleAsync(Pushed);
-        var took = Stopwatch.StartNew();
-        while (true)
-        {
-            try
-            {
-                if (await button.IsVisibleAsync())
-                {
-                    await button.ClickAsync(new() { Timeout = 2_000 });
-                }
+        await button.ClickAsync(new() { Timeout = PUSH_TIMEOUT });
+        await Assertions.Expect(done).ToBeVisibleAsync(Pushed);
+    }
 
-                await Assertions.Expect(done).ToBeVisibleAsync(new() { Timeout = 2_000 });
-                return;
-            }
-            catch (Exception e) when (e is PlaywrightException or TimeoutException && took.ElapsedMilliseconds < PUSH_TIMEOUT)
-            {
-                // Not taken yet: press again.
-            }
-        }
+    // Start the question. The three seconds of getting ready may pass unseen, so it waits only for Waiting to end.
+    private static async Task StartAsync(QuizStrip strip)
+    {
+        await strip.Start.ClickAsync(new() { Timeout = PUSH_TIMEOUT });
+        await Assertions.Expect(strip.State).Not.ToHaveTextAsync("Waiting", new() { Timeout = PUSH_TIMEOUT });
+    }
+
+    // Show the answer, with the right tile up within eight seconds of asking. A closed question that ran again on coming
+    // back would offer no such button until its ten seconds were up.
+    private static async Task ShowAnswerAtOnceAsync(QuizPanel panel, QuizSlide screen)
+    {
+        const float SOON = 8_000;
+        var asked = Stopwatch.StartNew();
+        await panel.Answer.ClickAsync(new() { Timeout = SOON });
+        await Assertions.Expect(screen.TileCorrect(0))
+            .ToBeVisibleAsync(new() { Timeout = Math.Max(1, SOON - (float)asked.Elapsed.TotalMilliseconds) });
+    }
+
+    // Sends the phone's own answer again with another pick, as a second tab would. The first one is what comes back.
+    private static async Task AssertTheFirstPickStandsAsync(Phone phone, IRequest sent)
+    {
+        var first = JsonDocument.Parse(sent.PostData.ShouldNotBeNull()).RootElement;
+        var round = first.GetProperty("round").GetString();
+        var pick = first.GetProperty("picks")[0].GetInt32();
+        var again = await phone.Page.APIRequest.PutAsync(sent.Url, new APIRequestContextOptions
+        {
+            DataObject = new { round, picks = new[] { pick + 1 }, revision = 0 },
+            Headers = new Dictionary<string, string> { ["Origin"] = new Uri(sent.Url).GetLeftPart(UriPartial.Authority) },
+        });
+        var body = await again.TextAsync();
+        again.Status.ShouldBe(200, body);
+        var picks = JsonDocument.Parse(body).RootElement.GetProperty("picks").EnumerateArray().Select(pick => pick.GetInt32()).ToList();
+        picks.ShouldBe([pick], body);
+    }
+
+    private static async Task ExpectNoNameOnCardAsync(Phone phone, string name)
+    {
+        await Assertions.Expect(phone.Card.Root).ToBeVisibleAsync(Pushed);
+        await Assertions.Expect(phone.Card.Root).Not.ToContainTextAsync(name);
     }
 
     // A key to another slide: the presenter and audience windows both show it when this returns.

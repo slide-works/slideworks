@@ -13,7 +13,8 @@ public class Sw11QuizAfterJourneyTests : AcceptanceTest
     [Test]
     public async Task Results_WhenTheTalkEnds_ShouldSayWhoPickedWhat()
     {
-        var talk = await Quiz.PresentQuizAsync(Page, Context, "speed", "onArrival");
+        // Twenty seconds: Noor's answer with at most six left is worth 300, and Ploy's is worth more for fourteen seconds.
+        var talk = await Quiz.PresentQuizAsync(Page, Context, "speed", "onArrival", 20);
         await using var ployContext = await Quiz.OpenPhoneContextAsync(Browser);
         var ploy = await Quiz.JoinAsync(ployContext, talk);
         await using var noorContext = await Quiz.OpenPhoneContextAsync(Browser);
