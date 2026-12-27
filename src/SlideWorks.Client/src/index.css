@@ -81,6 +81,23 @@
   @apply bg-panel border border-edge rounded-panel;
 }
 
+/* A text link or a small button that a finger can hit: on a touch screen a box of at least 44 by 44 px with its content
+   centred; with a mouse nothing. */
+@utility tap {
+  @media (pointer: coarse) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.75rem;
+    min-width: 2.75rem;
+  }
+}
+
+/* The last block of a dialog that scrolls, with its buttons: it stays at the dialog's foot. */
+@utility dialog-foot {
+  @apply sticky bottom-0 border-t border-edge bg-panel px-5 py-3;
+}
+
 /* A button that can't be used: `disabled` or aria-disabled="true" (kept focusable). The classes also keep their
    resting look on hover. */
 @utility btn-off {
@@ -141,6 +158,23 @@
            focus-visible:outline-accent;
     @apply btn-off disabled:hover:border-edge-strong disabled:hover:text-ink-muted
            aria-disabled:hover:border-edge-strong aria-disabled:hover:text-ink-muted;
+  }
+
+  /* A finger needs 44 px, and iPhone zooms into a field whose text is under 16 px. With a mouse nothing changes. */
+  @media (pointer: coarse) {
+    .btn-primary,
+    .btn-danger,
+    .btn-ghost {
+      min-height: 2.75rem;
+    }
+
+    /* The bigger text makes an input's own width about 260 px. No minimum and a percentage limit take it out of what a
+       grid or row must be at least as wide as, so it does not push a 320 px dialog sideways. */
+    .field {
+      min-width: 0;
+      max-width: 100%;
+      font-size: max(16px, var(--text-meta));
+    }
   }
 }
 

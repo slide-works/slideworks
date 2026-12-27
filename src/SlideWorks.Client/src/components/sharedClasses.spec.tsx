@@ -1,4 +1,20 @@
 import { expect, test } from '@playwright/experimental-ct-react';
+import type { LooksView } from '../api/types';
+import { NewDeckDialog } from '../look/NewDeckDialog';
+import {
+  PALETTES,
+  TEMPLATES,
+  looksPaletteOf,
+  looksTemplateOf,
+} from '../test-support/fixtures/lookViewOf';
+import {
+  PHONE,
+  SIDEWAYS,
+  SMALL_PHONE,
+  expectDialogFits,
+  expectTouchSize,
+} from '../test-support/phone';
+import { stubApi } from '../test-support/stubApi';
 
 test('a field turned off for a moment keeps its colour, one that starts off is grey', async ({
   mount,
@@ -113,4 +129,124 @@ test('each pill tone has its own soft fill', async ({ mount, page }) => {
   ]) {
     await expect(page.getByText(text, { exact: true })).toHaveCSS('background-color', fill);
   }
+});
+
+const sizes = (
+  <div className="grid justify-items-start gap-3 bg-panel p-4">
+    <button type="button" className="btn-primary">
+      Save
+    </button>
+    <button type="button" className="btn-danger">
+      Delete
+    </button>
+    <button type="button" className="btn-ghost">
+      Cancel
+    </button>
+    <input className="field" aria-label="Name" />
+    <select className="field" aria-label="Kind">
+      <option>Talk</option>
+    </select>
+    <textarea className="field" aria-label="Notes" />
+    <p className="text-meta">
+      <a className="tap" href="#back">
+        Up
+      </a>
+    </p>
+  </div>
+);
+const BUTTONS = ['Save', 'Delete', 'Cancel'];
+const FIELDS = ['Name', 'Kind', 'Notes'];
+
+test('SharedButtons_WithAMouse_ShouldKeepTheirSize', async ({ mount, page }) => {
+  await mount(sizes);
+  for (const name of BUTTONS) {
+    const box = await page.getByRole('button', { name }).boundingBox();
+    expect(box!.height).toBeLessThan(36);
+  }
+  for (const name of FIELDS) {
+    await expect(page.getByLabel(name)).toHaveCSS('font-size', '13px');
+  }
+  await expect(page.getByRole('link', { name: 'Up' })).toHaveCSS('display', 'inline');
+});
+
+test.describe('on a touch screen', () => {
+  test.use(PHONE);
+
+  test('SharedButtons_OnATouchScreen_ShouldBeAtLeast44PxHigh', async ({ mount, page }) => {
+    await mount(sizes);
+    for (const name of BUTTONS) await expectTouchSize(page.getByRole('button', { name }));
+  });
+
+  test('Field_OnATouchScreen_ShouldBe16Px', async ({ mount, page }) => {
+    await mount(sizes);
+    for (const name of FIELDS) {
+      await expect(page.getByLabel(name)).toHaveCSS('font-size', '16px');
+    }
+  });
+
+  test('TapUtility_OnATouchScreen_ShouldGiveATextLinkA44PxBox', async ({ mount, page }) => {
+    await mount(sizes);
+    const link = page.getByRole('link', { name: 'Up' });
+    await expectTouchSize(link);
+    await expect(link).toHaveCSS('align-items', 'center');
+    await expect(link).toHaveCSS('justify-content', 'center');
+  });
+
+  test('DialogFoot_WhenTheDialogScrolls_ShouldStayInView', async ({ mount, page }) => {
+    const looks: LooksView = {
+      templates: TEMPLATES.map(looksTemplateOf),
+      palettes: PALETTES.map(looksPaletteOf),
+    };
+    await page.setViewportSize(SMALL_PHONE.viewport);
+    await stubApi(page, { '/api/looks': { json: looks } });
+    await mount(<NewDeckDialog open onClose={() => {}} onCreated={() => {}} />);
+    const dialog = page.getByTestId('new-deck-dialog');
+    const create = page.getByTestId('new-deck-create');
+    await expect(page.getByTestId('new-deck-palette')).toBeVisible();
+
+    for (const { viewport } of [SMALL_PHONE, SIDEWAYS]) {
+      await page.setViewportSize(viewport);
+      await expectDialogFits(dialog, create);
+      // It does scroll at this size, and the foot holds from the top to the end.
+      const scrolled = await dialog.evaluate((root) => {
+        const box = [root, ...root.querySelectorAll('*')].find(
+          (el) =>
+            el.scrollHeight > el.clientHeight && /auto|scroll/.test(getComputedStyle(el).overflowY),
+        )!;
+        box.scrollTop = box.scrollHeight;
+        return box.scrollTop;
+      });
+      expect(scrolled).toBeGreaterThan(0);
+      await expect(create).toBeInViewport({ ratio: 1 });
+      await dialog.evaluate((root) => {
+        for (const el of [root, ...root.querySelectorAll('*')]) el.scrollTop = 0;
+      });
+    }
+  });
+
+  // Hidden text in a list that does not hold it (relative) stretches the dialog instead.
+  test('DialogHelper_WhenAListScrollsIntoBlankSpace_ShouldFail', async ({ mount, page }) => {
+    await mount(
+      <div role="dialog" aria-label="Changes" className="relative h-80 overflow-y-auto">
+        <button type="button" className="btn-ghost">
+          Close
+        </button>
+        <ul className="h-40 overflow-y-auto">
+          {Array.from({ length: 40 }, (_, row) => (
+            <li key={row} className="h-10">
+              Change {row}
+              <span className="sr-only">by you</span>
+            </li>
+          ))}
+        </ul>
+      </div>,
+    );
+    const dialog = page.getByRole('dialog');
+    const close = page.getByRole('button', { name: 'Close' });
+
+    await expect(expectDialogFits(dialog, close)).rejects.toThrow('blank space');
+
+    await page.locator('ul').evaluate((list) => (list.style.position = 'relative'));
+    await expectDialogFits(dialog, close);
+  });
 });

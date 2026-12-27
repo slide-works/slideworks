@@ -268,7 +268,7 @@ function OpenDialog({ onClose, onCreated, initialTemplate }: Omit<NewDeckDialogP
           )}
         </div>
 
-        <footer className="sticky bottom-0 flex flex-wrap items-center gap-2 border-t border-edge bg-panel px-5 py-3">
+        <footer className="dialog-foot flex flex-wrap items-center gap-2">
           {error ? (
             <p
               id="new-deck-error"
