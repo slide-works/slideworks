@@ -561,7 +561,8 @@ for (const lang of ['de', 'th'] as const) {
         mount,
         page,
       }) => {
-        await page.setViewportSize({ width: 4 * width + 60, height: 900 });
+        // Tall enough for the whole sheet, so no foot sticks to the window's edge.
+        await page.setViewportSize({ width: 4 * width + 60, height: 2200 });
         const component = await mount(<QuizQuestionSheet cards={sheet(scoring)} width={width} />, {
           hooksConfig: { lang },
         });
