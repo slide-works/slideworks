@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import { AppRoutes } from '../AppRoutes';
 import { me, profile } from '../test-support/fixtures/screens';
+import { PHONE, expectTouchSize } from '../test-support/phone';
 import { stubApi } from '../test-support/stubApi';
 
 const route = { hooksConfig: { route: '/profile' } };
@@ -110,4 +111,22 @@ test('screenshot: profile page', async ({ mount, page }) => {
   await expect(page.getByTestId('profile-agent')).toHaveCount(2);
   await page.evaluate(() => document.fonts.ready);
   await expect(page).toHaveScreenshot('profile-page.png', { fullPage: true });
+});
+
+test.describe('on a phone', () => {
+  test.use(PHONE);
+
+  test('Manage people is big enough for a finger', async ({ mount, page }) => {
+    await stubApi(page, {
+      '/api/me': { json: { ...me, isAdmin: true } },
+      '/api/me/profile': {
+        json: {
+          ...profile,
+          account: { ...profile.account, isAdmin: true, adminUrl: '/admin/users' },
+        },
+      },
+    });
+    await mount(<AppRoutes />, { hooksConfig: { route: '/profile' } });
+    await expectTouchSize(page.getByTestId('profile-admin-link'));
+  });
 });

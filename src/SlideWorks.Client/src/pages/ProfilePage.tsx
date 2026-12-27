@@ -78,7 +78,7 @@ export function ProfilePage() {
                   <Link
                     to={profile.account.adminUrl}
                     data-testid="profile-admin-link"
-                    className="text-meta font-medium text-accent"
+                    className="tap gap-1 text-meta font-medium text-accent"
                   >
                     Manage people <span aria-hidden>→</span>
                   </Link>

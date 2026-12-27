@@ -42,7 +42,7 @@ export function PasswordSignInForm({ returnTo }: { returnTo: string }) {
         type="button"
         data-testid={IDS.reveal}
         aria-expanded={false}
-        className="justify-self-center text-meta text-ink-muted underline hover:text-ink"
+        className="tap justify-self-center text-meta text-ink-muted underline hover:text-ink"
         onClick={() => setStep({ kind: 'open', error: null })}
       >
         Sign in with email

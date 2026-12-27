@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import { AppRoutes } from '../../AppRoutes';
+import { PHONE, expectTouchSize } from '../../test-support/phone';
 import { stubApi } from '../../test-support/stubApi';
 import { PASSWORD_SIGN_IN_TEST_IDS as IDS } from './testIds';
 
@@ -92,4 +93,14 @@ test('too many attempts says to wait', async ({ mount, page }) => {
   await expect(page.getByTestId(IDS.error)).toHaveText(
     'Too many attempts. Wait a minute, then try again.',
   );
+});
+
+test.describe('on a phone', () => {
+  test.use(PHONE);
+
+  test('the link that opens the form is big enough for a finger', async ({ mount, page }) => {
+    await stubApi(page, passwordOn);
+    await mount(<AppRoutes />, { hooksConfig: { route: '/signin' } });
+    await expectTouchSize(page.getByTestId(IDS.reveal));
+  });
 });
