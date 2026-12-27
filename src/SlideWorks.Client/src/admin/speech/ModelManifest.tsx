@@ -82,7 +82,9 @@ export function ModelManifest({ models, busy, onMakeActive, onRemove }: Props) {
                 tabIndex={-1}
                 className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2 text-meta outline-none"
               >
-                <span className="min-w-0 flex-1 break-all font-medium text-ink">{model.id}</span>
+                <span className="min-w-0 flex-1 break-all font-medium text-ink max-sm:basis-full max-sm:wrap-anywhere max-sm:[word-break:normal]">
+                  {model.id}
+                </span>
                 <span className="text-ink-muted">{formatBytes(model.bytes)}</span>
                 <span className="text-ink-muted">{model.licence ?? 'No licence given'}</span>
                 <span className="text-ink-muted">Added {model.addedLabel}</span>
