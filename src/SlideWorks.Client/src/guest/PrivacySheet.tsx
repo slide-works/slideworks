@@ -18,7 +18,7 @@ const icon = (path: ReactNode) => (
   </svg>
 );
 
-// Opens from "Guest · Privacy" in the footer: four plain lines, no legal text. A bottom sheet on a phone, and on an
+// Opens from "Guest · Privacy" in the footer: plain lines, no legal text. A bottom sheet on a phone, and on an
 // unfolded screen or a tablet a side sheet over the right pane, as the language sheet is. Focus goes to "Got it" on open; the page
 // that opened it puts focus back on the footer button when onClose runs.
 export function PrivacySheet({ onClose }: { onClose: () => void }) {
@@ -27,7 +27,7 @@ export function PrivacySheet({ onClose }: { onClose: () => void }) {
   const { sideSheets } = useGuestLayout();
   const lines: { text: string; icon: ReactNode }[] = [
     {
-      text: t('No account and no name. We keep a random ID in this browser so you count once.'),
+      text: t('No account. We keep a random ID in this browser so you count once.'),
       icon: icon(
         <>
           <circle cx="12" cy="8" r="4" />
@@ -36,7 +36,26 @@ export function PrivacySheet({ onClose }: { onClose: () => void }) {
       ),
     },
     {
-      text: t('The presenter sees totals, not who answered what.'),
+      text: t('In a quiz, the room sees the name you pick and your points.'),
+      icon: icon(
+        <path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3M12 14v4M8 20h8" />,
+      ),
+    },
+    {
+      text: t('In a quiz, the presenter can see what you answered.'),
+      icon: icon(
+        <>
+          <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" />
+          <circle cx="12" cy="12" r="3" />
+        </>,
+      ),
+    },
+    {
+      text: t('Your quiz name and answers are kept with this session.'),
+      icon: icon(<path d="M6 3h12v18l-6-4-6 4z" />),
+    },
+    {
+      text: t('Outside a quiz, the presenter sees totals, not who answered what.'),
       icon: icon(<path d="M4 20V10M10 20V4M16 20v-8M22 20H2" />),
     },
     {
