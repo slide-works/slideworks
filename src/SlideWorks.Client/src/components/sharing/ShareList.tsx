@@ -234,9 +234,12 @@ export function ShareList({
         aria-label={`${withTeams ? 'People and teams' : 'People'} on this ${noun}`}
         className="divide-y divide-edge rounded-panel border border-edge"
       >
-        <li data-testid="sharing-owner" className="flex items-center gap-2.5 px-2.5 py-1.5">
+        <li
+          data-testid="sharing-owner"
+          className="flex items-center gap-2.5 px-2.5 py-1.5 @max-[14rem]:flex-wrap"
+        >
           <Avatar avatar={owner.avatar} testId="sharing-owner-avatar" />
-          <div className="min-w-0 flex-1 text-meta @max-[430px]:wrap-anywhere @max-[430px]:[&_*]:whitespace-normal">
+          <div className="min-w-0 flex-1 text-meta @max-[27rem]:wrap-anywhere @max-[14rem]:basis-full @max-[27rem]:[&_*]:whitespace-normal">
             <b className="block truncate text-ink">{owner.name} (you)</b>
             <span className="block truncate text-ink-muted">{owner.email}</span>
           </div>

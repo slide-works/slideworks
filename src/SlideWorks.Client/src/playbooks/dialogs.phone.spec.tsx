@@ -13,6 +13,7 @@ import {
   expectUncovered,
   fontsLoaded,
 } from '../test-support/phone';
+import { expectShareRowsWhole } from '../test-support/shareRows';
 import { stubPagesApi } from '../test-support/stubPagesApi';
 import { stubPlaybooksApi } from '../test-support/stubPlaybooksApi';
 import { stubTeamsApi } from '../test-support/stubTeamsApi';
@@ -70,8 +71,7 @@ const SIZES = [
 
 const enlarge = (page: Page) => page.addStyleTag({ content: 'html { font-size: 200% }' });
 
-// `fits` is false where text at 200% makes a row the dialog shares with others, or a file's own lines, wider than its
-// box; the buttons are still checked.
+// `fits` is false where text at 200% makes a file's own lines wider than its box; the buttons are still checked.
 async function expectButtons(dialog: Locator, buttons: Locator[], fits = true) {
   for (const button of buttons) {
     if (fits) await expectDialogFits(dialog, button);
@@ -100,16 +100,13 @@ for (const [size, phone, large] of SIZES) {
       const save = dialog.getByTestId(PLAYBOOK_SHARE_TEST_IDS.save);
       await expect(dialog.getByTestId('sharing-person')).toHaveCount(3);
       await fontsLoaded(page);
-      await expectButtons(
-        dialog,
-        [save, dialog.getByTestId(PLAYBOOK_SHARE_TEST_IDS.cancel)],
-        !large,
-      );
+      await expectButtons(dialog, [save, dialog.getByTestId(PLAYBOOK_SHARE_TEST_IDS.cancel)]);
+      await expectShareRowsWhole(dialog);
 
       await save.click();
 
       await expect(dialog.getByTestId(PLAYBOOK_SHARE_TEST_IDS.limitError)).toContainText(LIMIT);
-      await expectButtons(dialog, [save], !large);
+      await expectButtons(dialog, [save]);
     });
 
     test(`SharePlaybook_WhenAPrivatePageHasALongName_ShouldNotScrollSideways ${size}`, async ({
@@ -127,7 +124,7 @@ for (const [size, phone, large] of SIZES) {
       await expect(dialog.getByTestId(PLAYBOOK_SHARE_TEST_IDS.privateNote)).toContainText(LONG);
       await fontsLoaded(page);
 
-      await expectButtons(dialog, [dialog.getByTestId(PLAYBOOK_SHARE_TEST_IDS.save)], !large);
+      await expectButtons(dialog, [dialog.getByTestId(PLAYBOOK_SHARE_TEST_IDS.save)]);
       await expectNoSidewaysScroll(page);
     });
 
@@ -147,12 +144,20 @@ for (const [size, phone, large] of SIZES) {
       const save = dialog.getByTestId('sharing-save');
       await expect(dialog.getByTestId('sharing-person')).toHaveCount(3);
       await fontsLoaded(page);
-      await expectButtons(dialog, [save, dialog.getByTestId('sharing-cancel')], !large);
+      await expectButtons(dialog, [save, dialog.getByTestId('sharing-cancel')]);
+      await expectShareRowsWhole(dialog);
 
       await save.click();
 
       await expect(dialog.getByTestId('sharing-error')).toContainText('10 new people');
-      await expectButtons(dialog, [save], !large);
+      await expectButtons(dialog, [save]);
+
+      // A team's people, once shown, have room to be read.
+      await dialog.getByTestId('sharing-team-show').first().click();
+      const members = dialog.getByTestId('sharing-team-people');
+      await expect(members.getByTestId('sharing-team-person').first()).toBeVisible();
+      expect((await members.boundingBox())!.width).toBeGreaterThanOrEqual(100);
+      await expectButtons(dialog, [save]);
     });
 
     test(`ChooseATemplate_WhenItOpens_ShouldShowItsButtons ${size}`, async ({ mount, page }) => {
@@ -282,3 +287,27 @@ for (const [size, phone, large] of SIZES) {
     });
   });
 }
+
+test.describe('740x360 at 200% text, the share page dialog', () => {
+  test.use(SIDEWAYS);
+
+  test('SharePage_WhenTheTextIsTwiceAsLargeSideways_ShouldShowWholeRows', async ({
+    mount,
+    page,
+  }) => {
+    await stubTeamsApi(page);
+    await stubPagesApi(page, {
+      getSharing: { json: { ...sharing, everyone: null, privatePages: [] } },
+    });
+    await mount(<PageShare view={pageEditor} onShared={() => {}} onUsedInChanged={() => {}} />);
+    await enlarge(page);
+    await page.getByTestId(PAGE_SHARE_TEST_IDS.open).click();
+    const dialog = page.getByTestId(PAGE_SHARE_TEST_IDS.dialog);
+    await expect(dialog.getByTestId('sharing-person')).toHaveCount(3);
+    await fontsLoaded(page);
+
+    await expectButtons(dialog, [dialog.getByTestId('sharing-save')]);
+    await expectShareRowsWhole(dialog);
+    await expectNoSidewaysScroll(page);
+  });
+});

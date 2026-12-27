@@ -25,7 +25,7 @@ export function PersonRow({ person, paused, also, onAccess, onRemove }: PersonRo
   return (
     <li
       data-testid="sharing-person"
-      className="flex items-center gap-2.5 px-2.5 py-1.5 @max-[430px]:flex-wrap"
+      className="flex items-center gap-2.5 px-2.5 py-1.5 @max-[27rem]:flex-wrap"
     >
       <span className={`flex shrink-0 ${paused ? 'opacity-85' : ''}`}>
         {person.avatar ? (
@@ -35,7 +35,7 @@ export function PersonRow({ person, paused, also, onAccess, onRemove }: PersonRo
         )}
       </span>
       <div
-        className={`min-w-0 flex-1 text-meta ${paused ? 'opacity-85' : ''} [overflow-wrap:anywhere] @max-[430px]:basis-[60%]`}
+        className={`min-w-0 flex-1 text-meta ${paused ? 'opacity-85' : ''} [overflow-wrap:anywhere] @max-[27rem]:basis-[60%]`}
       >
         {person.name !== null ? (
           <>

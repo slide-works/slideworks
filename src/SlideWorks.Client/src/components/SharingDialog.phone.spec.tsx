@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import type { Locator, Page } from 'playwright/test';
-import { sharing } from '../test-support/fixtures/screens';
+import { sharing, sharingWithTeams } from '../test-support/fixtures/screens';
 import {
   PHONE,
   SIDEWAYS,
@@ -9,6 +9,7 @@ import {
   expectTouchSize,
   fontsLoaded,
 } from '../test-support/phone';
+import { expectShareRowsWhole } from '../test-support/shareRows';
 import { SharingDialogHarness } from '../test-support/SharingDialogHarness';
 import { EmailChips } from './sharing/EmailChips';
 
@@ -315,3 +316,38 @@ test.describe('large text', () => {
     expect(foot.y - frame.y).toBeGreaterThan(60);
   });
 });
+
+const LONG = 'Quarterlyplatformreliabilityandcapacityreviewforeveryone';
+const EMAIL = 'maximiliane.vanderbergen-oyelaran@platform-engineering.example-organisation.test';
+const crowded = {
+  ...sharingWithTeams,
+  people: [{ ...sharingWithTeams.people[0], name: LONG, email: EMAIL, avatar: null }],
+  teams: sharingWithTeams.teams.map((team) => ({ ...team, name: LONG })),
+};
+
+for (const [name, phone] of [
+  ['360x740', PHONE],
+  ['320x568', SMALL_PHONE],
+] as const) {
+  test.describe(`${name} with large text and long names`, () => {
+    test.use(phone);
+
+    test(`SharingDialog_WhenTheTextIsTwiceAsLarge_ShouldShowWholeRows ${name}`, async ({
+      mount,
+      page,
+    }) => {
+      await page.route(`**/api/decks/${deckId}/sharing`, (route) =>
+        route.fulfill({ json: crowded }),
+      );
+      await mount(<SharingDialogHarness deckId={deckId} />);
+      await page.addStyleTag({ content: 'html { font-size: 200% }' });
+      await page.getByTestId('open-sharing').click();
+      const dialog = page.getByTestId('sharing-dialog');
+      await expect(dialog.getByTestId('sharing-person')).toHaveCount(1);
+      await fontsLoaded(page);
+
+      await expectDialogFits(dialog, dialog.getByTestId('sharing-save'));
+      await expectShareRowsWhole(dialog);
+    });
+  });
+}

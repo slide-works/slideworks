@@ -12,7 +12,8 @@ type RowControlsProps = {
   onRemove(): void;
 };
 
-// The end of a row on the share list. At phone width it moves under the name, so neither is cut.
+// The end of a row on the share list. At phone width, or with large text, it moves under the name, so neither is cut.
+// The widths are in rem, so they follow the text's size.
 export function RowControls({
   testId,
   name,
@@ -23,7 +24,7 @@ export function RowControls({
   onRemove,
 }: RowControlsProps) {
   return (
-    <div className="flex shrink-0 items-center gap-2.5 @max-[430px]:basis-full @max-[430px]:flex-wrap @max-[430px]:pl-[38px]">
+    <div className="flex shrink-0 items-center gap-2.5 @max-[27rem]:basis-full @max-[27rem]:flex-wrap @max-[27rem]:min-w-0 @max-[27rem]:pl-[38px] @max-[14rem]:pl-0">
       {isNew && (
         <span
           data-testid={`${testId}-new`}
@@ -41,7 +42,7 @@ export function RowControls({
         <select
           data-testid={`${testId}-access`}
           aria-label={`Access for ${name}`}
-          className="rounded-md border border-edge-strong bg-panel px-1.5 py-1 text-meta text-ink @max-[430px]:min-w-28 @max-[430px]:flex-1"
+          className="rounded-md border border-edge-strong bg-panel px-1.5 py-1 text-meta text-ink @max-[27rem]:min-w-0 @max-[27rem]:flex-1 @max-[27rem]:basis-28"
           value={access}
           onChange={(event) => onAccess(event.target.value === 'write' ? 'write' : 'read')}
         >

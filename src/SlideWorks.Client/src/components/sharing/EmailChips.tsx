@@ -34,7 +34,7 @@ export function EmailChips({ emails, pending, error, onPending, onChange }: Emai
   };
 
   return (
-    <div className="mt-2 grid gap-1">
+    <div className="mt-2 grid grid-cols-1 gap-1">
       <div
         className={`flex flex-wrap gap-1.5 rounded-md border bg-panel p-1.5 focus-within:ring-1 focus-within:ring-accent ${error ? 'border-bad' : 'border-edge-strong'}`}
       >
@@ -43,16 +43,19 @@ export function EmailChips({ emails, pending, error, onPending, onChange }: Emai
             <li
               key={email}
               data-testid="sharing-chip"
-              className="inline-flex max-w-full items-center gap-1 rounded-full bg-panel-2 py-0.5 pr-1 pl-2.5 text-meta text-ink pointer-coarse:py-0 pointer-coarse:pr-0"
+              className="inline-flex max-w-full items-center gap-1 rounded-full bg-panel-2 py-0.5 pr-1 pl-2.5 text-meta text-ink pointer-coarse:py-0 pointer-coarse:pr-0 @max-[13rem]:flex-wrap @max-[13rem]:rounded-lg"
             >
-              <span data-testid="sharing-chip-email" className="min-w-0 wrap-anywhere">
+              <span
+                data-testid="sharing-chip-email"
+                className="min-w-0 wrap-anywhere @max-[13rem]:basis-full"
+              >
                 {email}
               </span>
               <button
                 type="button"
                 data-testid="sharing-chip-remove"
                 aria-label={`Remove ${email}`}
-                className="tap grid size-5 shrink-0 place-items-center rounded-full text-ink-muted hover:bg-edge hover:text-ink"
+                className="tap ml-auto grid size-5 shrink-0 place-items-center rounded-full text-ink-muted hover:bg-edge hover:text-ink"
                 onClick={() => onChange(emails.filter((other) => other !== email))}
               >
                 ×
@@ -69,7 +72,7 @@ export function EmailChips({ emails, pending, error, onPending, onChange }: Emai
           aria-invalid={error !== null}
           aria-describedby={error ? errorId : undefined}
           placeholder="Add email…"
-          className="min-w-40 flex-1 bg-transparent px-1 py-0.5 text-meta text-ink outline-none placeholder:text-ink-faint"
+          className="min-w-[min(10rem,100%)] flex-1 bg-transparent px-1 py-0.5 text-meta text-ink outline-none placeholder:text-ink-faint"
           value={pending}
           onChange={(event) => onPending(event.target.value)}
           onKeyDown={onKeyDown}

@@ -30,7 +30,7 @@ export function TeamPeople({ teamName, directory, people }: TeamPeopleProps) {
   return (
     <div
       data-testid="sharing-team-people"
-      className="mr-2.5 mb-2 ml-12 rounded-lg border border-edge bg-panel-2 text-meta"
+      className="mr-2.5 mb-2 ml-12 rounded-lg @max-[14rem]:ml-2.5 border border-edge bg-panel-2 text-meta"
     >
       <p className="border-b border-edge px-2.5 py-1.5 text-xs text-ink-muted">
         From {directory.name}

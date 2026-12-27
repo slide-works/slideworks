@@ -103,3 +103,29 @@ for (const [size, phone] of SIZES) {
     });
   });
 }
+
+for (const [size, phone] of SIZES) {
+  test.describe(`${size} at 200% text`, () => {
+    test.use(phone);
+
+    test(`ShareTemplate_WhenTheTextIsTwiceAsLarge_ShouldNotScrollSideways ${size}`, async ({
+      mount,
+      page,
+    }) => {
+      await stubTemplatesApi(page, {
+        sharing: { json: { ...templateSharing, level: 'named', viewers: [EMAIL] } },
+      });
+      await mount(<TemplateShareDialogHarness templateId={id} name="Northwind kickoff" />);
+      await page.addStyleTag({ content: 'html { font-size: 200% }' });
+      await page.getByTestId('open-template-share').click();
+      const dialog = page.getByTestId(TEMPLATES_TEST_IDS.shareDialog);
+      await expect(dialog.getByTestId('sharing-chip')).toHaveCount(1);
+      await fontsLoaded(page);
+
+      // An address has room to be read, not a letter a line.
+      const address = (await dialog.getByTestId('sharing-chip-email').boundingBox())!;
+      expect(address.width).toBeGreaterThanOrEqual(100);
+      await expectButtons(dialog, [dialog.getByTestId('template-share-done')]);
+    });
+  });
+}

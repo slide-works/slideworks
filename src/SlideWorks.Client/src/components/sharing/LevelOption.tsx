@@ -25,7 +25,7 @@ export function LevelOption<Level extends string>({
   return (
     <div
       data-testid={`sharing-level-${level}`}
-      className={`grid grid-cols-[18px_minmax(0,1fr)] gap-2.5 rounded-lg border px-3 py-2.5 ${checked ? 'border-accent bg-accent-soft/50' : 'border-edge'}`}
+      className={`@container grid grid-cols-[18px_minmax(0,1fr)] gap-x-2.5 rounded-lg border px-3 py-2.5 ${checked ? 'border-accent bg-accent-soft/50' : 'border-edge'}`}
     >
       <input
         type="radio"
@@ -40,7 +40,7 @@ export function LevelOption<Level extends string>({
         className="mt-0.5 size-4 accent-accent"
         id={`${hintId}-radio`}
       />
-      <div className="min-w-0">
+      <div className="min-w-0 wrap-anywhere">
         <label htmlFor={`${hintId}-radio`} className="block cursor-pointer text-sm">
           <b id={`${hintId}-title`} className="block font-semibold text-ink">
             {title}
@@ -49,8 +49,13 @@ export function LevelOption<Level extends string>({
             {hint}
           </span>
         </label>
-        {checked && children}
       </div>
+      {/* Beside the radio, under the words; across the whole card when large text leaves too little width there. */}
+      {checked && children && (
+        <div className="col-start-2 min-w-0 wrap-anywhere @max-[13rem]:col-span-2 @max-[13rem]:col-start-1">
+          {children}
+        </div>
+      )}
     </div>
   );
 }
