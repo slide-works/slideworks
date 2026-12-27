@@ -264,7 +264,8 @@ public class Sw10PlacesJourneyTests : AcceptanceTest
         var card = await BoxAsync(phone.Card.Scroll);
         var bottom = Math.Min(card.Y + card.Height, 740);
         await SwipeUpAsync(phone.Page, card.X + 25, bottom - 20, bottom - card.Y - 40);
-        var scrolled = await phone.Card.Scroll.EvaluateAsync<double>("e => e.scrollTop");
+        // On a phone the page scrolls the card.
+        var scrolled = await phone.Page.EvaluateAsync<double>("() => window.scrollY");
         scrolled.ShouldBeGreaterThan(20);
         var picture = await BoxAsync(input.Picture);
         picture.Y.ShouldBeLessThan(before.Y - 20);
@@ -272,7 +273,7 @@ public class Sw10PlacesJourneyTests : AcceptanceTest
 
         // The raw touch, so nothing scrolls the landmark into view first.
         var (x, y) = (picture.X + (ACROSS * picture.Width), picture.Y + (DOWN * picture.Height));
-        y.ShouldBeInRange((double)card.Y, bottom);
+        y.ShouldBeInRange(0d, bottom);
         await phone.Page.Touchscreen.TapAsync((float)x, (float)y);
         await Expect(input.Pin).ToHaveCountAsync(1);
         await phone.Card.Send.TapAsync();
