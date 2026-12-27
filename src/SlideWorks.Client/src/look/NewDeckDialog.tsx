@@ -137,18 +137,19 @@ function OpenDialog({ onClose, onCreated, initialTemplate }: Omit<NewDeckDialogP
         className="grid max-h-[calc(100dvh-3rem)] scroll-pb-28 gap-0 overflow-y-auto"
         onSubmit={create}
       >
-        <header className="flex flex-wrap items-baseline gap-3 border-b border-edge px-5 py-3">
+        <header className="flex flex-wrap items-baseline gap-3 border-b border-edge px-5 py-3 sideways:py-1.5">
           <h2 id="new-deck-heading" className="text-base font-bold text-ink">
             New deck
           </h2>
-          <span id="new-deck-hint" className="text-meta text-ink-muted">
+          {/* Sideways the choices need the height: the hint is still read out. */}
+          <span id="new-deck-hint" className="text-meta text-ink-muted sideways:sr-only">
             An agent makes the same choices with <code>create_deck {'{template, palette}'}</code>.
           </span>
         </header>
 
-        <div data-testid="new-deck-form" className="grid gap-5 p-5 md:grid-cols-2">
-          <div className="grid content-start gap-4">
-            <label className="grid gap-1">
+        <div data-testid="new-deck-form" className="grid gap-5 p-5 md:grid-cols-2 sideways:pt-2">
+          <div className="grid content-start gap-4 sideways:gap-2">
+            <label className="grid gap-1 sideways:flex sideways:items-center sideways:gap-3">
               <span className="text-xs font-semibold tracking-wider text-ink-muted uppercase">
                 Title
               </span>
@@ -159,7 +160,7 @@ function OpenDialog({ onClose, onCreated, initialTemplate }: Omit<NewDeckDialogP
                 aria-invalid={error !== null}
                 aria-describedby={error ? 'new-deck-error' : undefined}
                 data-testid="new-deck-title"
-                className="field"
+                className="field sideways:flex-1"
                 value={title}
                 onChange={(event) => setTitle(event.target.value)}
               />
@@ -268,7 +269,7 @@ function OpenDialog({ onClose, onCreated, initialTemplate }: Omit<NewDeckDialogP
           )}
         </div>
 
-        <footer className="dialog-foot flex flex-wrap items-center gap-2">
+        <footer className="dialog-foot flex flex-wrap items-center gap-2 sideways:py-1">
           {error ? (
             <p
               id="new-deck-error"

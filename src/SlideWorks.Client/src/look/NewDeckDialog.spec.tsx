@@ -9,6 +9,12 @@ import {
   looksTemplateOf,
 } from '../test-support/fixtures/lookViewOf';
 import { looks as looksSample } from '../test-support/fixtures/screens';
+import {
+  expectNoSidewaysScroll,
+  expectTouchSize,
+  expectUncovered,
+  SIDEWAYS,
+} from '../test-support/phone';
 import { stubApi } from '../test-support/stubApi';
 import { NewDeckDialog } from './NewDeckDialog';
 
@@ -452,4 +458,20 @@ test('on a narrow phone Create deck stays beside Cancel', async ({ mount, page }
   const create = (await page.getByTestId('new-deck-create').boundingBox())!;
   expect(create.x).toBeGreaterThan(cancel.x);
   expect(Math.abs(create.y - cancel.y)).toBeLessThan(cancel.height / 2);
+});
+
+test.describe('on a sideways phone', () => {
+  test.use(SIDEWAYS);
+
+  test('NewDeckDialog_WhenOpenedSideways_ShouldShowTwoTemplates', async ({ mount, page }) => {
+    await stubApi(page, { '/api/looks': { json: looks } });
+    await mount(<NewDeckDialog open onClose={noop} onCreated={noop} />);
+    await expect(page.getByTestId('new-deck-template').first()).toBeAttached();
+
+    const create = page.getByTestId('new-deck-create');
+    await expect(create).toBeInViewport({ ratio: 1 });
+    await expectTouchSize(create);
+    for (const row of [0, 1]) await expectUncovered(page.getByTestId('new-deck-template').nth(row));
+    await expectNoSidewaysScroll(page);
+  });
 });
