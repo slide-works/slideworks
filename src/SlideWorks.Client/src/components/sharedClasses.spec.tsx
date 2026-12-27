@@ -261,4 +261,28 @@ test.describe('on a touch screen', () => {
     await page.locator('ul').evaluate((list) => (list.style.position = 'relative'));
     await expectDialogFits(dialog, close);
   });
+
+  test('DialogHelper_WhenABoxCutsOffAButton_ShouldFail', async ({ mount, page }) => {
+    await mount(
+      <div role="dialog" aria-label="Changes" style={{ width: 320 }}>
+        <button type="button" className="btn-ghost">
+          Close
+        </button>
+        <div data-testid="box" style={{ overflow: 'hidden' }}>
+          <button type="button" className="btn-ghost" style={{ width: 160, marginLeft: 240 }}>
+            Save
+          </button>
+        </div>
+      </div>,
+    );
+    const dialog = page.getByRole('dialog');
+    const close = page.getByRole('button', { name: 'Close' });
+
+    await expect(expectDialogFits(dialog, close)).rejects.toThrow('cut off sideways');
+
+    await page
+      .getByRole('button', { name: 'Save' })
+      .evaluate((button) => (button.style.marginLeft = '0'));
+    await expectDialogFits(dialog, close);
+  });
 });

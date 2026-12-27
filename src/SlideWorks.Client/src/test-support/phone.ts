@@ -57,8 +57,31 @@ export async function expectDialogFits(dialog: Locator, button: Locator) {
       }
       return bottom;
     };
+    // How far a button, link or field sticks out sideways from a box around it that hides what doesn't fit.
+    const cut = (control: Element): number => {
+      if (!control.checkVisibility({ visibilityProperty: true })) return 0;
+      const { left, right, width } = control.getBoundingClientRect();
+      // Text for screen readers only.
+      if (width <= 1) return 0;
+      let worst = 0;
+      let position = getComputedStyle(control).position;
+      for (let box = control.parentElement; box && root.contains(box); box = box.parentElement) {
+        const style = getComputedStyle(box);
+        // A box that does not hold an absolutely placed element does not clip it.
+        if (position === 'absolute' && style.position === 'static') continue;
+        position = style.position;
+        if (!/hidden|clip/.test(style.overflowX)) continue;
+        const from = box.getBoundingClientRect().left + box.clientLeft;
+        worst = Math.max(worst, from - left, right - (from + box.clientWidth));
+      }
+      return worst;
+    };
     const { left, right } = root.getBoundingClientRect();
     return {
+      cutOff: Math.max(
+        0,
+        ...[...root.querySelectorAll('a[href], button, input, select, textarea')].map(cut),
+      ),
       offScreen: Math.max(-left, right - document.documentElement.clientWidth, 0),
       sideways: Math.max(0, ...scrolls.map((box) => box.scrollWidth - box.clientWidth)),
       blank: Math.max(
@@ -80,6 +103,7 @@ export async function expectDialogFits(dialog: Locator, button: Locator) {
   });
   expect(overflow.offScreen, 'the dialog is wider than the screen').toBeLessThanOrEqual(0.5);
   expect(overflow.sideways, 'something in the dialog scrolls sideways').toBeLessThanOrEqual(0);
+  expect(overflow.cutOff, 'a button, link or field is cut off sideways').toBeLessThanOrEqual(0.5);
   // Rounding leaves a pixel or two.
   expect(overflow.blank, 'the dialog or a list scrolls into blank space').toBeLessThanOrEqual(2);
 }
