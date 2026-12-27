@@ -230,10 +230,11 @@ export function Player({
           onPrevious={driven ? noop : previous}
         />
         {/* Over the stage's black margin and no part of it, so the slide stays in the middle and a tap here moves
-            nothing. It is put off where the bar or the slide is for the room. Closing it sends the focus to Next. */}
+            nothing. With large text it reaches over the slide, so its ground is solid. It is put off where the bar or
+            the slide is for the room. Closing it sends the focus to Next. */}
         {turnHint && (
           <div
-            className="absolute inset-x-2 top-2 print:hidden"
+            className="absolute inset-x-2 top-2 rounded-[10px] bg-[#05070d] print:hidden"
             onClick={(event) => {
               if ((event.target as Element).closest('button')) nextButton.current?.focus();
             }}

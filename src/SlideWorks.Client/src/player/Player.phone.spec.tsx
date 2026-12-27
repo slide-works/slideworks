@@ -4,7 +4,7 @@ import { GUEST_TEST_IDS } from '../guest/testIds';
 import { LocationProbe } from '../test-support/LocationProbe';
 import { sampleDeck } from '../test-support/fixtures/screens';
 import { mountPlayer } from '../test-support/mountPlayer';
-import { PHONE, SIDEWAYS, SMALL_PHONE } from '../test-support/phone';
+import { expectTouchSize, PHONE, SIDEWAYS, SMALL_PHONE } from '../test-support/phone';
 import { stubApi } from '../test-support/stubApi';
 import { Player } from './Player';
 import type { AudienceControl } from './Player';
@@ -156,6 +156,22 @@ test.describe('on the narrowest phone', () => {
     const slide = (await page.getByTestId('player-canvas').boundingBox())!;
     expect(words.y + words.height).toBeLessThanOrEqual(slide.y);
     await expectSlideInTheMiddle(page);
+  });
+
+  // At 200% text the hint lies over the slide, so it must hide what is under it.
+  test('Player_WhenTheHintLiesOverTheSlide_ShouldHaveASolidGround', async ({ mount, page }) => {
+    await mountPlayer(mount, page, <Player deck={ownerDeck} />);
+    await page.addStyleTag({ content: 'html { font-size: 200% }' });
+
+    await expectTouchSize(close(page));
+    const ground = await hint(page).evaluate(
+      (el) => getComputedStyle(el.parentElement!).backgroundColor,
+    );
+    // Opaque: rgb or oklab with no alpha under 1.
+    expect(ground).toMatch(/^(rgb\([^,]+,[^,]+,[^,]+\)|oklab\([^/]+\)|oklch\([^/]+\))$/);
+    const words = (await hint(page).boundingBox())!;
+    const under = (await hint(page).locator('..').boundingBox())!;
+    expect(under).toEqual(words);
   });
 });
 
