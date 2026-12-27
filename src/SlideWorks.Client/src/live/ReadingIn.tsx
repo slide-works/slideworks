@@ -17,8 +17,8 @@ const COMPACT_ONLY = 'hidden @max-[1440px]/topbar:inline';
 
 // The presenter's Reading in counter (SW-886 K11): guests connected now by the language they read, from the live
 // session, in the order the server sent them. Mounted only in the presenter window's top bar. Not a live region, like
-// the live chip's count.
-export function ReadingIn() {
+// the live chip's count. On a tablet, in the More panel, it names every language and wraps onto more lines.
+export function ReadingIn({ tablet = false }: { tablet?: boolean }) {
   const { live, readingIn } = useLiveSessionContext();
   if (!live || readingIn === null) return null;
 
@@ -29,9 +29,10 @@ export function ReadingIn() {
     count,
     listeners,
   }));
-  const drawn = named.slice(0, MAX_DRAWN);
+  const drawn = tablet ? named : named.slice(0, MAX_DRAWN);
   const more = named.length - drawn.length;
-  const moreCompact = named.length - Math.min(named.length, MAX_DRAWN_COMPACT);
+  const moreCompact = tablet ? 0 : named.length - Math.min(named.length, MAX_DRAWN_COMPACT);
+  const fullOnly = tablet ? '' : FULL_ONLY;
   const label = `Reading in: ${named.map((entry) => `${entry.englishName} ${entry.count}${entry.listeners > 0 ? ` (${entry.listeners} listening)` : ''}`).join(', ')}`;
 
   return (
@@ -39,16 +40,16 @@ export function ReadingIn() {
       role="group"
       aria-label={label}
       data-testid={READING_IN_TEST_IDS.group}
-      className="inline-flex items-center gap-2 whitespace-nowrap rounded-md bg-violet-500/20 px-2.5 py-1.5 text-[11.5px] font-medium leading-none text-violet-200"
+      className={`inline-flex items-center gap-2 whitespace-nowrap rounded-md bg-violet-500/20 px-2.5 py-1.5 font-medium leading-none text-violet-200 ${tablet ? 'max-w-full flex-wrap text-[0.75rem]' : 'text-[11.5px]'}`}
     >
-      <span aria-hidden="true" className={FULL_ONLY}>
+      <span aria-hidden="true" className={fullOnly || undefined}>
         Reading in
       </span>
       {drawn.map((entry, index) => (
         <span
           key={entry.code}
           aria-hidden="true"
-          className={`inline-flex items-center gap-1 ${index < MAX_DRAWN_COMPACT ? '' : FULL_ONLY}`}
+          className={`inline-flex items-center gap-1 ${index < MAX_DRAWN_COMPACT ? '' : fullOnly}`}
         >
           <b data-testid={READING_IN_TEST_IDS.count} className="font-semibold text-white">
             {`${entry.short} ${entry.count}`}

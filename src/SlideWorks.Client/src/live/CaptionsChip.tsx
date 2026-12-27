@@ -46,12 +46,13 @@ export function useCaptionsChipVisible(): boolean {
 
 // The chip and its top bar slot wrapper inside one error boundary, as the presenter top bar draws it: when the chip
 // throws, the wrapper goes with it, so no empty flex item is left behind.
-export function ContainedCaptionsChip() {
+export function ContainedCaptionsChip({ tablet = false }: { tablet?: boolean }) {
   const { captions } = useLiveSessionContext();
   return (
     <CaptionsChipBoundary resetKey={captions}>
-      <div data-testid="presenter-captions-chip">
-        <CaptionsChip />
+      {/* On a tablet the wrapper has no box, so a chip that steps aside leaves no gap in the bar. */}
+      <div data-testid="presenter-captions-chip" className={tablet ? 'contents' : undefined}>
+        <CaptionsChip tablet={tablet} />
       </div>
     </CaptionsChipBoundary>
   );
@@ -59,8 +60,10 @@ export function ContainedCaptionsChip() {
 
 // The presenter window's subtitles chip (D20): live with the languages listened for and whose phone, paused, the
 // speaker's phone left the app, or offline. Nothing while the subtitles are off or the deck isn't live. Below the wide
-// breakpoint it shrinks to the state dot and the short text, keeping the full words as its name and title.
-export function CaptionsChip() {
+// breakpoint it shrinks to the state dot and the short text, keeping the full words as its name and title. On a tablet
+// it is always short, and while all is well it leaves a `topbar` container that is short of room. It stays for screen
+// readers there, so that a pause is still announced.
+export function CaptionsChip({ tablet = false }: { tablet?: boolean }) {
   const { live, captions } = useLiveSessionContext();
   const text = live ? captionsChipText(captions) : null;
   if (text === null || captions === null) return null;
@@ -73,13 +76,20 @@ export function CaptionsChip() {
       role="status"
       aria-label={text}
       title={text}
-      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-semibold ${tone}`}
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-semibold ${tone}${tablet && captions.state === 'live' ? ' @max-[50rem]/topbar:sr-only' : ''}`}
     >
       <i aria-hidden="true" className="size-[7px] rounded-full bg-current" />
-      <span data-testid={CAPTIONS_TEST_IDS.ccChipState} className="hidden min-[1500px]:inline">
+      <span
+        data-testid={CAPTIONS_TEST_IDS.ccChipState}
+        className={tablet ? 'hidden' : 'hidden min-[1500px]:inline'}
+      >
         {text}
       </span>
-      <span aria-hidden="true" data-testid="captions-cc-chip-short" className="min-[1500px]:hidden">
+      <span
+        aria-hidden="true"
+        data-testid="captions-cc-chip-short"
+        className={tablet ? undefined : 'min-[1500px]:hidden'}
+      >
         {captionsChipShortText(captions)}
       </span>
     </span>

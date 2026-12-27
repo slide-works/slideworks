@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { CAPTIONS_TEST_IDS } from '../captions/testIds';
 import { languageOf } from '../translations/languages';
 import { useLiveSessionContext } from './LiveSessionProvider';
@@ -11,6 +11,13 @@ const FULL_BUTTON =
 // smaller buttons of its other controls (the mockups' 28 px row).
 const COMPACT_BUTTON =
   'inline-flex h-8 min-w-8 shrink-0 cursor-pointer items-center justify-center rounded-md px-2.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-[#93a8ff]';
+
+// On a tablet a control is at least 44 px high (SW-2019 T7). These are the presenter window's More panel and its
+// one-row top bar, named `topbar`: below TOPBAR_SHORT the bar is short of room and keeps the figures alone.
+const TABLET_BUTTON =
+  'inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-md px-3 text-[0.8125rem] font-semibold focus-visible:outline-2 focus-visible:outline-[#93a8ff] btn-off';
+const TABLET_ROW = `${TABLET_BUTTON} w-full justify-start! text-left`;
+const TABLET_TOGGLE = `${TABLET_ROW} aria-pressed:bg-[#8ea5ff]/20 aria-pressed:ring-1 aria-pressed:ring-[#8ea5ff]/60`;
 
 // The live chip: the owner's control for going live and ending (SW-5 P1/P2, mockup section 03). Not live: an accent Go
 // live. Live: one green pill with the code and the joined count, the join bar and Captions toggles (with the big screen's
@@ -66,15 +73,17 @@ export function LiveStatus({
   deckTitle,
   compact = false,
   hideError = false,
+  tablet = false,
 }: {
   deckTitle: string;
   compact?: boolean;
   hideError?: boolean;
+  tablet?: boolean;
 }) {
   const session = useLiveSessionContext();
   const { live, liveView, error } = session;
   const announcement = useAnnouncement(live, liveView !== null);
-  const BUTTON = compact ? COMPACT_BUTTON : FULL_BUTTON;
+  const BUTTON = tablet ? TABLET_BUTTON : compact ? COMPACT_BUTTON : FULL_BUTTON;
   const shownError = !hideError && error && <LiveError message={error} />;
 
   if (liveView === null) {
@@ -101,7 +110,23 @@ export function LiveStatus({
       <span role="status" className="sr-only" data-testid="live-chip-announcement">
         {announcement}
       </span>
-      {live ? (
+      {live && tablet ? (
+        <span
+          role="group"
+          aria-label={`Live, code ${liveView.codeLabel}`}
+          className="inline-flex min-h-11 items-center gap-2 rounded-md bg-ok/25 px-2.5 text-xs font-semibold whitespace-nowrap text-ok-soft"
+        >
+          <i aria-hidden="true" className="size-[7px] rounded-full bg-ok-soft" />
+          <b data-testid="live-chip-code" className="font-mono font-medium text-white">
+            {liveView.codeLabel}
+          </b>
+          <span aria-hidden="true">·</span>
+          <span data-testid="live-chip-count">
+            {session.joinedCount}
+            <span className="@max-[50rem]/topbar:sr-only"> joined</span>
+          </span>
+        </span>
+      ) : live ? (
         <span
           role="group"
           aria-label={`Live, code ${liveView.codeLabel}`}
@@ -140,19 +165,24 @@ export function LiveStatus({
 
 // The controls of a live session: the join bar, the captions and their language, and End. Nothing but the error while
 // the deck is not live. It has no box of its own, like LiveStatus. captionsChoice comes from useCaptionsChoice, called
-// by a component that stays on the page while this one may not.
+// by a component that stays on the page while this one may not. On a tablet each control is a row of its own and End
+// asks first; onEnded is called there once the session it was asked to end has ended.
 export function LiveControls({
   deckTitle,
   joinBar,
   captionsChoice,
   compact = false,
   hideError = false,
+  tablet = false,
+  onEnded,
 }: {
   deckTitle: string;
   joinBar?: boolean;
   captionsChoice: CaptionsChoice;
   compact?: boolean;
   hideError?: boolean;
+  tablet?: boolean;
+  onEnded?(): void;
 }) {
   const narrow = useNarrowViewport();
   const BUTTON = compact ? COMPACT_BUTTON : FULL_BUTTON;
@@ -160,6 +190,18 @@ export function LiveControls({
   const session = useLiveSessionContext();
   const { live, liveView, error } = session;
   const shownError = !hideError && error && <LiveError message={error} />;
+  // Before the check below: it has to stay on the page as the session ends, to call onEnded.
+  if (tablet) {
+    return (
+      <TabletControls
+        deckTitle={deckTitle}
+        joinBar={joinBar}
+        captionsChoice={captionsChoice}
+        hideError={hideError}
+        onEnded={onEnded}
+      />
+    );
+  }
   if (liveView === null || !live) return <>{shownError}</>;
   const pressed = joinBar ?? liveView.joinBar;
   const captionsPressed = captionsChoice.pressed;
@@ -232,6 +274,159 @@ export function LiveControls({
       </button>
       {shownError}
     </>
+  );
+}
+
+function TabletControls({
+  deckTitle,
+  joinBar,
+  captionsChoice,
+  hideError,
+  onEnded,
+}: {
+  deckTitle: string;
+  joinBar?: boolean;
+  captionsChoice: CaptionsChoice;
+  hideError: boolean;
+  onEnded?(): void;
+}) {
+  const session = useLiveSessionContext();
+  const { live, liveView, error } = session;
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  // Set by "End session", so that onEnded isn't called for a session ended from another window.
+  const ending = useRef(false);
+  const asked = useRef(false);
+  const endButton = useRef<HTMLButtonElement>(null);
+  const keepButton = useRef<HTMLButtonElement>(null);
+  const questionId = useId();
+  const consequenceId = useId();
+  if (asking && !live) setAsking(false);
+
+  useEffect(() => {
+    if (asking) keepButton.current?.focus();
+    else if (asked.current) endButton.current?.focus();
+    asked.current = asking;
+  }, [asking]);
+
+  useEffect(() => {
+    if (live || !ending.current) return;
+    ending.current = false;
+    onEnded?.();
+  }, [live, onEnded]);
+
+  const shownError = !hideError && error && <LiveError message={error} />;
+  if (liveView === null || !live) return <>{shownError}</>;
+  const pressed = joinBar ?? liveView.joinBar;
+  const captionsPressed = captionsChoice.pressed;
+
+  const end = async () => {
+    ending.current = true;
+    setBusy(true);
+    await session.end();
+    setBusy(false);
+  };
+
+  return (
+    <div className="grid w-full grid-cols-1 gap-2">
+      <button
+        type="button"
+        data-testid="live-chip-join-bar"
+        aria-label={`Join bar for ${deckTitle}`}
+        aria-pressed={pressed}
+        className={neutral(TABLET_TOGGLE)}
+        onClick={() => void session.setJoinBar(!pressed)}
+      >
+        Join bar
+      </button>
+      <button
+        type="button"
+        data-testid={CAPTIONS_TEST_IDS.liveChipToggle}
+        aria-label={`Captions for ${deckTitle}`}
+        aria-pressed={captionsPressed}
+        className={neutral(TABLET_TOGGLE)}
+        onClick={() => captionsChoice.choose(!captionsPressed)}
+      >
+        Captions
+      </button>
+      {captionsPressed && liveView.screenCaptions.languages.length > 0 && (
+        // The list takes a line of its own where a language's name would not fit beside the words.
+        <label className="flex min-h-11 flex-wrap items-center gap-x-3 rounded-md bg-white/10 px-3 text-[0.8125rem] font-semibold text-white">
+          <span>Captions language</span>
+          <select
+            data-testid={CAPTIONS_TEST_IDS.liveChipLanguage}
+            aria-label={`Big screen captions language for ${deckTitle}`}
+            value={liveView.screenCaptions.language ?? ''}
+            className="min-h-11 min-w-0 flex-[1_1_10rem] cursor-pointer rounded-md bg-transparent text-base focus-visible:outline-2 focus-visible:outline-[#93a8ff]"
+            onChange={(event) => void session.setCaptionsLanguage(event.target.value || null)}
+          >
+            <option value="" className="text-ink">
+              As spoken
+            </option>
+            {liveView.screenCaptions.languages.map((code) => (
+              <option key={code} value={code} className="text-ink">
+                {languageOf(code)?.name ?? code}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <div className="mt-1 grid grid-cols-1 gap-2 border-t border-white/10 pt-3">
+        {asking ? (
+          <div
+            role="group"
+            aria-labelledby={questionId}
+            aria-describedby={consequenceId}
+            data-testid="live-chip-end-question"
+            className="grid grid-cols-1 gap-2 rounded-md bg-bad/15 p-3 text-[0.8125rem] whitespace-normal"
+          >
+            <b id={questionId} className="text-white">
+              End the live session?
+            </b>
+            <span id={consequenceId} className="text-slate-300">
+              Guests see that the talk has ended.
+            </span>
+            <button
+              type="button"
+              data-testid="live-chip-end-confirm"
+              aria-disabled={busy}
+              className={`${TABLET_BUTTON} w-full bg-bad/30 text-bad-soft hover:bg-bad/40`}
+              onClick={() => {
+                if (!busy) void end();
+              }}
+            >
+              End session
+            </button>
+            <button
+              ref={keepButton}
+              type="button"
+              data-testid="live-chip-end-keep"
+              aria-disabled={busy}
+              className={`${neutral(TABLET_BUTTON)} w-full`}
+              onClick={() => {
+                if (busy) return;
+                ending.current = false;
+                setAsking(false);
+              }}
+            >
+              Keep it going
+            </button>
+          </div>
+        ) : (
+          <button
+            ref={endButton}
+            type="button"
+            data-testid="live-chip-end"
+            aria-label={`End live session for ${deckTitle}`}
+            className={`${TABLET_ROW} bg-bad/30 text-bad-soft hover:bg-bad/40`}
+            onClick={() => setAsking(true)}
+          >
+            End
+          </button>
+        )}
+        {shownError}
+      </div>
+    </div>
   );
 }
 
