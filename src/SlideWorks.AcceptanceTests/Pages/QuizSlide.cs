@@ -45,7 +45,7 @@ public sealed class QuizSlide(IPage page)
     // "The question starts when Sam Rivera is ready"
     public ILocator Waiting => Root.GetByTestId("quiz-waiting");
 
-    // "Open" or "Closed"
+    // "Get ready", "Open" or "Closed"
     public ILocator Status => Root.GetByTestId("quiz-status");
 
     public ILocator Answered => Root.GetByTestId("quiz-answered");

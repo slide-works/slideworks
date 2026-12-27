@@ -20,7 +20,7 @@ export const QUIZ_SLIDE_TEST_IDS = {
   getReady: 'quiz-get-ready',
   // "The question starts when Sam Rivera is ready"
   waiting: 'quiz-waiting',
-  // "Open" or "Closed"
+  // "Get ready", "Open" or "Closed"
   status: 'quiz-status',
   answered: 'quiz-answered',
   // "The answer shows when Sam Rivera reveals it"
