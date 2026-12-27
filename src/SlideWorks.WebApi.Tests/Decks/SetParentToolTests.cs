@@ -30,8 +30,8 @@ public class SetParentToolTests : ApiTestFixture
         result.GetProperty("parent").GetString().ShouldBe(parent);
         var shared = result.GetProperty("now_shared_with");
         shared.GetProperty("level").GetString().ShouldBe("named");
-        shared.GetProperty("viewerCount").GetInt32().ShouldBe(1);
-        shared.GetProperty("teamCount").GetInt32().ShouldBe(0);
+        shared.GetProperty("people").GetInt32().ShouldBe(1);
+        shared.GetProperty("teams").GetInt32().ShouldBe(0);
     }
 
     [Test]

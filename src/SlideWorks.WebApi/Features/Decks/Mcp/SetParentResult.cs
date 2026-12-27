@@ -1,6 +1,5 @@
 using System.Text.Json.Serialization;
 using SlideWorks.WebApi.Features.Decks.Families;
-using SlideWorks.WebApi.Features.Decks.Views;
 
 namespace SlideWorks.WebApi.Features.Decks.Mcp;
 
@@ -8,7 +7,7 @@ namespace SlideWorks.WebApi.Features.Decks.Mcp;
 // more people. It never names the parent the deck came from, which its owner may no longer be able to see.
 public sealed record SetParentResult(
     [property: JsonPropertyName("parent")] string? Parent,
-    [property: JsonPropertyName("now_shared_with")] SharingSummary? NowSharedWith)
+    [property: JsonPropertyName("now_shared_with")] SetParentSharing? NowSharedWith)
 {
-    public static SetParentResult From(DeckMoveResult move) => new(move.ParentId, move.NewAccess);
+    public static SetParentResult From(DeckMoveResult move) => new(move.ParentId, move.NewAccess is null ? null : SetParentSharing.From(move.NewAccess));
 }
