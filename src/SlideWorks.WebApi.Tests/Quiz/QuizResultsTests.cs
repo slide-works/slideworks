@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using SlideWorks.Core.Polls.Quiz;
 using SlideWorks.WebApi.Features.Quiz.Data;
+using SlideWorks.WebApi.Tests.Decks;
 using SlideWorks.WebApi.Tests.Mcp;
 using SlideWorks.WebApi.Tests.Sharing;
 using SlideWorks.WebApi.Tests.Support;
@@ -57,6 +58,7 @@ public class QuizResultsTests : QuizResultsFixture
 
         response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         var body = await response.Content.ReadAsStringAsync();
+        body.ShouldContain("Only a person who can present the deck can read its quiz results");
         body.ShouldNotContain("Ploy");
         body.ShouldNotContain("paged");
     }
@@ -209,6 +211,38 @@ public class QuizResultsTests : QuizResultsFixture
     }
 
     [Test]
+    public async Task Get_WhenAQuestionWasNeverAsked_ShouldKeepTheOthersNumbers()
+    {
+        var seeded = await SeedQuizAsync();
+        await PlayerAsync(seeded, "guest-ploy", "Ploy");
+        var run = await RunAsync(seeded);
+        await PlayAsync(run, 1, ("guest-ploy", 0, 3000));
+        await PlayAsync(run, 3, ("guest-ploy", 0, 4000));
+
+        var results = await RunResultsAsync(seeded, run);
+
+        results.GetProperty("questions").EnumerateArray().Select(q => q.GetProperty("number").GetInt32()).ShouldBe([1, 3]);
+        Asked(results).ShouldBe([FIRST, THIRD]);
+    }
+
+    [Test]
+    public async Task Get_WhenAnotherQuizSlideWasOnlyVisited_ShouldListWhoCameAfter()
+    {
+        var seeded = await SeedQuizAsync();
+        await PlayerAsync(seeded, "guest-ploy", "Ploy");
+        var run = await RunAsync(seeded);
+        await PlayAsync(run, 1, ("guest-ploy", 0, 2000));
+        Clock.Advance(TimeSpan.FromMinutes(1));
+        var other = await OtherQuizAsync(seeded);
+        await Quiz.RunAsync(other, seeded.SessionId);
+        await PlayerAsync(seeded, "guest-noor", "Noor");
+
+        var results = await RunResultsAsync(seeded, run);
+
+        People(results).ShouldBe([("Ploy", 1, 900, 2000), ("Noor", 2, 0, 20000)]);
+    }
+
+    [Test]
     public async Task Get_WhenNoQuestionHasClosed_ShouldListNothing()
     {
         var seeded = await SeedQuizAsync();
@@ -291,6 +325,21 @@ public class QuizResultsTests : QuizResultsFixture
         bodies.Count.ShouldBe(2);
         bodies.Skip(1).ShouldAllBe(body => body.Contains("Ploy", StringComparison.Ordinal));
         bodies.ShouldAllBe(body => !body.Contains(GUEST, StringComparison.Ordinal));
+    }
+
+    // A second quiz slide in the seeded deck.
+    private async Task<Guid> OtherQuizAsync(SeededPoll seeded)
+    {
+        await using var agent = await McpTestClient.ConnectAsAsync(Factory, SignedInAs);
+        await DeckSeed.AddQuoteAsync(agent, seeded.DeckId, "A second round");
+        var slideId = Guid.Empty;
+        await ChangeAsync(async db => slideId = await db.Slides.AsNoTracking()
+            .Where(s => s.DeckId == seeded.DeckId && s.DeletedAt == null)
+            .OrderByDescending(s => s.Position)
+            .Select(s => s.Id)
+            .FirstAsync());
+        await Quiz.QuizAsync(slideId);
+        return slideId;
     }
 
     private static string Url(SeededPoll seeded, QuizRun run, string route)

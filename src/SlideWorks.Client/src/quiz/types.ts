@@ -114,6 +114,8 @@ export type QuizResults = {
   playedOn: string;
   scoring: QuizScoring;
   questions: {
+    // 1-based, the question's number in the quiz: one never asked leaves a gap.
+    number: number;
     question: string;
     options: string[];
     // 1-based: the first option is 1.

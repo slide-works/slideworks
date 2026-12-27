@@ -68,11 +68,12 @@ public class QuizResultsReader(AppDbContext db, IDisplayDates dates)
         ];
     }
 
-    // The session's players, as the room's leaderboard counted them when the run ended: someone who only came after a later
-    // run had started, and answered nothing in this one, isn't part of it.
+    // The session's players, as the room's leaderboard counts them. A later run of the same slide ends this one: someone who
+    // only came after it had started, and answered nothing in this one, isn't part of it. Another quiz slide's run ends
+    // nothing, as one is made just by arriving at its slide.
     private async Task<IReadOnlyList<Data.QuizPlayer>> PlayersOfAsync(PlayedQuiz quiz, IReadOnlyList<PollAnswer> answers)
     {
-        var starts = await db.QuizRuns.AsNoTracking().Where(r => r.SessionId == quiz.SessionId).Select(r => r.StartedAt).ToListAsync();
+        var starts = await db.QuizRuns.AsNoTracking().Where(r => r.SessionId == quiz.SessionId && r.SlideId == quiz.SlideId).Select(r => r.StartedAt).ToListAsync();
         var next = starts.Where(start => start > quiz.StartedAt).DefaultIfEmpty(DateTimeOffset.MaxValue).Min();
         var players = await db.QuizPlayers.AsNoTracking().Where(p => p.SessionId == quiz.SessionId)
             .Select(p => new Data.QuizPlayer { Id = p.Id, GuestId = p.GuestId, Name = p.Name, NameKey = p.NameKey, CreatedAt = p.CreatedAt })
@@ -93,7 +94,7 @@ public class QuizResultsReader(AppDbContext db, IDisplayDates dates)
         var final = round.Final!;
         var question = final.Question ?? "";
         var trueFalse = question.Length > 0 && final.Options.Count == TRUE_FALSE.Length && final.Options.All(o => o.Length == 0);
-        return new QuizResultsQuestion(question, trueFalse ? TRUE_FALSE : final.Options, round.Correct!.Value, final.Counts);
+        return new QuizResultsQuestion(round.Question!.Value, question, trueFalse ? TRUE_FALSE : final.Options, round.Correct!.Value, final.Counts);
     }
 
     private static string? TitleOf(string slotsJson)

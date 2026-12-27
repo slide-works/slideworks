@@ -3,12 +3,11 @@ import { QUIZ_RESULTS_TEST_IDS as IDS } from './testIds';
 import { letterOf } from './words';
 
 type QuestionHeadingProps = {
-  number: number;
   question: QuizResults['questions'][number];
 };
 
-// A question's column head: its number, what was asked and the right answer.
-export function QuestionHeading({ number, question }: QuestionHeadingProps) {
+// A question's column head: its number in the quiz, what was asked and the right answer.
+export function QuestionHeading({ question }: QuestionHeadingProps) {
   // Correct is 1-based on the wire.
   const right = question.correct - 1;
   return (
@@ -17,7 +16,7 @@ export function QuestionHeading({ number, question }: QuestionHeadingProps) {
       data-testid={IDS.question}
       className="w-44 min-w-44 px-3 py-2 align-top font-normal"
     >
-      <div className="font-bold text-ink">Q{number}</div>
+      <div className="font-bold text-ink">Q{question.number}</div>
       <div dir="auto" className="wrap-anywhere text-ink">
         {question.question}
       </div>

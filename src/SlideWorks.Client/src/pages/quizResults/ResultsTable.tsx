@@ -7,6 +7,9 @@ import { secondsOf } from './words';
 
 // The rows drawn at once, so a quiz with a thousand players stays usable.
 const PAGE_SIZE = 100;
+const NAME = 'Who picked what';
+
+const POINTS = new Intl.NumberFormat('en');
 
 // The first column stays in view while the questions scroll sideways.
 const NAME_CELL =
@@ -20,17 +23,45 @@ export function ResultsTable({ results }: { results: QuizResults }) {
   const first = page * PAGE_SIZE;
   const shown = results.people.slice(first, first + PAGE_SIZE);
   const last = first + shown.length;
+  const lastPage = Math.ceil(results.people.length / PAGE_SIZE) - 1;
   return (
     <div className="grid grid-cols-1 gap-3">
-      <div className="panel overflow-x-auto">
+      {results.people.length > PAGE_SIZE && (
+        <div className="flex flex-wrap items-center gap-3 text-meta">
+          <button
+            type="button"
+            data-testid={IDS.previous}
+            className="btn-ghost"
+            aria-disabled={page === 0}
+            onClick={() => setPage(Math.max(0, page - 1))}
+          >
+            Previous
+          </button>
+          <span data-testid={IDS.range} role="status" className="text-ink-muted">
+            {first + 1}–{last} of {results.people.length}
+          </span>
+          <button
+            type="button"
+            data-testid={IDS.next}
+            className="btn-ghost"
+            aria-disabled={last >= results.people.length}
+            onClick={() => setPage(Math.min(lastPage, page + 1))}
+          >
+            Next
+          </button>
+        </div>
+      )}
+      {/* isolate: the sticky names stay under the app's sticky header. */}
+      <div role="region" aria-label={NAME} tabIndex={0} className="panel isolate overflow-x-auto">
         <table data-testid={IDS.table} className="w-max min-w-full border-collapse text-meta">
+          <caption className="sr-only">{NAME}</caption>
           <thead>
             <tr className="text-left text-ink-muted">
               <th scope="col" className={`${NAME_CELL} align-top font-semibold`}>
                 Person
               </th>
-              {results.questions.map((question, index) => (
-                <QuestionHeading key={index} number={index + 1} question={question} />
+              {results.questions.map((question) => (
+                <QuestionHeading key={question.number} question={question} />
               ))}
               <th scope="col" className="px-3 py-2 align-top font-semibold">
                 Points
@@ -61,7 +92,7 @@ export function ResultsTable({ results }: { results: QuizResults }) {
                   />
                 ))}
                 <td data-testid={IDS.points} className="px-3 py-2 align-top tabular-nums">
-                  {person.points}
+                  {POINTS.format(person.points)}
                 </td>
                 {byTime && (
                   <td data-testid={IDS.time} className="px-3 py-2 align-top tabular-nums">
@@ -73,31 +104,6 @@ export function ResultsTable({ results }: { results: QuizResults }) {
           </tbody>
         </table>
       </div>
-      {results.people.length > PAGE_SIZE && (
-        <div className="flex flex-wrap items-center gap-3 text-meta">
-          <button
-            type="button"
-            data-testid={IDS.previous}
-            className="btn-ghost"
-            disabled={page === 0}
-            onClick={() => setPage(page - 1)}
-          >
-            Previous
-          </button>
-          <span data-testid={IDS.range} role="status" className="text-ink-muted">
-            {first + 1}–{last} of {results.people.length}
-          </span>
-          <button
-            type="button"
-            data-testid={IDS.next}
-            className="btn-ghost"
-            disabled={last >= results.people.length}
-            onClick={() => setPage(page + 1)}
-          >
-            Next
-          </button>
-        </div>
-      )}
     </div>
   );
 }

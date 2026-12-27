@@ -10,6 +10,7 @@ namespace SlideWorks.WebApi.Features.Quiz;
 [Route("api/decks/{id}/quiz-results")]
 public class QuizResultsController(PollAccess access, QuizResultsReader reader, IDisplayDates dates) : ApiControllerBase
 {
+    private const string FORBIDDEN = "Only a person who can present the deck can read its quiz results";
     private const string NOT_FOUND_RUN = "Quiz results not found";
 
     [HttpGet]
@@ -17,13 +18,15 @@ public class QuizResultsController(PollAccess access, QuizResultsReader reader, 
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status404NotFound)]
     public Task<QuizResultsList> List(string id) => access.RunAsync(id, async () => new QuizResultsList(
-        [.. (await reader.ListAsync(id)).Select(q => new QuizResultsEntry(q.Run.ToString(), q.Title, dates.Format(q.StartedAt)))]));
+        [.. (await reader.ListAsync(id)).Select(q => new QuizResultsEntry(q.Run.ToString(), q.Title, dates.Format(q.StartedAt)))]),
+        FORBIDDEN);
 
     [HttpGet("{run:guid}")]
     [ProducesResponseType<QuizResults>(StatusCodes.Status200OK)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status404NotFound)]
-    public Task<QuizResults> Get(string id, Guid run) => access.RunAsync(id, async () => await reader.ReadAsync(await PlayedAsync(id, run)));
+    public Task<QuizResults> Get(string id, Guid run)
+        => access.RunAsync(id, async () => await reader.ReadAsync(await PlayedAsync(id, run)), FORBIDDEN);
 
     private async Task<PlayedQuiz> PlayedAsync(string id, Guid run)
         => await reader.FindAsync(id, run) ?? throw new NotFoundException(NOT_FOUND_RUN);

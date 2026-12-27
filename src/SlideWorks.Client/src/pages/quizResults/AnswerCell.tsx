@@ -18,9 +18,12 @@ export function AnswerCell({ answer, options }: AnswerCellProps) {
     );
   }
   return (
-    <td data-testid={IDS.answer} title={options[pick]} className="px-3 py-2 align-top">
+    <td data-testid={IDS.answer} className="px-3 py-2 align-top">
       <div className={right ? 'font-medium text-ok' : 'text-bad'}>
         {letterOf(pick)} {right ? '✓ right' : '✕ wrong'}
+      </div>
+      <div dir="auto" className="wrap-anywhere text-ink">
+        {options[pick]}
       </div>
       <div className="text-xs text-ink-muted">{secondsOf(elapsedMs)}</div>
     </td>

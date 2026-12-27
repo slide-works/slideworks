@@ -71,6 +71,7 @@ public static class QuizSamples
                 .ToDictionary(one => PlayerId(one.Player), one => Counted(question, one.Given!)))).ToList();
         var standings = QuizStandings.Of(rounds, names.Select((_, p) => Entrant(p)).ToList(), scoring);
         var questions = _questions.Select((question, q) => new QuizResultsQuestion(
+            q + 1,
             question.Text,
             question.Kind == "pick" ? question.Options : ["True", "False"],
             question.Correct,
