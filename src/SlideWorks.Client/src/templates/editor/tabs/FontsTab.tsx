@@ -8,7 +8,7 @@ import { FontFileRow } from '../fonts/FontFileRow';
 import { FontRightsTick } from '../fonts/FontRightsTick';
 import { FontToAddRow } from '../fonts/FontToAddRow';
 import { RefusedFileRow, type FileProblem } from '../fonts/RefusedFileRow';
-import { movedOn, useHold, type EditorTabProps } from '../tabProps';
+import { leftForDialog, movedOn, useHold, useTyping, type EditorTabProps } from '../tabProps';
 import { confirmFontRights, uploadAsset } from '../uploadAsset';
 
 type FamilyField = 'head' | 'body';
@@ -47,7 +47,7 @@ const NOT_ALLOWED_YET = 'Tick the box above first: the right to serve fonts come
 // manifest with a role, a family, a weight and a style, and its asset id as `file`. Removing takes a
 // file out of the manifest and leaves the stored bytes. A failed save with no field of its own is
 // shown by the editor's frame.
-export function FontsTab({ draft, change, reload, hold, dropRefusal }: EditorTabProps) {
+export function FontsTab({ draft, change, reload, hold, dropRefusal, typing }: EditorTabProps) {
   const id = useId();
   const manifest = draft.manifest;
   const fontAssets = draft.assets.filter((asset) => asset.kind === 'font');
@@ -78,6 +78,15 @@ export function FontsTab({ draft, change, reload, hold, dropRefusal }: EditorTab
   );
   // Families whose save got no answer: the frame still has the value to send again.
   const unanswered = useRef<Partial<Record<FamilyField, true>>>({});
+  // The value on its way: what the server is about to hold. `sent` is forgotten as soon as the box changes.
+  const inFlight = useRef<Partial<Record<FamilyField, string>>>({});
+  useTyping(typing, () =>
+    (Object.keys(typed) as FamilyField[]).some(
+      (field) =>
+        familyErrors[field] === undefined &&
+        typed[field] !== (inFlight.current[field] ?? manifest.type[field]),
+    ),
+  );
 
   const rightsOn = ticked || (fontAssets.length > 0 && fontAssets.every((a) => a.rightsConfirmed));
 
@@ -179,7 +188,9 @@ export function FontsTab({ draft, change, reload, hold, dropRefusal }: EditorTab
     delete unanswered.current[field];
     setFamilyErrors((current) => omit(current, field));
     setRejected((current) => omit(current, field));
+    inFlight.current[field] = value;
     const outcome = await change({ type: { ...manifest.type, [field]: value } });
+    if (inFlight.current[field] === value) delete inFlight.current[field];
     if (outcome.ok) {
       setTyped((current) => omit(current, field));
       delete sent.current[field];
@@ -238,7 +249,7 @@ export function FontsTab({ draft, change, reload, hold, dropRefusal }: EditorTab
                 setFamilyErrors((current) => omit(current, field));
                 setTyped((current) => ({ ...current, [field]: event.target.value }));
               }}
-              onBlur={() => void commitFamily(field)}
+              onBlur={(event) => leftForDialog(event) || void commitFamily(field)}
             />
             {familyErrors[field] === undefined ? null : (
               <p id={`${id}-${field}-error`} className="text-meta text-bad">

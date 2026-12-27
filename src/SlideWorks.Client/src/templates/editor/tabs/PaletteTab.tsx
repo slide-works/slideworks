@@ -14,7 +14,7 @@ import {
 } from '../contrast';
 import { omit } from '../basics/fields';
 import { MAIN_COLOURS, colourName, pairLabel } from '../names';
-import { movedOn, useHold, type EditorTabProps } from '../tabProps';
+import { movedOn, useHold, useTyping, type EditorTabProps } from '../tabProps';
 
 const BUILT_INS = palettesJson.palettes;
 const HEX_HELP = 'Use a colour like #0F766E.';
@@ -192,7 +192,7 @@ function ColourField({ id, label, hint, raw, saved, error, onChange }: ColourFie
 // ratio, what it needs and a button that offers the nearest passing colour. Nothing changes a
 // colour but a click or typing. What was typed stays until the server has it: a refused colour
 // keeps its text and its message, and takes focus.
-export function PaletteTab({ draft, change, hold, dropRefusal }: EditorTabProps) {
+export function PaletteTab({ draft, change, hold, dropRefusal, typing }: EditorTabProps) {
   const id = useId();
   const manifestPalette = draft.manifest.palette;
   const [typed, setTyped] = useState<Record<string, string>>({});
@@ -206,6 +206,8 @@ export function PaletteTab({ draft, change, hold, dropRefusal }: EditorTabProps)
     hold,
     Object.keys(typed).some((field) => rejected[field]),
   );
+  // Every full colour is sent as it is typed, so only one that is not yet a colour waits.
+  useTyping(typing, () => Object.values(typed).some((raw) => !isHexColour(raw)));
 
   const inputId = (field: string) => `${id}-${field}`;
   const focusField = (field: string) => {

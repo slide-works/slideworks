@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, type FocusEvent } from 'react';
 import type { EditorTab, TemplateEditorView, TemplateManifest } from '../types';
 import type { ChangeOutcome } from '../useTemplateDraft';
 
@@ -33,6 +33,17 @@ export function useHold(hold: EditorTabProps['hold'], held: boolean) {
   // A tab that closes drops what was typed, so it holds nothing back.
   useEffect(() => () => hold?.(false), [hold]);
 }
+
+// Reports `typing`. `isTyping` is asked after every render, so it may read what was sent from a ref.
+export function useTyping(typing: EditorTabProps['typing'], isTyping: () => boolean) {
+  useEffect(() => typing?.(isTyping()));
+  // A tab that closes drops what was typed.
+  useEffect(() => () => typing?.(false), [typing]);
+}
+
+// A box saves when it loses focus, but not to a dialog that opens over it: "Leave without saving?" would save what it
+// asks about, and then leave by itself.
+export const leftForDialog = (event: FocusEvent) => Boolean(event.relatedTarget?.closest('dialog'));
 
 // The open tab is the `tab` search parameter of /templates/:id/edit.
 export const TAB_PARAM = 'tab';

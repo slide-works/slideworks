@@ -6,7 +6,7 @@ import type { TemplateManifest } from '../../types';
 import type { ChangeOutcome } from '../../useTemplateDraft';
 import { fieldOfPath, linesOf, omit, type BasicsField } from '../basics/fields';
 import { SHAPE_CHOICES, shapeChoiceOf, shapeFor } from '../basics/shapeChoices';
-import { movedOn, useHold, type EditorTabProps } from '../tabProps';
+import { leftForDialog, movedOn, useHold, useTyping, type EditorTabProps } from '../tabProps';
 
 // join, poll, qa and the question types are allowed in every template, so they are not chips.
 const ALWAYS = [
@@ -39,8 +39,11 @@ const CHROME_TICKS: { field: BasicsField; key: keyof TemplateManifest['chrome'];
   ];
 
 const SEGMENT =
-  'relative flex-1 bg-panel px-3 py-1.5 text-center whitespace-nowrap has-checked:bg-accent-soft has-checked:font-semibold has-checked:text-accent has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-accent';
+  'relative flex-1 bg-panel px-3 py-1.5 text-center whitespace-nowrap pointer-coarse:flex pointer-coarse:min-h-11 pointer-coarse:items-center pointer-coarse:justify-center has-checked:bg-accent-soft has-checked:font-semibold has-checked:text-accent has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-accent';
 const SEGMENT_INPUT = 'absolute inset-0 cursor-pointer appearance-none';
+// A tick and its words, as one row a finger can hit.
+const TICK_ROW =
+  'pointer-coarse:flex pointer-coarse:min-h-11 pointer-coarse:items-center pointer-coarse:gap-2';
 
 type TextField = 'label' | 'name' | 'purpose' | 'outline' | 'houseStyle';
 const isList = (field: TextField) => field === 'outline' || field === 'houseStyle';
@@ -56,7 +59,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 // where the person is. A refused field keeps what was typed, shows the server's sentence beside it
 // and takes focus; a failure with no field (the server could not be reached, a stale revision) is
 // shown by the editor's frame, which also owns Retry and Reload.
-export function BasicsTab({ draft, change, hold, dropRefusal }: EditorTabProps) {
+export function BasicsTab({ draft, change, hold, dropRefusal, typing }: EditorTabProps) {
   const manifest = draft.manifest;
   const id = useId();
   const [typed, setTyped] = useState<Partial<Record<TextField, string>>>({});
@@ -81,6 +84,15 @@ export function BasicsTab({ draft, change, hold, dropRefusal }: EditorTabProps) 
   const refused = useRef<Partial<Record<string, string>>>({});
   // Structured values whose save got no answer: the frame sends them again under the next change.
   const failedKeys = useRef<Pending>({});
+  // While a value is on its way, the box is compared with it: that is what the server is about to hold.
+  useTyping(typing, () =>
+    (Object.keys(typed) as TextField[]).some((field) => {
+      const value = isList(field) ? linesOf(typed[field] ?? '') : typed[field];
+      const out = sent.current[field];
+      if (out !== undefined) return out !== JSON.stringify(value);
+      return refused.current[field] !== JSON.stringify(value) && !same(value, manifest[field]);
+    }),
+  );
 
   const chrome = pending.chrome ?? manifest.chrome;
   const layouts = pending.layouts ?? manifest.layouts;
@@ -255,7 +267,7 @@ export function BasicsTab({ draft, change, hold, dropRefusal }: EditorTabProps) 
         aria-invalid={invalid(field)}
         aria-describedby={described(field, hint ? `${id}-${field}-hint` : '')}
         onChange={(event) => setTyped((current) => ({ ...current, [field]: event.target.value }))}
-        onBlur={() => commitText(field)}
+        onBlur={(event) => leftForDialog(event) || commitText(field)}
       />
       {hint && (
         <p id={`${id}-${field}-hint`} className="text-meta text-ink-muted">
@@ -279,7 +291,7 @@ export function BasicsTab({ draft, change, hold, dropRefusal }: EditorTabProps) 
         aria-invalid={invalid(field)}
         aria-describedby={described(field, `${id}-${field}-hint`)}
         onChange={(event) => setTyped((current) => ({ ...current, [field]: event.target.value }))}
-        onBlur={() => commitText(field)}
+        onBlur={(event) => leftForDialog(event) || commitText(field)}
       />
       <p id={`${id}-${field}-hint`} className="text-meta text-ink-muted">
         {hint}
@@ -320,7 +332,7 @@ export function BasicsTab({ draft, change, hold, dropRefusal }: EditorTabProps) 
               aria-pressed={layouts.includes(name)}
               aria-describedby={described('layouts')}
               data-testid={`template-layout-chip-${name}`}
-              className={`rounded-full border px-2.5 py-0.5 text-meta ${
+              className={`tap rounded-full border px-2.5 py-0.5 text-meta ${
                 layouts.includes(name)
                   ? 'border-accent bg-accent-soft text-ink'
                   : 'border-edge text-ink-muted'
@@ -339,7 +351,7 @@ export function BasicsTab({ draft, change, hold, dropRefusal }: EditorTabProps) 
         <legend className="mb-2 font-semibold text-ink-muted">Chrome defaults</legend>
         {CHROME_TICKS.map(({ field, key, label }) => (
           <div key={key}>
-            <label>
+            <label className={TICK_ROW}>
               <input
                 id={`${id}-${field}`}
                 type="checkbox"
@@ -354,7 +366,7 @@ export function BasicsTab({ draft, change, hold, dropRefusal }: EditorTabProps) 
           </div>
         ))}
         <div>
-          <label>
+          <label className={TICK_ROW}>
             <input
               id={`${id}-topBar`}
               type="checkbox"
