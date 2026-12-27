@@ -459,6 +459,8 @@ async function presenter(page: Page, mount: Mount, ui: ReactNode, clock?: RoundC
       {ui}
     </OpenResponseControlLive>,
   );
+  // The remote's strip starts folded to one line.
+  if (ui === PRESENTER_UI[1][1]) await id(page, PANEL.fold).click();
   await expect(id(page, PANEL.close)).toBeVisible();
   // The time runs out on the server.
   const end = () => {

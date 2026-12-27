@@ -49,6 +49,7 @@ for (const [name, ui, settings] of [
     const left = page.getByTestId(IDS.left);
     const add = page.getByTestId(IDS.add);
     await expect(left).toHaveText(BEFORE);
+    if (name === 'remote') await page.getByTestId(STRIP.fold).click();
     await expect(add).toHaveAccessibleName(`Add 10 seconds: ${timed().question}`);
     if (settings !== null) await expect(page.getByTestId(settings)).toHaveText(/ · 60 s$/);
     // The strip ignores taps for half a second after a poll first shows.
@@ -73,6 +74,7 @@ for (const [name, ui, settings] of [
       </PollControlLive>,
     );
     await expect(page.getByTestId(IDS.left)).toBeVisible();
+    if (name === 'remote') await page.getByTestId(STRIP.fold).click();
     // The time ran out on the server, and its event has not reached this window.
     api.setPoll(pollControlView('closed', { slide: 4, seq: 1000 }));
     await page.clock.runFor(600);
@@ -95,6 +97,7 @@ for (const [name, ui, settings] of [
       </PollControlLive>,
     );
     await expect(page.getByTestId(IDS.left)).toHaveText(BEFORE);
+    if (name === 'remote') await page.getByTestId(STRIP.fold).click();
     await page.clock.runFor(600);
     await page.getByTestId(IDS.add).click();
     await expect(page.getByTestId(IDS.left)).toHaveText(AFTER);
@@ -170,8 +173,11 @@ for (const [width, textSize] of [
     );
     await page.evaluate(() => document.fonts.ready);
     const strip = page.getByTestId(STRIP.strip);
-    await expect(strip.getByRole('button')).toHaveCount(3);
-    const buttons = await strip.getByRole('button').evaluateAll((all) =>
+    await page.getByTestId(STRIP.fold).click();
+    // The controls under the fold button.
+    const controls = strip.locator('button:not([aria-expanded])');
+    await expect(controls).toHaveCount(3);
+    const buttons = await controls.evaluateAll((all) =>
       all.map((button) => {
         const { left, right, top, bottom } = button.getBoundingClientRect();
         return { left, right, top, bottom, spills: button.scrollWidth > button.clientWidth };
@@ -228,10 +234,12 @@ for (const phase of ['draft', 'open'] as const) {
       </PollControlFixture>,
     );
     const strip = page.getByTestId(STRIP.strip);
+    await page.getByTestId(STRIP.fold).click();
     const shown = phase === 'draft' ? 1 : 2;
-    await expect(strip.getByRole('button')).toHaveCount(shown);
+    const controls = strip.locator('button:not([aria-expanded])');
+    await expect(controls).toHaveCount(shown);
     const whole = (await strip.boundingBox())!;
-    for (const button of await strip.getByRole('button').all())
+    for (const button of await controls.all())
       expect((await button.boundingBox())!.width).toBeLessThan(whole.width / 3);
     if (phase === 'draft') {
       const open = (await page.getByTestId(STRIP.open).boundingBox())!;
