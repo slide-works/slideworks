@@ -46,5 +46,8 @@ public sealed class AdminUsersPage(IPage page)
 
     public static ILocator CancelRevoke(ILocator row) => row.GetByTestId("admin-revoke-cancel");
 
-    public async Task GotoAsync() => await page.GotoAsync(PATH);
+    // The list holds 50 a page and the journeys share one database, so a journey about one person opens the list
+    // searched for them.
+    public async Task GotoAsync(string? search = null)
+        => await page.GotoAsync(search is null ? PATH : $"{PATH}?q={Uri.EscapeDataString(search)}");
 }

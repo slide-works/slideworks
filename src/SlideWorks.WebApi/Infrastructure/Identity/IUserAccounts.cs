@@ -11,6 +11,15 @@ public interface IUserAccounts
     // Pending first (oldest request first), then approved, then rejected (each by name).
     Task<IReadOnlyList<User>> ListAsync();
 
+    // One page of ListAsync's order. search matches part of the name or the email, ignoring case and outer spaces, with
+    // every character literal. page starts at 1; one outside the list gives the nearest page there is.
+    Task<UserPage> PageAsync(string? search, int? page, int pageSize);
+
+    // The names of the people with these ids.
+    Task<IReadOnlyDictionary<Guid, string>> NamesAsync(IReadOnlyCollection<Guid> ids);
+
+    Task<int> AdminCountAsync();
+
     Task<User?> FindAsync(Guid id);
 
     Task<int> PendingCountAsync();

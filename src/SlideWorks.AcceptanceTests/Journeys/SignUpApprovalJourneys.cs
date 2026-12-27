@@ -22,7 +22,7 @@ public partial class SignUpApprovalJourneys : AcceptanceTest
 
         await using var adminSession = await SignInAdminAsync();
         var admin = adminSession.Users;
-        await admin.GotoAsync();
+        await admin.GotoAsync(person.Email);
         var row = admin.Row(person.Email);
         await Expect(row).ToHaveCountAsync(1);
         await Expect(admin.Badge).ToBeVisibleAsync();
@@ -33,7 +33,7 @@ public partial class SignUpApprovalJourneys : AcceptanceTest
         await Expect(AdminUsersPage.Approve(row)).ToHaveCountAsync(0);
 
         // The shell's count comes from /api/me, loaded once per page load: reload, then it has dropped.
-        await admin.GotoAsync();
+        await admin.GotoAsync(person.Email);
         if (before == 1)
         {
             await Expect(admin.Badge).ToBeHiddenAsync();
@@ -59,7 +59,7 @@ public partial class SignUpApprovalJourneys : AcceptanceTest
 
         await using var adminSession = await SignInAdminAsync();
         var admin = adminSession.Users;
-        await admin.GotoAsync();
+        await admin.GotoAsync(person.Email);
         var row = admin.Row(person.Email);
         await Expect(row).ToHaveCountAsync(1);
         await AdminUsersPage.Approve(row).ClickAsync();
@@ -89,7 +89,7 @@ public partial class SignUpApprovalJourneys : AcceptanceTest
 
         await using var adminSession = await SignInAdminAsync();
         var admin = adminSession.Users;
-        await admin.GotoAsync();
+        await admin.GotoAsync(person.Email);
         var row = admin.Row(person.Email);
         await Expect(row).ToHaveCountAsync(1);
         await AdminUsersPage.Reject(row).ClickAsync();

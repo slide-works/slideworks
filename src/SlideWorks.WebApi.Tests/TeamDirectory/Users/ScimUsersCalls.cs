@@ -37,10 +37,19 @@ public static class ScimUsersCalls
         return (await ScimClient.ReadAsync(response)).GetProperty("active").GetBoolean();
     }
 
+    // Looks through every page of the list.
     public static async Task<JsonElement> AdminRowAsync(HttpClient ada, string id)
     {
-        var view = await ada.GetFromJsonAsync<JsonElement>("/api/admin/users");
-        return view.GetProperty("users").EnumerateArray().Single(u => u.GetProperty("id").GetString() == id);
+        var rows = new List<JsonElement>();
+        JsonElement view;
+        var page = 0;
+        do
+        {
+            view = await ada.GetFromJsonAsync<JsonElement>($"/api/admin/users?page={++page}");
+            rows.AddRange(view.GetProperty("users").EnumerateArray());
+        }
+        while (page * view.GetProperty("pageSize").GetInt32() < view.GetProperty("total").GetInt32());
+        return rows.Single(u => u.GetProperty("id").GetString() == id);
     }
 
     public static async Task AdminDoesAsync(HttpClient ada, string id, string action)
