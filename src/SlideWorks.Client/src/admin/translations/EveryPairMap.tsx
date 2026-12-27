@@ -120,7 +120,9 @@ export function EveryPairMap({ view }: AdminTranslationsPartProps): ReactElement
 
   return (
     <section data-testid={IDS.pairMap} className="panel grid grid-cols-1 gap-3 px-4 py-3">
-      <h2 id={headingId} className="text-meta font-semibold text-ink">Every pair at a glance</h2>
+      <h2 id={headingId} className="text-meta font-semibold text-ink">
+        Every pair at a glance
+      </h2>
       <div>
         <div className="relative overflow-x-auto">
           <div

@@ -112,13 +112,15 @@ test('TalkLog_WhenTheDeckTitleHasNoSpaces_ShouldFitThePhone', async ({ mount, pa
 });
 
 // The directory page inside the app's shell, with more syncs than the screen holds.
-const openSyncs = async (
-  mount: Parameters<typeof openRoute>[0],
-  page: Page,
-): Promise<Locator> => {
-  const runs = Array.from({ length: 30 }, (_, i) => adminDirectory.runs[i % adminDirectory.runs.length]);
+const openSyncs = async (mount: Parameters<typeof openRoute>[0], page: Page): Promise<Locator> => {
+  const runs = Array.from(
+    { length: 30 },
+    (_, i) => adminDirectory.runs[i % adminDirectory.runs.length],
+  );
   await openRoute(mount, page, '/admin/directory', 360, false, () =>
-    stubApi(page, { '/api/admin/directory': { json: { ...adminDirectory, state: 'ok', name: 'Example', runs } } }),
+    stubApi(page, {
+      '/api/admin/directory': { json: { ...adminDirectory, state: 'ok', name: 'Example', runs } },
+    }),
   );
   const box = page.getByRole('region', { name: 'Recent syncs', exact: true });
   await expect(box).toHaveAttribute('tabindex', '0');
@@ -165,10 +167,7 @@ test('PinnedColumn_WhenScrolledDown_ShouldStayUnderTheTopBar', async ({ mount, p
   const logo = page.getByRole('banner').getByRole('link', { name: 'SlideWorks' });
   const at = (await logo.boundingBox())!;
   const cell = box.locator('tbody tr > :first-child').nth(6);
-  await cell.evaluate(
-    (el, y) => window.scrollBy(0, el.getBoundingClientRect().top - y),
-    at.y - 4,
-  );
+  await cell.evaluate((el, y) => window.scrollBy(0, el.getBoundingClientRect().top - y), at.y - 4);
   expect((await cell.boundingBox())!.y).toBeLessThan(at.y + at.height / 2);
 
   expect(await onTop(logo)).toBe(true);
