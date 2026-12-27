@@ -9,13 +9,12 @@ using SlideWorks.WebApi.Features.Polls.Contracts;
 using SlideWorks.WebApi.Features.Quiz.Contracts;
 using SlideWorks.WebApi.Features.Quiz.Data;
 using SlideWorks.WebApi.Infrastructure;
-using SlideWorks.WebApi.Infrastructure.Database;
 using SlideWorks.WebApi.Realtime.Presenting;
 
 namespace SlideWorks.WebApi.Features.Quiz;
 
-// IQuizPlayers, whose comments are the contract. It reads first and then writes the player's row in one short transaction;
-// after the commit it raises the current runs and marks their slides (AnnounceAsync). The unique indexes decide two new rows for one name or one guest, and an existing row is
+// IQuizPlayers, whose comments are the contract. Assigned names come from QuizNaming. A chosen name and a rename are read
+// first and then written in one short transaction; after the commit the room is told (QuizNameWrites). The unique indexes decide two new rows for one name or one guest, and an existing row is
 // written only while it still has the name that was read. Whoever comes second reads again and decides on what is there now,
 // so a guest's own second tap is never told their name is taken. A name is what a person typed: it is never logged, and
 // never in an error's text.
@@ -24,7 +23,8 @@ public class QuizPlayers(
     AppDbContext db,
     IQuizSlides quizzes,
     IQuizViews views,
-    IQuizChanges changes,
+    QuizNameWrites writes,
+    IQuizNaming naming,
     IPresentations presentations,
     QuizNameLimiter limiter,
     IQuizNameGate gate,
@@ -67,7 +67,7 @@ public class QuizPlayers(
             if (mine is { Assigned: false, Renamed: false } && mine.Name == clean)
             {
                 // Announced again: the first time may have failed after its commit, and this is the guest trying again.
-                await AnnounceAsync(sessionId);
+                await writes.AnnounceAsync(sessionId);
                 return new QuizNameResult.Accepted(clean);
             }
             var was = mine?.Name;
@@ -75,7 +75,7 @@ public class QuizPlayers(
             (player.Name, player.NameKey, player.Assigned, player.Renamed) = (clean, key, false, false);
             if (await TryWriteAsync(player, was, attempt))
             {
-                await AnnounceAsync(sessionId);
+                await writes.AnnounceAsync(sessionId);
                 return new QuizNameResult.Accepted(clean);
             }
         }
@@ -90,27 +90,9 @@ public class QuizPlayers(
         return Suggestion(await TakenKeysAsync(sessionId, await FindAsync(sessionId, guestId)));
     }
 
+    // A row that is there is read here; a new one comes from the queue (QuizNaming), which writes in its own scope.
     public async Task<QuizPlayer> EnsureAsync(Guid sessionId, string guestId, int? question)
-    {
-        var attempt = 0;
-        while (true)
-        {
-            attempt++;
-            if (await FindAsync(sessionId, guestId) is { } mine)
-            {
-                return mine;
-            }
-            var player = New(sessionId, guestId, question);
-            player.Name = Suggestion(await TakenKeysAsync(sessionId, player));
-            player.NameKey = QuizNames.KeyOf(player.Name);
-            player.Assigned = true;
-            if (await TryWriteAsync(player, was: null, attempt))
-            {
-                await AnnounceAsync(sessionId);
-                return player;
-            }
-        }
-    }
+        => await FindAsync(sessionId, guestId) ?? await naming.NameAsync(sessionId, guestId, question);
 
     public async Task<QuizPlayerList> ListAsync(string deckId, int slide)
     {
@@ -141,7 +123,7 @@ public class QuizPlayers(
             (renamed.Name, renamed.NameKey, renamed.Renamed) = (name, QuizNames.KeyOf(name), true);
             if (await TryWriteAsync(renamed, was, attempt))
             {
-                await AnnounceAsync(sessionId);
+                await writes.AnnounceAsync(sessionId);
                 break;
             }
         }
@@ -220,7 +202,7 @@ public class QuizPlayers(
             await transaction.CommitAsync();
             return true;
         }
-        catch (DbUpdateException error) when (attempt < ATTEMPTS && IsClash(error))
+        catch (DbUpdateException error) when (attempt < ATTEMPTS && writes.IsClash(error))
         {
             return false;
         }
@@ -228,36 +210,6 @@ public class QuizPlayers(
         {
             // Only this row: the context is the request's, and the caller may hold others.
             db.Entry(player).State = EntityState.Detached;
-        }
-    }
-
-    private bool IsClash(DbUpdateException error)
-        => db.IsUniqueViolation(error, "IX_QuizPlayers_SessionId_NameKey") || db.IsUniqueViolation(error, "IX_QuizPlayers_SessionId_GuestId");
-
-    // The highest-numbered run of each quiz slide in the session.
-    private IQueryable<QuizRun> CurrentRuns(Guid sessionId)
-        => db.QuizRuns.Where(r => r.SessionId == sessionId
-            && !db.QuizRuns.Any(o => o.SlideId == r.SlideId && o.SessionId == sessionId && o.Number > r.Number));
-
-    // Tells the room of a committed name. Each run is raised in a statement, and so a transaction, of its own: a writer that
-    // held one run row while it waited for another would deadlock on Postgres with the next name, or with an arrival that
-    // leaves one quiz for another. A crash or a failure after the player's commit loses the raises and marks still to come:
-    // standings and the wall then show the old names until the next change, or until the guest sends the name again.
-    private async Task AnnounceAsync(Guid sessionId)
-    {
-        var runs = await CurrentRuns(sessionId).AsNoTracking()
-            .Join(db.Slides, r => r.SlideId, s => s.Id, (r, s) => new { r.Id, s.DeckId, s.Position, s.DeletedAt })
-            .ToListAsync();
-        foreach (var run in runs)
-        {
-            using (await gate.EnterAsync())
-            {
-                await db.QuizRuns.Where(r => r.Id == run.Id).ExecuteUpdateAsync(set => set.SetProperty(r => r.Revision, r => r.Revision + 1));
-            }
-            if (run.DeletedAt == null)
-            {
-                changes.Changed(run.DeckId, run.Position + 1);
-            }
         }
     }
 

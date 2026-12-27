@@ -28,6 +28,7 @@ public class QuizNameRaceTests : PollTestFixture
 
     protected override void ConfigurePollServices(IServiceCollection services)
     {
+        FakeQuizChanges.AddTo(services);
         services.ConfigureAppDbContext(options => options.AddInterceptors(_rendezvous));
         services.AddSingleton<IQuizNameGate>(provider => new MeetingGate(_rendezvous, ActivatorUtilities.CreateInstance<QuizNameGate>(provider)));
         // Warnings and errors, where a clash is told: capturing every command would be most of the burst's time.
@@ -76,21 +77,45 @@ public class QuizNameRaceTests : PollTestFixture
     public async Task Ensure_WhenCalledTwice_ShouldMakeOneRow()
     {
         var seeded = await SeedQuizAsync();
-        _rendezvous.Expect(2);
 
-        var players = await Task.WhenAll(
-            _rendezvous.HeldAsync(() => EnsureAsync(seeded, "guest-ploy")),
-            _rendezvous.HeldAsync(() => EnsureAsync(seeded, "guest-ploy")));
+        var players = await Task.WhenAll(EnsureAsync(seeded, "guest-ploy"), EnsureAsync(seeded, "guest-ploy"));
         var later = await EnsureAsync(seeded, "guest-ploy");
 
-        _rendezvous.Arrived.ShouldBe(2);
         var row = (await PlayersAsync(seeded)).ShouldHaveSingleItem();
         players.Append(later).Select(p => $"{p.Id} {p.Name}").ShouldAllBe(p => p == $"{row.Id} {row.Name}");
         row.Assigned.ShouldBeTrue();
         row.FromQuestion.ShouldBe(2);
     }
 
-    // Someone else gets the suggested name between its choosing and its writing.
+    // The first batch is held before its write, so the rest of the room queues behind it.
+    [Test]
+    public async Task Ask_WhenARoomQueues_ShouldNameItInBatches()
+    {
+        var seeded = await SeedQuizAsync();
+        var run = await Quiz.RunAsync(seeded.SlideId, seeded.SessionId);
+        var naming = Factory.Services.GetRequiredService<IQuizNaming>();
+        _rendezvous.HoldNext();
+
+        var first = naming.NameAsync(seeded.SessionId, "guest-0", 2);
+        await _rendezvous.Held.EnteredAsync();
+        var room = Enumerable.Range(1, 150).Select(i => naming.NameAsync(seeded.SessionId, $"guest-{i}", 2)).ToList();
+        var again = naming.NameAsync(seeded.SessionId, "guest-7", 3);
+        naming.Ask(seeded.SessionId, "guest-asked", 2);
+        _rendezvous.Held.Release();
+        await Bounded.AwaitAsync(Factory.Services.GetRequiredService<QuizNaming>().DrainAsync(), "the queue");
+
+        again.ShouldBeSameAs(room[6]);
+        var players = await PlayersAsync(seeded);
+        players.Count.ShouldBe(152);
+        players.Select(p => p.NameKey).Distinct().Count().ShouldBe(152);
+        players.Single(p => p.GuestId == "guest-7").FromQuestion.ShouldBe(2);
+        (await first).Name.ShouldBe(players.Single(p => p.GuestId == "guest-0").Name);
+        // One, then a full batch, then the rest.
+        (await RevisionAsync(run.Id)).ShouldBe(run.Revision + 3);
+        Factory.Services.GetRequiredService<FakeQuizChanges>().MarkedFor(seeded.DeckId).Count.ShouldBe(3);
+    }
+
+    // Someone else gets one of the batch's names between its choosing and its writing.
     [Test]
     public async Task Ensure_WhenTheNameIsTakenMeanwhile_ShouldGiveAnother()
     {
@@ -102,7 +127,7 @@ public class QuizNameRaceTests : PollTestFixture
             await Quiz.PlayerAsync(seeded.SessionId, "guest-noor", pending.Name);
         });
 
-        var player = await _rendezvous.HeldAsync(() => EnsureAsync(seeded, "guest-ploy"));
+        var player = await EnsureAsync(seeded, "guest-ploy");
 
         squatted.ShouldNotBeNull();
         player.Name.ShouldNotBe(squatted);
@@ -143,7 +168,8 @@ public class QuizNameRaceTests : PollTestFixture
         await TestContext.Progress.WriteLineAsync($"{room} names assigned in {watch.ElapsedMilliseconds} ms");
         players.Select(p => p.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count().ShouldBe(room);
         (await PlayersAsync(seeded)).Count.ShouldBe(room);
-        (await RevisionAsync(run.Id)).ShouldBe(run.Revision + room);
+        // Once a batch, not once a guest.
+        (await RevisionAsync(run.Id)).ShouldBeInRange(run.Revision + (room / QuizNaming.BATCH), run.Revision + room - 1);
     }
 
     // Two quizzes in one talk: every name raises both runs, and no writer may hold one while it waits for the other.
@@ -164,8 +190,9 @@ public class QuizNameRaceTests : PollTestFixture
         var players = await assigning;
 
         players.Select(p => p.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count().ShouldBe(room);
-        (await RevisionAsync(first.Id)).ShouldBe(first.Revision + room);
-        (await RevisionAsync(second.Id)).ShouldBe(second.Revision + room);
+        var raised = await RevisionAsync(first.Id) - first.Revision;
+        raised.ShouldBeGreaterThanOrEqualTo(room / QuizNaming.BATCH);
+        (await RevisionAsync(second.Id)).ShouldBe(second.Revision + raised);
     }
 
     // The answer writer's transaction, open: the round's lock and the answer row written, not yet committed.
@@ -231,16 +258,18 @@ public class QuizNameRaceTests : PollTestFixture
     {
         public async Task<IDisposable> EnterAsync()
         {
+            await rendezvous.Held.PassAsync(Rendezvous.HELD_KEY);
             await rendezvous.MeetAsync();
             return await gate.EnterAsync();
         }
     }
 
-    // Holds each call made through HeldAsync before its first write, until as many as expected have got there. Nothing else
-    // the app does is held. BeforeWrite acts once, as such a call's transaction starts.
+    // Holds each call made through HeldAsync before its first write, until as many as expected have got there; nothing else
+    // the app does is held by that. HoldNext holds the next write, whoever's, and BeforeWrite acts once, as a transaction
+    // with new players starts.
     private sealed class Rendezvous : DbTransactionInterceptor
     {
-        private readonly AsyncLocal<Held?> _held = new();
+        private readonly AsyncLocal<Flow?> _held = new();
         private TaskCompletionSource _all = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private Func<QuizPlayer, Task>? _beforeWrite;
         private int _expected = 1;
@@ -248,21 +277,23 @@ public class QuizNameRaceTests : PollTestFixture
 
         public int Arrived => _arrived;
 
+        public Gate Held { get; } = new();
+
+        public const string HELD_KEY = "write";
+
+        public void HoldNext() => Held.Arm(HELD_KEY);
+
         public void Expect(int writers)
         {
             _all = new(TaskCreationOptions.RunContinuationsAsynchronously);
             (_expected, _arrived) = (writers, 0);
         }
 
-        public void BeforeWrite(Func<QuizPlayer, Task> act)
-        {
-            Expect(1);
-            _beforeWrite = act;
-        }
+        public void BeforeWrite(Func<QuizPlayer, Task> act) => _beforeWrite = act;
 
         public async Task<T> HeldAsync<T>(Func<Task<T>> call)
         {
-            _held.Value = new Held();
+            _held.Value = new Flow();
             return await call();
         }
 
@@ -282,16 +313,15 @@ public class QuizNameRaceTests : PollTestFixture
         public override async ValueTask<InterceptionResult<DbTransaction>> TransactionStartingAsync(
             DbConnection connection, TransactionStartingEventData eventData, InterceptionResult<DbTransaction> result, CancellationToken cancellationToken = default)
         {
-            if (_held.Value is not null && Interlocked.Exchange(ref _beforeWrite, null) is { } act)
+            var added = eventData.Context!.ChangeTracker.Entries<QuizPlayer>().Where(e => e.State == EntityState.Added).ToList();
+            if (added.Count > 0 && Interlocked.Exchange(ref _beforeWrite, null) is { } act)
             {
-                var pending = eventData.Context!.ChangeTracker.Entries<QuizPlayer>().Single().Entity;
-                _held.Value = null;
-                await act(pending);
+                await act(added[0].Entity);
             }
             return result;
         }
 
-        private sealed class Held
+        private sealed class Flow
         {
             public bool Met { get; set; }
         }
