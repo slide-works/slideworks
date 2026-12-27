@@ -30,8 +30,10 @@ import { clientId } from '../presentation/usePresentation';
 import { NavButtons } from '../remote/speaker/NavButtons';
 import { NextRow, nextLabel } from '../remote/speaker/NextRow';
 import { NowSlide } from '../remote/speaker/NowSlide';
+import { PresenterWindowNote } from '../remote/speaker/PresenterWindowNote';
 import { SpeakerNotes } from '../remote/speaker/SpeakerNotes';
 import { StatusBar } from '../remote/speaker/StatusBar';
+import { StripRow } from '../remote/speaker/StripFold';
 import { useWakeLock } from '../remote/speaker/useWakeLock';
 
 type Load =
@@ -274,12 +276,15 @@ function SpeakerMode({
   // of dropping to the page: into the sheet, to the reconnecting notice, or to whichever of Next and Previous works.
   useEffect(() => {
     const active = document.activeElement;
+    // Behind the slides sheet the page is only hidden, so a focused control there is as good as gone.
+    const gone = (element: Element) =>
+      (element instanceof HTMLButtonElement && element.disabled) ||
+      element.closest('[hidden]') !== null;
     const lost =
-      (active instanceof HTMLButtonElement && active.disabled) ||
-      (active === document.body &&
-        lastFocused.current !== null &&
-        (!lastFocused.current.isConnected ||
-          (lastFocused.current instanceof HTMLButtonElement && lastFocused.current.disabled)));
+      active === document.body
+        ? lastFocused.current !== null &&
+          (!lastFocused.current.isConnected || gone(lastFocused.current))
+        : active !== null && gone(active);
     if (!lost) return;
     const target = showSheet
       ? sheetRef.current?.querySelector('button')
@@ -351,7 +356,7 @@ function SpeakerMode({
         lastFocused.current = event.target;
       }}
     >
-      {showSheet ? (
+      {showSheet && (
         <div
           ref={sheetRef}
           className="min-h-0 flex-1 overflow-auto sideways:col-span-2 sideways:row-span-3"
@@ -370,112 +375,104 @@ function SpeakerMode({
             }}
           />
         </div>
-      ) : (
-        <>
-          <div className="min-w-0 sideways:col-start-1 sideways:row-start-1">
-            <StatusBar
-              status={status}
-              timerState={state.timer.state}
-              elapsedMs={elapsedMs}
-              talkMinutes={state.talkMinutes}
+      )}
+      {/* Hidden, not removed, behind the slides sheet: a strip stays folded or open as the speaker left it. */}
+      <div hidden={showSheet} className="contents">
+        <div className="min-w-0 sideways:col-start-1 sideways:row-start-1">
+          <StatusBar
+            status={status}
+            timerState={state.timer.state}
+            elapsedMs={elapsedMs}
+            talkMinutes={state.talkMinutes}
+            slide={state.slide}
+            total={view.slides.length}
+            part={part}
+            readOnly={other !== null}
+            onTimerTap={onTimerTap}
+          />
+        </div>
+        <div className="min-w-0 sideways:col-start-2 sideways:row-start-1 sideways:pt-2">
+          {other !== null && <ControlBanner name={other.name} onTakeControl={takeControl} />}
+        </div>
+        {/* The middle scrolls when it is too tall, so the buttons stay on screen and the notes keep some room. */}
+        <div
+          data-testid="speaker-middle"
+          className="flex min-h-0 flex-1 flex-col overflow-y-auto sideways:contents"
+        >
+          <div className="mt-2 grid shrink-0 gap-3 sideways:col-start-1 sideways:row-span-2 sideways:row-start-2 sideways:min-h-0 sideways:content-start sideways:overflow-y-auto">
+            <PresenterWindowNote onClosed={() => nextRef.current?.focus()} />
+            {/* In the scrolling part, so a tall notice never pushes Next or the notes off the screen. */}
+            {status !== 'live' && (
+              <div
+                ref={reconnectingRef}
+                data-testid="speaker-reconnecting"
+                role="status"
+                tabIndex={-1}
+                className="mx-4 flex shrink-0 gap-2.5 rounded-xl border border-red-300/40 bg-red-950/60 px-3 py-2.5 text-sm"
+              >
+                <span
+                  aria-hidden
+                  data-testid="speaker-reconnecting-spinner"
+                  className="mt-0.5 size-4 shrink-0 animate-spin rounded-full border-2 border-red-200/30 border-t-red-100 motion-reduce:animate-none"
+                />
+                <p className="m-0">
+                  <b>This phone lost its connection.</b> The laptop was last on slide {state.slide}.
+                  If it is still connected, its keys work. Taps here do nothing until this
+                  reconnects.
+                </p>
+              </div>
+            )}
+            <NowSlide view={view} slide={state.slide} step={state.step} black={state.black} />
+            <NextRow
+              view={view}
               slide={state.slide}
-              total={view.slides.length}
-              part={part}
-              readOnly={other !== null}
-              onTimerTap={onTimerTap}
+              preview={preview}
+              deepDives={deepDives}
+              skipDeepDives={skip}
             />
           </div>
-          <div className="min-w-0 sideways:col-start-2 sideways:row-start-1 sideways:pt-2">
-            {other !== null && <ControlBanner name={other.name} onTakeControl={takeControl} />}
-          </div>
-          {/* The middle scrolls when it is too tall, so the buttons stay on screen and the notes keep some room. */}
-          <div
-            data-testid="speaker-middle"
-            className="flex min-h-0 flex-1 flex-col overflow-y-auto sideways:contents"
-          >
-            <div className="mt-2 grid shrink-0 gap-3 sideways:col-start-1 sideways:row-span-2 sideways:row-start-2 sideways:min-h-0 sideways:content-start sideways:overflow-y-auto">
-              {/* In the scrolling part, so a tall notice never pushes Next or the notes off the screen. */}
-              {status !== 'live' && (
-                <div
-                  ref={reconnectingRef}
-                  data-testid="speaker-reconnecting"
-                  role="status"
-                  tabIndex={-1}
-                  className="mx-4 flex shrink-0 gap-2.5 rounded-xl border border-red-300/40 bg-red-950/60 px-3 py-2.5 text-sm"
-                >
-                  <span
-                    aria-hidden
-                    data-testid="speaker-reconnecting-spinner"
-                    className="mt-0.5 size-4 shrink-0 animate-spin rounded-full border-2 border-red-200/30 border-t-red-100 motion-reduce:animate-none"
-                  />
-                  <p className="m-0">
-                    <b>This phone lost its connection.</b> The laptop was last on slide{' '}
-                    {state.slide}. If it is still connected, its keys work. Taps here do nothing
-                    until this reconnects.
-                  </p>
-                </div>
-              )}
-              <NowSlide view={view} slide={state.slide} step={state.step} black={state.black} />
-              <NextRow
-                view={view}
-                slide={state.slide}
-                preview={preview}
-                deepDives={deepDives}
-                skipDeepDives={skip}
-              />
-            </div>
-            <div className="flex grow flex-col sideways:col-start-2 sideways:row-start-2 sideways:min-h-0 sideways:overflow-y-auto">
-              {/* While another phone holds control, nothing here may change the talk: a disabled fieldset disables
+          <div className="flex grow flex-col sideways:col-start-2 sideways:row-start-2 sideways:min-h-0 sideways:overflow-y-auto">
+            {/* While another phone holds control, nothing here may change the talk: a disabled fieldset disables
                   every button inside it, the Q&A sheet's too. */}
-              <fieldset disabled={other !== null} className="m-0 min-w-0 border-0 p-0 contents">
-                <PollStrip deckId={id} />
-                <SpeakerOpenStrip deckId={id} />
-                <QaStrip deckId={id} />
-              </fieldset>
-              <div className="relative mt-3 min-h-32 shrink-0 grow">
-                <div className="absolute inset-0 flex flex-col">
-                  <SpeakerNotes
-                    view={view}
-                    slide={state.slide}
-                    step={state.step}
-                    lastKnown={!live}
-                  />
-                </div>
+            <StripRow disabled={other !== null}>
+              <PollStrip deckId={id} />
+              <SpeakerOpenStrip deckId={id} />
+              <QaStrip deckId={id} />
+            </StripRow>
+            <div className="relative mt-3 min-h-32 shrink-0 grow">
+              <div className="absolute inset-0 flex flex-col">
+                <SpeakerNotes view={view} slide={state.slide} step={state.step} lastKnown={!live} />
               </div>
             </div>
           </div>
-          <div className="min-w-0 sideways:col-start-2 sideways:row-start-3">
-            {(error || refreshFailed) && (
-              <p
-                data-testid="speaker-error"
-                role="alert"
-                className="mx-4 mt-2 text-sm text-red-300"
-              >
-                {error || REFRESH_FAILED}
-              </p>
-            )}
-            <NavButtons
-              previous={previousLabel}
-              next={nextButtonLabel}
-              disabled={!canDrive}
-              onPrevious={() => send(previous)}
-              onNext={() => send(next)}
-              nextRef={nextRef}
-              previousRef={previousRef}
-            />
-            <ActionRow
-              skipDeepDives={skip}
-              black={state.black}
-              disabled={!canDrive}
-              onSlides={openSheet}
-              onSkip={() => send({ skipDeepDives: !skip })}
-              onBlack={() => send({ black: !state.black })}
-              joinBar={audience.live ? { on: joinBarOn, onToggle: toggleJoinBar } : undefined}
-              slidesRef={slidesRef}
-            />
-          </div>
-        </>
-      )}
+        </div>
+        <div className="min-w-0 sideways:col-start-2 sideways:row-start-3">
+          {(error || refreshFailed) && (
+            <p data-testid="speaker-error" role="alert" className="mx-4 mt-2 text-sm text-red-300">
+              {error || REFRESH_FAILED}
+            </p>
+          )}
+          <NavButtons
+            previous={previousLabel}
+            next={nextButtonLabel}
+            disabled={!canDrive}
+            onPrevious={() => send(previous)}
+            onNext={() => send(next)}
+            nextRef={nextRef}
+            previousRef={previousRef}
+          />
+          <ActionRow
+            skipDeepDives={skip}
+            black={state.black}
+            disabled={!canDrive}
+            onSlides={openSheet}
+            onSkip={() => send({ skipDeepDives: !skip })}
+            onBlack={() => send({ black: !state.black })}
+            joinBar={audience.live ? { on: joinBarOn, onToggle: toggleJoinBar } : undefined}
+            slidesRef={slidesRef}
+          />
+        </div>
+      </div>
     </main>
   );
 }
