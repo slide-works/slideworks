@@ -1,43 +1,111 @@
 import { test, expect } from '@playwright/experimental-ct-react';
+import { readFileSync } from 'node:fs';
+import ts from 'typescript';
 import { AppRoutes } from './AppRoutes';
-import { deckPage, decksLibrary } from './test-support/fixtures/screens';
-import { playbookEditor } from './test-support/fixtures/playbooks';
-import { templateEditor } from './test-support/fixtures/templates';
-import { fontsLoaded, pageWidth } from './test-support/phone';
-import { admin, inside, LONG, openRoute, TITLE } from './test-support/phoneRoutes';
+import { deckPage } from './test-support/fixtures/screens';
+import { PHONE, fontsLoaded, pageWidth } from './test-support/phone';
+import {
+  admin,
+  cutOffControls,
+  grouped,
+  inside,
+  openRoute,
+  SWEEP,
+} from './test-support/phoneRoutes';
 import { stubApi } from './test-support/stubApi';
 
 // No signed-in page may be wider than a phone, whatever the names in it (test-support/phoneRoutes.tsx).
 
-const ROUTES = [
-  { path: '/decks', ready: '[data-testid="deck-row"]' },
-  { path: `/decks/${deckPage.id}`, ready: '[data-testid="deck-present"]' },
-  { path: '/templates', ready: 'table[aria-label="Templates"]' },
-  { path: `/templates/${templateEditor.id}/edit`, ready: '[role="tab"]' },
-  { path: '/playbooks', ready: 'table[aria-label="Playbooks"]' },
-  { path: '/playbooks/pages', ready: 'table[aria-label="Pages"]' },
-  { path: `/playbooks/${playbookEditor.id}`, ready: 'li.panel' },
-  { path: '/admin/users', ready: '[data-testid="admin-user-row"]' },
-  { path: '/profile', ready: '[data-testid="profile-time-zone"]' },
-  { path: '/admin/translations', ready: 'table' },
-  {
-    path: '/admin/translations?tab=try',
-    ready: '[data-testid="admin-translations-try-tab"]',
-  },
-  { path: '/decks/trash', ready: '[data-testid="deleted-deck-row"]' },
+test.use(PHONE);
+
+const SIZES = [
+  { name: 'At320And360Px', widths: [320, 360], height: 740 },
+  { name: 'At768And800Px', widths: [768, 800], height: 1024 },
 ];
 
-for (const { path, ready } of ROUTES) {
-  for (const width of [360, 320]) {
-    test(`${path} fits a ${width} px screen`, async ({ mount, page }) => {
-      await openRoute(mount, page, path, width);
-      await expect(page.locator(ready).first()).toBeVisible();
+// Faults in the product, by test title: the case stays in, marked as failing, until it is fixed.
+const fits = (size: string, route: string) =>
+  `EverySignedInRoute_${size}_ShouldBeNoWiderThanTheScreen ${route}`;
+const SIGN_IN = 'a long device name widens the heading (pages/DeviceSignInPage.tsx)';
+const FAULTS: Record<string, string> = {
+  [fits('At320And360Px', '/remote')]: 'a long title widens the live card (remote/LiveCard.tsx)',
+  [fits('At320And360Px', '/app/sign-in')]: SIGN_IN,
+  [fits('At768And800Px', '/app/sign-in')]: SIGN_IN,
+};
 
-      expect(await pageWidth(page)).toBeLessThanOrEqual(width);
-      await inside(page.getByTestId('user-menu-button'), width);
+for (const { name, widths, height } of SIZES) {
+  for (const { route, url, ready, variant, stubs, open } of SWEEP) {
+    const title = `${fits(name, route)}${variant ? ` (${variant})` : ''}`;
+    test(title, async ({ mount, page }) => {
+      test.fail(title in FAULTS, FAULTS[title]);
+      await openRoute(mount, page, url, widths[0], true, stubs);
+      // The test's own readout of the address is not part of the page.
+      await page.addStyleTag({ content: '[data-testid="location"] { display: none }' });
+      await page.setViewportSize({ width: widths[0], height });
+      await expect(page.locator(ready).first()).toBeVisible();
+      await open?.(page);
+      for (const width of widths) {
+        await page.setViewportSize({ width, height });
+        await fontsLoaded(page);
+        await expect(page.locator(ready).first()).toBeVisible();
+        await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+        await expect(page.getByText('Something went wrong')).toHaveCount(0);
+        await expect(page.getByRole('alert').filter({ hasText: /\S/ })).toHaveCount(0);
+        expect(await pageWidth(page), `page width at ${width} px`).toBeLessThanOrEqual(width);
+        expect(await cutOffControls(page), `cut off at ${width} px`).toEqual([]);
+      }
     });
   }
 }
+
+// The signed-in paths of the route table, read from its source: the table is not exported. A route is signed-in when
+// it, or a route above it, is drawn inside one of the gates.
+function signedInPaths() {
+  const file = ts.createSourceFile(
+    'AppRoutes.tsx',
+    readFileSync(new URL('./AppRoutes.tsx', import.meta.url), 'utf8'),
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TSX,
+  );
+  let table: ts.ArrayLiteralExpression | undefined;
+  const find = (node: ts.Node) => {
+    if (ts.isVariableDeclaration(node) && node.name.getText() === 'routes')
+      table = node.initializer as ts.ArrayLiteralExpression;
+    else ts.forEachChild(node, find);
+  };
+  find(file);
+  const paths: string[] = [];
+  const walk = (routes: ts.ArrayLiteralExpression, above: string, gated: boolean) => {
+    for (const entry of routes.elements) {
+      const fields = new Map(
+        (entry as ts.ObjectLiteralExpression).properties.map((property) => {
+          const { name, initializer } = property as ts.PropertyAssignment;
+          return [name.getText(), initializer];
+        }),
+      );
+      const element = fields.get('element')?.getText() ?? '';
+      const own = fields.get('path')?.getText().slice(1, -1);
+      const path = own ? `${above}/${own.replace(/^\//, '')}` : above;
+      const signedIn = gated || /<(App|SignedInGate|DeviceSignInGate)\b/.test(element);
+      const children = fields.get('children') as ts.ArrayLiteralExpression | undefined;
+      if (children) walk(children, path, signedIn);
+      // A bare redirect is not a page.
+      else if (signedIn && !element.startsWith('<Navigate')) paths.push(path);
+    }
+  };
+  walk(table!, '', false);
+  return paths;
+}
+
+test('EverySignedInRoute_WhenOneIsAdded_ShouldNeedAnEntryHere', () => {
+  const swept = new Set(SWEEP.map((entry) => entry.route));
+  const paths = signedInPaths();
+
+  expect(paths.length).toBeGreaterThan(20);
+  expect(paths.filter((path) => !swept.has(path))).toEqual([]);
+  expect([...swept].filter((path) => !paths.includes(path))).toEqual([]);
+});
 
 for (const width of [360, 320]) {
   test(`the top bar fits a ${width} px screen at 200% text`, async ({ mount, page }) => {
@@ -100,19 +168,6 @@ test('a long deck title takes two lines at most', async ({ mount, page }) => {
 
   expect(Math.round(lines)).toBeLessThanOrEqual(2);
 });
-
-// Folders, pins, a family and shared rows among own ones, with names that have nowhere to break.
-const grouped = {
-  ...decksLibrary,
-  folders: decksLibrary.folders.map((folder) => ({ ...folder, name: LONG })),
-  decks: decksLibrary.decks.map((row) => ({ ...row, title: TITLE, subtitle: LONG })),
-  sharedWithMe: decksLibrary.sharedWithMe.map((row) => ({
-    ...row,
-    title: TITLE,
-    ownerName: LONG,
-    through: LONG,
-  })),
-};
 
 for (const width of [360, 320]) {
   for (const text of [100, 200]) {
