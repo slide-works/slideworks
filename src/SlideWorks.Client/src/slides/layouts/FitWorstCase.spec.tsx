@@ -169,7 +169,8 @@ const QUIZ_STEPS = [
 test('worst legal quiz text fits its start and question steps', async ({ mount, page }) => {
   await stubApi(page, {});
   const cases = CASES.filter((c) => c.layout === 'quiz' && c.legal);
-  expect(cases.map(labelOf)).toContain('title allW');
+  // The server refuses a title of W's alone, as more than the start screen's three lines (HeadingRules).
+  expect(cases.map(labelOf)).toContain('title capitals');
   const bad: string[] = [];
   for (const c of cases) {
     for (const { step, shows } of QUIZ_STEPS) {
