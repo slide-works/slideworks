@@ -129,6 +129,140 @@ test.describe('sideways', () => {
   });
 });
 
+// The pinned foot's top edge: what is below it is out of sight.
+async function expectAboveFoot(dialog: Locator, locator: Locator) {
+  const foot = (await dialog.locator('footer').boundingBox())!;
+  const box = (await locator.boundingBox())!;
+  const frame = (await dialog.boundingBox())!;
+  expect(box.y).toBeGreaterThanOrEqual(frame.y - 0.5);
+  expect(box.y + box.height).toBeLessThanOrEqual(foot.y + 0.5);
+}
+
+// Scrolls the dialog so the element ends `gap` px above the foot, or under it when `gap` is negative.
+const placeAboveFoot = (dialog: Locator, testId: string, gap: number) =>
+  dialog.evaluate(
+    (root, [id, space]) => {
+      const element = root.querySelector(`[data-testid="${id}"]`)!;
+      const foot = root.querySelector('footer')!;
+      root.scrollTop +=
+        element.getBoundingClientRect().bottom - (foot.getBoundingClientRect().top - Number(space));
+    },
+    [testId, gap] as const,
+  );
+
+for (const [name, phone] of [
+  ['320x568', SMALL_PHONE],
+  ['740x360', SIDEWAYS],
+] as const) {
+  test.describe(`${name} and a partial email`, () => {
+    test.use(phone);
+
+    test(`SharingDialog_WhenSaveIsRefusedForAPartialEmail_ShouldShowTheFieldAndHint ${name}`, async ({
+      mount,
+      page,
+    }) => {
+      const dialog = await openDialog(page, mount);
+      const input = dialog.getByTestId('sharing-email-input');
+      const hint = dialog.getByTestId('sharing-email-hint');
+      await input.fill('sam');
+      // As the reviewer found it: the dialog at its top, and sideways with the field itself under the foot.
+      if (name === '320x568') await dialog.evaluate((root) => (root.scrollTop = 0));
+      else await placeAboveFoot(dialog, 'sharing-email-input', -40);
+
+      await dialog.getByTestId('sharing-save').click();
+
+      await expect(input).toBeFocused();
+      await expectAboveFoot(dialog, input);
+      await expectAboveFoot(dialog, hint);
+    });
+  });
+}
+
+for (const [name, size] of [
+  ['320x568', SMALL_PHONE],
+  ['360x740', PHONE],
+  ['740x360', SIDEWAYS],
+  ['1280x800 touch', { hasTouch: true, viewport: { width: 1280, height: 800 } }],
+] as const) {
+  test.describe(`${name} with the keyboard`, () => {
+    test.use(size);
+
+    test(`SharingDialog_WhenTabbedThrough_ShouldKeepEveryStopClearOfTheFoot ${name}`, async ({
+      mount,
+      page,
+    }) => {
+      const dialog = await openDialog(page, mount);
+      const covered: string[] = [];
+      for (let stop = 0; stop < 12; stop++) {
+        await page.keyboard.press('Tab');
+        const hidden = await dialog.evaluate((root) => {
+          const focused = document.activeElement!;
+          const foot = root.querySelector('footer')!;
+          if (foot.contains(focused)) return null;
+          const under =
+            focused.getBoundingClientRect().bottom > foot.getBoundingClientRect().top + 0.5;
+          return under ? (focused.getAttribute('data-testid') ?? focused.outerHTML) : null;
+        });
+        if (hidden !== null) covered.push(hidden);
+      }
+      expect(covered).toEqual([]);
+    });
+  });
+}
+
+test.describe('a list refusal with the field just above the foot', () => {
+  test.use(SIDEWAYS);
+
+  test('SharingDialog_WhenThePeopleAreRefusedFromLowDown_ShouldBringTheReasonIntoView', async ({
+    mount,
+    page,
+  }) => {
+    const dialog = await openDialog(page, mount, {
+      status: 400,
+      json: { error: 'people: "x@y.z" is not an email address' },
+    });
+    await placeAboveFoot(dialog, 'sharing-email-input', 2);
+
+    await dialog.getByTestId('sharing-save').click();
+
+    await expect(dialog.getByTestId('sharing-email-input')).toBeFocused();
+    await expectAboveFoot(dialog, dialog.getByTestId('sharing-error'));
+  });
+});
+
+test.describe('after a refusal', () => {
+  test.use(PHONE);
+
+  for (const [name, status, testId] of [
+    ['the limit', 429, 'sharing-limit-error'],
+    ['the level', 400, 'sharing-error'],
+  ] as const) {
+    test(`SharingDialog_WhenTheFormChangesAfter_ShouldClearTheRefusalOf ${name}`, async ({
+      mount,
+      page,
+    }) => {
+      const dialog = await openDialog(page, mount, {
+        status,
+        json: { error: 'level: only the owner can change this' },
+      });
+      await dialog.getByTestId('sharing-save').click();
+      await expect(dialog.getByTestId(testId)).toBeVisible();
+
+      await dialog.getByTestId('sharing-email-input').fill('s');
+
+      await expect(dialog.getByTestId(testId)).toHaveCount(0);
+
+      await dialog.getByTestId('sharing-email-input').fill('');
+      await dialog.getByTestId('sharing-save').click();
+      await expect(dialog.getByTestId(testId)).toBeVisible();
+
+      await dialog.getByRole('radio', { checked: false }).first().check();
+
+      await expect(dialog.getByTestId(testId)).toHaveCount(0);
+    });
+  }
+});
+
 test.describe('chips', () => {
   test.use(SMALL_PHONE);
 

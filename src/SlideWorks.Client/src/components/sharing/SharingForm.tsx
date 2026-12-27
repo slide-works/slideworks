@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiError, api } from '../../api/client';
 import type { SharingLevel, SharingPeopleRequest, SharingView } from '../../api/types';
 import { CopyLinkRow } from './CopyLinkRow';
@@ -65,19 +65,45 @@ export function SharingForm({ deckId, view, onCancel, onSaved }: SharingFormProp
   const inputRef = useRef<HTMLInputElement>(null);
   const saveRef = useRef<HTMLButtonElement>(null);
 
+  // The buttons are pinned over the foot of the dialog, which scrolls: its scroll padding keeps what gets focus, or is
+  // scrolled to, clear of them. Measured, as a refusal makes the foot taller.
+  const footRef = useCallback((foot: HTMLElement) => {
+    const dialog = foot.closest('dialog')!;
+    const observer = new ResizeObserver(() => {
+      dialog.style.scrollPaddingBottom = `${foot.offsetHeight + 8}px`;
+    });
+    observer.observe(foot);
+    return () => {
+      observer.disconnect();
+      dialog.style.scrollPaddingBottom = '';
+    };
+  }, []);
+
+  // The people field and the words under it, a hint or a reason, in the middle of what the buttons leave.
+  const showField = () => {
+    inputRef.current?.focus();
+    inputRef.current?.scrollIntoView({ block: 'center' });
+  };
+
+  // A refusal in the foot is about what was sent: it goes once that changes, and gives the form its room back.
+  const clearFootRefusal = () => {
+    if (error === null || isShareListError(error)) return;
+    setError(null);
+    setLimited(false);
+  };
+
   // Save is disabled while the call runs, so after a failure focus is put back once it is enabled again.
   useEffect(() => {
     if (!failure) return;
-    (failure.target === 'input' ? inputRef : saveRef).current?.focus();
-    // The reason sits under the field: bring both clear of the pinned buttons.
-    if (failure.target === 'input') inputRef.current?.scrollIntoView({ block: 'center' });
+    if (failure.target === 'input') showField();
+    else saveRef.current?.focus();
   }, [failure]);
 
   const save = async (event: FormEvent) => {
     event.preventDefault();
     const listed = shareListRequest(list, view.owner.email);
     if (!listed) {
-      inputRef.current?.focus();
+      showField();
       return;
     }
     // With no team before or after, teams are left out: the server then keeps any added meanwhile.
@@ -127,7 +153,10 @@ export function SharingForm({ deckId, view, onCancel, onSaved }: SharingFormProp
             {...option}
             checked={level === option.level}
             autoFocus={view.level === option.level}
-            onPick={setLevel}
+            onPick={(next) => {
+              setLevel(next);
+              clearFootRefusal();
+            }}
           />
         ))}
       </fieldset>
@@ -138,7 +167,10 @@ export function SharingForm({ deckId, view, onCancel, onSaved }: SharingFormProp
         directory={view.directory}
         paused={level === 'private'}
         value={list}
-        onChange={setList}
+        onChange={(next) => {
+          setList(next);
+          clearFootRefusal();
+        }}
         error={listError}
         inputRef={inputRef}
       />
@@ -162,7 +194,10 @@ export function SharingForm({ deckId, view, onCancel, onSaved }: SharingFormProp
 
       <CopyLinkRow link={view.link} />
 
-      <footer className="dialog-foot flex flex-wrap items-center justify-end gap-2 px-[18px]">
+      <footer
+        ref={footRef}
+        className="dialog-foot flex flex-wrap items-center justify-end gap-2 px-[18px]"
+      >
         {levelError && (
           <Refusal className={FOOT_REFUSAL}>
             <b>Not shared.</b>
