@@ -172,6 +172,18 @@ test('SharedButtons_WithAMouse_ShouldKeepTheirSize', async ({ mount, page }) => 
 test.describe('on a touch screen', () => {
   test.use(PHONE);
 
+  test('PhoneOptions_OnAComponentPage_ShouldBeATouchScreen360PxWide', async ({ mount, page }) => {
+    await mount(sizes);
+
+    expect(
+      await page.evaluate(() => ({
+        coarse: matchMedia('(pointer: coarse)').matches,
+        window: innerWidth,
+        document: document.documentElement.scrollWidth,
+      })),
+    ).toEqual({ coarse: true, window: 360, document: 360 });
+  });
+
   test('SharedButtons_OnATouchScreen_ShouldBeAtLeast44PxHigh', async ({ mount, page }) => {
     await mount(sizes);
     for (const name of BUTTONS) await expectTouchSize(page.getByRole('button', { name }));
