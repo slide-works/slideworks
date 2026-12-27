@@ -92,6 +92,9 @@ for (const [size, options] of [
       for (const [index, name] of CARDS.entries()) {
         const row = fold(page, name);
         const body = page.getByTestId(BODIES[index]);
+        const heading = page.getByRole('heading', { name, exact: true });
+        // Closed, the card can still be jumped to by its heading.
+        await expect(heading).toHaveCount(1);
         await expectTouchSize(row);
         await expect(row).toHaveAttribute('aria-expanded', 'false');
         await expect(body).toBeAttached();
@@ -99,8 +102,16 @@ for (const [size, options] of [
         await row.tap();
         await expect(row).toHaveAttribute('aria-expanded', 'true');
         await expect(body).toBeVisible();
+        // Open, the name still shows once, as the one heading.
+        await expect(heading).toHaveCount(1);
+        await expect(body.getByRole('heading', { includeHidden: true, name })).toBeHidden();
       }
       await expect(page.getByTestId('deck-activity')).toBeVisible();
+
+      // The Translations switch stays at the right of its card.
+      const card = (await page.getByTestId(TRANSLATIONS.card).boundingBox())!;
+      const toggle = (await page.getByTestId(TRANSLATIONS.switch).boundingBox())!;
+      expect(card.x + card.width - (toggle.x + toggle.width)).toBeLessThan(24);
 
       // What a finger ticks in the open cards.
       await expectTouchSize(page.getByTestId(TRANSLATIONS.switch));
@@ -186,6 +197,36 @@ test.describe('on a phone', () => {
   });
 });
 
+test.describe('on a tablet turned while typing', () => {
+  test.use({ hasTouch: true, viewport: { width: 1194, height: 834 } });
+
+  test('SideCard_WhenTheScreenNarrowsWithTheFocusInside_ShouldStayOpen', async ({
+    mount,
+    page,
+  }) => {
+    await stubs(page);
+    await mount(<AppRoutes />, route());
+    await page.getByTestId(CORRECTIONS.add).tap();
+    const heard = page.getByTestId(CORRECTIONS.heard(deckCorrectionsView().corrections.length + 1));
+    await heard.tap();
+    await page.keyboard.type('sir ');
+
+    await page.setViewportSize({ width: 834, height: 1194 });
+    await page.keyboard.type('vay');
+
+    const row = fold(page, 'Subtitle corrections');
+    await expect(row).toHaveAttribute('aria-expanded', 'true');
+    await expect(heard).toBeVisible();
+    await expect(heard).toBeFocused();
+    await expect(heard).toHaveValue('sir vay');
+
+    // Closing by hand still works.
+    await row.tap();
+    await expect(heard).toBeHidden();
+    await expect(row).toBeFocused();
+  });
+});
+
 test.describe('on a tablet in landscape', () => {
   test.use({ hasTouch: true, viewport: { width: 1024, height: 768 } });
 
@@ -196,6 +237,9 @@ test.describe('on a tablet in landscape', () => {
     for (const [index, name] of CARDS.entries()) {
       await expect(page.getByTestId(BODIES[index])).toBeVisible();
       await expect(fold(page, name)).toBeHidden();
+      // The card's own heading is the only one.
+      await expect(page.getByRole('heading', { name, exact: true })).toHaveCount(1);
+      await expect(page.getByTestId(BODIES[index]).getByRole('heading', { name })).toBeVisible();
     }
   });
 });

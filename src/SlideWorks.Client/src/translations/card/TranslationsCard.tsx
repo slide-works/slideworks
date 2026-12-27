@@ -139,7 +139,7 @@ export function TranslationsCard({ deckId, revision }: { deckId: string; revisio
             aria-checked={view.enabled}
             disabled={saving}
             onClick={(event) => void change({ enabled: !view.enabled }, event.currentTarget)}
-            className="tap shrink-0 rounded-full disabled:opacity-50"
+            className="tap ml-auto shrink-0 rounded-full disabled:opacity-50"
           >
             <span
               aria-hidden

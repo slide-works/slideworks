@@ -9,9 +9,10 @@ type SideCardProps = {
   children: ReactNode;
 };
 
-// A card of the deck page's side column. Below lg it is closed to one row with its name; from lg it is always open and
-// there is no row. A closed card is only hidden, so a choice not yet saved and a save still running are kept. An error
-// that appears in it, or a # link to it or to something in it, opens it.
+// A card of the deck page's side column. Below lg it is closed to one row with its name, which is the card's heading
+// there (the card's own is hidden); from lg it is always open and there is no row. A closed card is only hidden, so a
+// choice not yet saved and a save still running are kept. An error that appears in it, a # link to it or to something in
+// it, or focus on something in it, opens it.
 export function SideCard({ anchor, name, children }: SideCardProps) {
   const [open, setOpen] = useState(false);
   const bodyId = useId();
@@ -50,20 +51,24 @@ export function SideCard({ anchor, name, children }: SideCardProps) {
 
   return (
     <div ref={root} id={anchor} className="grid grid-cols-1 gap-2">
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={bodyId}
-        onClick={() => setOpen((value) => !value)}
-        className="panel flex min-h-11 items-center justify-between gap-3 px-4 py-2 text-left text-base font-semibold text-ink lg:hidden"
-      >
-        {name}
-        <span aria-hidden>{open ? '▴' : '▾'}</span>
-      </button>
+      <h2 className="grid grid-cols-1 text-base font-semibold text-ink lg:hidden">
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={bodyId}
+          onClick={() => setOpen((value) => !value)}
+          className="panel flex min-h-11 items-center justify-between gap-3 px-4 py-2 text-left"
+        >
+          {name}
+          <span aria-hidden>{open ? '▴' : '▾'}</span>
+        </button>
+      </h2>
       <div
         ref={body}
         id={bodyId}
-        className={`grid grid-cols-1 *:min-w-0${open ? '' : ' max-lg:hidden'}`}
+        // Open from the moment it is used, so a screen that narrows below lg does not shut it on the person.
+        onFocus={() => setOpen(true)}
+        className={`grid grid-cols-1 *:min-w-0 max-lg:[&_h2]:hidden ${open ? '' : 'max-lg:hidden'}`}
       >
         {children}
       </div>
