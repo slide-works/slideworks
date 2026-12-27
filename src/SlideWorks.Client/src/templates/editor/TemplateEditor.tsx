@@ -280,21 +280,11 @@ function OpenEditor({ id }: { id: string }) {
   // Its button, drawn by the header's panel and by the bar.
   const wayOut =
     failure?.kind === 'stale' ? (
-      <button
-        type="button"
-        className="btn-ghost"
-        disabled={saving}
-        onClick={() => void reloadAfterStale()}
-      >
+      <button type="button" className="btn-ghost" onClick={() => void reloadAfterStale()}>
         Reload
       </button>
     ) : failure?.kind === 'retry' ? (
-      <button
-        type="button"
-        className="btn-ghost"
-        disabled={saving}
-        onClick={() => void save({ ...failed.current })}
-      >
+      <button type="button" className="btn-ghost" onClick={() => void save({ ...failed.current })}>
         Retry
       </button>
     ) : null;
