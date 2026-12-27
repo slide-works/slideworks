@@ -1,5 +1,6 @@
 using SlideWorks.WebApi.Tests.Support.Storage;
 using System.Data.Common;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using SlideWorks.WebApi.Data;
@@ -10,12 +11,13 @@ namespace SlideWorks.WebApi.Tests.Support.ApiOnly;
 // A fixture opts in by overriding ApiTestFixture.ConfigureTestServices to call AddTo, and reads Count (or Texts) around the
 // request it measures, after Reset. Every command counts, reads and writes, sync or async. It is shared by the fixture's
 // app, so a test that counts calls Reset first and runs nothing else against the app meanwhile. The app's background work
-// (RoundDeadlines, as it starts and whenever its clock moves) counts as well: assert on the Texts of the reads you mean, or
-// stop that work before asserting on the bare Count.
+// (RoundDeadlines, as it starts and whenever its clock moves) counts as well: assert on RequestCount to leave it out, or on the
+// Texts of the reads you mean.
 public sealed class SqlCommandCounter : DbCommandInterceptor
 {
     private readonly Lock _gate = new();
     private readonly List<string> _texts = [];
+    private int _inRequests;
 
     public int Count
     {
@@ -24,6 +26,18 @@ public sealed class SqlCommandCounter : DbCommandInterceptor
             lock (_gate)
             {
                 return _texts.Count;
+            }
+        }
+    }
+
+    // The commands run while an HTTP request was being answered. The app's background work has no request, so it isn't counted.
+    public int RequestCount
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _inRequests;
             }
         }
     }
@@ -48,6 +62,7 @@ public sealed class SqlCommandCounter : DbCommandInterceptor
         lock (_gate)
         {
             _texts.Clear();
+            _inRequests = 0;
         }
     }
 
@@ -71,9 +86,12 @@ public sealed class SqlCommandCounter : DbCommandInterceptor
 
     private T Counted<T>(DbCommand command, T result)
     {
+        // The accessor reads the request of the current call, whichever instance asks.
+        var inRequest = new HttpContextAccessor().HttpContext != null;
         lock (_gate)
         {
             _texts.Add(command.CommandText);
+            _inRequests += inRequest ? 1 : 0;
         }
         return result;
     }

@@ -41,4 +41,21 @@ public class SqlCommandCounterTests : ApiTestFixture
 
         OwnReads.ShouldBe(0);
     }
+
+    [Test]
+    public async Task RequestCount_WhenCommandsRunInARequestAndBesideIt_ShouldCountOnlyTheRequests()
+    {
+        _counter.Reset();
+        await using (var scope = Factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<AppDbContext>().Decks.CountAsync();
+        }
+        _counter.RequestCount.ShouldBe(0);
+
+        var response = await Client.GetAsync("/api/decks");
+
+        response.EnsureSuccessStatusCode();
+        _counter.RequestCount.ShouldBeGreaterThan(0);
+        _counter.RequestCount.ShouldBeLessThan(_counter.Count);
+    }
 }

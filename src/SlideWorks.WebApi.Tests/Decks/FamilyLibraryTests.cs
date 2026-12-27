@@ -358,12 +358,11 @@ public class FamilyLibraryTests : ApiTestFixture
     public async Task Library_WhenThereAreManyDecks_ShouldMakeNoMoreQueries()
     {
         var (ana, alex) = (TestUser.NewApproved(), TestUser.NewApproved());
-        // Shared through a team, which sends no email: an email goes from a background worker, whose queries would be counted.
         var team = await TeamSeed.GroupAsync(Factory, "Payments", ana.Email);
         await FamiliesAsync(ana, alex, team, decks: 6);
         _counter.Reset();
         var few = await LibraryAsync(ana);
-        var fewQueries = _counter.Count;
+        var fewQueries = _counter.RequestCount;
 
         await FamiliesAsync(ana, alex, team, decks: 54);
         _counter.Reset();
@@ -371,7 +370,8 @@ public class FamilyLibraryTests : ApiTestFixture
 
         Rows(few).ShouldBe(6);
         Rows(many).ShouldBe(60);
-        _counter.Count.ShouldBe(fewQueries);
+        fewQueries.ShouldBeGreaterThan(0);
+        _counter.RequestCount.ShouldBe(fewQueries);
     }
 
     [Test]
