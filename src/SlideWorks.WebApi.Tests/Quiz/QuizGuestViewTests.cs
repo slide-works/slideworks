@@ -23,12 +23,9 @@ public class QuizGuestViewTests : PollTestFixture
 
     private Func<Task>? _whileTheStandingsAreRead;
 
-    private FakeQuizPlayers Players => Factory.Services.GetRequiredService<FakeQuizPlayers>();
-
     protected override void ConfigurePollServices(IServiceCollection services)
     {
         FakeQuizRounds.AddTo(services);
-        FakeQuizPlayers.AddTo(services);
         _commands.AddTo(services);
         services.AddSingleton<QuizBoards>().AddSingleton<IQuizBoards>(provider => new HookedBoards(provider.GetRequiredService<QuizBoards>(), this));
     }
@@ -147,18 +144,17 @@ public class QuizGuestViewTests : PollTestFixture
         await using var guest = await GuestAsync(quiz, name: null);
         var start = (await ReadAsync(quiz, guest)).GetProperty("quiz");
         start.GetProperty("name").ValueKind.ShouldBe(JsonValueKind.Null);
-        Players.CallsFor(guest.GuestId).ShouldBeEmpty();
+        start.GetProperty("of").GetInt32().ShouldBe(0);
         await quiz.RunStepAsync(1);
 
         var mine = (await ReadAsync(quiz, guest)).GetProperty("quiz");
+        var again = (await ReadAsync(quiz, guest)).GetProperty("quiz");
 
-        mine.GetProperty("name").GetString().ShouldBe("Calm Badger");
+        mine.GetProperty("name").GetString().ShouldNotBeNullOrEmpty();
         mine.GetProperty("assigned").GetBoolean().ShouldBeTrue();
         mine.GetProperty("fromQuestion").GetInt32().ShouldBe(1);
-        // The fake keeps no row, so the one it made is written as the real one writes it.
-        await quiz.Seed.PlayerAsync(quiz.Deck.SessionId, guest.GuestId, "Calm Badger", fromQuestion: 1);
-        await ReadAsync(quiz, guest);
-        Players.CallsFor(guest.GuestId).ShouldBe(["Ensure 1"]);
+        again.GetProperty("name").GetString().ShouldBe(mine.GetProperty("name").GetString());
+        again.GetProperty("of").GetInt32().ShouldBe(1);
     }
 
     [TestCase(2)]
@@ -171,8 +167,9 @@ public class QuizGuestViewTests : PollTestFixture
 
         var mine = (await ReadAsync(quiz, guest)).GetProperty("quiz");
 
-        Players.CallsFor(guest.GuestId).ShouldBe(["Ensure "]);
+        mine.GetProperty("name").GetString().ShouldNotBeNullOrEmpty();
         mine.GetProperty("fromQuestion").ValueKind.ShouldBe(JsonValueKind.Null);
+        mine.GetProperty("of").GetInt32().ShouldBe(1);
     }
 
     [Test]
