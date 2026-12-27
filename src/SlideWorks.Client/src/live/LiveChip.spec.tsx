@@ -4,6 +4,7 @@ import { CAPTIONS_TEST_IDS } from '../captions/testIds';
 import { JoinProvider } from '../slides/JoinContext';
 import { guestView } from '../test-support/fixtures/guestStates';
 import { deckPlay } from '../test-support/fixtures/screens';
+import { LiveControlsHarness } from '../test-support/LiveControlsHarness';
 import { stubDeckHub } from '../test-support/stubDeckHub';
 import { LiveChip } from './LiveChip';
 import type { LiveView } from './liveView';
@@ -379,6 +380,28 @@ test('LiveChip join bar toggle follows the deck look when it changes elsewhere',
   const toggle = page.getByTestId('live-chip-join-bar');
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');
   await component.update(withLook(true));
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('LiveControls_WhenTakenOffAndDrawnAgain_ShouldKeepTheCaptionsChoice', async ({
+  mount,
+  page,
+}) => {
+  await stubDeckHub(page, hubOptions);
+  await stubLive(page, open);
+  await mount(
+    <JoinProvider deckId={deckPlay.id} join={{ ...deckPlay.join, live: true }} owner>
+      <LiveControlsHarness deckTitle={deckPlay.title} />
+    </JoinProvider>,
+  );
+  const toggle = page.getByTestId(CAPTIONS_TEST_IDS.liveChipToggle);
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+
+  await page.getByTestId('harness-toggle').click();
+  await expect(toggle).toHaveCount(0);
+  await page.getByTestId('harness-toggle').click();
+
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
 });
 
