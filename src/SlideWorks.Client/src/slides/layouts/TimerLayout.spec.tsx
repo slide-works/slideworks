@@ -13,8 +13,10 @@ import {
   upCountdown,
 } from '../../test-support/fixtures/countdown';
 import { lookViewOf } from '../../test-support/fixtures/lookViewOf';
+import { deckPlay } from '../../test-support/fixtures/screens';
 import { fontsLoaded } from '../../test-support/phone';
 import { stubApi } from '../../test-support/stubApi';
+import { JoinProvider } from '../JoinContext';
 import { SlideRenderer } from '../SlideRenderer';
 import type { SlideDeck } from '../slots';
 import type { TimerSlots } from '../slots/timer';
@@ -231,6 +233,7 @@ test('a running countdown counts in the digits and empties the bar', async ({ mo
 
   await expect(root(page)).toHaveAttribute('data-phase', 'running');
   await expect(time(page)).toHaveText('20:00');
+  await fontsLoaded(page);
   expect(await barShare(page)).toBe(80);
   await expect(line(page)).toHaveText(slots.instruction!);
   await expect(page.getByTestId(IDS.paused)).toHaveCount(0);
@@ -250,6 +253,7 @@ test('a ready countdown shows the full time', async ({ mount, page }) => {
 
 test('a paused countdown greys the digits and says so under them', async ({ mount, page }) => {
   const view = await mount(slide({ countdown: running(12 * MINUTE) }));
+  await fontsLoaded(page);
   const before = await time(page).boundingBox();
 
   await view.update(slide({ countdown: paused(12 * MINUTE) }));
@@ -439,6 +443,25 @@ test('forced colours keep the bar and the words in every phase', async ({ mount,
   await view.update(slide({ countdown: running(0) }));
   await expect(time(page)).toHaveText('Time’s up');
   expect(await style(page, IDS.time, 'color')).toBe(canvasText);
+});
+
+test('at zero the join bar stands on night, readable on the red, clear of the words', async ({
+  mount,
+  page,
+}) => {
+  const look = { ...lookViewOf('talk', 'cobalt'), joinBar: true };
+  await mount(
+    <JoinProvider deckId={deckPlay.id} join={{ ...deckPlay.join, live: true }} owner={false}>
+      {slide({ look, countdown: held(upCountdown()), slots: { ...slots, done: LONG_LINE } })}
+    </JoinProvider>,
+  );
+  await fontsLoaded(page);
+
+  const night = await colour(page, 'var(--sw-night)');
+  expect(await style(page, 'join-bar', 'background-color')).toBe(night);
+  const bar = (await page.getByTestId('join-bar').boundingBox())!;
+  const words = (await line(page).boundingBox())!;
+  expect(words.y + words.height).toBeLessThan(bar.y);
 });
 
 // The languages of the catalogue: Time’s up stays on one line inside the words' 1680 px.
