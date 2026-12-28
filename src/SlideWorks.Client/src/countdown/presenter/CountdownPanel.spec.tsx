@@ -41,7 +41,7 @@ const input = (countdown: Countdown | null, leftMs: number | null, slide = 8): P
 
 function panel(
   row: PresenterInput,
-  { connected = true, onCommand = (_: CountdownRequest) => {} } = {},
+  { connected = true, onCommand = (() => {}) as (request: CountdownRequest) => void } = {},
 ) {
   return (
     <div className="w-[420px] bg-[#0a0e16] p-4 text-[13px] text-[#e2e8f0]">
@@ -246,10 +246,7 @@ const orderOf = (page: Page, ids: string[]) =>
     ids,
   );
 
-test('PresenterWindow_WhenCIsPressed_ShouldStartThenPauseTheCountdown', async ({
-  mount,
-  page,
-}) => {
+test('PresenterWindow_WhenCIsPressed_ShouldStartThenPauseTheCountdown', async ({ mount, page }) => {
   const { hub } = await open(mount, page);
   hub.setCountdownReply(runningWith(LEFT));
   await page.keyboard.press('c');
@@ -476,9 +473,9 @@ test('PresenterWindow_WhenTheDeckHasATimer_ShouldGiveTheToolAfterQuestionsAndIts
   await page.keyboard.press('c');
   expect(hub.countdowns).toEqual([sent('start')]);
   await page.keyboard.press('?');
-  await expect(
-    page.getByTestId('keys-help-row').filter({ hasText: 'countdown' }),
-  ).toHaveText('CStart or pause the countdown');
+  await expect(page.getByTestId('keys-help-row').filter({ hasText: 'countdown' })).toHaveText(
+    'CStart or pause the countdown',
+  );
 });
 
 test('PresenterWindow_WhenTheDeckHasNoTimer_ShouldDrawNoToolNoRowAndNoPanel', async ({
@@ -528,16 +525,16 @@ test.describe('on a tablet', () => {
       { number: 5, timer: second },
       { number: 118, timer: slideTimer() },
     ];
-    await mount(
-      panel({ ...input(runningWith(LEFT, { label }), LEFT, 5), slides: long }),
-    );
+    await mount(panel({ ...input(runningWith(LEFT, { label }), LEFT, 5), slides: long }));
     await page.addStyleTag({ content: 'html { font-size: 200% }' });
     await expect(page.getByTestId(IDS.right)).toHaveText(`${label} · on slide 118`);
-    const cut = await page.getByTestId(IDS.panel).evaluate((panel) =>
-      [panel, ...panel.querySelectorAll<HTMLElement>('*')]
-        .filter((el) => el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1)
-        .map((el) => el.dataset.testid ?? el.tagName),
-    );
+    const cut = await page
+      .getByTestId(IDS.panel)
+      .evaluate((panel) =>
+        [panel, ...panel.querySelectorAll<HTMLElement>('*')]
+          .filter((el) => el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1)
+          .map((el) => el.dataset.testid ?? el.tagName),
+      );
     expect(cut).toEqual([]);
     for (const button of await page.getByTestId(IDS.panel).getByRole('button').all())
       expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
