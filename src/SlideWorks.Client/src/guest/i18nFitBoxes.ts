@@ -1,5 +1,6 @@
 import { expect } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
+import { fontsLoaded } from '../test-support/phone';
 
 // Beside i18nFit.ts (S1's): the same two checks over every box that carries a test id as well as every control, and
 // over the accessible names and placeholders as well as the visible text. Measured in the page.
@@ -92,5 +93,8 @@ export const expectNoCrampedBoxes = async (page: Page) =>
   expect(await crampedBoxes(page)).toEqual([]);
 export const expectNoTemplateWords = async (page: Page) =>
   expect(await templateText(page)).toEqual([]);
-export const expectNoCrampedScreenBoxes = async (page: Page) =>
+// Measured in the fonts the slide is drawn in, not in the fallback that stands in while they load.
+export const expectNoCrampedScreenBoxes = async (page: Page) => {
+  await fontsLoaded(page);
   expect(await crampedScreenBoxes(page)).toEqual([]);
+};
