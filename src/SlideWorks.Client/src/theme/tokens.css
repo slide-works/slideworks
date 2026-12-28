@@ -108,6 +108,16 @@
     ),
     var(--sw-night);
 
+  /* Text sizes on the 1920 x 1080 canvas: the ones most slides use. 3xl is the headline of a content slide. The
+     app around the slides has its own, smaller sizes (index.css). */
+  --sw-text-xs: 16px;
+  --sw-text-sm: 20px;
+  --sw-text-base: 24px;
+  --sw-text-lg: 28px;
+  --sw-text-xl: 32px;
+  --sw-text-2xl: 40px;
+  --sw-text-3xl: 64px;
+
   /* Radii */
   --sw-radius-sm: 10px;
   --sw-radius-md: 12px;

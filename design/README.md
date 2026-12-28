@@ -16,6 +16,22 @@ The file also has a dark theme, with the Midnight palette's values, for mockups 
 - **Orange (`--sw-warn`) is too light for text** on light paper or a light card. Use it for bars, borders and icons, and `--sw-warn-ink` for words.
 - **Deleting uses `.btn-danger`** in the app, in place of `.btn-primary`.
 
+## Text sizes
+
+Sizes are in px on the 1920 × 1080 slide, so a slide shown at half size has half-size text.
+
+| Token | Size | Used for |
+|---|---|---|
+| `--sw-text-xs` | 16 | Badges and small labels |
+| `--sw-text-sm` | 20 | Captions and notes under a chart or picture |
+| `--sw-text-base` | 24 | Text in cards |
+| `--sw-text-lg` | 28 | Text in large cards, callouts |
+| `--sw-text-xl` | 32 | The line above a headline, headings in a diagram |
+| `--sw-text-2xl` | 40 | The line under a big number or a divider's title |
+| `--sw-text-3xl` | 64 | The headline of a content slide |
+
+The slide styles still write these sizes as numbers, and some layouts use a size between two steps. Pick from the scale for anything new. The app's pages use smaller text: 13 px (`text-meta` in `index.css`) and Tailwind's sizes.
+
 ## Contrast
 
 WCAG ratios for `tokens.css`, cut to one decimal place. Text needs 4.5:1. Icons, borders, the focus ring and large text need 3:1.
@@ -50,7 +66,7 @@ These tables are typed by hand, so update them when a value in `tokens.css` chan
 | File | What it holds |
 |---|---|
 | [`design-system.json`](design-system.json) | The manifest: which token plays which role, the scales, and the paths to the logo and the screenshots |
-| [`src/SlideWorks.Client/src/theme/tokens.css`](../src/SlideWorks.Client/src/theme/tokens.css) | The slide tokens, in light (Cobalt, the default) and dark (Midnight): colours, fonts, spacing, corners and shadow |
+| [`src/SlideWorks.Client/src/theme/tokens.css`](../src/SlideWorks.Client/src/theme/tokens.css) | The slide tokens, in light (Cobalt, the default) and dark (Midnight): colours, fonts, text sizes, spacing, corners and shadow |
 | [`src/SlideWorks.Client/src/index.css`](../src/SlideWorks.Client/src/index.css) | The web app's own colours, buttons, fields and status pills |
 | [`src/SlideWorks.Mobile/src/theme/`](../src/SlideWorks.Mobile/src/theme/) | The phone app's dark theme. `tokens.generated.ts` is generated from `tokens.css` by `pnpm run tokens` |
 | [`src/contracts/palettes.json`](../src/contracts/palettes.json) | The built-in palettes |
