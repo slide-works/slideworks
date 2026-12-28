@@ -39,6 +39,10 @@ public static class SlideJson
         }
     }
 
+    // The timer as stored, or null for none.
+    public static string? ForStorage(SlideTimer? timer)
+        => timer is null ? null : JsonSerializer.Serialize(timer, TimerOptions);
+
     // The slots as stored: SlideValidator treats a null optional field as absent, and the client's slot types have no
     // null, so every null-valued property is dropped at every depth. Expects slots that passed SlideValidator.
     public static string ForStorage(JsonElement slots)

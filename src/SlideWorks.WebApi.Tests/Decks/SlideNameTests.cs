@@ -53,7 +53,7 @@ public class SlideNameTests : ApiTestFixture
     {
         await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
         var deck = await DeckSeed.CreateDeckAsync(agent);
-        await DeckSeed.AddSlideAsync(agent, deck, "timer", """{ "headline": "Group work", "instruction": "Pairs." }""");
+        await SlideCalls.OkAsync(agent, "add_slide", new { deck, layout = "timer", slots = new { headline = "Group work", instruction = "Pairs." }, timer = new { minutes = 5 } });
 
         var names = await NamesAsync($"/api/decks/{deck}{view}");
 
@@ -65,7 +65,7 @@ public class SlideNameTests : ApiTestFixture
     {
         await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
         var deck = await DeckSeed.CreateDeckAsync(agent);
-        await DeckSeed.AddSlideAsync(agent, deck, "timer", """{ "headline": "Group work" }""");
+        await SlideCalls.OkAsync(agent, "add_slide", new { deck, layout = "timer", slots = new { headline = "Group work" }, timer = new { minutes = 5 } });
 
         var summary = await SlideCalls.OkAsync(agent, "get_deck", new { deck, detail = "summary" });
 

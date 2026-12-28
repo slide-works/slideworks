@@ -125,7 +125,7 @@ public class CustomLayoutUseTests : ApiTestFixture
         await using var _a = agent;
 
         var error = await SlideCalls.ErrorAsync(agent, "add_slide", new { deck, layout = "timer", slots = new { headline = "Group work", items = new[] { "a" } } });
-        await SlideCalls.OkAsync(agent, "add_slide", new { deck, layout = "timer", slots = new { headline = "Group work" } });
+        await SlideCalls.OkAsync(agent, "add_slide", new { deck, layout = "timer", slots = new { headline = "Group work" }, timer = new { minutes = 5 } });
 
         error.ShouldContain("timer.items");
         (await SlideCalls.SlidesAsync(agent, deck)).ShouldHaveSingleItem().GetProperty("layout").GetString().ShouldBe("timer");

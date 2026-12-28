@@ -70,10 +70,12 @@ public class SlideCommands(
 
                 // Checked inside the transaction, against the template the deck has now. A refusal rolls the revision back.
                 template = await templates.ForDeckAsync(deck, CancellationToken.None);
-                var (definition, report) = await SlideChecks.ReportAsync(drafts.Over(images), deck.Id, template, request.Layout, slots, request.Surface);
-                if (!report.IsValid)
+                var timer = SlideTimerRules.Read(request.Timer);
+                var (definition, report) = await SlideChecks.ReportAsync(drafts.Over(images), deck.Id, template, request.Layout, slots, request.Surface, timer: timer.Timer);
+                var errors = report.Errors.Concat(TimerErrors(request.Layout, timer)).ToList();
+                if (errors.Count > 0)
                 {
-                    throw new BadRequestException(QuizDrafts.WithSlotErrors(null, request.Layout, slots, request.Quiz, report.Errors));
+                    throw new BadRequestException(QuizDrafts.WithSlotErrors(null, request.Layout, slots, request.Quiz, errors));
                 }
                 var pollSettings = ResolvePoll(request.Layout, slots, request.Poll);
                 quiz = QuizDrafts.ForNewSlide(request.Layout, slots, request.Quiz);
@@ -104,6 +106,7 @@ public class SlideCommands(
                     Revision = deck.Revision,
                     DeepDive = request.DeepDive ?? false,
                     Surface = SlideChecks.SurfaceToStore(template, request.Layout, request.Surface),
+                    TimerJson = SlideJson.ForStorage(timer.Timer),
                 };
                 db.Slides.Add(slide);
                 await db.SaveChangesAsync();
@@ -197,6 +200,7 @@ public class SlideCommands(
                         Revision = deck.Revision,
                         DeepDive = item.Draft.DeepDive ?? false,
                         Surface = SlideChecks.SurfaceToStore(template, item.Draft.Layout, item.Draft.Surface),
+                        TimerJson = SlideJson.ForStorage(item.Timer),
                     };
                     db.Slides.Add(slide);
                     if (QuestionTypes.RunsRounds(slide.Layout))
@@ -240,23 +244,30 @@ public class SlideCommands(
                 throw new BadRequestException($"notes: at most {SlideChecks.NOTES_MAX_LENGTH} characters");
             }
 
-            var (definition, result) = await SlideChecks.ReportAsync(drafts.Over(images), deckId, template, draft.Layout, draft.Slots, draft.Surface);
-            if (!result.IsValid)
+            var timer = SlideTimerRules.Read(draft.Timer);
+            var (definition, result) = await SlideChecks.ReportAsync(drafts.Over(images), deckId, template, draft.Layout, draft.Slots, draft.Surface, timer: timer.Timer);
+            var errors = result.Errors.Concat(TimerErrors(draft.Layout, timer)).ToList();
+            if (errors.Count > 0)
             {
-                return new PreparedSlide(index, draft, 0, result.Regions, QuizDrafts.WithSlotErrors(null, draft.Layout, draft.Slots, draft.Quiz, result.Errors));
+                return new PreparedSlide(index, draft, 0, result.Regions, QuizDrafts.WithSlotErrors(null, draft.Layout, draft.Slots, draft.Quiz, errors));
             }
 
             var pollSettings = ResolvePoll(draft.Layout, draft.Slots, draft.Poll);
             var quiz = QuizDrafts.ForNewSlide(draft.Layout, draft.Slots, draft.Quiz);
             // After every other check of this slide, so a refused slide leaves the drafts it names.
             adopted.Add(await drafts.AdoptAsync(deckId, draft.Layout, draft.Slots, CancellationToken.None));
-            return new PreparedSlide(index, draft, SlideSteps.Count(definition, draft.Slots), result.Regions, poll: pollSettings, quiz: quiz);
+            return new PreparedSlide(index, draft, SlideSteps.Count(definition, draft.Slots), result.Regions, poll: pollSettings, quiz: quiz, timer: timer.Timer);
         }
         catch (BadRequestException exception)
         {
             return new PreparedSlide(index, draft, 0, [], exception.Message);
         }
     }
+
+    // What is wrong with the timer argument itself, beyond what the slide check says: the reading's errors, else that a
+    // timer slide would end up without one. Never both, so a timer that was sent and refused is not also called missing.
+    public static IReadOnlyList<string> TimerErrors(string layout, SlideTimerReading reading)
+        => reading.Errors.Count == 0 && SlideTimerRules.Missing(layout, reading.Timer) is { } missing ? [missing] : reading.Errors;
 
     // The settings a poll or question slide is stored with. A poll object on any other layout is refused. A choice poll with
     // fewer than 2 options, or an open question that still has options, is refused before the slide is written.
@@ -306,7 +317,7 @@ public class SlideCommands(
         private string? url;
         private IReadOnlyList<string> warnings = [];
 
-        public PreparedSlide(int index, SlideDraft draft, int steps, IReadOnlyList<FitRegion> fit, string? error = null, PollSettings? poll = null, QuizSettings? quiz = null)
+        public PreparedSlide(int index, SlideDraft draft, int steps, IReadOnlyList<FitRegion> fit, string? error = null, PollSettings? poll = null, QuizSettings? quiz = null, SlideTimer? timer = null)
         {
             this.index = index;
             Draft = draft;
@@ -315,6 +326,7 @@ public class SlideCommands(
             this.error = error;
             Poll = poll;
             Quiz = quiz;
+            Timer = timer;
         }
 
         public SlideDraft Draft { get; }
@@ -322,6 +334,8 @@ public class SlideCommands(
         public PollSettings? Poll { get; }
 
         public QuizSettings? Quiz { get; }
+
+        public SlideTimer? Timer { get; }
 
         public string? Error => error;
 

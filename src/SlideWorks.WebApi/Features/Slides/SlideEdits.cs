@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Agoda.IoC.Core;
 using Microsoft.EntityFrameworkCore;
 using SlideWorks.Core.Polls;
@@ -83,10 +84,17 @@ public class SlideEdits(
             var kept = autoFilled ? null : slide.Surface;
             var surface = request.Surface is { } given ? given.Value : kept;
             var keptTitle = slide.Layout == QuizContent.LAYOUT ? QuizContent.TitleOf(SlideJson.Slots(slide)) : null;
-            var (definition, report) = await SlideChecks.ReportAsync(drafts.Over(images), deck.Id, template, layout, slots, surface, keptTitle);
-            if (!report.IsValid)
+            // The timer the slide will have: the one given (null removes it), else the one it has.
+            var timer = request.Timer is { } sent ? SlideTimerRules.Read(sent.Value) : new SlideTimerReading(SlideJson.Timer(slide), []);
+            var (definition, report) = await SlideChecks.ReportAsync(drafts.Over(images), deck.Id, template, layout, slots, surface, keptTitle, timer.Timer);
+            var errors = report.Errors.Concat(SlideCommands.TimerErrors(layout, timer)).ToList();
+            if (errors.Count > 0)
             {
-                throw new BadRequestException(QuizDrafts.WithSlotErrors(slide.Layout, layout, slots, request.Quiz, report.Errors));
+                var refusal = QuizDrafts.WithSlotErrors(slide.Layout, layout, slots, request.Quiz, errors);
+                // Only a timer the caller didn't send: they may not know the slide has one.
+                throw new BadRequestException(request.Timer is null && CannotHold(definition, slots, timer.Timer)
+                    ? $"{refusal}; send \"timer\": null to remove it"
+                    : refusal);
             }
             SlideChecks.CheckPart(request.Part, DeckParts.Read(deck).Count);
             // After every check of the slide itself. A layout an open round already refuses is turned away before anything is
@@ -104,6 +112,11 @@ public class SlideEdits(
             var translationWarnings = StaleWarnings.Rekey(slide, definition, SlideJson.Slots(slide), await translations.ForDeckAsync(deck.Id), request.Slide);
             slide.Steps = SlideSteps.Count(definition, slots);
             slide.Surface = SlideChecks.SurfaceToStore(template, layout, surface);
+            // Left out leaves the stored text as it is.
+            if (request.Timer is not null)
+            {
+                slide.TimerJson = SlideJson.ForStorage(timer.Timer);
+            }
             if (request.Notes is { } notes)
             {
                 slide.Notes = notes.Value;
@@ -258,6 +271,19 @@ public class SlideEdits(
 
         await events.PublishAsync(new DeckChanged(deckId));
         return result;
+    }
+
+    // True when this layout, with these slots, takes no timer at all. The timer layout needs one, so it is never one of them.
+    private static bool CannotHold(LayoutDefinition definition, JsonElement slots, SlideTimer? timer)
+    {
+        if (definition.Name == "timer")
+        {
+            return false;
+        }
+
+        var validation = new SlotValidation();
+        SlideTimerRules.Check(definition, slots, timer, validation);
+        return validation.ErrorCount > 0;
     }
 
     // The activity summary's tail when update_slide sets or clears the deep-dive mark, else nothing.
