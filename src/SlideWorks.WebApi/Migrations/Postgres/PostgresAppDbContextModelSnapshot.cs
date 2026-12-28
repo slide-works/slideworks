@@ -1460,7 +1460,7 @@ namespace SlideWorks.WebApi.Migrations.Postgres
 
                     b.ToTable("Polls", t =>
                         {
-                            t.HasCheckConstraint("CK_Polls_Kind_SlideId", "(\"Kind\" = 'Slide' AND \"SlideId\" IS NOT NULL) OR (\"Kind\" = 'Qa' AND \"SlideId\" IS NULL)");
+                            t.HasCheckConstraint("CK_Polls_Kind_SlideId", "(\"Kind\" = 'Slide' AND \"SlideId\" IS NOT NULL) OR (\"Kind\" IN ('Qa', 'Quick') AND \"SlideId\" IS NULL)");
                         });
                 });
 
@@ -1602,7 +1602,7 @@ namespace SlideWorks.WebApi.Migrations.Postgres
 
                     b.ToTable("PollRounds", t =>
                         {
-                            t.HasCheckConstraint("CK_PollRounds_Kind_SlideId", "(\"Kind\" IN ('Slide', 'Quiz') AND \"SlideId\" IS NOT NULL) OR (\"Kind\" = 'Qa' AND \"SlideId\" IS NULL)");
+                            t.HasCheckConstraint("CK_PollRounds_Kind_SlideId", "(\"Kind\" IN ('Slide', 'Quiz') AND \"SlideId\" IS NOT NULL) OR (\"Kind\" IN ('Qa', 'Quick') AND \"SlideId\" IS NULL)");
                         });
                 });
 
@@ -2004,6 +2004,81 @@ namespace SlideWorks.WebApi.Migrations.Postgres
 
                             t.HasCheckConstraint("CK_ReactionTotals_Emoji", "\"Emoji\" IN ('ThumbsUp', 'Heart', 'Laugh', 'Wow', 'Clap')");
                         });
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.QuickPolls.Data.QuickPoll", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("AskedOnNumber")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("AskedOnSlideId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("DeckId")
+                        .IsRequired()
+                        .HasColumnType("character varying(12)");
+
+                    b.Property<DateTimeOffset?>("DismissedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Layout")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid?>("PollId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Preset")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("SaveQuestion")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset?>("SaveRequestedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("SavedSlideId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SlotsJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<bool>("Small")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("Typed")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AskedOnSlideId");
+
+                    b.HasIndex("DeckId");
+
+                    b.HasIndex("PollId");
+
+                    b.HasIndex("SavedSlideId");
+
+                    b.HasIndex("SessionId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_QuickPolls_SessionId_Current")
+                        .HasFilter("\"DismissedAt\" IS NULL");
+
+                    b.HasIndex(new[] { "SessionId" }, "IX_QuickPolls_SessionId");
+
+                    b.ToTable("QuickPolls");
                 });
 
             modelBuilder.Entity("SlideWorks.WebApi.Features.Quiz.Data.QuizPlayer", b =>
@@ -3218,6 +3293,37 @@ namespace SlideWorks.WebApi.Migrations.Postgres
                     b.HasOne("SlideWorks.WebApi.Features.Slides.Slide", null)
                         .WithMany()
                         .HasForeignKey("SlideId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.QuickPolls.Data.QuickPoll", b =>
+                {
+                    b.HasOne("SlideWorks.WebApi.Features.Slides.Slide", null)
+                        .WithMany()
+                        .HasForeignKey("AskedOnSlideId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SlideWorks.WebApi.Features.Decks.Deck", null)
+                        .WithMany()
+                        .HasForeignKey("DeckId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SlideWorks.WebApi.Features.Polls.Data.Poll", null)
+                        .WithMany()
+                        .HasForeignKey("PollId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("SlideWorks.WebApi.Features.Slides.Slide", null)
+                        .WithMany()
+                        .HasForeignKey("SavedSlideId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("SlideWorks.WebApi.Features.Live.AudienceSession", null)
+                        .WithMany()
+                        .HasForeignKey("SessionId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

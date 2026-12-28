@@ -9,6 +9,7 @@ public class PollWireNamesTests
 {
     [TestCase(PollKind.Slide, "\"slide\"")]
     [TestCase(PollKind.Qa, "\"qa\"")]
+    [TestCase(PollKind.Quick, "\"quick\"")]
     public void Serialize_WhenPollKind_ShouldUseItsWireName(PollKind kind, string expected)
     {
         JsonSerializer.Serialize(kind).ShouldBe(expected);

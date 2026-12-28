@@ -4,7 +4,7 @@ namespace SlideWorks.WebApi.Tests.Guards;
 
 // Rounds, answers and options are written only by the poll feature and SW-9's Q&A feature (V4, V5; SW-9 Q2): opening,
 // closing and changing a slide round go through IPolls, answers through the batching writer, Q&A rounds and their options
-// through Features/Qa, and a quiz's rounds through Features/Quiz (SW-11). A line elsewhere that makes, adds, updates or deletes one, through EF or raw SQL, fails here by
+// through Features/Qa, a quiz's rounds through Features/Quiz (SW-11), and a quick poll's through Features/QuickPolls (SW-619). A line elsewhere that makes, adds, updates or deletes one, through EF or raw SQL, fails here by
 // naming the file. The model configuration and the migrations are the only other files that name the tables.
 [TestFixture]
 public class PollDataGuardTests
@@ -15,7 +15,7 @@ public class PollDataGuardTests
         + @"|\b(INSERT\s+(OR\s+\w+\s+)?INTO|UPDATE|DELETE\s+FROM|REPLACE\s+INTO)\s+[\\""]*Poll(Rounds|Answers|Options)\b",
         RegexOptions.CultureInvariant);
 
-    private static readonly string[] _mayName = ["Features/Polls/", "Features/Qa/", "Features/Quiz/", "Migrations/", "Data/AppDbContext.cs"];
+    private static readonly string[] _mayName = ["Features/Polls/", "Features/Qa/", "Features/Quiz/", "Features/QuickPolls/", "Migrations/", "Data/AppDbContext.cs"];
 
     [Test]
     public void PollRoundsAndAnswers_ShouldBeWrittenOnlyInFeaturesPolls()

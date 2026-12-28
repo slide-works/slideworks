@@ -44,6 +44,22 @@ public class PollKindDataTests : PollTestFixture
     }
 
     [Test]
+    public async Task PollRound_WhenSlideAndQuickRoundsOpenInOneSession_ShouldBothBeAllowed()
+    {
+        var seeded = await SeedPollAsync();
+        var slideRound = await Rows.RoundAsync(seeded.SlideId, seeded.SessionId);
+        var seed = new QuickPollSeed(Factory.Services);
+        var quick = await seed.QuickPollAsync(seeded.DeckId, seeded.SessionId, seeded.OtherSlide);
+
+        var quickRound = await seed.RoundAsync(quick.Id);
+
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var open = await scope.ServiceProvider.GetRequiredService<PollRows>().OpenRoundAsync(seeded.SessionId);
+        (quickRound.Kind, quickRound.SlideId).ShouldBe((PollKind.Quick, null));
+        open!.Id.ShouldBe(slideRound.Id);
+    }
+
+    [Test]
     public async Task PollRound_WhenSecondOpenRoundOfOneKind_ShouldBeRefusedByIndex()
     {
         var seeded = await SeedPollAsync();

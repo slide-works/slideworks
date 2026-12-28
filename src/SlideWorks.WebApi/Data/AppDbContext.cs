@@ -18,6 +18,7 @@ using SlideWorks.WebApi.Features.OAuth;
 using SlideWorks.WebApi.Features.OpenResponses.Data;
 using SlideWorks.WebApi.Features.Polls.Data;
 using SlideWorks.WebApi.Features.Qa.Data;
+using SlideWorks.WebApi.Features.QuickPolls.Data;
 using SlideWorks.WebApi.Features.Quiz.Data;
 using SlideWorks.WebApi.Features.Translations.Data;
 using SlideWorks.WebApi.Features.Sharing;
@@ -82,6 +83,8 @@ public abstract class AppDbContext(DbContextOptions options) : DbContext(options
     public DbSet<PollAnswer> PollAnswers => Set<PollAnswer>();
 
     public DbSet<PollOption> PollOptions => Set<PollOption>();
+
+    public DbSet<QuickPoll> QuickPolls => Set<QuickPoll>();
 
     public DbSet<Question> Questions => Set<Question>();
 
@@ -257,6 +260,7 @@ public abstract class AppDbContext(DbContextOptions options) : DbContext(options
         });
 
         ConfigurePolls(modelBuilder);
+        ConfigureQuickPolls(modelBuilder);
         ConfigureQuiz(modelBuilder);
 
         ConfigureQa(modelBuilder);
@@ -311,7 +315,7 @@ public abstract class AppDbContext(DbContextOptions options) : DbContext(options
             poll.Property(p => p.Privacy).HasConversion<string>();
             poll.Property(p => p.Answers).HasConversion<string>().HasDefaultValue(PollAnswersForm.Choice);
             poll.ToTable(table => table.HasCheckConstraint(
-                "CK_Polls_Kind_SlideId", "(\"Kind\" = 'Slide' AND \"SlideId\" IS NOT NULL) OR (\"Kind\" = 'Qa' AND \"SlideId\" IS NULL)"));
+                "CK_Polls_Kind_SlideId", "(\"Kind\" = 'Slide' AND \"SlideId\" IS NOT NULL) OR (\"Kind\" IN ('Qa', 'Quick') AND \"SlideId\" IS NULL)"));
         });
 
         modelBuilder.Entity<PollRound>(round =>
@@ -331,7 +335,7 @@ public abstract class AppDbContext(DbContextOptions options) : DbContext(options
                 final => final == null ? null : JsonSerializer.Serialize(final, JsonSerializerOptions.Web),
                 json => json == null ? null : JsonSerializer.Deserialize<PollFinal>(json, JsonSerializerOptions.Web));
             round.ToTable(table => table.HasCheckConstraint(
-                "CK_PollRounds_Kind_SlideId", "(\"Kind\" IN ('Slide', 'Quiz') AND \"SlideId\" IS NOT NULL) OR (\"Kind\" = 'Qa' AND \"SlideId\" IS NULL)"));
+                "CK_PollRounds_Kind_SlideId", "(\"Kind\" IN ('Slide', 'Quiz') AND \"SlideId\" IS NOT NULL) OR (\"Kind\" IN ('Qa', 'Quick') AND \"SlideId\" IS NULL)"));
         });
 
         modelBuilder.Entity<PollOption>(option =>
@@ -350,6 +354,25 @@ public abstract class AppDbContext(DbContextOptions options) : DbContext(options
             answer.Property(a => a.Text).HasMaxLength(OpenAnswers.MAX_TEXT);
             answer.ToTable(table => table.HasCheckConstraint(
                 "CK_PollAnswers_Text_Length", $"\"Text\" IS NULL OR length(\"Text\") <= {OpenAnswers.MAX_TEXT}"));
+        });
+    }
+
+    // SW-619's quick polls (C1): a question the presenter asked mid-talk. It belongs to the live session and remembers
+    // the slide it was asked on. A session has at most one row without DismissedAt. Nothing cascades and no row is removed.
+    private static void ConfigureQuickPolls(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<QuickPoll>(quick =>
+        {
+            quick.HasKey(q => q.Id);
+            quick.HasOne<Poll>().WithMany().HasForeignKey(q => q.PollId).OnDelete(DeleteBehavior.Restrict);
+            quick.HasOne<Deck>().WithMany().HasForeignKey(q => q.DeckId).OnDelete(DeleteBehavior.Restrict);
+            quick.HasOne<AudienceSession>().WithMany().HasForeignKey(q => q.SessionId).OnDelete(DeleteBehavior.Restrict);
+            quick.HasOne<Slide>().WithMany().HasForeignKey(q => q.AskedOnSlideId).OnDelete(DeleteBehavior.Restrict);
+            quick.HasOne<Slide>().WithMany().HasForeignKey(q => q.SavedSlideId).OnDelete(DeleteBehavior.Restrict);
+            // Two indexes on SessionId: the foreign key's, over every row, and the one current poll.
+            quick.HasIndex(q => q.SessionId, "IX_QuickPolls_SessionId");
+            quick.HasIndex(q => q.SessionId).IsUnique().HasFilter("\"DismissedAt\" IS NULL").HasDatabaseName("IX_QuickPolls_SessionId_Current");
+            quick.Property(q => q.Preset).HasConversion<string>();
         });
     }
 
