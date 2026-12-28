@@ -9,6 +9,12 @@ import {
 } from 'react';
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { ApiError } from '../api/client';
+import { countdownKey } from '../countdown/countdownKey';
+import { useCountdownPhase } from '../countdown/phase';
+import { CountdownPanel } from '../countdown/presenter/CountdownPanel';
+import { COUNTDOWN_PANEL_TEST_IDS } from '../countdown/presenter/testIds';
+import { useCountdownCommands } from '../countdown/presenter/useCountdownCommands';
+import { presenterView } from '../countdown/presenterView';
 import { getPresenterView } from '../api/presenter';
 import { usePhone } from '../platform/usePhone';
 import { useWakeLock } from '../remote/speaker/useWakeLock';
@@ -82,6 +88,8 @@ const PRESENTER_KEYS: KeyRow[] = [
   ['Esc', 'Close the overview or a dialog'],
   ['?', 'This list'],
 ];
+// Listed only for a deck with a timer.
+const COUNTDOWN_KEY_ROW: KeyRow = ['C', 'Start or pause the countdown'];
 
 const MOVE_FAILED = "Couldn't move the presentation. Check your connection and try again.";
 const TIMER_FAILED = "Couldn't change the timer. Check your connection and try again.";
@@ -136,6 +144,24 @@ function PresenterWindow() {
 
   const ready = view !== null && state !== null && clockMinutes !== null;
   const controls = usePresenterControls(view, state, presentation, setError);
+  const countdownTime = useCountdownPhase(state?.countdown);
+  const countdownCommands = useCountdownCommands(presentation.setCountdown, status === 'live');
+  const countdownInput = {
+    countdown: state?.countdown,
+    phase: countdownTime?.phase,
+    leftMs: countdownTime?.leftMs,
+    slides: view?.slides ?? [],
+    slide: state?.slide ?? 0,
+  };
+  // Null: no panel.
+  const countdown = presenterView(countdownInput);
+  const countdownRunning = countdownTime?.phase === 'running' || countdownTime?.phase === 'last';
+  const hasTimer = view?.slides.some((slide) => slide.timer) ?? false;
+  // What C and the tool do. Nothing at zero.
+  const countdownRequest = countdownKey(countdownInput);
+  const toggleCountdown = countdownRequest
+    ? () => countdownCommands.send(countdownRequest)
+    : undefined;
   const closeOverview = useCallback(() => setOverviewOpen(false), []);
   const closePhone = useCallback(() => setPhoneOpen(false), []);
   const reopenAudience = useCallback(() => {
@@ -153,6 +179,7 @@ function PresenterWindow() {
       toggleNotes: () => setNotesShown((shown) => !shown),
       toggleOverview: () => setOverviewOpen((open) => !open),
       questions: () => setQuestionsOpen((open) => !open),
+      countdown: toggleCountdown,
       help: () => setKeysShown(true),
       close: () => {
         setOverviewOpen(false);
@@ -167,6 +194,8 @@ function PresenterWindow() {
   // On a tablet the phone dialog is opened from the More panel.
   useFocusOnClose(phoneOpen, tablet ? moreButton : phoneButton);
   useFocusOnPanelClose(questionsOpen, questionsButton);
+  // The countdown's panel goes with its last button, after Clear: focus that was on it goes back to the window.
+  useFocusOnPanelClose(countdown !== null, mainRef);
 
   if (load.kind === 'notFound' || status === 'refused') {
     return (
@@ -302,6 +331,9 @@ function PresenterWindow() {
             tablet={tablet}
             deckId={id}
             questionsOpen={questionsOpen}
+            countdown={
+              countdown && { running: countdownRunning, testId: COUNTDOWN_PANEL_TEST_IDS.panel }
+            }
             notes={
               notesShown && (
                 <NotesPanel
@@ -349,6 +381,16 @@ function PresenterWindow() {
                   <PollPanel deckId={id} overlayOpen={overviewOpen || phoneOpen} />
                 </QuizShowProvider>
                 <PresenterOpenPanel deckId={id} overlayOpen={overviewOpen || phoneOpen} />
+                {countdown && (
+                  <CountdownPanel
+                    view={countdown}
+                    phase={countdownTime?.phase}
+                    connected={status === 'live'}
+                    busy={countdownCommands.busy}
+                    error={countdownCommands.error}
+                    onCommand={countdownCommands.send}
+                  />
+                )}
                 {questionsOpen && <QaPanel deckId={id} />}
               </>
             }
@@ -387,6 +429,15 @@ function PresenterWindow() {
             overviewRef={overviewButton}
             phoneRef={phoneButton}
             questionsRef={questionsButton}
+            countdown={
+              hasTimer
+                ? {
+                    pressed: countdownRunning,
+                    available: countdown !== null,
+                    onToggle: () => toggleCountdown?.(),
+                  }
+                : undefined
+            }
             tablet={
               tablet
                 ? {
@@ -406,10 +457,21 @@ function PresenterWindow() {
           phones={state.connected.filter((c) => c.role === 'phone')}
         />
         <TypedSlide digits={typed} className={typedSlideClass(tablet)} />
-        {keysShown && <KeysDialog rows={PRESENTER_KEYS} onClose={() => setKeysShown(false)} />}
+        {keysShown && (
+          <KeysDialog
+            rows={hasTimer ? withCountdownKey(PRESENTER_KEYS) : PRESENTER_KEYS}
+            onClose={() => setKeysShown(false)}
+          />
+        )}
       </main>
     </JoinProvider>
   );
+}
+
+// C's row goes after Q's.
+function withCountdownKey(rows: KeyRow[]): KeyRow[] {
+  const at = rows.findIndex(([keys]) => keys === 'Q') + 1;
+  return [...rows.slice(0, at), COUNTDOWN_KEY_ROW, ...rows.slice(at)];
 }
 
 // The live poll, open-response and Q&A controls for the presenter's slide, over the Now preview and the panels.

@@ -40,6 +40,8 @@ export interface StubPresentationOptions {
   holdJoin?: boolean;
   // Leave each UpdatePresentation unanswered (recorded, not applied) until releaseUpdates(), as a slow round trip would be.
   holdUpdates?: boolean;
+  // Leave each SetCountdown unanswered (recorded, not applied) until releaseCountdowns().
+  holdCountdowns?: boolean;
   // Where a quiz on this slide was left: an UpdatePresentation that moves onto it from another slide lands on this step,
   // whatever step it sent, as the server does.
   quizLeftAt?: { slide: number; step: number };
@@ -131,6 +133,7 @@ export async function stubDeckHub(
   const presentationJoins: StubPresentationJoin[] = [];
   const heldPresentationJoins: (() => void)[] = [];
   const heldUpdates: (() => void)[] = [];
+  const heldCountdowns: (() => void)[] = [];
   // WatchAudience answers held per deck id, by holdWatches().
   const heldWatchDecks = new Set<string>();
   const heldWatches: { deckId: string; complete: () => void }[] = [];
@@ -262,11 +265,15 @@ export async function stubDeckHub(
     SetCountdown: presenting({
       record: (args) => countdowns.push(args[1] as CountdownRequest),
       answer: (_, reply) => {
-        const state = change(
-          countdownNext === undefined ? {} : { countdown: countdownNext ?? undefined },
-        );
-        reply.result(state);
-        broadcast(state);
+        const apply = () => {
+          const state = change(
+            countdownNext === undefined ? {} : { countdown: countdownNext ?? undefined },
+          );
+          reply.result(state);
+          broadcast(state);
+        };
+        if (presentation?.holdCountdowns) heldCountdowns.push(apply);
+        else apply();
       },
     }),
     // D41: makes the caller the holder. The answer holds the caller's clientId and label from its newest join, and a
@@ -504,6 +511,10 @@ export async function stubDeckHub(
     // The countdown SetCountdown answers with and broadcasts from now on; null for none. Left alone, the state's own.
     setCountdownReply(countdown: Countdown | null) {
       countdownNext = countdown;
+    },
+    // Applies and answers every SetCountdown held so far, in the order they arrived.
+    releaseCountdowns() {
+      for (const apply of heldCountdowns.splice(0)) apply();
     },
     // Each TakeControl's deck id, in order, failed ones included.
     takeControls,

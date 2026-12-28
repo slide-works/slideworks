@@ -13,6 +13,7 @@ export function PresenterGrid({
   tablet,
   deckId,
   questionsOpen,
+  countdown,
   now,
   next,
   panels,
@@ -22,6 +23,8 @@ export function PresenterGrid({
   tablet: PresenterTablet;
   deckId: string;
   questionsOpen: boolean;
+  // Given while the countdown's panel is among the panels (SW-614): running, and the panel's test id.
+  countdown?: { running: boolean; testId: string } | null;
   now: ReactNode;
   next: ReactNode;
   panels: ReactNode;
@@ -35,11 +38,12 @@ export function PresenterGrid({
     questionsOpen ||
     poll.control !== null ||
     open.control !== null ||
+    Boolean(countdown) ||
     (tablet !== null && (poll.error !== null || open.error !== null));
   const classes = presenterGridClasses(tablet, { notes: Boolean(notes), panel: panelOpen });
   const panelsBox = useRef<HTMLDivElement>(null);
   useShowOpenedQuestions(panelsBox, questionsOpen, tablet !== null);
-  // The open poll or answers on the slide, whose panel is the first in the box.
+  // The open poll or answers on the slide, whose panel is the first in the box; else a running countdown.
   const running =
     poll.control?.phase === 'open'
       ? poll.control.quiz === undefined
@@ -47,7 +51,9 @@ export function PresenterGrid({
         : { name: 'Quiz open', testId: QUIZ_PANEL_TEST_IDS.panel }
       : open.control?.phase === 'open'
         ? { name: 'Answers open', testId: OPEN_PRESENTER_IDS.panel }
-        : null;
+        : countdown?.running
+          ? { name: 'Countdown running', testId: countdown.testId }
+          : null;
   const scrolledPast = usePanelsWatch(panelsBox, tablet !== null, running?.testId ?? null);
   // Every part keeps one parent and only changes its place: drawn anew, the notes would scroll back to the top.
   return (
