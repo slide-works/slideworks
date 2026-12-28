@@ -1,6 +1,8 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import type { Locator, Page } from 'playwright/test';
 import { AppRoutes } from '../AppRoutes';
+import { GUEST_COUNTDOWN_TEST_IDS } from '../countdown/guest/testIds';
+import { guestPausedWith } from '../test-support/fixtures/countdown';
 import { guestView } from '../test-support/fixtures/guestStates';
 import { guestPoll, pollActivity } from '../test-support/fixtures/pollStates';
 import { stubApi } from '../test-support/stubApi';
@@ -9,6 +11,7 @@ import { stubPollApi } from '../test-support/stubPollApi';
 import { POLL_CARD_TEST_IDS, POLL_SLIDE_TEST_IDS, pollOptionTestId } from '../polls/testIds';
 import { QA_REACTION_ROW_TEST_IDS, QA_TABS_TEST_IDS } from '../qa/testIds';
 import type { PollActivity } from '../polls/types';
+import type { AudienceState } from './audienceEvents';
 import { GUEST_TEST_IDS } from './testIds';
 
 // A poll on a guest's phone: the slide above gives up its room, the page does the scrolling, and the reactions and tabs
@@ -44,6 +47,7 @@ async function guest(
   activity: PollActivity,
   poll = guestPoll('notAnswered'),
   translations = view.translations,
+  countdown?: AudienceState['countdown'],
 ) {
   // The slide on screen is the poll's.
   const current = {
@@ -51,7 +55,7 @@ async function guest(
     layout: 'poll' as const,
     slots: { question: activity.question, options: activity.options },
   };
-  const state = { ...view.state, current, room, activity };
+  const state = { ...view.state, current, room, activity, countdown };
   const hub = await stubDeckHub(page, { audience: { state } });
   await stubApi(page, { '/api/join/482913': { json: { ...view, translations, state } } });
   await stubPollApi(page, { view: { ...poll, activity }, hub });
@@ -73,13 +77,21 @@ for (const size of [
   { width: 360, height: 640 },
   { width: 390, height: 844 },
 ]) {
-  for (const text of [100, 200]) {
-    test(`keeps the reactions and tabs in view and Send clear at ${size.width}x${size.height}, text ${text}%`, async ({
+  for (const [text, strip] of [
+    [100, false],
+    [200, false],
+    [100, true],
+    [200, true],
+  ] as const) {
+    test(`keeps the reactions and tabs in view and Send clear at ${size.width}x${size.height}, text ${text}%${strip ? ', under a countdown strip' : ''}`, async ({
       mount,
       page,
     }) => {
       await page.setViewportSize(size);
-      await guest(page, mount, LONG);
+      // Paused, so it reads the same however long the page takes.
+      const countdown = strip ? guestPausedWith(728_000, false) : undefined;
+      await guest(page, mount, LONG, guestPoll('notAnswered'), view.translations, countdown);
+      await expect(page.getByTestId(GUEST_COUNTDOWN_TEST_IDS.strip)).toHaveCount(strip ? 1 : 0);
       // After guest(): the stubbed hub reloads the page, which would drop the text size.
       await page.evaluate((percent) => {
         document.documentElement.style.fontSize = `${percent}%`;

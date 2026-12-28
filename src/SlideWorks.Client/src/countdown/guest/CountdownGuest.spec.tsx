@@ -54,6 +54,16 @@ const frozen = (countdown: Guest): Guest => ({
   clock: countdown.clock && { ...countdown.clock, receivedAt: 1e12 },
 });
 
+const WIDE = 'W'.repeat(24);
+
+// Its text is wider than its box, so it ends in an ellipsis. By fractions of a pixel: scrollWidth rounds them away.
+const cut = (target: Locator) =>
+  target.evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return range.getBoundingClientRect().width > el.getBoundingClientRect().width + 0.01;
+  });
+
 const running = (leftMs: number, here = true) => frozen(guestRunningWith(leftMs, here));
 
 const stateWith = (countdown?: Guest, over: Partial<AudienceState> = {}): AudienceState => ({
@@ -270,16 +280,131 @@ for (const [name, leftMs] of [
 
 test('Guest_WhenAStateJumpsPastTheMoment_ShouldHearNothing', async ({ mount, page }) => {
   const { push } = await live(page, mount, stateWith(guestRunningWith(600_000)));
+  const heard = await listen(page);
 
   push(stateWith(guestRunningWith(20_000)));
   await expect(card(page)).toHaveAttribute('data-phase', 'last');
+  await expect(id(page, IDS.announce)).toHaveText('');
   push(stateWith(guestRunningWith(600_000)));
   await expect(card(page)).toHaveAttribute('data-phase', 'running');
   push(stateWith(guestRunningWith(0)));
   await expect(card(page)).toHaveAttribute('data-phase', 'up');
 
   await expect(id(page, IDS.announce)).toHaveText('');
+  expect(await heard()).toEqual([]);
 });
+
+// A state that travelled longer than the one before puts the clock back a little, across the moment again.
+for (const [words, before, late, latePhase] of [
+  ['One minute left', 61_000, 60_300, 'running'],
+  ['Time’s up', 1_000, 500, 'last'],
+] as const) {
+  test(`Guest_WhenALateStatePutsTheClockBackAfter ${words}_ShouldHearItOnce`, async ({
+    mount,
+    page,
+  }) => {
+    const { push } = await live(page, mount, stateWith(guestRunningWith(600_000)));
+    const heard = await listen(page);
+    push(stateWith(guestRunningWith(before)));
+    await expect(id(page, IDS.time)).toHaveText(/^(1:0\d|0:0\d)$/);
+    await advance(page, 2_000);
+    await expect(id(page, IDS.announce)).toHaveText(words);
+
+    push(stateWith(guestRunningWith(late)));
+    await expect(card(page)).toHaveAttribute('data-phase', latePhase);
+    await advance(page, 2_000);
+
+    await expect(card(page)).toHaveAttribute('data-phase', latePhase === 'last' ? 'up' : 'last');
+    expect(await heard()).toEqual([words]);
+  });
+}
+
+// The late state leaves the clock just above the moment, and more time then moves it on within the same phase.
+test('Guest_WhenMoreTimeFollowsALateState_ShouldHearTheMomentAgain', async ({ mount, page }) => {
+  const { push } = await live(page, mount, stateWith(guestRunningWith(600_000)));
+  const heard = await listen(page);
+  push(stateWith(guestRunningWith(61_000)));
+  await expect(id(page, IDS.time)).toHaveText(/^1:0/);
+  await advance(page, 2_000);
+  push(stateWith(guestRunningWith(60_300)));
+  await expect(card(page)).toHaveAttribute('data-phase', 'running');
+
+  push(stateWith(guestRunningWith(120_000)));
+  await expect(id(page, IDS.announce)).toHaveText('');
+  push(stateWith(guestRunningWith(61_000)));
+  await expect(id(page, IDS.time)).toHaveText(/^1:0/);
+  await advance(page, 2_000);
+
+  await expect(id(page, IDS.announce)).toHaveText('One minute left');
+  expect(await heard()).toEqual(['One minute left', '', 'One minute left']);
+});
+
+test('Guest_WhenMoreTimeIsGivenInTheLastSeconds_ShouldHearTheMomentAgain', async ({
+  mount,
+  page,
+}) => {
+  const { push } = await live(page, mount, stateWith(guestRunningWith(600_000)));
+  const heard = await listen(page);
+  push(stateWith(guestRunningWith(61_000)));
+  await expect(id(page, IDS.time)).toHaveText(/^1:0/);
+  await advance(page, 2_000);
+  push(stateWith(guestRunningWith(1_000)));
+  await expect(id(page, IDS.time)).toHaveText('0:01');
+
+  // + 1 min with a second left: just above the moment again.
+  push(stateWith(guestRunningWith(61_000)));
+  await expect(id(page, IDS.announce)).toHaveText('');
+  await advance(page, 2_000);
+
+  await expect(id(page, IDS.announce)).toHaveText('One minute left');
+  expect(await heard()).toEqual(['One minute left', '', 'One minute left']);
+});
+
+// C8: on its own slide with something to answer, the countdown is drawn as another slide's is.
+const activity = pollActivity('open', { pick: 'one', max: null });
+const room = {
+  round: 'r1',
+  questions: 'open' as const,
+  names: true,
+  reactions: true,
+  listRevision: 1,
+};
+const answering: [string, Partial<AudienceState>, string][] = [
+  ['a poll', { activity }, 'poll'],
+  ['a word cloud', {}, 'word-cloud'],
+  ['an open question', {}, 'open-text'],
+  ['the Q&A', { room }, 'qa'],
+];
+
+for (const [name, over, layout] of answering) {
+  const on = (countdown: Guest) =>
+    stateWith(countdown, {
+      ...over,
+      current: {
+        ...current,
+        layout,
+        slots: { question: activity.question, options: activity.options },
+      } as typeof current,
+    });
+
+  for (const [what, countdown, shown] of [
+    ['running', running(1_122_000), 1],
+    ['ready', frozen(readyHere()), 0],
+  ] as const) {
+    test(`Guest_WhenItsOwnSlideHas ${name}And ItIs ${what}_Should${shown ? '' : 'Not'}SeeTheStrip`, async ({
+      mount,
+      page,
+    }) => {
+      await stubPollApi(page, { view: { ...guestPoll('notAnswered'), activity } });
+      await live(page, mount, on(countdown));
+      await expect(id(page, IDS.announce)).toHaveCount(1);
+
+      await expect(strip(page)).toHaveCount(shown);
+      await expect(card(page)).toHaveCount(0);
+      await expect(id(page, IDS.chip)).toHaveCount(0);
+    });
+  }
+}
 
 test('Guest_WhenItRunsOutWhileReconnecting_ShouldSayTimesUpBesideTheNotice', async ({
   mount,
@@ -407,6 +532,7 @@ test.describe('held sideways', () => {
     ['its own runs', stateWith(running(1_122_000)), false],
     ['its own runs behind a black screen', black(running(1_122_000)), true],
     ['another slide’s is ready', stateWith(frozen({ ...readyHere(), here: false })), false],
+    ['its own timer is removed', stateWith(running(1_122_000), { current }), true],
   ] as const) {
     test(`Guest_WhenSidewaysAnd ${name}_Should${shown ? '' : 'Not'}SeeTheChip`, async ({
       mount,
@@ -419,6 +545,66 @@ test.describe('held sideways', () => {
       await expect(id(page, IDS.chip)).toHaveCount(shown ? 1 : 0);
       await expect(card(page)).toBeHidden();
       await expect(strip(page)).toBeHidden();
+    });
+  }
+
+  test('Guest_WhenSidewaysAndItsOwnPollSlidesIsReady_ShouldNotSeeTheChip', async ({
+    mount,
+    page,
+  }) => {
+    await stubPollApi(page, { view: { ...guestPoll('notAnswered'), activity } });
+    await live(page, mount, stateWith(frozen(readyHere()), { activity, current }));
+
+    await expect(id(page, LISTEN.pollChip)).toBeVisible();
+    await expect(id(page, IDS.chip)).toHaveCount(0);
+  });
+
+  // The longest words the two chips have, on the narrowest phones held sideways.
+  for (const locale of ['en-US', 'es-ES', 'nl-NL', 'pt-BR', 'fr-FR', 'ms-MY', 'id-ID']) {
+    test.describe(`in ${locale}`, () => {
+      test.use({ locale });
+
+      for (const size of [
+        { width: 667, height: 375 },
+        { width: 568, height: 320 },
+      ]) {
+        test(`Guest_WhenSidewaysAt${size.width}WithAPollOpen_ShouldSeeBothChipsInOneRow`, async ({
+          mount,
+          page,
+        }) => {
+          await page.setViewportSize(size);
+          const long = (label: string) =>
+            stateWith({ ...guestRunningWith(47_000, false), warnMs: 90_000, label }, { activity });
+          await stubPollApi(page, { view: { ...guestPoll('notAnswered'), activity } });
+          const { push } = await live(page, mount, long('Lab 1'));
+          await expect(page.locator('html')).toHaveAttribute(
+            'lang',
+            new RegExp(`^${locale.slice(0, 2)}`),
+          );
+          const chip = id(page, IDS.chip);
+
+          for (const label of ['Lab 1', WIDE]) {
+            push(long(label));
+            await expect(chip.getByTestId(IDS.label)).toHaveText(label);
+            await fontsLoaded(page);
+
+            const poll = await box(id(page, LISTEN.pollChip));
+            const own = await box(chip);
+            expect(own.x).toBeGreaterThanOrEqual(poll.x + poll.width);
+            expect(poll.x).toBeGreaterThanOrEqual(0);
+            expect(own.x + own.width).toBeLessThanOrEqual(size.width);
+            // Inside the chip's padding, and the time is whole.
+            for (const part of [IDS.time, IDS.state]) {
+              const inner = await box(chip.getByTestId(part));
+              expect(inner.x + inner.width).toBeLessThanOrEqual(own.x + own.width - 11.5);
+            }
+            expect(await cut(chip.getByTestId(IDS.time))).toBe(false);
+            // The label gives way, so the state is read whole.
+            expect(await cut(chip.getByTestId(IDS.state))).toBe(false);
+            expect(await cut(chip.getByTestId(IDS.label))).toBe(label === WIDE);
+          }
+        });
+      }
     });
   }
 
@@ -483,8 +669,6 @@ const brokenWords = (target: Locator) =>
     }
     return broken;
   });
-
-const WIDE = 'W'.repeat(24);
 
 for (const locale of ['en-US', 'de-DE', 'th-TH']) {
   test.describe(`${locale} on a small phone`, () => {

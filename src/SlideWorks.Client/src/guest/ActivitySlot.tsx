@@ -28,7 +28,7 @@ export type ActivitySlotProps = {
   slide?: number;
   // The Q&A slide is on screen, where the card points at the Questions tab.
   qaSlide?: boolean;
-  // The countdown, when it is the slide on screen's own: its card stands in for the waiting card.
+  // The slide on screen's own countdown, when it has nothing to answer: its card stands in for the waiting card.
   countdown?: Countdown;
   // The counts a poll's card shows, for the slide above it.
   onPollBars?(bars: PollBarsSeen | null): void;
@@ -39,8 +39,8 @@ export type ActivitySlotProps = {
 };
 
 // The card below the mirrored slide: it fills the space under the progress. A poll on screen takes it over with its
-// card (SW-6 V6), a question's when the activity has an `ask`, or the quiz's when it has a `quiz`; a poll's and a question's get the audience connection's poll channel from
-// GuestLive. Any other slide shows the countdown's card while
+// card (SW-6 V6), a question's when the activity has an `ask`, or the quiz's when it has a `quiz`; a poll's and a
+// question's get the audience connection's poll channel from GuestLive. Any other slide shows the countdown's card while
 // its own countdown goes, else SW-5's waiting card.
 export function ActivitySlot({
   code,

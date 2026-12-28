@@ -255,13 +255,21 @@ export function GuestFollowing({
   const [bars, setBars] = useState<PollBarsSeen | null>(null);
   // A word cloud's or open question's card is open: the sideways chip says so.
   const [cardOpen, setCardOpen] = useState(false);
-  // The slide's own countdown is a card; another slide's is a strip over the card, and never a ready one (C8).
+  // The slide's own countdown is a card where the waiting card would stand. Any other is a strip over the card that is
+  // there, and never a ready one (C8): another slide's, or its own on a slide with something to answer.
   const countdown = state.countdown;
-  const ownCountdown = countdown?.here ? countdown : undefined;
+  const answering =
+    current?.layout === 'word-cloud' ||
+    current?.layout === 'open-text' ||
+    activity !== null ||
+    (current?.layout === 'qa' && state.room?.questions === 'open');
+  const ownCountdown = countdown?.here && !answering ? countdown : undefined;
   const otherCountdown =
-    countdown && !countdown.here && countdown.state !== 'ready' ? countdown : undefined;
-  // Held sideways the chip stands in for both, and for its own slide's too while the screen is black.
-  const chipCountdown = current?.black ? (ownCountdown ?? otherCountdown) : otherCountdown;
+    countdown && !ownCountdown && countdown.state !== 'ready' ? countdown : undefined;
+  // Held sideways the chip stands in for both, unless the slide on the phone draws this countdown itself: not behind a
+  // black screen, and not once its timer is removed.
+  const drawn = countdown?.here && current?.timer !== undefined && !current.black;
+  const chipCountdown = drawn ? undefined : (ownCountdown ?? otherCountdown);
   const pollBars: PollScreenSource =
     current &&
     activity &&
@@ -388,12 +396,16 @@ export function GuestFollowing({
                   progress={current.index / current.count}
                   languageChip={landscape ? chip : null}
                   notice={
-                    landscape && (
-                      <>
-                        <PollChip state={state} cardOpen={cardOpen} />
-                        {chipCountdown && <CountdownChip countdown={chipCountdown} />}
-                      </>
-                    )
+                    landscape &&
+                    (chipCountdown ? (
+                      // One row, so neither chip can cover the other.
+                      <div className="pointer-events-none fixed inset-x-2 top-2 z-10 hidden items-start gap-2 [@media(orientation:landscape)_and_(max-height:500px)]:flex">
+                        <PollChip state={state} cardOpen={cardOpen} inRow />
+                        <CountdownChip countdown={chipCountdown} />
+                      </div>
+                    ) : (
+                      <PollChip state={state} cardOpen={cardOpen} />
+                    ))
                   }
                 />
                 {landscape && <PollChipSaid state={state} cardOpen={cardOpen} />}

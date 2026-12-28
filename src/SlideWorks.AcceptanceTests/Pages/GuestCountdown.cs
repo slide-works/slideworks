@@ -11,13 +11,15 @@ public sealed class GuestCountdown(IPage page)
 
     public ILocator Chip => page.GetByTestId("guest-countdown-chip");
 
-    public ILocator Label => page.GetByTestId("guest-countdown-label");
+    // The next three are in the card, the strip and the chip alike, and held sideways the hidden strip stands beside the
+    // chip: give the one to look in.
+    public static ILocator Label(ILocator part) => part.GetByTestId("guest-countdown-label");
 
     // "18:42", or "Time’s up" at zero.
-    public ILocator Time => page.GetByTestId("guest-countdown-time");
+    public static ILocator Time(ILocator part) => part.GetByTestId("guest-countdown-time");
 
     // "left", "Paused", "Last minute", "Starts when Sam Rivera does" or "Back to Sam Rivera".
-    public ILocator State => page.GetByTestId("guest-countdown-state");
+    public static ILocator State(ILocator part) => part.GetByTestId("guest-countdown-state");
 
     public ILocator Bar => page.GetByTestId("guest-countdown-bar");
 
