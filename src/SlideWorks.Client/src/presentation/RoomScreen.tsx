@@ -1,4 +1,6 @@
-import type { ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
+import { CountdownSourceProvider } from '../countdown/CountdownSource';
+import type { Countdown } from '../countdown/types';
 import { ScreenLanguage } from '../i18n/ScreenLanguage';
 import { useLiveSessionContext } from '../live/LiveSessionProvider';
 import { OpenResponseScreenStatic, screenOfControl } from '../openResponses/OpenResponseScreenLive';
@@ -15,10 +17,14 @@ import { PollScreenProvider, pollScreenOf } from '../slides/PollContext';
 export function RoomScreen({
   deckId,
   slide,
+  countdown,
   children,
 }: {
   deckId: string;
   slide: number;
+  // The presentation's countdown, null when it has none and left out until the window has joined. It runs whether or
+  // not the deck is live, so it isn't held back as the rest is.
+  countdown?: Countdown | null;
   children: ReactNode;
 }) {
   const session = useLiveSessionContext();
@@ -26,6 +32,10 @@ export function RoomScreen({
   const poll = usePollControl(deckId).control;
   const open = useOpenResponsePanel(deckId).control;
   const qa = useQaControl(deckId).control;
+  const countdownSource = useMemo(
+    () => (countdown === undefined ? undefined : { countdown, settled: true }),
+    [countdown],
+  );
   return (
     <ScreenLanguage language={live ? (qa?.speakerLanguage ?? null) : null}>
       <PollScreenProvider source={live && poll ? pollScreenOf(poll) : null}>
@@ -33,7 +43,7 @@ export function RoomScreen({
           <QaScreenProvider
             state={!live ? { kind: 'none' } : qa ? qaScreenStateOf(qa) : QA_SCREEN_PENDING}
           >
-            {children}
+            <CountdownSourceProvider source={countdownSource}>{children}</CountdownSourceProvider>
           </QaScreenProvider>
         </OpenResponseScreenStatic>
       </PollScreenProvider>

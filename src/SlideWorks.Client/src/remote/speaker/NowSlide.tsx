@@ -1,12 +1,20 @@
 import type { PresenterView } from '../../api/types';
+import type { Countdown } from '../../countdown/types';
 import { PresenterThumb } from '../../presentation/PresenterThumb';
 import { RoomScreen } from '../../presentation/RoomScreen';
 
-type Props = { view: PresenterView; slide: number; step: number; black: boolean };
+type Props = {
+  view: PresenterView;
+  slide: number;
+  step: number;
+  black: boolean;
+  // As RoomScreen takes it.
+  countdown?: Countdown | null;
+};
 
 // The current slide at the phone's full width, at its current step, so the speaker sees what the room sees (D6). With
 // blackout on, a notice under it says the room sees a black screen.
-export function NowSlide({ view, slide, step, black }: Props) {
+export function NowSlide({ view, slide, step, black, countdown }: Props) {
   const headline = view.slides[slide - 1]?.headline;
   return (
     <div className="grid gap-2 px-4">
@@ -19,7 +27,7 @@ export function NowSlide({ view, slide, step, black }: Props) {
         }
         className="m-0 overflow-hidden rounded outline-2 outline-offset-1 outline-indigo-300/60"
       >
-        <RoomScreen deckId={view.id} slide={slide}>
+        <RoomScreen deckId={view.id} slide={slide} countdown={countdown}>
           <PresenterThumb view={view} slide={slide} step={step} />
         </RoomScreen>
       </figure>

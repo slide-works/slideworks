@@ -1,4 +1,5 @@
 import type { CaptionLine, CaptionsState } from '../captions/types';
+import type { Countdown, SlideTimer } from '../countdown/types';
 import type { OpenTextEvent, WordCloudEvent } from '../openResponses/types';
 import type { PollActivity, PollControl, PollTally } from '../polls/types';
 import type { QaRoom, QuestionControl, QuestionTally, ReactionsBurst } from '../qa/types';
@@ -22,6 +23,8 @@ export type AudienceCurrent = {
     step: number;
     black: boolean;
     surface: 'light' | 'dark';
+    // Left off when the slide has no timer; no key, chime or start setting (C2).
+    timer?: SlideTimer;
   };
 }[LayoutName];
 
@@ -42,6 +45,8 @@ export type AudienceState = {
   activity: PollActivity | null;
   room: QaRoom | null;
   language: AudienceLanguage | null;
+  // Left off when there is nothing to show (C3).
+  countdown?: Countdown & { here: boolean };
 };
 
 // The session ended: the page shows the thank-you state. seq is from the states' own source: a state with a seq at or below it

@@ -2,6 +2,7 @@ import { act, createElement, useEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../api/client';
+import { pausedElsewhere, runningHere } from '../test-support/fixtures/countdown';
 import { audienceState, guestView } from '../test-support/fixtures/guestStates';
 import { pollActivity } from '../test-support/fixtures/pollStates';
 import { useAudience, type Audience } from './useAudience';
@@ -111,5 +112,57 @@ describe('useAudience clock', () => {
     visibility.mockReturnValue('visible');
     await show();
     expect(get).toHaveBeenCalledOnce();
+  });
+});
+
+// SW-614: the countdown's clock is stamped and read again as an activity's is.
+describe('useAudience countdown', () => {
+  const stamp = () => latest().state.countdown?.clock?.receivedAt;
+
+  it('stamps the countdown of a push, of a join answer and of a language change', async () => {
+    await push(audienceState({ seq: 60, countdown: runningHere() }));
+    expect(stamp()).toEqual(expect.any(Number));
+
+    fake.connection.invoke.mockResolvedValue(audienceState({ seq: 61, countdown: runningHere() }));
+    await act(() => latest().setLanguage('th'));
+    expect(latest().state.seq).toBe(61);
+    expect(stamp()).toEqual(expect.any(Number));
+
+    fake.connection.invoke.mockResolvedValue(audienceState({ seq: 62, countdown: runningHere() }));
+    const rejoined = fake.connection.onreconnected.mock.calls.at(-1)![0] as () => void;
+    await act(async () => rejoined());
+    expect(latest().state.seq).toBe(62);
+    expect(stamp()).toEqual(expect.any(Number));
+  });
+
+  it('keeps the newer countdown when an older state arrives', async () => {
+    await push(audienceState({ seq: 61, countdown: { ...runningHere(), label: 'newer' } }));
+
+    await push(audienceState({ seq: 60, countdown: { ...runningHere(), label: 'older' } }));
+
+    expect(latest().state.countdown?.label).toBe('newer');
+  });
+
+  it('reads the state again when the page shows again while a countdown runs', async () => {
+    await push(audienceState({ seq: 60, countdown: runningHere() }));
+    const get = vi.spyOn(api, 'get').mockResolvedValue({
+      ...initial,
+      state: audienceState({ seq: 61, countdown: runningHere() }),
+    });
+
+    await show();
+
+    expect(get).toHaveBeenCalledExactlyOnceWith('/api/join/482913');
+    expect(latest().state.seq).toBe(61);
+    expect(stamp()).toEqual(expect.any(Number));
+  });
+
+  it('reads nothing when the page shows again while the countdown is paused', async () => {
+    const get = vi.spyOn(api, 'get').mockResolvedValue(initial);
+    await push(audienceState({ seq: 60, countdown: pausedElsewhere() }));
+
+    await show();
+
+    expect(get).not.toHaveBeenCalled();
   });
 });

@@ -17,6 +17,9 @@
   --sw-accent-text: var(--sw-accent);
   --sw-good-text: var(--sw-good);
   --sw-bad-text: var(--sw-bad);
+  /* A countdown at zero (SW-614 C5): the same red on every palette and surface. */
+  --sw-time-up: #b91c1c;
+  --sw-on-time-up: #fff;
 }
 
 .sw-frame[data-surface='dark']:not([data-dark='true']) {

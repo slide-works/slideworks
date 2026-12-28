@@ -9,6 +9,8 @@ import {
 } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import type { DeckPlayView } from '../api/types';
+import { CountdownSourceProvider } from '../countdown/CountdownSource';
+import type { Countdown, CountdownCommand } from '../countdown/types';
 import { PortraitHint } from '../guest/landscape/PortraitHint';
 import { useLiveDrive } from '../live/useLiveDrive';
 import { useLiveSessionContext } from '../live/LiveSessionProvider';
@@ -46,6 +48,11 @@ export type AudienceControl = {
   black: boolean;
   skipDeepDives: boolean;
   send(update: PresentationUpdate): void;
+  // The presentation's countdown: undefined while not joined, null when there is none (SW-614 C5).
+  countdown?: Countdown | null;
+  // The owner's live player only: false while it draws a slide the hub hasn't answered for.
+  settled?: boolean;
+  setCountdown?(command: CountdownCommand, key: string): void;
   // The owner's live player only: the newest position asked for and not yet answered, so a move is computed from it
   // and not from the last state (two presses inside one round trip are two moves), or null when there is none.
   latest?(): PlayerPosition | null;
@@ -118,6 +125,7 @@ export function Player({
     ownPosition,
     session.reportError,
     isQuiz,
+    deck.slides.some((slide) => slide.timer !== undefined),
   );
   const control = audience ?? liveDrive;
   const navigation = usePlayerNavigation(
@@ -167,6 +175,12 @@ export function Player({
     return () => send({ ...(latest?.() ?? position), black: !control.black, skipDeepDives });
   }, [control, position]);
   const driven = audience?.driven ?? false;
+  const countdown = control?.countdown;
+  const settled = control?.settled ?? true;
+  const countdownSource = useMemo(
+    () => (countdown === undefined ? undefined : { countdown, settled }),
+    [countdown, settled],
+  );
 
   const fullscreen = useSyncExternalStore(subscribeFullscreen, isFullscreen);
   const toggleFullscreen = useCallback(() => {
@@ -235,13 +249,15 @@ export function Player({
     >
       {/* One relative box for the stage and its cover, so the black screen covers the slide and never the control bar. */}
       <div className="relative flex min-h-0 flex-1 flex-col">
-        <PlayerStage
-          deck={deck}
-          slideDeck={slideDeck}
-          position={position}
-          onNext={driven ? noop : next}
-          onPrevious={driven ? noop : previous}
-        />
+        <CountdownSourceProvider source={countdownSource}>
+          <PlayerStage
+            deck={deck}
+            slideDeck={slideDeck}
+            position={position}
+            onNext={driven ? noop : next}
+            onPrevious={driven ? noop : previous}
+          />
+        </CountdownSourceProvider>
         {/* Over the stage's black margin and no part of it, so the slide stays in the middle and a tap here moves
             nothing. With large text it reaches over the slide, so its ground is solid. It is put off where the bar or
             the slide is for the room. Closing it sends the focus to Next. */}

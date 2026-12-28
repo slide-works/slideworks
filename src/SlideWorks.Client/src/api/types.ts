@@ -4,6 +4,7 @@
 // to parse — see .claude/skills/no-browser-datetime.
 import type { AvatarView } from '@slideworks/core/me';
 import type { CustomLayoutView } from '../slides/custom/layoutTree';
+import type { SlideTimer } from '../countdown/types';
 import type { LayoutName, Slots } from '../slides/slots';
 import type { LookArt, LookExtra, LookFont, LookLogos, LookOrnament, TopBar } from './look';
 import type { DeckPart } from './parts';
@@ -194,6 +195,8 @@ export type DeckPageSlide = WithSlots<{
   steps: number;
   notes: string | null;
   link: string;
+  // Left off when the slide has no timer.
+  timer?: SlideTimer;
 }>;
 
 export type ActivityRow = {
@@ -243,6 +246,8 @@ export type DeckPlaySlide = WithSlots<{
   // can leave it out; the renderer then uses the layout's own surface.
   surface?: 'light' | 'dark';
   steps: number;
+  // Left off when the slide has no timer.
+  timer?: SlideTimer;
 }>;
 
 // How the room reaches a deck (SW-5 J1), on the play view, the deck page and the render page. code is the deck's
@@ -684,6 +689,8 @@ export type PresenterSlide = WithSlots<{
   steps: number;
   notes: string | null;
   headline: string | null;
+  // Left off when the slide has no timer.
+  timer?: SlideTimer;
 }>;
 
 export type PresenterView = {

@@ -467,7 +467,13 @@ function SpeakerMode({
                 connected={live}
                 onLostFocus={() => (other ? focusTakeControl() : nextRef.current?.focus())}
               />
-              <NowSlide view={view} slide={state.slide} step={state.step} black={state.black} />
+              <NowSlide
+                view={view}
+                slide={state.slide}
+                step={state.step}
+                black={state.black}
+                countdown={state.countdown ?? null}
+              />
             </div>
             <NextRow
               view={view}

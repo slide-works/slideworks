@@ -51,6 +51,17 @@ export type RelayedPollActivity = {
   clock?: RelayedRoundClock;
 };
 
+// A guest's countdown (SW-614 C3): a clock while running, else leftMs.
+export type RelayedCountdown = {
+  here: boolean;
+  state: 'ready' | 'running' | 'paused';
+  limitMs: number;
+  warnMs: number;
+  label?: string;
+  clock?: RelayedRoundClock;
+  leftMs?: number;
+};
+
 export type RelayedAudienceState = {
   type: 'audienceState';
   seq: number;
@@ -65,6 +76,8 @@ export type RelayedAudienceState = {
     step: number;
     black: boolean;
     surface: 'light' | 'dark';
+    // The slide's timer; left off without one.
+    timer?: { limitMs: number; warnMs: number; label?: string };
   } | null;
   revision: number;
   // Null on a slide with no poll and in every phase but "live".
@@ -78,6 +91,8 @@ export type RelayedAudienceState = {
     listRevision: number;
   } | null;
   language: { code: string; fallbackLines: number } | null;
+  // Left off when there is nothing to show.
+  countdown?: RelayedCountdown;
 };
 
 export type RelayedPollControl = {

@@ -322,6 +322,7 @@ function PresenterWindow() {
                 slide={state.slide}
                 step={state.step}
                 black={state.black}
+                countdown={state.countdown ?? null}
                 nextName={controls.nextName}
                 previousName={controls.previousName}
                 onNext={controls.keys.next}

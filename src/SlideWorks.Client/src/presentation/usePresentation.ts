@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ControlTaken, PresentationControl } from '../captions/types';
+import { receivedCountdown, resumedCountdown } from '../countdown/received';
+import type { CountdownCommand } from '../countdown/types';
 import { DECK_NOT_FOUND, NOT_IN_CONTROL } from '../realtime/hubErrors';
 import {
   acquireDeckConnection,
@@ -41,6 +43,8 @@ export interface Presentation {
   update(u: PresentationUpdate): Promise<void>;
   // Pauses, resumes or resets the timer. As update: nothing unless live, rejects on failure.
   timer(cmd: TimerCommand): Promise<void>;
+  // Starts, pauses or changes the countdown of the slide with this key (SW-614 C4). As timer.
+  setCountdown(command: CountdownCommand, key: string): Promise<void>;
   // Who holds control of the talk (D41): null until the hub has said. Only a phone is ever subject to it.
   control: PresentationControl | null;
   // Makes this phone the holder at once, no prompt. Rejects when the server or the connection fails.
@@ -137,7 +141,7 @@ export function usePresentation(
     const apply = (state: PresentationState) => {
       if (gone || state.deckId !== deckId || !newer(state, last.current?.state)) return;
       const at = performance.now();
-      last.current = { state, at };
+      last.current = { state: receivedCountdown(state), at };
       setApplied(last.current);
       setNow(at);
     };
@@ -145,13 +149,14 @@ export function usePresentation(
     const resume = (): PresentationResume | null => {
       const previous = last.current;
       if (!previous) return null;
-      const { slide, step, black, skipDeepDives, timer } = previous.state;
+      const { slide, step, black, skipDeepDives, timer, countdown } = previous.state;
       return {
         slide,
         step,
         black,
         skipDeepDives,
         timer: { state: timer.state, elapsedMs: elapsedAt(previous, performance.now()) },
+        ...(countdown && { countdown: resumedCountdown(countdown) }),
       };
     };
 
@@ -276,7 +281,7 @@ export function usePresentation(
       // The broadcast carries the same state; whichever comes first applies.
       if (state.deckId !== deckId || !newer(state, last.current?.state)) return;
       const at = performance.now();
-      last.current = { state, at };
+      last.current = { state: receivedCountdown(state), at };
       setApplied(last.current);
       setNow(at);
     },
@@ -284,6 +289,11 @@ export function usePresentation(
   );
   const update = useCallback((u: PresentationUpdate) => call('UpdatePresentation', u), [call]);
   const timer = useCallback((cmd: TimerCommand) => call('SetTimer', cmd), [call]);
+
+  const setCountdown = useCallback(
+    (command: CountdownCommand, key: string) => call('SetCountdown', { command, key }),
+    [call],
+  );
 
   const takeControl = useCallback(async () => {
     const lease = leaseRef.current;
@@ -299,6 +309,7 @@ export function usePresentation(
     clockMinutes: clockAt(clock, now),
     update,
     timer,
+    setCountdown,
     control,
     takeControl,
   };

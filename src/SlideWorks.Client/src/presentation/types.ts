@@ -2,6 +2,8 @@
 // over DeckHub, and the hub calls' arguments and results (P2). The sample is src/contracts/presentation-state.json.
 // Clients only render the state; they never keep a second position (D4).
 
+import type { Countdown, CountdownResume } from '../countdown/types';
+
 export type PresentationRole = 'presenter' | 'audience' | 'phone';
 export type TimerState = 'notStarted' | 'running' | 'paused';
 export type TimerCommand = 'pause' | 'resume' | 'reset';
@@ -34,6 +36,8 @@ export type PresentationState = {
   timer: PresentationTimer;
   talkMinutes: number | null;
   connected: PresentationConnection[];
+  // Left off when there is none (C3).
+  countdown?: Countdown;
 };
 
 // UpdatePresentation's argument (P2). The server clamps the position.
@@ -42,11 +46,16 @@ export type PresentationUpdate = {
   step: number;
   black: boolean;
   skipDeepDives: boolean;
+  // Left out, false: true only for the move that puts a presentation just created where the player was (C4).
+  opening?: boolean;
 };
 
 // JoinPresentation's resume argument: the last applied state, used only when the
 // server has none for the deck (D9).
-export type PresentationResume = PresentationUpdate & { timer: PresentationTimer };
+export type PresentationResume = PresentationUpdate & {
+  timer: PresentationTimer;
+  countdown?: CountdownResume;
+};
 
 // JoinPresentation's result. clockMinutes is minutes since local midnight in the
 // time zone the client sent (0-1439), advanced with performance.now() (D7).

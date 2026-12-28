@@ -4,6 +4,7 @@ import type { DeckPlayView } from '../api/types';
 import type { LiveView } from '../live/liveView';
 import type { PresentationConnection, PresentationState } from '../presentation/types';
 import { JoinProvider } from '../slides/JoinContext';
+import { slideTimer } from '../test-support/fixtures/countdown';
 import { guestView } from '../test-support/fixtures/guestStates';
 import { SLOTS as QUIZ_SLOTS } from '../test-support/fixtures/layoutSlots/quiz';
 import { presentationState } from '../test-support/fixtures/presenting';
@@ -573,4 +574,33 @@ test('LivePlayer_WhenTheConnectionIsLostDuringAMoveOntoAQuiz_ShouldNotStayLocked
   await page.keyboard.press('ArrowLeft');
 
   await expect.poll(() => hub.updates.length).toBe(2);
+});
+
+// SW-614 C4: the move that seeds the player's own position is the only one that says so.
+test('LivePlayer_WhenItSeedsItsPositionInADeckWithATimer_ShouldSayOpeningOnThatMoveOnly', async ({
+  mount,
+  page,
+}) => {
+  const timed = {
+    ...deck,
+    slides: deck.slides.map((slide) =>
+      slide.number === 3 ? { ...slide, timer: slideTimer() } : slide,
+    ),
+  };
+  const hub = await mountLivePlayer(
+    mount,
+    page,
+    untouched({ connected: [audience] }),
+    '#2',
+    {},
+    timed,
+  );
+  const seeded = { slide: 2, step: 0, black: false, skipDeepDives: false, opening: true };
+  await expect.poll(() => hub.updates).toEqual([seeded]);
+
+  await page.keyboard.press('End');
+
+  await expect
+    .poll(() => hub.updates)
+    .toEqual([seeded, { slide: 6, step: 0, black: false, skipDeepDives: false }]);
 });

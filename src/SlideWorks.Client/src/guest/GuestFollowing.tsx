@@ -1,3 +1,4 @@
+import { CountdownSourceProvider } from '../countdown/CountdownSource';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
 import { languageName } from '@slideworks/core/i18n';
@@ -62,6 +63,7 @@ function MirroredSlide({
   lang,
   poll,
   quizOpened,
+  countdown,
 }: {
   view: GuestView;
   current: AudienceCurrent;
@@ -75,6 +77,7 @@ function MirroredSlide({
   poll: PollScreenSource;
   // The quiz's question on screen has opened, so the slots have its options.
   quizOpened: boolean;
+  countdown: AudienceState['countdown'];
 }) {
   const { code = '' } = useParams();
   const frame = useRef<HTMLDivElement>(null);
@@ -107,6 +110,10 @@ function MirroredSlide({
       live: true,
     }),
     [code, view.joinUrl, view.joinHostLabel],
+  );
+  const countdownSource = useMemo(
+    () => ({ countdown: countdown ?? null, settled: true }),
+    [countdown],
   );
   const slide =
     current.layout === 'join'
@@ -145,12 +152,14 @@ function MirroredSlide({
               <ScreenLanguage language={livePrimary(view)}>
                 <UnliveQuizContext value={quizOpened}>
                   <PollScreenProvider source={poll}>
-                    <SlideRenderer
-                      slide={{ ...slide, number: current.index, part: null, deepDive: false }}
-                      deck={deck}
-                      total={current.count}
-                      step={current.step}
-                    />
+                    <CountdownSourceProvider source={countdownSource}>
+                      <SlideRenderer
+                        slide={{ ...slide, number: current.index, part: null, deepDive: false }}
+                        deck={deck}
+                        total={current.count}
+                        step={current.step}
+                      />
+                    </CountdownSourceProvider>
                   </PollScreenProvider>
                 </UnliveQuizContext>
               </ScreenLanguage>
@@ -358,6 +367,7 @@ export function GuestFollowing({
                     lang={state.language?.code}
                     poll={pollBars}
                     quizOpened={quizOpened}
+                    countdown={state.countdown}
                   />
                 </div>
                 <LandscapeLayer

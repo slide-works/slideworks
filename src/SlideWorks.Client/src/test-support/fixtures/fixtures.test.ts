@@ -188,7 +188,7 @@ const DECK_PAGE = keys<DeckPageView>({
   ownerAvatar: true,
   decksInside: true,
 });
-const DECK_PAGE_SLIDE = keys<DeckPageSlide>({
+const DECK_PAGE_SLIDE = keys<Omit<DeckPageSlide, 'timer'>>({
   number: true,
   layout: true,
   part: true,
@@ -229,7 +229,7 @@ const JOIN = keys<JoinView>({
   hostLabel: true,
   live: true,
 });
-const DECK_PLAY_SLIDE = keys<DeckPlaySlide>({
+const DECK_PLAY_SLIDE = keys<Omit<DeckPlaySlide, 'timer'>>({
   number: true,
   layout: true,
   part: true,
