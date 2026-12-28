@@ -96,7 +96,8 @@ function fromSlide(timer: SlideTimer, key: string): PresenterView {
   };
 }
 
-// Null means no panel.
+// Null means no panel. A slide on screen that isn't among the slides (deleted while live, or none loaded yet) still
+// has the buttons of a countdown that has started, with nothing said about what the room sees.
 export function presenterView({
   countdown,
   phase,
@@ -104,10 +105,8 @@ export function presenterView({
   slides,
   slide,
 }: PresenterInput): PresenterView | null {
-  // Until the slide on screen is among the slides, nothing can be said about where the countdown stands.
   const showing = slides.find((s) => s.number === slide);
-  if (!showing) return null;
-  const timer = showing.timer;
+  const timer = showing?.timer;
   const here = countdown != null && countdown.key === timer?.key;
 
   // Another slide's countdown that has not started gives way to the slide on screen.
@@ -128,8 +127,8 @@ export function presenterView({
     buttons: buttonsOf(phase, key, leftMs),
   };
 
-  if (!here) view.note = 'The room doesn’t see it here';
-  else if (phase === 'up') view.note = 'The room sees “Time’s up”';
+  if (showing && !here) view.note = 'The room doesn’t see it here';
+  else if (here && phase === 'up') view.note = 'The room sees “Time’s up”';
 
   if (!here && timer?.key) {
     view.waiting = {

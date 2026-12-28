@@ -69,6 +69,22 @@ describe('countdownKey', () => {
     },
   );
 
+  test('CountdownKey_WhenAnotherSlidesIsPausedAndThisSlideHasATimer_ShouldResumeThatOne', () => {
+    expect(press(countdown('paused'), 90_000, 9)).toStrictEqual({ command: 'start', key: KEY });
+  });
+
+  test.each([
+    ['running', 'pause'],
+    ['paused', 'start'],
+  ] as const)('CountdownKey_WhenPastTheEndAnd_%s_ShouldSend_%s', (state, command) => {
+    expect(press(countdown(state), 90_000, 10)).toStrictEqual({ command, key: KEY });
+  });
+
+  test('CountdownKey_WhenPastTheEndWithNothingStarted_ShouldSendNothing', () => {
+    expect(press(countdown('ready'), 240_000, 10)).toBeNull();
+    expect(press(null, null, 10)).toBeNull();
+  });
+
   test('CountdownKey_WhenAnotherSlidesIsUp_ShouldSendNothing', () => {
     expect(press(countdown('running'), 0, 9)).toBeNull();
   });

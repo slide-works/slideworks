@@ -190,6 +190,17 @@ describe('presenterView, row by row', () => {
     });
   });
 
+  test.each([
+    ['paused', countdown({ state: 'paused' }), LEFT],
+    ['last', countdown(), 47_000],
+    ['up', countdown(), 0],
+  ])('PresenterView_WhenTheOtherIs_%s_ShouldStillAskToEndTheFirst', (_, c, leftMs) => {
+    expect(view(c, leftMs, 9)?.waiting).toStrictEqual({
+      line: 'This slide has its own countdown, 4 min.',
+      button: b('replace', 'End Lab 1 and start it', OTHER),
+    });
+  });
+
   test('PresenterView_WhenReadyElsewhereOnASlideWithoutATimer_ShouldShowNoPanel', () => {
     expect(view(countdown({ state: 'ready' }), 25 * MIN, 5)).toBeNull();
   });
@@ -246,9 +257,68 @@ describe('presenterView, the harder cases', () => {
     });
   });
 
-  test('PresenterView_WhenNoSlidesAreLoaded_ShouldShowNoPanel', () => {
-    expect(view(countdown(), LEFT, 8, [])).toBeNull();
+  test('PresenterView_WhenNoSlidesAreLoaded_ShouldKeepOnlyAStartedCountdown', () => {
+    expect(view(countdown(), LEFT, 8, [])).toStrictEqual(running);
+    expect(view(countdown({ state: 'ready' }), 25 * MIN, 8, [])).toBeNull();
     expect(view(null, null, 1, [])).toBeNull();
+  });
+
+  // Slides removed while live leave the number on screen past the end of the deck.
+  const pastTheEnd = { ...running, right: 'Lab 1 · on slide 8' };
+
+  test.each([
+    ['running', countdown(), LEFT, pastTheEnd],
+    [
+      'paused',
+      countdown({ state: 'paused' }),
+      LEFT,
+      {
+        ...pastTheEnd,
+        chip: 'Paused',
+        buttons: [b('start', 'Resume'), ...minutes(), b('reset', 'Reset')],
+      },
+    ],
+    [
+      'last',
+      countdown(),
+      47_000,
+      {
+        ...pastTheEnd,
+        chip: 'Last minute',
+        time: '0:47',
+        buttons: [
+          b('pause', 'Pause'),
+          b('subtract', '− 1 min', KEY, false),
+          b('add', '+ 1 min'),
+          b('reset', 'Reset'),
+        ],
+      },
+    ],
+    [
+      'up',
+      countdown(),
+      0,
+      {
+        ...pastTheEnd,
+        chip: 'Time’s up',
+        time: '0:00',
+        buttons: [b('add', '+ 1 min'), b('reset', 'Reset'), b('clear', 'Clear')],
+      },
+    ],
+  ])(
+    'PresenterView_WhenPastTheEndAnd_%s_ShouldSayNothingAboutTheRoom',
+    (_, c, leftMs, expected) => {
+      expect(view(c, leftMs, 10)).toStrictEqual(expected);
+    },
+  );
+
+  test('PresenterView_WhenTheLastSlideAndItsTimerWereDeleted_ShouldGiveItsLength', () => {
+    expect(view(countdown(), LEFT, 8, [{ number: 5 }])).toStrictEqual(running);
+  });
+
+  test('PresenterView_WhenPastTheEndWithNothingStarted_ShouldShowNoPanel', () => {
+    expect(view(countdown({ state: 'ready' }), 25 * MIN, 10)).toBeNull();
+    expect(view(null, null, 10)).toBeNull();
   });
 
   test('PresenterView_WhenTwoSlidesShareALabel_ShouldFindItsSlideByKey', () => {
