@@ -26,6 +26,9 @@ type Options = {
   live?: boolean;
   // Holds each join until hub.releasePresentationJoins().
   holdJoin?: boolean;
+  // Holds each update or countdown command until hub.releaseUpdates() or hub.releaseCountdowns().
+  holdUpdates?: boolean;
+  holdCountdowns?: boolean;
 };
 
 function liveViewOf(view: PresenterView, live: boolean): LiveView {
@@ -48,7 +51,14 @@ function liveViewOf(view: PresenterView, live: boolean): LiveView {
 // connected. An open poll sits on slide 9. Mount <AppRoutes /> with presenterWindowRoute after it.
 export async function openPresenterWindow(
   page: Page,
-  { view = presenterView(), longNotes = false, live, holdJoin }: Options = {},
+  {
+    view = presenterView(),
+    longNotes = false,
+    live,
+    holdJoin,
+    holdUpdates,
+    holdCountdowns,
+  }: Options = {},
 ) {
   const long = 'Say the next point slowly.\n\n'.repeat(60);
   const shown = longNotes
@@ -68,7 +78,7 @@ export async function openPresenterWindow(
     connected: [window1, phone],
   });
   const hub = await stubDeckHub(page, {
-    presentation: { state, holdJoin },
+    presentation: { state, holdJoin, holdUpdates, holdCountdowns },
     audience: { state: guestView('live').state },
   });
   await stubApi(page, {

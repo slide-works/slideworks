@@ -10,7 +10,7 @@ type Props = {
   phase?: CountdownPhase;
   // False while the connection is down: every button is off and the time goes on.
   connected: boolean;
-  busy: ReadonlySet<string>;
+  busy: readonly string[];
   error: string;
   onCommand(request: CountdownRequest): void;
 };
@@ -56,7 +56,7 @@ export function CountdownPanel({ view, phase, connected, busy, error, onCommand 
         data-testid={IDS[command]}
         data-button={slot}
         aria-disabled={off || undefined}
-        aria-busy={busy.has(slot) || undefined}
+        aria-busy={busy.includes(slot) || undefined}
         aria-keyshortcuts={slot === 'toggle' ? 'C' : undefined}
         className={`${BUTTON} ${primary ? GO : PLAIN}`}
         onClick={() => {

@@ -8,7 +8,7 @@ export const buttonOf = (command: CountdownCommand) =>
 
 export type CountdownCommands = {
   // The buttons with a call on its way.
-  busy: ReadonlySet<string>;
+  busy: readonly string[];
   error: string;
   send(request: CountdownRequest): void;
 };
@@ -19,7 +19,7 @@ export function useCountdownCommands(
   setCountdown: (command: CountdownCommand, key: string) => Promise<void>,
   connected: boolean,
 ): CountdownCommands {
-  const [busy, setBusy] = useState<ReadonlySet<string>>(() => new Set());
+  const [busy, setBusy] = useState<readonly string[]>([]);
   const [error, setError] = useState('');
   // The same, read synchronously, so two presses before a render still send one call.
   const sending = useRef(new Set<string>());
@@ -32,7 +32,7 @@ export function useCountdownCommands(
       if (button !== null) {
         if (sending.current.has(button)) return;
         sending.current.add(button);
-        setBusy(new Set(sending.current));
+        setBusy([...sending.current]);
       }
       queue.current = queue.current
         .then(() => setCountdown(command, key))
@@ -43,7 +43,7 @@ export function useCountdownCommands(
         .then(() => {
           if (button === null) return;
           sending.current.delete(button);
-          setBusy(new Set(sending.current));
+          setBusy([...sending.current]);
         });
     },
     [setCountdown, connected],
