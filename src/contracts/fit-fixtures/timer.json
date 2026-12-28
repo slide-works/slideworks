@@ -5,7 +5,7 @@
       "/instruction",
       "/done"
     ],
-    "refusedBy": "fit",
+    "refusedBy": "length",
     "slots": {
       "headline": "Write the check together",
       "instruction": "Pairs share one keyboard and score the other team's guardrail before the end",

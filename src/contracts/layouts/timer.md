@@ -7,5 +7,5 @@ A slide that is only a clock (dark), for group work and breaks: a headline, larg
 | Slot | Kind | Required | Limits | Notes |
 |---|---|---|---|---|
 | `headline` | text | yes | up to 24 chars | Set at 60 px; the label people see on their phones |
-| `instruction` | text | no | up to 90 chars | One line under the clock: about 75 characters of prose fit |
-| `done` | text | no | up to 90 chars | One line that replaces the instruction at zero; left out, the instruction stays |
+| `instruction` | text | no | up to 78 chars | One line under the clock |
+| `done` | text | no | up to 78 chars | One line that replaces the instruction at zero; left out, the instruction stays |

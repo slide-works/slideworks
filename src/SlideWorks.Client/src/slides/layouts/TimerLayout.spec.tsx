@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
 import { lookStyle } from '../../look/lookStyle';
 import { lookViewOf } from '../../test-support/fixtures/lookViewOf';
+import { fontsLoaded } from '../../test-support/phone';
 import { stubApi } from '../../test-support/stubApi';
 import { SlideFrame } from '../SlideFrame';
 import { SlideRenderer } from '../SlideRenderer';
@@ -27,9 +28,8 @@ const slots: TimerSlots = {
   done: 'Stop typing and swap seats.',
 };
 
-// The slot's 90 characters. The server's one-line estimate is stricter and takes about 78; the drawn line still has room.
-const LONG_LINE =
-  'Pairs share one keyboard and score the other team’s guardrail before the end of this round';
+// The slot's 78 characters of prose.
+const LONG_LINE = 'Pairs share one keyboard and score the other team’s guardrail before the break';
 
 // The layout with a timer, which the renderer doesn't pass it, in the frame and the look a slide gives it. A plain
 // function: CT only mounts components from source.
@@ -90,6 +90,7 @@ test('with a timer it draws the headline, the full time, the bar and the instruc
   page,
 }) => {
   await mount(render(25 * MINUTE));
+  await fontsLoaded(page);
   await expect(page.getByTestId('timer-headline')).toHaveText('Group work');
   await expect(page.getByTestId('timer-time')).toHaveText('25:00');
   await expect(page.getByTestId('timer-line')).toHaveText(slots.instruction!);
@@ -122,6 +123,7 @@ test('without an instruction it draws no line, and done waits for zero', async (
 
 test('from one hour the digits are smaller and stay inside 1680 px', async ({ mount, page }) => {
   await mount(render(85 * MINUTE));
+  await fontsLoaded(page);
   await expect(page.getByTestId('timer-time')).toHaveText('1:25:00');
   const time = await size(page, 'timer-time');
   expect(time.font).toBe('300px');
@@ -137,6 +139,7 @@ for (const headline of [
 ]) {
   test(`a 24-character headline stays on one row: ${headline}`, async ({ mount, page }) => {
     await mount(render(25 * MINUTE, { headline }));
+    await fontsLoaded(page);
     const box = await size(page, 'timer-headline');
     expect(box.height).toBeLessThan(2 * 60);
     expect(box.overflows).toBe(false);
@@ -164,6 +167,7 @@ for (const palette of ['cobalt', 'midnight']) {
 
 test('screenshot: a long instruction', async ({ mount, page }) => {
   await mount(slide('cobalt', { headline: 'Group work', instruction: LONG_LINE }));
+  await fontsLoaded(page);
   expect((await size(page, 'timer-line')).height).toBeLessThan(2 * 38 * 1.4);
   await expect(page).toHaveScreenshot('timer-long-line.png');
 });

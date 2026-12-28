@@ -6,8 +6,8 @@ namespace SlideWorks.UnitTest.Slides.Layouts;
 [TestFixture]
 public class TimerLayoutTests
 {
-    // 1680 px at 38 px holds 78 average characters of body text.
-    private const int ONE_LINE = 78;
+    // The slot's limit, which is also what 1680 px at 38 px holds of average characters in the built-in body font.
+    private const int LINE_MAX = 78;
 
     [Test]
     public void Validate_WhenOnlyTheHeadline_ShouldAccept()
@@ -43,31 +43,37 @@ public class TimerLayoutTests
 
     [TestCase("instruction")]
     [TestCase("done")]
-    public void Validate_WhenALineFitsOneLine_ShouldAccept(string slot)
+    public void Validate_WhenALineIs78_ShouldAccept(string slot)
     {
-        Validate(With(slot, new string('a', ONE_LINE))).Errors.ShouldBeEmpty();
+        Validate(With(slot, new string('a', LINE_MAX))).Errors.ShouldBeEmpty();
     }
 
     [TestCase("instruction")]
     [TestCase("done")]
-    public void Validate_WhenALineWrapsToTwo_ShouldRefuse(string slot)
+    public void Validate_WhenALineIs79_ShouldRefuseItsLength(string slot)
     {
-        Validate(With(slot, new string('a', ONE_LINE + 1))).Errors
+        Validate(With(slot, new string('a', LINE_MAX + 1))).Errors
+            .ShouldHaveSingleItem().ShouldStartWith($"timer.{slot}: at most 78 characters");
+    }
+
+    [TestCase("instruction")]
+    [TestCase("done")]
+    public void Validate_WhenALineIsShortEnoughButWideCapitals_ShouldRefuse(string slot)
+    {
+        Validate(With(slot, new string('W', 60))).Errors
+            .ShouldHaveSingleItem().ShouldStartWith($"timer.{slot}: too much text to fit on one line");
+    }
+
+    // A custom look's large body font (0.7 em) holds about 63 characters of the line.
+    [TestCase("instruction")]
+    [TestCase("done")]
+    public void Validate_WhenTheLooksBodyFontIsWide_ShouldRefuseALineThatFitsTheBuiltInFont(string slot)
+    {
+        var slots = With(slot, new string('a', 70));
+        Validate(slots).Errors.ShouldBeEmpty();
+
+        Validate(slots, new FitWidths(0.7, 0.56, 0.56)).Errors
             .ShouldBe([$"timer.{slot}: too much text to fit on one line (it wraps to about 2); shorten it"]);
-    }
-
-    [TestCase("instruction")]
-    [TestCase("done")]
-    public void Validate_WhenALineIsOver90_ShouldRefuseItsLength(string slot)
-    {
-        Validate(With(slot, new string('a', 91))).Errors.ShouldContain(e => e.StartsWith($"timer.{slot}: at most 90 characters", StringComparison.Ordinal));
-    }
-
-    [Test]
-    public void Validate_WhenALineIsFewerButWideCapitals_ShouldRefuse()
-    {
-        Validate(With("instruction", new string('W', 60))).Errors
-            .ShouldHaveSingleItem().ShouldStartWith("timer.instruction: too much text to fit on one line");
     }
 
     [Test]
@@ -82,9 +88,9 @@ public class TimerLayoutTests
 
     private static Dictionary<string, string> With(string slot, string value) => new() { ["headline"] = "Group work", [slot] = value };
 
-    private static SlideValidationResult Validate(object slots)
+    private static SlideValidationResult Validate(object slots, FitWidths? widths = null)
     {
         using var document = JsonDocument.Parse(JsonSerializer.Serialize(slots));
-        return SlideValidator.Validate("timer", document.RootElement);
+        return SlideValidator.Validate(LayoutCatalogue.Find("timer")!, document.RootElement, widths ?? FitWidths.Default);
     }
 }

@@ -350,7 +350,7 @@ See the example under Light and dark slides.
 
 ## The timer slide
 
-[`timer`](../src/contracts/layouts/timer.md) is a dark slide that is only a clock, for group work and breaks, with no footer or tracker. It has a `headline`, which is the label people see on their phones, an optional `instruction` under the clock and an optional `done` that replaces the instruction at zero. Each of the two lines keeps to one line on the slide, so about 75 characters of prose fit. Every template allows it, and a template's own layout of the same name gives way to it. The length is not a slot: it is the slide's `timer`.
+[`timer`](../src/contracts/layouts/timer.md) is a dark slide that is only a clock, for group work and breaks, with no footer or tracker. It has a `headline`, which is the label people see on their phones, an optional `instruction` under the clock and an optional `done` that replaces the instruction at zero. Each of the two lines is at most 78 characters and keeps to one line on the slide, so wide letters or a large font leave room for fewer. Every template allows it, and a template's own layout of the same name gives way to it. The length is not a slot: it is the slide's `timer`.
 
 ```json
 {

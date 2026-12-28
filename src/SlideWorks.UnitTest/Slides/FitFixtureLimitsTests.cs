@@ -38,8 +38,8 @@ public class FitFixtureLimitsTests
     };
 
     // Length-controlled layouts whose own rule still refuses with "too much text to fit", so a fixture of theirs
-    // is refused by fit though no height region is recorded (statement's sub line count, timer's one-line texts).
-    private static readonly HashSet<string> _refusesByFitWording = new(StringComparer.Ordinal) { "statement", "timer" };
+    // is refused by fit though no height region is recorded (statement's sub line count).
+    private static readonly HashSet<string> _refusesByFitWording = new(StringComparer.Ordinal) { "statement" };
 
     // Fit-controlled layouts whose budget no legal slide can reach, so character limits bind first and no fixture can be
     // refused by fit. Loop records its steps' heights (list_layouts reports them), but its tallest two rows come to about
