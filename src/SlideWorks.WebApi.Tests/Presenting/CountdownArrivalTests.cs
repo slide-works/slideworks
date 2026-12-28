@@ -1,4 +1,8 @@
 using System.Text.Json;
+using Microsoft.AspNetCore.SignalR.Client;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Tests.Mcp;
 using SlideWorks.WebApi.Tests.Support;
 
@@ -228,16 +232,21 @@ public class CountdownArrivalTests : CountdownFixture
         Shown(opened).ShouldBeNull();
     }
 
-    [Test]
-    public async Task OpeningMove_WhenToTheFirstSlide_ShouldLeaveItsCountdownRunning()
+    // The talk begins on slide 1, so its countdown begins with the talk, at whatever step the player was on.
+    [TestCase(0)]
+    [TestCase(1)]
+    public async Task OpeningMove_WhenToTheFirstSlide_ShouldStartItsCountdownAgain(int step)
     {
         var (deck, keys) = await DeckAsync(first: LAB);
+        await SetStepsAsync(deck, 1, 2);
         var player = await PresentAsync(deck);
         Clock.Advance(TimeSpan.FromSeconds(5));
 
-        var opened = await player.OpenAtAsync(deck, 1);
+        var opened = await player.Connection.InvokeAsync<JsonElement>(
+            "UpdatePresentation", deck, new { slide = 1, step, black = false, skipDeepDives = false, opening = true });
 
-        Shown(opened).ShouldBe((keys[0], "running", 5 * MINUTE - 5_000));
+        opened.GetProperty("step").GetInt32().ShouldBe(step);
+        Shown(opened).ShouldBe((keys[0], "running", 5 * MINUTE));
     }
 
     [Test]
@@ -459,6 +468,15 @@ public class CountdownArrivalTests : CountdownFixture
         Shown(reset).ShouldBe((keys[1], "ready", 5 * MINUTE));
         Countdown(reset)!.Value.GetProperty("label").GetString().ShouldBe("Lab 1");
         Shown(cleared).ShouldBeNull();
+    }
+
+    private async Task SetStepsAsync(string deck, int slide, int steps)
+    {
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var row = await db.Slides.SingleAsync(s => s.DeckId == deck && s.DeletedAt == null && s.Position == slide - 1);
+        row.Steps = steps;
+        await db.SaveChangesAsync();
     }
 
     private async Task ToolAsync(string tool, object arguments)

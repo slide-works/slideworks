@@ -164,7 +164,9 @@ public sealed class Presentations(
                 var from = live.Stored.Slide;
                 var opening = update.Opening && live.Stored.Untouched;
                 live.Move(update, facts!.Steps, now, entry);
-                if (live.Stored.Slide != from)
+                // The opening move arrives even on the slide it was created on (slide 1, at a later step): the countdown the
+                // creation made has ended, and the talk that begins there gets its own.
+                if (live.Stored.Slide != from || opening)
                 {
                     live.Arrive(opening, facts.Timers, now);
                 }
