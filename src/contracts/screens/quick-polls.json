@@ -1841,6 +1841,126 @@
           "rounds": [
             {
               "number": 1,
+              "open": false,
+              "options": [],
+              "answered": 34,
+              "joined": 40,
+              "rate": 0.85,
+              "counts": [],
+              "type": "guess",
+              "settings": {
+                "lowest": 0,
+                "highest": 100
+              },
+              "results": {
+                "type": "guess",
+                "bins": [
+                  {
+                    "from": 0,
+                    "to": 5,
+                    "count": 0
+                  },
+                  {
+                    "from": 5,
+                    "to": 10,
+                    "count": 0
+                  },
+                  {
+                    "from": 10,
+                    "to": 15,
+                    "count": 0
+                  },
+                  {
+                    "from": 15,
+                    "to": 20,
+                    "count": 1
+                  },
+                  {
+                    "from": 20,
+                    "to": 25,
+                    "count": 2
+                  },
+                  {
+                    "from": 25,
+                    "to": 30,
+                    "count": 3
+                  },
+                  {
+                    "from": 30,
+                    "to": 35,
+                    "count": 4
+                  },
+                  {
+                    "from": 35,
+                    "to": 40,
+                    "count": 8
+                  },
+                  {
+                    "from": 40,
+                    "to": 45,
+                    "count": 7
+                  },
+                  {
+                    "from": 45,
+                    "to": 50,
+                    "count": 4
+                  },
+                  {
+                    "from": 50,
+                    "to": 55,
+                    "count": 2
+                  },
+                  {
+                    "from": 55,
+                    "to": 60,
+                    "count": 1
+                  },
+                  {
+                    "from": 60,
+                    "to": 65,
+                    "count": 1
+                  },
+                  {
+                    "from": 65,
+                    "to": 70,
+                    "count": 0
+                  },
+                  {
+                    "from": 70,
+                    "to": 75,
+                    "count": 0
+                  },
+                  {
+                    "from": 75,
+                    "to": 80,
+                    "count": 0
+                  },
+                  {
+                    "from": 80,
+                    "to": 85,
+                    "count": 0
+                  },
+                  {
+                    "from": 85,
+                    "to": 90,
+                    "count": 0
+                  },
+                  {
+                    "from": 90,
+                    "to": 95,
+                    "count": 0
+                  },
+                  {
+                    "from": 95,
+                    "to": 100,
+                    "count": 1
+                  }
+                ],
+                "middle": 38
+              }
+            },
+            {
+              "number": 2,
               "open": true,
               "options": [],
               "answered": 34,

@@ -6,8 +6,10 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading.Channels;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.Core.Polls.Questions;
+using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Polls;
 using SlideWorks.WebApi.Features.Polls.Contracts;
 using SlideWorks.WebApi.Features.QuickPolls;
@@ -27,14 +29,18 @@ public class QuickPollContractTests : PollTestFixture
 {
     private const string SAMPLES = "quick-polls.json";
     private const string QUICK = "3f6a1c2e-9b47-4d58-a1f0-7c2e5b90d001";
+    private const string QUIZ_QUESTION = "Asked by the quiz";
 
     protected override void ConfigurePollServices(IServiceCollection services)
-        => services
+    {
+        FakeQuizViews.AddTo(services);
+        services
             .AddSingleton<Calls>()
             .AddSingleton<IQuickPolls, StandInPolls>()
             .AddSingleton<IQuickPollSaves, StandInSaves>()
             .AddSingleton<IQuickPollControls, StandInControls>()
             .AddSingleton<IQuickPollActivity, StandInActivity>();
+    }
 
     private Calls Log => Factory.Services.GetRequiredService<Calls>();
 
@@ -164,6 +170,35 @@ public class QuickPollContractTests : PollTestFixture
     }
 
     [Test]
+    public async Task Control_WhenTheSlideIsAQuiz_ShouldLeaveQuickOff()
+    {
+        var poll = await SeedPollAsync();
+        Log.Quick(poll.DeckId);
+        var quiz = Read<QuickPollView>("open.yesNo").Poll with { Question = QUIZ_QUESTION, Quick = null };
+        Factory.Services.GetRequiredService<FakeQuizViews>().SetControl(poll.DeckId, poll.OtherSlide, quiz);
+
+        var view = await Client.GetFromJsonAsync<JsonElement>($"/api/decks/{poll.DeckId}/polls/{poll.OtherSlide}");
+
+        view.GetProperty("question").GetString().ShouldBe(QUIZ_QUESTION);
+        view.TryGetProperty("quick", out _).ShouldBeFalse(view.ToString());
+    }
+
+    [Test]
+    public async Task Activity_WhenTheSlideIsAQuiz_ShouldLeaveQuickOff()
+    {
+        var poll = await SeedPollAsync();
+        Log.Quick(poll.DeckId);
+        var quiz = Read<PollActivity>("activity.open.yesNo") with { Question = QUIZ_QUESTION, Quick = null };
+        Factory.Services.GetRequiredService<FakeQuizViews>().SetActivity(poll.DeckId, poll.OtherSlide, quiz);
+        await MoveAsync(poll.DeckId, poll.OtherSlide);
+
+        var activity = await ActivityAsync(poll.DeckId);
+
+        activity.GetProperty("question").GetString().ShouldBe(QUIZ_QUESTION);
+        activity.TryGetProperty("quick", out _).ShouldBeFalse(activity.ToString());
+    }
+
+    [Test]
     public async Task PublishQuickGone_WhenASlideViewWasSent_ShouldCarryAHigherSeq()
     {
         var poll = await SeedPollAsync();
@@ -192,7 +227,8 @@ public class QuickPollContractTests : PollTestFixture
         using var response = await Client.DeleteAsync($"/api/decks/{poll.DeckId}/live");
 
         response.IsSuccessStatusCode.ShouldBeTrue();
-        Log.For(poll.DeckId).ShouldBe([$"ApplyWaiting {poll.SessionId}"]);
+        // Once, and only after the session's end is stored (C9).
+        Log.For(poll.DeckId).ShouldBe([$"ApplyWaiting {poll.SessionId} ended: True"]);
     }
 
     [TestCase("open")]
@@ -257,9 +293,14 @@ public class QuickPollContractTests : PollTestFixture
 
         // A round's settings are written without a discriminator, so a question's round is built rather than read.
         var question = JsonNode.Parse(Sample("results.question").GetRawText())!;
-        question["quickPolls"]![0]!["rounds"]![0]!.AsObject().Remove("settings").ShouldBeTrue();
+        var rounds = question["quickPolls"]![0]!["rounds"]!.AsArray();
+        rounds.Count.ShouldBe(2);
+        rounds.Select(round => round!.AsObject().Remove("settings")).ShouldBe([true, true]);
         var number = question.Deserialize<DeckQuickPolls>(JsonSerializerOptions.Web)!.QuickPolls[0];
-        var built = new DeckQuickPolls([number with { Rounds = [number.Rounds[0] with { Settings = new QuestionRoundSettings.Guess(0, 100) }] }]);
+        // Kept (C1): a closed round has an answer. The open round after it is listed with it.
+        number.Rounds.Select(round => (round.Number, round.Open, Answered: round.Answered > 0)).ShouldBe([(1, false, true), (2, true, true)]);
+        var built = new DeckQuickPolls(
+            [number with { Rounds = [.. number.Rounds.Select(round => round with { Settings = new QuestionRoundSettings.Guess(0, 100) })] }]);
         Same(Serialise(built), Sample("results.question"));
     }
 
@@ -379,17 +420,20 @@ public class QuickPollContractTests : PollTestFixture
             => calls.ReplyAsync<QuickPollView>(deckId, $"Size {quickId} {size.Small}");
     }
 
-    private sealed class StandInSaves(Calls calls) : IQuickPollSaves
+    private sealed class StandInSaves(Calls calls, IServiceScopeFactory scopes) : IQuickPollSaves
     {
         public Task<QuickPollItem> SaveAsync(string deckId, Guid quickId, SaveQuickPoll save)
             => calls.ReplyAsync<QuickPollItem>(deckId, $"Save {quickId} {save.Question}");
 
         public Task<QuickPollList> ListAsync(string deckId) => calls.ReplyAsync<QuickPollList>(deckId, "List");
 
-        public Task ApplyWaitingAsync(string deckId, Guid sessionId)
+        // Reads the session in a scope of its own, so it sees what is stored and not what the caller is still tracking.
+        public async Task ApplyWaitingAsync(string deckId, Guid sessionId)
         {
-            calls.Add(deckId, $"ApplyWaiting {sessionId}");
-            return Task.CompletedTask;
+            await using var scope = scopes.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var ended = await db.AudienceSessions.AsNoTracking().AnyAsync(s => s.Id == sessionId && s.EndedAt != null);
+            calls.Add(deckId, $"ApplyWaiting {sessionId} ended: {ended}");
         }
     }
 
