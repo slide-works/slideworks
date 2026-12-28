@@ -5,10 +5,12 @@ using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Playwright;
 using SlideWorks.Core.Rendering;
 using SlideWorks.WebApi.Features.Render.Draft;
+using SlideWorks.WebApi.Features.Templates.Data;
+using SlideWorks.WebApi.Features.Templates.Layouts;
 
 namespace SlideWorks.WebApi.Infrastructure.Rendering;
 
-// The server's own preview.mjs and draw.mjs (SW-1720 C5): an unsaved slide on /render/draft, a picture on /render/picture,
+// The server's own preview.mjs and draw.mjs (SW-1720 C5): an unsaved slide on /render/draft, a picture on /render/picture, a custom layout on /render/layout,
 // in the shared headless Chromium, with a Draft token issued for each drawing. It takes no slot of PlaywrightRenderEngine.
 // Every drawing has a fresh context that reaches only the app's own origin (and the page's blob: and data: addresses) and
 // RenderOptions.Timeout to finish. A page that says data-error is a RenderingFailedException with the page's words; any
@@ -22,6 +24,7 @@ public sealed class PlaywrightDraftEngine(RenderBrowser browser, IRenderTokens t
     private const string JSON_TYPE = "application/json";
     private const string DRAFT_PAGE = "draft-page";
     private const string PICTURE_PAGE = "picture-page";
+    private const string LAYOUT_PAGE = "layout-render-page";
     private const string SETTLED = "[data-settled=\"true\"]";
 
     private readonly RenderOptions _options = RenderOptions.From(configuration);
@@ -31,6 +34,9 @@ public sealed class PlaywrightDraftEngine(RenderBrowser browser, IRenderTokens t
 
     public Task<RenderedPicture> DrawPictureAsync(PictureDrawing drawing, CancellationToken ct) =>
         InTimeAsync(deadline => WithFilesAsync(drawing.Files, paths => InContextAsync(PICTURE_SCALE, context => PictureAsync(context, drawing, paths), deadline), deadline), ct);
+
+    public Task<RenderedLayout> DrawLayoutAsync(LayoutDrawing drawing, CancellationToken ct) =>
+        InTimeAsync(deadline => InContextAsync(1, context => LayoutAsync(context, drawing), deadline), ct);
 
     // The deadline covers the files, the browser start and the page. An abandoned drawing has its context closed, so it
     // ends and deletes its folder.
@@ -180,6 +186,21 @@ public sealed class PlaywrightDraftEngine(RenderBrowser browser, IRenderTokens t
         var box = await picture.BoundingBoxAsync() ?? throw new RenderingFailedException("The page drew no picture");
         var png = await picture.ScreenshotAsync(new LocatorScreenshotOptions { Type = ScreenshotType.Png });
         return new RenderedPicture(png, (int)Math.Round(box.Width * PICTURE_SCALE), (int)Math.Round(box.Height * PICTURE_SCALE));
+    }
+
+    // The picture is the maximum render's: the one the safe-area check measures.
+    private async Task<RenderedLayout> LayoutAsync(IBrowserContext context, LayoutDrawing drawing)
+    {
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(PageAddress("render/layout", drawing.TemplateId, TemplateVersion.DRAFT));
+        await page.GetByTestId("layout-file").SetInputFilesAsync(JsonFile("layout.json", drawing.SubjectJson));
+        await page.WaitForSelectorAsync($"[data-testid={LAYOUT_PAGE}]{SETTLED}");
+        var root = page.GetByTestId(LAYOUT_PAGE);
+        await ThrowOnErrorAsync(root);
+
+        var measured = await root.GetAttributeAsync("data-result") ?? throw new RenderingFailedException("The page measured nothing");
+        var png = await page.GetByTestId("layout-render-maximum").ScreenshotAsync(new LocatorScreenshotOptions { Type = ScreenshotType.Png });
+        return new RenderedLayout(png, JsonSerializer.Deserialize<LayoutMeasurement>(measured, JsonSerializerOptions.Web)!);
     }
 
     // The page's words, without the "Rendering failed: " they may already start with.

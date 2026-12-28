@@ -7,6 +7,10 @@ export const LARGE_TEXT_PX = 28;
 export const SMALL_TEXT_NEEDS = 4.5;
 export const LARGE_TEXT_NEEDS = 3.0;
 
+// One text that did not pass: its start, and the whole finding as one line. `element` is null when
+// the layout could not be measured at all.
+export type ContrastItem = { element: string | null; message: string };
+
 type Colour = { rgb: string; alpha: number };
 
 const CHANNELS = '(\\d+(?:\\.\\d+)?)';
@@ -136,28 +140,31 @@ const FULLY_COVERED = 0.999;
 // backdrop composited from the backgrounds of its ancestors. What cannot be worked out (a gradient
 // or image behind the text, a colour this cannot read, a backdrop that is not fully covered) is a
 // finding too, never a pass. The slide may be scaled: computed sizes are the canvas's.
-export function lowContrastOf(frame: HTMLElement): string[] {
+export function lowContrastItemsOf(frame: HTMLElement): ContrastItem[] {
   const body = bodyOf(frame);
-  if (body === null) return [undrawnOf(frame, 'sample') ?? 'The layout was not drawn'];
-  const found: string[] = [];
+  if (body === null) {
+    return [{ element: null, message: undrawnOf(frame, 'sample') ?? 'The layout was not drawn' }];
+  }
+  const found: ContrastItem[] = [];
   for (const { node, element, ground } of runsOf(frame)) {
     const start = textStart(node.textContent ?? '');
+    const add = (why: string) => found.push({ element: start, message: `${start} ${why}` });
     const style = getComputedStyle(element);
     const fore = colourOf(style.color);
     if (fore === null || ground.kind === 'unreadable') {
-      found.push(`${start} has a colour that could not be read, so its contrast was not checked`);
+      add('has a colour that could not be read, so its contrast was not checked');
       continue;
     }
     if (ground.kind === 'faded') {
-      found.push(`${start} sits under opacity, so its contrast can't be measured`);
+      add("sits under opacity, so its contrast can't be measured");
       continue;
     }
     if (ground.kind === 'gradient') {
-      found.push(`${start} sits on a gradient or image, so its contrast was not checked`);
+      add('sits on a gradient or image, so its contrast was not checked');
       continue;
     }
     if (ground.alpha < FULLY_COVERED) {
-      found.push(`${start} sits on a see-through background, so its contrast was not checked`);
+      add('sits on a see-through background, so its contrast was not checked');
       continue;
     }
     const alpha = fore.alpha;
@@ -172,15 +179,19 @@ export function lowContrastOf(frame: HTMLElement): string[] {
       `rgb(${ground.rgb.map(Math.round).join(' ')})`,
     );
     if (ratio === null) {
-      found.push(`${start} has a colour that could not be read, so its contrast was not checked`);
+      add('has a colour that could not be read, so its contrast was not checked');
       continue;
     }
     if (ratio >= needed) continue;
     const shown = (Math.floor(ratio * 10 + 1e-9) / 10).toFixed(1);
-    found.push(`${start} ${shown}:1, needs ${needed.toFixed(1)}`);
+    add(`${shown}:1, needs ${needed.toFixed(1)}`);
   }
   return found;
 }
+
+// The same findings as lines, as the review page lists them.
+export const lowContrastOf = (frame: HTMLElement): string[] =>
+  lowContrastItemsOf(frame).map(({ message }) => message);
 
 // How many text runs sit on a gradient and so were not checked: the page tells the owner to look.
 export function gradientTextsOf(frame: HTMLElement): number {

@@ -21,6 +21,7 @@ public sealed class CreateTemplateTool
         ITemplatePublishing publishing,
         ICurrentActor actor,
         IPublicUrls urls,
+        TemplateLayoutLinks layouts,
         [Description("The new template's name, shown to people (up to 60 characters). It is a label, never an address: use the returned `tpl_…` id to name the template in other tools.")] string name,
         [Description("The name of the built-in template to copy, as list_templates gives it.")] string from,
         [Description("Optional manifest fields that replace the copy's, as one JSON object per the template manifest (for example { \"purpose\": \"…\", \"palette\": {…} }). Each top-level key replaces the copied value; a key set to null is refused. Name files by the asset id upload_asset answered.")] JsonElement? manifest = null)
@@ -46,7 +47,7 @@ public sealed class CreateTemplateTool
                 await ArchiveQuietlyAsync(publishing, actor, created.Id);
                 throw;
             }
-            return new CreateTemplateResult(view.Id, "draft", view.Revision, TemplateUrls.Editor(urls, view.Id), TemplateChecks.Of(view));
+            return new CreateTemplateResult(view.Id, "draft", view.Revision, TemplateUrls.Editor(urls, view.Id), await layouts.ChecksAsync(view));
         });
 
     private static async Task ArchiveQuietlyAsync(ITemplatePublishing publishing, ICurrentActor actor, string id)

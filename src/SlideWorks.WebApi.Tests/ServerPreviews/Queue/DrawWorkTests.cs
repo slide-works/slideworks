@@ -12,6 +12,7 @@ public class DrawWorkTests
         (new PageSlideWork("pv_1", 2, 4), "pageSlide", DrawLane.Preview),
         (new PictureWork(Guid.NewGuid(), "{\"kind\":\"line\"}", "tpl_1", 2, "{}", ["a.png", "b.png"]), "picture", DrawLane.Preview),
         (new PictureWork(Guid.NewGuid(), "{}", null, null, "{}", []), "picture", DrawLane.Preview),
+        (new LayoutWork("tpl_1", "{\"draft\":{},\"review\":{}}"), "layout", DrawLane.Preview),
         (new CardWork("deck"), "card", DrawLane.Other),
         (new CardWork(null), "card", DrawLane.Other),
         (new PdfWork("deck"), "pdf", DrawLane.Other),

@@ -10,6 +10,7 @@ import { AdminUsersPage } from './pages/AdminUsersPage';
 import { AppPairPage } from './pages/AppPairPage';
 import { CardPage } from './pages/CardPage';
 import { DraftRenderPage } from './pages/DraftRenderPage';
+import { LayoutRenderPage } from './pages/LayoutRenderPage';
 import { PicturePage } from './pages/PicturePage';
 import { DeviceSignInPage } from './pages/DeviceSignInPage';
 import { ConsentPage } from './pages/ConsentPage';
@@ -74,6 +75,7 @@ const routes: RouteObject[] = [
   // An agent's local preview (SW-1600 C3): no sign-in, the Draft token in the fragment.
   { path: '/render/draft', element: <DraftRenderPage /> },
   { path: '/render/picture', element: <PicturePage /> },
+  { path: '/render/layout', element: <LayoutRenderPage /> },
   { path: '/render/:id/speaker', element: <SpeakerViewPage /> },
   { path: '/render/:id/:n', element: <RenderPage /> },
   { path: '/:lang/render/:id/:n', element: <RenderPage /> },

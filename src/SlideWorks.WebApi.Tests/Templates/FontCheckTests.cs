@@ -17,7 +17,7 @@ public class FontCheckTests
     public void SetUp()
     {
         _engine = new FakeRenderEngine();
-        _check = new FontCheck(new FontMeasure(new DirectDraws(_engine)));
+        _check = new FontCheck(new FontMeasure(new DirectDraws(_engine, new FakeDraftEngine())));
     }
 
     [Test]

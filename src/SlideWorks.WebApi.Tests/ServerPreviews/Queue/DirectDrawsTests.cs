@@ -19,4 +19,19 @@ public class DirectDrawsTests : ApiTestFixture
         slide.Png.ShouldBe(FakeRenderEngine.PNG);
         Factory.Services.GetRequiredService<FakeRenderEngine>().Calls.ShouldBe(["slide:deck:2:th"]);
     }
+
+    [Test]
+    public async Task RenderLayout_WhenOneIsAlreadyBeingDrawn_ShouldBeBusyAndThenDrawTheNext()
+    {
+        var engine = new HeldLayouts();
+        using var draws = new DirectDraws(new FakeRenderEngine(), engine);
+        var work = new LayoutWork("tpl_1", "{}");
+        var first = draws.RenderLayoutAsync(work, TimeSpan.Zero, CancellationToken.None);
+
+        await Should.ThrowAsync<DrawBusyException>(() => draws.RenderLayoutAsync(work, TimeSpan.Zero, CancellationToken.None));
+        engine.Finish.SetResult();
+        await first;
+
+        (await draws.RenderLayoutAsync(work, TimeSpan.Zero, CancellationToken.None)).Png.ShouldBe(FakeRenderEngine.PNG);
+    }
 }

@@ -33,7 +33,7 @@ public class DeckChecksServiceTests : ApiTestFixture
         // The tool always measures, so the service is reached directly; the access stub ignores the actor.
         await using var scope = Factory.Services.CreateAsyncScope();
         var merge = scope.ServiceProvider.GetRequiredService<TranslationMerge>();
-        var result = await new DeckChecks(null!, new AllowEdit(), new DirectDraws(engine), stored, merge, NullLogger<DeckChecks>.Instance).CheckAsync(deck, null, false);
+        var result = await new DeckChecks(null!, new AllowEdit(), new DirectDraws(engine, new FakeDraftEngine()), stored, merge, NullLogger<DeckChecks>.Instance).CheckAsync(deck, null, false);
 
         result.Measured.ShouldBeFalse();
         result.Error.ShouldBeNull();

@@ -21,6 +21,7 @@ public sealed class PublishTemplateTool
         ITemplatePublishing publishing,
         ICurrentActor actor,
         IPublicUrls urls,
+        TemplateLayoutLinks layouts,
         [Description("The template's `tpl_…` id, as create_template or list_templates gives it. A template's name is never an address.")] string template)
         => McpToolErrors.Run(async () =>
         {
@@ -28,7 +29,9 @@ public sealed class PublishTemplateTool
             var checklist = await publishing.ChecklistAsync(actor, template);
             if (!checklist.CanPublish)
             {
-                throw new BadRequestException(CantPublish(checklist.Checklist.Where(row => row.State != TemplateCheckState.Pass).Select(row => (row.Key, Text(row))), editor));
+                var failing = checklist.Checklist.Where(row => row.State != TemplateCheckState.Pass).ToList();
+                var ask = failing.Exists(row => row.Key == TemplateLayoutLinks.LAYOUTS_CHECK) ? await layouts.AskAsync(template) : "";
+                throw new BadRequestException(CantPublish(failing.Select(row => (row.Key, row.Key == TemplateLayoutLinks.LAYOUTS_CHECK ? $"{Text(row)}{ask}" : Text(row))), editor));
             }
             try
             {

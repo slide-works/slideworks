@@ -8,7 +8,8 @@ namespace SlideWorks.WebApi.Tests.Support;
 
 // The test double for IServerDraws, for a test that swaps it in. It answers fixed bytes, records each call with the time
 // the caller would wait, and throws on demand. Calls read "card:<deck>" ("card:" for the generic card),
-// "slide:<deck>:<slide>[:<language>]", "pdf:<deck>", "font", "page:<preview>:<run>:<number>" and "picture:<owner>".
+// "slide:<deck>:<slide>[:<language>]", "pdf:<deck>", "font", "page:<preview>:<run>:<number>", "picture:<owner>"
+// and "layout:<template>".
 public sealed class FakeServerDraws : IServerDraws
 {
     private readonly ConcurrentQueue<(string Call, TimeSpan? Wait)> _calls = new();
@@ -49,6 +50,9 @@ public sealed class FakeServerDraws : IServerDraws
         _pictures.Enqueue(work);
         return Draw($"picture:{work.OwnerId}", wait, new RenderedPicture(FakeRenderEngine.PNG.ToArray(), FakeRenderEngine.WIDTH, FakeRenderEngine.HEIGHT));
     }
+
+    public Task<RenderedLayout> RenderLayoutAsync(LayoutWork work, TimeSpan wait, CancellationToken ct)
+        => Draw($"layout:{work.TemplateId}", wait, new RenderedLayout(FakeRenderEngine.PNG.ToArray(), new([], [])));
 
     private RenderedSlide Slide() => new(FakeRenderEngine.PNG.ToArray(), Findings);
 

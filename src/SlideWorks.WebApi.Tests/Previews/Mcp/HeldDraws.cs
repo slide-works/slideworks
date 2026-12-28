@@ -41,4 +41,7 @@ public sealed class HeldDraws(FakeServerDraws inner) : IServerDraws
 
     public Task<RenderedPicture> RenderPictureAsync(PictureWork work, TimeSpan wait, CancellationToken ct)
         => inner.RenderPictureAsync(work, wait, ct);
+
+    public Task<RenderedLayout> RenderLayoutAsync(LayoutWork work, TimeSpan wait, CancellationToken ct)
+        => inner.RenderLayoutAsync(work, wait, ct);
 }

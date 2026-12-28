@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using SlideWorks.WebApi.Features.Templates.Layouts;
 using SlideWorks.WebApi.Infrastructure.Rendering;
 
 namespace SlideWorks.WebApi.Tests.Support;
@@ -9,10 +10,16 @@ public sealed class FakeDraftEngine : IDraftEngine
 {
     private readonly ConcurrentQueue<DraftSlideDrawing> _slides = new();
     private readonly ConcurrentQueue<PictureDrawing> _pictures = new();
+    private readonly ConcurrentQueue<LayoutDrawing> _layouts = new();
 
     public IReadOnlyList<DraftSlideDrawing> Slides => [.. _slides];
 
     public IReadOnlyList<PictureDrawing> Pictures => [.. _pictures];
+
+    public IReadOnlyList<LayoutDrawing> Layouts => [.. _layouts];
+
+    // What every layout drawing measured.
+    public LayoutMeasurement Measurement { get; set; } = new([], []);
 
     // When set, every drawing throws this, after it is recorded.
     public Exception? ThrowOnDraw { get; set; }
@@ -31,5 +38,13 @@ public sealed class FakeDraftEngine : IDraftEngine
         return ThrowOnDraw == null
             ? Task.FromResult(new RenderedPicture(FakeRenderEngine.PNG.ToArray(), FakeRenderEngine.WIDTH, FakeRenderEngine.HEIGHT))
             : Task.FromException<RenderedPicture>(ThrowOnDraw);
+    }
+
+    public Task<RenderedLayout> DrawLayoutAsync(LayoutDrawing drawing, CancellationToken ct)
+    {
+        _layouts.Enqueue(drawing);
+        return ThrowOnDraw == null
+            ? Task.FromResult(new RenderedLayout(FakeRenderEngine.PNG.ToArray(), Measurement))
+            : Task.FromException<RenderedLayout>(ThrowOnDraw);
     }
 }

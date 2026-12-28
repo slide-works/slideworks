@@ -137,7 +137,7 @@ public class TemplateDraftToolsRealTests : ApiTestFixture
         result.TryGetProperty("isError", out var isError).ShouldBeFalse(isError.ToString());
         var content = result.GetProperty("structuredContent");
         content.ValueKind.ShouldBe(JsonValueKind.Object);
-        content.EnumerateObject().Select(p => p.Name).ShouldBe(["template", "name", "status", "revision", "version", "manifest", "files", "checks", "sharing", "decks", "url"]);
+        content.EnumerateObject().Select(p => p.Name).ShouldBe(["template", "name", "status", "revision", "version", "manifest", "files", "layouts", "checks", "sharing", "decks", "url"]);
     }
 
     [Test]

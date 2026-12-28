@@ -27,6 +27,7 @@ public sealed class DrawSteps(
         DeckSlideWork slide => Slide(await engine.RenderSlideAsync(slide.DeckId, slide.Slide, slide.Language, ct)),
         PageSlideWork slide => Slide(await DrawPageSlideAsync(slide, ct)),
         PictureWork picture => Picture(await DrawPictureAsync(picture, ct)),
+        LayoutWork layout => Layout(await drafts.DrawLayoutAsync(new LayoutDrawing(layout.TemplateId, layout.SubjectJson), ct)),
         // The generic card shows the public host. A worker has no request to read it from, so with server previews on,
         // Development needs SLIDEWORKS_PUBLIC_URL too.
         CardWork { DeckId: null } => Png(await engine.RenderGenericCardAsync(ct)),
@@ -62,6 +63,9 @@ public sealed class DrawSteps(
 
     private static DrawnResult Picture(RenderedPicture picture) =>
         new(picture.Png, ImageTypes.PNG, JsonSerializer.Serialize(new PictureSize(picture.Width, picture.Height)));
+
+    private static DrawnResult Layout(RenderedLayout layout) =>
+        new(layout.Png, ImageTypes.PNG, JsonSerializer.Serialize(layout.Measurement, JsonSerializerOptions.Web));
 
     private static DrawnResult Png(byte[] png) => new(png, ImageTypes.PNG, null);
 }

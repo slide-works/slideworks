@@ -130,6 +130,16 @@ public static class McpWireCases
         ["get_template"] = Plain(async c => Json(new { template = await c.TemplateAsync() })),
         ["update_template"] = Plain(async c => Json(new { template = await c.TemplateAsync(), manifest = new { purpose = "Changed." } })),
         ["upload_asset"] = Plain(async c => Json(new { template = await c.TemplateAsync(), kind = "font", filename = "brand-sans.woff2" })),
+        ["check_layout"] = Plain(async c => Json(new
+        {
+            template = await c.TemplateAsync(),
+            document = new
+            {
+                markup = """<p class="line" data-slot="headline"></p>""",
+                css = ".line { font-size: 40px; }",
+                slots = new { name = "one-line", description = "One line.", surface = "light", slots = new { headline = new { type = "text", max = 40 } } },
+            },
+        })),
         ["publish_template"] = Plain(async c => Json(new { template = await c.TemplateAsync() })),
 
         // Playbooks: the cases that name a playbook make one first and use the id it answers.
