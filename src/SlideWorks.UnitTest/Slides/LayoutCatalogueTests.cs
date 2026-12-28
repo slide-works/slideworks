@@ -28,7 +28,7 @@ public class LayoutCatalogueTests
             names.RootElement.GetProperty("layouts").EnumerateArray().Select(n => n.GetString()!),
             "a layout was added, renamed or removed: update src/contracts/layout-names.json, regenerate src/contracts/layout-catalogue.json "
             + "and the layout docs (UPDATE_LAYOUTS_DOC=1), then run src/SlideWorks.Client/src/slides/layoutCatalogueMirror.test.ts for the client files");
-        LayoutCatalogue.Layouts.Where(l => l.Dark).Select(l => l.Name).ShouldBe(["title", "divider", "close", "join", "quiz"]);
+        LayoutCatalogue.Layouts.Where(l => l.Dark).Select(l => l.Name).ShouldBe(["title", "divider", "close", "join", "quiz", "timer"]);
     }
 
     [Test]
@@ -54,7 +54,7 @@ public class LayoutCatalogueTests
             CloseLayout.Definition, JoinLayout.Definition, PollLayout.Definition,
             QaLayout.Definition, WordCloudLayout.Definition, OpenTextLayout.Definition, ScalesLayout.Definition,
             RankingLayout.Definition, PointsLayout.Definition, GridLayout.Definition, GuessLayout.Definition,
-            PinLayout.Definition, QuizLayout.Definition, CodeLayout.Definition,
+            PinLayout.Definition, QuizLayout.Definition, TimerLayout.Definition, CodeLayout.Definition,
         ];
 
         LayoutCatalogue.Layouts.Count.ShouldBe(definitions.Length);
@@ -68,7 +68,7 @@ public class LayoutCatalogueTests
             "title", "divider", "bullets", "two-column", "practice", "compare", "big-number", "quote", "image", "video",
             "table", "chart", "gantt", "numbered-cards", "rules", "cards", "statement", "links", "stack", "bars",
             "flow", "levels", "columns-list", "timeline", "loop", "close", "join", "poll", "qa", "word-cloud", "open-text",
-            "scales", "ranking", "points", "grid", "guess", "pin", "quiz", "code",
+            "scales", "ranking", "points", "grid", "guess", "pin", "quiz", "timer", "code",
         ]);
     }
 

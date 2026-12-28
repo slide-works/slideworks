@@ -1,0 +1,15 @@
+{
+  "timerMax": {
+    "layout": "timer",
+    "grow": [
+      "/instruction",
+      "/done"
+    ],
+    "refusedBy": "fit",
+    "slots": {
+      "headline": "Write the check together",
+      "instruction": "Pairs share one keyboard and score the other team's guardrail before the end",
+      "done": "Stop typing now and tell the pair next to you what your check caught today"
+    }
+  }
+}

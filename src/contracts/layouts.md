@@ -45,6 +45,7 @@ Error paths name the failing field with 0-based indexes, such as `practice.do[2]
 - [`guess`](layouts/guess.md)
 - [`pin`](layouts/pin.md)
 - [`quiz`](layouts/quiz.md)
+- [`timer`](layouts/timer.md)
 - [`code`](layouts/code.md)
 
 Inline blocks: [`_blocks`](layouts/_blocks.md)

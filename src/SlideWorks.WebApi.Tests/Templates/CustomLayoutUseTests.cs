@@ -117,6 +117,20 @@ public class CustomLayoutUseTests : ApiTestFixture
         added.ShouldNotContain("unapproved-one");
     }
 
+    // A template made before the timer layout existed can have its own layout of that name. The built-in wins.
+    [Test]
+    public async Task AddSlide_WhenTheTemplateHasItsOwnTimerLayout_ShouldCheckTheBuiltInsSlots()
+    {
+        var (agent, deck, _) = await DeckWithLayoutAsync(Layout("timer", LayoutSurface.Light));
+        await using var _a = agent;
+
+        var error = await SlideCalls.ErrorAsync(agent, "add_slide", new { deck, layout = "timer", slots = new { headline = "Group work", items = new[] { "a" } } });
+        await SlideCalls.OkAsync(agent, "add_slide", new { deck, layout = "timer", slots = new { headline = "Group work" } });
+
+        error.ShouldContain("timer.items");
+        (await SlideCalls.SlidesAsync(agent, deck)).ShouldHaveSingleItem().GetProperty("layout").GetString().ShouldBe("timer");
+    }
+
     [Test]
     public async Task AddSlide_WhenTheLayoutIsNotApproved_ShouldRefuseAsUnknown()
     {
