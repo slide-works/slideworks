@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using SlideWorks.Core.Look;
 using SlideWorks.Core.Slides;
 using SlideWorks.WebApi.Tests.Decks;
@@ -176,7 +177,33 @@ public class SlideTimerWriteTests : CountdownFixture
 
         var error = await UpdateErrorAsync(agent, deck, 1, revision, TIMER_SLOTS, layout: "timer");
 
+        error.ShouldBe("timer.label: a timer slide's headline is its label; leave label out; send \"timer\" again without label");
+        (await TimerAsync(agent, deck)).ShouldBe(STORED_FULL);
+    }
+
+    [Test]
+    public async Task UpdateSlide_WhenASentLabelGoesToTheTimerLayout_ShouldOnlySayToLeaveItOut()
+    {
+        await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
+        var (deck, revision) = await TimedAsync(agent, "bullets", BULLETS, FULL);
+
+        var error = await ErrorAsync(agent, "update_slide", new { deck, slide = 1, revision, slots = Json(TIMER_SLOTS), layout = "timer", timer = Json(FULL) });
+
         error.ShouldBe("timer.label: a timer slide's headline is its label; leave label out");
+    }
+
+    [TestCase("bullets", BULLETS, FULL)]
+    [TestCase("bullets", BULLETS, """{"seconds":90}""")]
+    [TestCase("timer", TIMER_SLOTS, """{"minutes":5}""")]
+    public async Task UpdateSlide_WhenGetDecksTimerIsSentBack_ShouldChangeNothing(string layout, string slots, string timer)
+    {
+        await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
+        var (deck, revision) = await TimedAsync(agent, layout, slots, timer);
+        var given = await TimerAsync(agent, deck);
+
+        await OkAsync(agent, "update_slide", new { deck, slide = 1, revision, slots = Json(slots), timer = Json(given!) });
+
+        (await TimerAsync(agent, deck)).ShouldBe(given);
     }
 
     [Test]
@@ -395,12 +422,22 @@ public class SlideTimerWriteTests : CountdownFixture
         var message = await McpWire.SendAsync(Factory, agent.Tokens.AccessToken, """{"jsonrpc":"2.0","id":7,"method":"tools/list","params":{}}""");
 
         var tools = message.GetProperty("result").GetProperty("tools").EnumerateArray().ToDictionary(t => t.GetProperty("name").GetString()!);
-        foreach (var name in new[] { "add_slide", "update_slide" })
+        var described = new[] { "add_slide", "update_slide" }.ToDictionary(
+            name => name,
+            name => tools[name].GetProperty("inputSchema").GetProperty("properties").GetProperty("timer").GetProperty("description").GetString()!);
+        foreach (var timer in described.Values)
         {
-            var timer = tools[name].GetProperty("inputSchema").GetProperty("properties").GetProperty("timer").GetProperty("description").GetString()!;
             timer.ShouldContain("\"manual\"");
             timer.ShouldContain("poll.limit");
+            // The layouts as the argument lists them, so each name of SlideTimerRules.LAYOUTS has to be written there.
+            var listed = Regex.Replace(Regex.Match(timer, "Takes these layouts: (.*?)\\. ").Groups[1].Value, @"\([^)]*\)", "")
+                .Split(", ", StringSplitOptions.TrimEntries)
+                .Select(entry => entry.StartsWith("and ", StringComparison.Ordinal) ? entry[4..] : entry);
+            SlideTimerRules.LAYOUTS.Except(listed).ShouldBeEmpty();
         }
+
+        described["update_slide"].ShouldContain("null removes the timer; leave timer out to keep the slide's own");
+        described["add_slide"].ShouldContain("Leave it out or send null for none.");
         tools["add_slides"].GetProperty("description").GetString()!.ShouldContain("timer");
     }
 

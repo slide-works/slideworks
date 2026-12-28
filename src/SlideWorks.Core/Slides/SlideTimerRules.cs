@@ -61,6 +61,9 @@ public static class SlideTimerRules
             ? "timer: a timer slide needs one, for example {\"minutes\": 5}"
             : null;
 
+    // Whether a slide of this layout with these slots can hold a timer. The slots' text must be valid UTF-16.
+    public static bool MayHold(LayoutDefinition definition, JsonElement slots) => Refusal(definition, slots) is null;
+
     // Refuses a timer on a slide that can't hold one. A slide without a timer is never refused here.
     public static void Check(LayoutDefinition definition, JsonElement slots, SlideTimer? timer, SlotValidation validation)
     {

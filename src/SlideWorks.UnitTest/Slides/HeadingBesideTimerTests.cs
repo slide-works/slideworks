@@ -40,6 +40,30 @@ public class HeadingBesideTimerTests
             .ShouldBe("bullets.kicker: kicker: too much text to fit on one line beside the timer; shorten it");
     }
 
+    // The kicker fits its row on a slide without a timer, and would not beside one. The refusal of the timer is all the
+    // agent is told: advice to shorten the kicker "beside the timer" would be wrong.
+    [Test]
+    public void Validate_WhenAQuoteWithALongKickerHasATimer_ShouldRefuseTheTimerAlone()
+    {
+        var slots = $$"""{"kicker":"{{new string('W', 45)}}","quote":"Ship it.","attribution":"Sam Rivera"}""";
+
+        Validate("quote", slots, null).Errors.ShouldBeEmpty();
+        Validate("quote", slots, Timer()).Errors.ShouldHaveSingleItem().ShouldStartWith("timer: a quote slide can't hold one", Case.Sensitive);
+    }
+
+    // A template's own layout can't hold a timer, whatever it is called.
+    [TestCase("agenda")]
+    [TestCase("bullets")]
+    public void Validate_WhenATemplatesOwnLayoutWithALongHeadlineHasATimer_ShouldRefuseTheTimerAlone(string name)
+    {
+        var definition = new LayoutDefinition(name, "A template's own.", LayoutSurface.Light, [new SlotField("headline", new TextSlot(100), true), new SlotField("kicker", new TextSlot(100), false)]);
+        using var slots = JsonDocument.Parse($$"""{"headline":"{{new string('W', 49)}}","kicker":"{{new string('W', 45)}}"}""");
+
+        SlideValidator.Validate(definition, slots.RootElement, FitWidths.Default).Errors.ShouldBeEmpty();
+        SlideValidator.Validate(definition, slots.RootElement, FitWidths.Default, timer: Timer()).Errors.ShouldHaveSingleItem()
+            .ShouldStartWith($"timer: a {name} slide can't hold one", Case.Sensitive);
+    }
+
     [Test]
     public void Validate_WhenHeadlineAndKickerAreShort_ShouldAcceptWithAndWithoutATimer()
     {

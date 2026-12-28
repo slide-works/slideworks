@@ -91,10 +91,7 @@ public class SlideEdits(
             if (errors.Count > 0)
             {
                 var refusal = QuizDrafts.WithSlotErrors(slide.Layout, layout, slots, request.Quiz, errors);
-                // Only a timer the caller didn't send: they may not know the slide has one.
-                throw new BadRequestException(request.Timer is null && CannotHold(definition, slots, timer.Timer)
-                    ? $"{refusal}; send \"timer\": null to remove it"
-                    : refusal);
+                throw new BadRequestException(request.Timer is null ? refusal + KeptTimerWayOut(definition, slots, timer.Timer) : refusal);
             }
             SlideChecks.CheckPart(request.Part, DeckParts.Read(deck).Count);
             // After every check of the slide itself. A layout an open round already refuses is turned away before anything is
@@ -273,17 +270,21 @@ public class SlideEdits(
         return result;
     }
 
-    // True when this layout, with these slots, takes no timer at all. The timer layout needs one, so it is never one of them.
-    private static bool CannotHold(LayoutDefinition definition, JsonElement slots, SlideTimer? timer)
+    // What a refusal ends with when the timer is one the caller didn't send, and so may not know of: how to get rid of
+    // it on a slide that can't hold one, or of its label on the timer layout.
+    private static string KeptTimerWayOut(LayoutDefinition definition, JsonElement slots, SlideTimer? timer)
     {
-        if (definition.Name == "timer")
+        if (timer is null)
         {
-            return false;
+            return "";
         }
 
-        var validation = new SlotValidation();
-        SlideTimerRules.Check(definition, slots, timer, validation);
-        return validation.ErrorCount > 0;
+        if (definition.Name == "timer")
+        {
+            return timer.Label is null ? "" : "; send \"timer\" again without label";
+        }
+
+        return SlideTimerRules.MayHold(definition, slots) ? "" : "; send \"timer\": null to remove it";
     }
 
     // The activity summary's tail when update_slide sets or clears the deep-dive mark, else nothing.
