@@ -130,3 +130,98 @@
   --sw-top-bar: 8px;
   --sw-progress-bar: 5px;
 }
+
+/* The dark theme: the Midnight palette's values, held to palettes.json by tokens.test.ts. It is for pages outside the
+   app, such as mockups. The app forces light with data-theme on <html>, because a deck's palette decides its colours.
+   Both blocks hold the same values: a page with no data-theme follows the system, and data-theme="dark" forces dark. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --sw-paper: #0e1424;
+    --sw-card: #161e33;
+    --sw-chip: #1e2740;
+    --sw-grid: #2a3450;
+    --sw-ink: #e8ecf5;
+    --sw-muted: #9aa4b8;
+    --sw-accent: #7b95ff;
+    --sw-accent-2: #7b95ff;
+    --sw-accent-dark: #c3d0ff;
+    --sw-accent-light: #1f2a52;
+    --sw-accent-glow: #a5b8ff;
+    --sw-accent-past: #3b4a85;
+    --sw-on-accent: #0b1020;
+    --sw-good: #4ade80;
+    --sw-good-soft: #10301d;
+    --sw-good-ink: #86efac;
+    --sw-bad: #f87171;
+    --sw-bad-soft: #3b1518;
+    --sw-bad-ink: #fca5a5;
+    --sw-warn: #fb923c;
+    --sw-warn-soft: #3a2412;
+    --sw-warn-ink: #fdba74;
+    --sw-dd: #fb923c;
+    --sw-on-dd: #1c0d02;
+    --sw-dd-on-night: #fdba74;
+    --sw-night: #05070d;
+    --sw-night-ink: #ffffff;
+    --sw-night-2: #cbd5e1;
+    --sw-night-muted: #8c97ad;
+    --sw-night-line: #334155;
+    --sw-night-glow: #5b7cff;
+    --sw-number-from: #c3d0ff;
+    --sw-number-to: #5b7cff;
+    --sw-stamp: #fcd34d;
+    --sw-panel-accent: #c3d0ff;
+    --sw-panel-accent-ink: #0b1020;
+    --sw-panel-positive: #86efac;
+    --sw-panel-positive-ink: #052e16;
+    --sw-panel-negative: #fca5a5;
+    --sw-panel-negative-ink: #450a0a;
+    --sw-panel-inverse: #f1f5f9;
+    --sw-panel-inverse-ink: #0b1020;
+  }
+}
+
+:root[data-theme='dark'] {
+  --sw-paper: #0e1424;
+  --sw-card: #161e33;
+  --sw-chip: #1e2740;
+  --sw-grid: #2a3450;
+  --sw-ink: #e8ecf5;
+  --sw-muted: #9aa4b8;
+  --sw-accent: #7b95ff;
+  --sw-accent-2: #7b95ff;
+  --sw-accent-dark: #c3d0ff;
+  --sw-accent-light: #1f2a52;
+  --sw-accent-glow: #a5b8ff;
+  --sw-accent-past: #3b4a85;
+  --sw-on-accent: #0b1020;
+  --sw-good: #4ade80;
+  --sw-good-soft: #10301d;
+  --sw-good-ink: #86efac;
+  --sw-bad: #f87171;
+  --sw-bad-soft: #3b1518;
+  --sw-bad-ink: #fca5a5;
+  --sw-warn: #fb923c;
+  --sw-warn-soft: #3a2412;
+  --sw-warn-ink: #fdba74;
+  --sw-dd: #fb923c;
+  --sw-on-dd: #1c0d02;
+  --sw-dd-on-night: #fdba74;
+  --sw-night: #05070d;
+  --sw-night-ink: #ffffff;
+  --sw-night-2: #cbd5e1;
+  --sw-night-muted: #8c97ad;
+  --sw-night-line: #334155;
+  --sw-night-glow: #5b7cff;
+  --sw-number-from: #c3d0ff;
+  --sw-number-to: #5b7cff;
+  --sw-stamp: #fcd34d;
+  --sw-panel-accent: #c3d0ff;
+  --sw-panel-accent-ink: #0b1020;
+  --sw-panel-positive: #86efac;
+  --sw-panel-positive-ink: #052e16;
+  --sw-panel-negative: #fca5a5;
+  --sw-panel-negative-ink: #450a0a;
+  --sw-panel-inverse: #f1f5f9;
+  --sw-panel-inverse-ink: #0b1020;
+}

@@ -118,7 +118,8 @@ def fetch_fonts(cache):
 
 def theme_colours():
     """The --sw-* hex colours of the SPA's default theme, by name without the prefix."""
-    return dict(re.findall(r"^\s*--sw-([\w-]+):\s*(#[0-9a-f]{6});", TOKENS_CSS.read_text(), re.M))
+    light = TOKENS_CSS.read_text().split("@media (prefers-color-scheme: dark)")[0]
+    return dict(re.findall(r"^\s*--sw-([\w-]+):\s*(#[0-9a-f]{6});", light, re.M))
 
 
 def read_drawings():

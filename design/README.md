@@ -4,42 +4,44 @@ The look is called Cobalt: near-white pages, white cards with thin grey borders,
 
 The values are in [`tokens.css`](../src/SlideWorks.Client/src/theme/tokens.css) (`src/SlideWorks.Client/src/theme/tokens.css`). Read them from there, not from a mockup.
 
+The file also has a dark theme, with the Midnight palette's values, for mockups and other pages outside the app. A page that loads the file follows the system theme, and `data-theme="light"` or `data-theme="dark"` on `<html>` forces one. The app's `index.html` forces light, so its screens never use the dark values.
+
 ## Colour rules
 
 - **Slides use tokens only.** Every colour and font under `src/SlideWorks.Client/src/slides/` is a `var(--sw-…)`, because the deck's palette replaces the values. `slidesUseTokens.test.ts` fails on a literal.
 - **The app has its own colours.** Pages, dialogs and forms use the Tailwind colours in `index.css` (`bg-panel`, `text-ink-muted`, `border-edge`). Some share a name with a slide token but not its value: `--color-ink` is `#1b2230` and `--sw-ink` is `#111827`.
-- **Cobalt (`--sw-accent`) is for the main action, links, the focus ring and emphasis.** Text on it is `--sw-on-accent`. On a dark slide, accent text is `--sw-accent-glow`, because cobalt on navy is only 3.4:1.
+- **Cobalt (`--sw-accent`) is for the main action, links, the focus ring and emphasis.** Text on it is `--sw-on-accent`. On a dark slide, accent text is `--sw-accent-glow`, because the light theme's cobalt on navy is only 3.4:1.
 - **Pale fills take their dark partner as text:** `--sw-accent-light` with `--sw-accent-dark`, and `--sw-good-soft`, `--sw-bad-soft` and `--sw-warn-soft` with the matching `-ink`.
 - **Green, red and orange mean good, bad and warning.** Don't use them as decoration. `--sw-dd`, a darker orange, marks deep dives only.
-- **Orange (`--sw-warn`) is too light for text** on paper or a card. Use it for bars, borders and icons, and `--sw-warn-ink` for words.
+- **Orange (`--sw-warn`) is too light for text** on light paper or a light card. Use it for bars, borders and icons, and `--sw-warn-ink` for words.
 - **Deleting uses `.btn-danger`** in the app, in place of `.btn-primary`.
 
 ## Contrast
 
-WCAG ratios for the default palette, cut to one decimal place. Text needs 4.5:1. Icons, borders, the focus ring and large text need 3:1.
+WCAG ratios for `tokens.css`, cut to one decimal place. Text needs 4.5:1. Icons, borders, the focus ring and large text need 3:1.
 
-| Colour | On `--sw-paper` | On `--sw-card` | Use as text |
+| Colour | Light, on `--sw-paper` | Light, on `--sw-card` | Dark, on `--sw-paper` | Dark, on `--sw-card` | Use as text |
+|---|---|---|---|---|---|
+| `--sw-ink` | 16.6 | 17.7 | 15.5 | 14.0 | Yes |
+| `--sw-muted` | 5.6 | 5.9 | 7.3 | 6.6 | Yes |
+| `--sw-accent` (also the focus ring) | 5.1 | 5.5 | 6.6 | 5.9 | Yes |
+| `--sw-good` | 4.7 | 5.0 | 10.5 | 9.5 | Yes |
+| `--sw-bad` | 4.5 | 4.8 | 6.6 | 5.9 | Yes |
+| `--sw-warn` | 3.3 | 3.5 | 8.1 | 7.3 | Not in light, use `--sw-warn-ink` |
+
+| Text | On | Light | Dark |
 |---|---|---|---|
-| `--sw-ink` | 16.6 | 17.7 | Yes |
-| `--sw-muted` | 5.6 | 5.9 | Yes |
-| `--sw-accent` (also the focus ring) | 5.1 | 5.5 | Yes |
-| `--sw-good` | 4.7 | 5.0 | Yes |
-| `--sw-bad` | 4.5 | 4.8 | Yes |
-| `--sw-warn` | 3.3 | 3.5 | No, use `--sw-warn-ink` |
-
-| Text | On | Ratio |
-|---|---|---|
-| `--sw-on-accent` | `--sw-accent` | 5.5 |
-| `--sw-accent-dark` | `--sw-accent-light` | 8.6 |
-| `--sw-ink` | `--sw-chip` | 15.6 |
-| `--sw-muted` | `--sw-chip` | 5.2 |
-| `--sw-good-ink` | `--sw-good-soft` | 6.4 |
-| `--sw-bad-ink` | `--sw-bad-soft` | 7.2 |
-| `--sw-warn-ink` | `--sw-warn-soft` | 6.3 |
-| `--sw-night-ink` | `--sw-night` | 18.9 |
-| `--sw-night-2` | `--sw-night` | 12.7 |
-| `--sw-night-muted` | `--sw-night` | 6.4 |
-| `--sw-accent-glow` | `--sw-night` | 9.8 |
+| `--sw-on-accent` | `--sw-accent` | 5.5 | 6.8 |
+| `--sw-accent-dark` | `--sw-accent-light` | 8.6 | 9.1 |
+| `--sw-ink` | `--sw-chip` | 15.6 | 12.5 |
+| `--sw-muted` | `--sw-chip` | 5.2 | 5.9 |
+| `--sw-good-ink` | `--sw-good-soft` | 6.4 | 10.2 |
+| `--sw-bad-ink` | `--sw-bad-soft` | 7.2 | 8.4 |
+| `--sw-warn-ink` | `--sw-warn-soft` | 6.3 | 8.6 |
+| `--sw-night-ink` | `--sw-night` | 18.9 | 20.1 |
+| `--sw-night-2` | `--sw-night` | 12.7 | 13.5 |
+| `--sw-night-muted` | `--sw-night` | 6.4 | 6.8 |
+| `--sw-accent-glow` | `--sw-night` | 9.8 | 10.4 |
 
 These tables are typed by hand, so update them when a value in `tokens.css` changes. The build checks every built-in palette against the pairs in `src/contracts/contrast-pairs.json`, which don't include `--sw-warn`, or `--sw-good` and `--sw-bad` as text on paper or a card.
 
@@ -48,7 +50,7 @@ These tables are typed by hand, so update them when a value in `tokens.css` chan
 | File | What it holds |
 |---|---|
 | [`design-system.json`](design-system.json) | The manifest: which token plays which role, the scales, and the paths to the logo and the screenshots |
-| [`src/SlideWorks.Client/src/theme/tokens.css`](../src/SlideWorks.Client/src/theme/tokens.css) | The slide tokens, with Cobalt as the default: colours, fonts, spacing, corners and shadow |
+| [`src/SlideWorks.Client/src/theme/tokens.css`](../src/SlideWorks.Client/src/theme/tokens.css) | The slide tokens, in light (Cobalt, the default) and dark (Midnight): colours, fonts, spacing, corners and shadow |
 | [`src/SlideWorks.Client/src/index.css`](../src/SlideWorks.Client/src/index.css) | The web app's own colours, buttons, fields and status pills |
 | [`src/SlideWorks.Mobile/src/theme/`](../src/SlideWorks.Mobile/src/theme/) | The phone app's dark theme. `tokens.generated.ts` is generated from `tokens.css` by `pnpm run tokens` |
 | [`src/contracts/palettes.json`](../src/contracts/palettes.json) | The built-in palettes |

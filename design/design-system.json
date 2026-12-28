@@ -2,7 +2,7 @@
   "name": "Cobalt",
   "tier": 0,
   "tokens": "src/SlideWorks.Client/src/theme/tokens.css",
-  "themes": { "default": "light" },
+  "themes": { "default": "system", "force": "data-theme" },
   "roles": {
     "background": "--sw-paper",
     "foreground": "--sw-ink",
