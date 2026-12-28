@@ -85,7 +85,7 @@ public class AudienceCountdownTests : PollTestFixture
     }
 
     [Test]
-    public async Task Publish_WhenCountdownIsReadyOnAnotherSlide_ShouldLeaveItOff()
+    public async Task Publish_WhenCountdownIsReadyElsewhereAndTheSlideOnScreenHasNoTimer_ShouldLeaveItOff()
     {
         var deck = await LiveDeckAsync();
         await using var guest = await JoinedAsync(deck);
@@ -93,6 +93,32 @@ public class AudienceCountdownTests : PollTestFixture
         var state = await PublishAsync(guest, deck, 2, Waiting(deck.Keys[0], CountdownState.Ready, LIMIT));
 
         state.TryGetProperty("countdown", out _).ShouldBeFalse(state.GetRawText());
+    }
+
+    // The phone's ring on this slide stands at the full time, as the big screen's does; with no countdown it would go away.
+    [Test]
+    public async Task Messages_WhenCountdownIsReadyElsewhereAndTheSlideOnScreenHasATimer_ShouldSendItWithoutItsLabel()
+    {
+        var deck = await LiveDeckAsync(second: """{"seconds":240,"label":"Lab 2","start":"manual","chime":false}""");
+        await using var guest = await JoinedAsync(deck);
+
+        var pushed = await PublishAsync(guest, deck, 2, Waiting(deck.Keys[0], CountdownState.Ready, LIMIT));
+        await using var late = await GuestClient.ConnectAsync(Factory);
+        var joined = await late.Connection.InvokeAsync<JsonElement>("JoinAudience", deck.Code);
+        var page = await JoinPageAsync(deck);
+
+        foreach (var message in new[] { pushed, joined, page })
+        {
+            var countdown = message.GetProperty("countdown");
+            countdown.EnumerateObject().Select(p => p.Name).ShouldBe(["here", "state", "limitMs", "warnMs", "leftMs"], ignoreOrder: true);
+            countdown.GetProperty("here").GetBoolean().ShouldBeFalse();
+            countdown.GetProperty("state").GetString().ShouldBe("ready");
+            countdown.GetProperty("limitMs").GetInt64().ShouldBe(LIMIT);
+            countdown.GetProperty("warnMs").GetInt64().ShouldBe(WARN);
+            countdown.GetProperty("leftMs").GetInt64().ShouldBe(LIMIT);
+            message.GetProperty("current").GetProperty("timer").GetProperty("label").GetString().ShouldBe("Lab 2");
+            message.GetRawText().ShouldNotContain("Lab 1");
+        }
     }
 
     [Test]
@@ -342,19 +368,23 @@ public class AudienceCountdownTests : PollTestFixture
         var cached = await JoinPageAsync(deck);
         await using var reconnect = await GuestClient.ConnectAsync(Factory);
         var rejoined = await reconnect.Connection.InvokeAsync<JsonElement>("JoinAudience", deck.Code);
+        var picked = await guest.Connection.InvokeAsync<JsonElement>("SetLanguage", deck.Code, "en");
         var running = await PublishAsync(guest, deck, 1, Running(deck.Keys[0], LEFT) with { SoundBlocked = true });
         var runningPage = await JoinPageAsync(deck);
         var runningJoin = await reconnect.Connection.InvokeAsync<JsonElement>("JoinAudience", deck.Code);
+        var runningPicked = await guest.Connection.InvokeAsync<JsonElement>("SetLanguage", deck.Code, "en");
 
-        foreach (var message in new[] { elsewhere, cached, rejoined })
+        // Slide 1 has its own timer, so the other slide's ready countdown goes, without its label.
+        foreach (var message in new[] { elsewhere, cached, rejoined, picked })
         {
-            message.TryGetProperty("countdown", out _).ShouldBeFalse(message.GetRawText());
+            message.GetProperty("countdown").GetProperty("here").GetBoolean().ShouldBeFalse(message.GetRawText());
+            message.GetProperty("countdown").TryGetProperty("label", out _).ShouldBeFalse(message.GetRawText());
             message.GetRawText().ShouldNotContain(SECRET);
         }
-        foreach (var message in new[] { elsewhere, cached, rejoined, running, runningPage, runningJoin })
+        foreach (var message in new[] { elsewhere, cached, rejoined, picked, running, runningPage, runningJoin, runningPicked })
         {
             var text = message.GetRawText();
-            foreach (var kept in new[] { deck.Keys[0], deck.Keys[1], "chime", "setMs", "soundBlocked", "onArrival", "\"start\"", "\"key\"" })
+            foreach (var kept in new[] { deck.Keys[0], deck.Keys[1], "chime", "setMs", "soundBlocked", "onArrival", "manual", "\"start\"", "\"key\"" })
             {
                 text.ShouldNotContain(kept, Case.Insensitive);
             }

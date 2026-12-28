@@ -6,6 +6,7 @@ import {
   guestSlideTimer,
   pausedWith,
   readyCountdown,
+  readyHere,
   runningWith,
   slideTimer,
   upCountdown,
@@ -185,6 +186,17 @@ describe('useSlideClock', () => {
     await pass(0);
 
     expect(seen.shown?.phase).toBe(phase);
+  });
+
+  test('UseSlideClock_WhenAGuestsCountdownIsReadyElsewhere_ShouldStandAtTheSlidesFullTime', async () => {
+    // As sent while the slide on screen has its own timer (C8): the other one's length and no label.
+    const elsewhere = { ...readyHere(), here: false, limitMs: 240_000, leftMs: 240_000 };
+    delete elsewhere.label;
+
+    await show(arriving(elsewhere), { timer: guestSlideTimer() });
+    await pass(0);
+
+    expect(seen.shown).toEqual(FULL);
   });
 
   test('UseSlideClock_WhenTheStateIsNotAboutThisSlideYet_ShouldStandStill', async () => {

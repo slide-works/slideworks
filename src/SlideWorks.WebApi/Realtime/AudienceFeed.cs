@@ -302,7 +302,7 @@ public sealed class AudienceFeed : IDisposable
             live.Room,
             // D24: FallbackLines already leaves out emphasis entries; taken as it is.
             language != settings.Primary || settings.Enabled ? new AudienceLanguage(language, fallbackLines) : null,
-            AudienceCountdowns.Of(live.Presentation?.Countdown, currentSlideId));
+            AudienceCountdowns.Of(live.Presentation?.Countdown, currentSlideId, current?.Timer is not null));
         return state with { Group = AudienceSlideGroups.Name(deckId, language) };
     }
 
