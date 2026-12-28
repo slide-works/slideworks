@@ -54,6 +54,39 @@ public class PollAnswerTests : PollTestFixture
         applied[0].NewPicks.ShouldBe([1]);
     }
 
+    // SW-878: the text goes through the route to the row, comes back in the reply, and is the guest's own on the next read.
+    [TestCase(PollAnswersForm.Text)]
+    [TestCase(PollAnswersForm.Cloud)]
+    public async Task Answer_WhenThePollTakesText_ShouldStoreAndReplaceIt(PollAnswersForm form)
+    {
+        var (poll, round) = await OpenRoundAsync(PollSettings.Default with { Answers = form });
+        await using var guest = await JoinAsync(poll);
+
+        var first = await BoundedAsync(guest.AnswerAsync(poll.Code, new AnswerRequest(round.Id.ToString(), [], 0, " Ship smaller ")));
+        var firstBody = await BodyAsync(first);
+        var second = await BoundedAsync(guest.AnswerAsync(poll.Code, new AnswerRequest(round.Id.ToString(), [], 1, "Review sooner")));
+        var view = await BodyAsync(await guest.GetPollAsync(poll.Code));
+
+        first.StatusCode.ShouldBe(HttpStatusCode.OK, firstBody.GetRawText());
+        firstBody.GetProperty("text").GetString().ShouldBe("Ship smaller");
+        firstBody.GetProperty("revision").GetInt32().ShouldBe(1);
+        second.StatusCode.ShouldBe(HttpStatusCode.OK);
+        view.GetProperty("mine").GetProperty("text").GetString().ShouldBe("Review sooner");
+        view.GetProperty("mine").GetProperty("revision").GetInt32().ShouldBe(2);
+    }
+
+    [Test]
+    public async Task Answer_WhenThePollTakesTextAndNoneIsSent_ShouldReturn400()
+    {
+        var (poll, round) = await OpenRoundAsync(PollSettings.Default with { Answers = PollAnswersForm.Text });
+        await using var guest = await JoinAsync(poll);
+
+        var response = await BoundedAsync(guest.AnswerAsync(poll.Code, new AnswerRequest(round.Id.ToString(), [], 0)));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await BodyAsync(response)).GetProperty("error").GetString().ShouldBe("text: required");
+    }
+
     [Test]
     public async Task Answer_WhenReplaced_ShouldKeepOneRowAndRaiseRevision()
     {

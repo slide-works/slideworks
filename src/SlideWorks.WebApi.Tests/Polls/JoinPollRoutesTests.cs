@@ -193,6 +193,7 @@ public class JoinPollRoutesTests : ApiTestFixture
     [TestCase("""{"round":7,"picks":[1],"revision":0}""", AnswerBody.BODY_INVALID)]
     [TestCase("""{"round":"r","picks":[1],"revision":1.5}""", AnswerBody.BODY_INVALID)]
     [TestCase("""[1]""", AnswerBody.BODY_INVALID)]
+    [TestCase("""{"round":"r","picks":[],"revision":0,"text":5}""", AnswerBody.BODY_INVALID)]
     [TestCase("""{"round":null,"picks":[1],"revision":0}""", AnswerBody.ROUND_REQUIRED)]
     [TestCase("""{"round":"r","picks":[1],"revision":null}""", AnswerBody.REVISION_REQUIRED)]
     [TestCase("""{"round":"r","picks":[0,1,2,3,4,5,6,7,8],"revision":0}""", AnswerBody.TOO_MANY_PICKS)]
@@ -223,6 +224,37 @@ public class JoinPollRoutesTests : ApiTestFixture
         submitted.Request.Round.ShouldBe("r");
         submitted.Request.Picks.ShouldBe([2]);
         submitted.Request.Revision.ShouldBe(3);
+    }
+
+    [TestCase("""{"round":"r","picks":[],"revision":0,"text":"hello"}""", "hello")]
+    [TestCase("""{"round":"r","picks":[],"revision":0,"text":null}""", null)]
+    [TestCase("""{"round":"r","picks":[],"revision":0}""", null)]
+    public async Task Answer_WhenBodyMayHaveText_ShouldPassItOn(string json, string? text)
+    {
+        await using var guest = await GuestClient.ConnectAsync(Factory);
+
+        var response = await guest.AnswerAsync(_code, JsonSerializer.Deserialize<JsonElement>(json));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var submitted = Answers.SubmittedFor(_code).ShouldHaveSingleItem();
+        submitted.Request.Text.ShouldBe(text);
+        submitted.Request.Picks.ShouldNotBeNull().ShouldBeEmpty();
+    }
+
+    // Half of a surrogate pair, escaped, is valid JSON but no text.
+    [TestCase("""{"round":"r","picks":[],"revision":0,"text":"\ud83d"}""")]
+    [TestCase("""{"round":"\ud83d","picks":[1],"revision":0}""")]
+    public async Task Answer_WhenAStringIsHalfASurrogatePair_ShouldReturn400BodyInvalid(string json)
+    {
+        using var client = RawClient();
+        using var request = AnswerRequestTo(TestAppFactory.PUBLIC_URL, TestAppFactory.PUBLIC_URL);
+        request.Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json");
+
+        var response = await client.SendAsync(request);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await BodyAsync(response)).GetProperty("error").GetString().ShouldBe(AnswerBody.BODY_INVALID);
+        Answers.SubmittedFor(_code).ShouldBeEmpty();
     }
 
     // Text that isn't JSON gets V5's { error } like every other body failure, and nothing is submitted.

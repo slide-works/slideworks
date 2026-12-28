@@ -9,8 +9,9 @@ namespace SlideWorks.WebApi.Features.Polls;
 // first answer. At most MAX_BYTES are read, as ImageStore counts an upload: a longer body is 413 and the rest is never read.
 // Only the body's shape is checked here; the picks' rules (pick one, at most, unknown option, duplicate, none) and the
 // values' (SW-10 C2) are IPollAnswers', which knows the slide. A body has picks or values, never both; with neither it is
-// refused as a poll's, since only the round can say it is a question. Unknown members are ignored. A list longer than any
-// slide takes is refused before it is read, so it is never copied.
+// refused as a poll's, since only the round can say it is a question. Text is the free answer of a text or word-cloud poll:
+// a string when it is there, whose own rules (OpenAnswers) are IPollAnswers' too. Unknown members are ignored. A list
+// longer than any slide takes is refused before it is read, so it is never copied.
 public static class AnswerBody
 {
     public const string ROUND_REQUIRED = "round: required";
@@ -77,20 +78,37 @@ public static class AnswerBody
         }
         var list = picks ?? values ?? throw new BadRequestException(PICKS_REQUIRED);
         var revision = Member(body, "revision", REVISION_REQUIRED);
+        var text = Optional(body, "text");
         var (most, tooMany) = picks is null ? (MAX_VALUES, TOO_MANY_VALUES) : (MAX_PICKS, TOO_MANY_PICKS);
         if (list.ValueKind == JsonValueKind.Array && list.GetArrayLength() > most)
         {
             throw new BadRequestException(tooMany);
         }
-        if (round.ValueKind != JsonValueKind.String
-            || list.ValueKind != JsonValueKind.Array
+        if (list.ValueKind != JsonValueKind.Array
             || list.EnumerateArray().Any(number => !IsWhole(number))
             || !IsWhole(revision))
         {
             throw new BadRequestException(BODY_INVALID);
         }
         IReadOnlyList<int> numbers = [.. list.EnumerateArray().Select(number => number.GetInt32())];
-        return new AnswerRequest(round.GetString()!, picks is null ? null : numbers, revision.GetInt32(), Values: picks is null ? numbers : null);
+        return new AnswerRequest(Text(round), picks is null ? null : numbers, revision.GetInt32(), text is { } given ? Text(given) : null, picks is null ? numbers : null);
+    }
+
+    // The string, or the body's refusal when it isn't one. A lone surrogate escape is valid JSON but no text, and GetString throws.
+    private static string Text(JsonElement value)
+    {
+        if (value.ValueKind != JsonValueKind.String)
+        {
+            throw new BadRequestException(BODY_INVALID);
+        }
+        try
+        {
+            return value.GetString()!;
+        }
+        catch (InvalidOperationException)
+        {
+            throw new BadRequestException(BODY_INVALID);
+        }
     }
 
     // The member, or null when it is missing or null.
