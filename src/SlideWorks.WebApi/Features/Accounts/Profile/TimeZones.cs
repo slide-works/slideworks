@@ -17,13 +17,17 @@ public sealed class TimeZones(AppDbContext db) : ITimeZones
 
     public async Task SetAsync(Guid userId, string? id)
     {
-        if (id is not null && !List().Any(option => option.Id == id))
-        {
-            throw new BadRequestException("That time zone is not one of the choices.");
-        }
+        var listed = id is null ? null : ListedAs(id) ?? throw new BadRequestException("That time zone is not one of the choices.");
         var user = await db.Users.SingleOrDefaultAsync(u => u.Id == userId) ?? throw new NotFoundException("The signed-in person no longer exists.");
-        user.TimeZone = id;
+        user.TimeZone = listed;
         await db.SaveChangesAsync();
+    }
+
+    // The zone's name in List(): itself, or the listed name the time zone database links it to. Null when there is none.
+    private string? ListedAs(string id)
+    {
+        var listed = List().Select(option => option.Id).ToHashSet(StringComparer.Ordinal);
+        return listed.Contains(id) ? id : TimeZoneLinks.NamesOf(id).FirstOrDefault(listed.Contains);
     }
 
     private static string IanaId(TimeZoneInfo zone)

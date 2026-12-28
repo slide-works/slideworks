@@ -165,6 +165,24 @@ public class TimeZoneTests : ApiTestFixture
         (await client.GetFromJsonAsync<JsonElement>("/api/me")).GetProperty("timeZone").GetString().ShouldBe("Europe/London");
     }
 
+    // Chrome still names some zones as the time zone database did years ago. The profile page's list has only today's name,
+    // so that is what is saved.
+    [TestCase("Asia/Calcutta", "Asia/Kolkata")]
+    [TestCase("Asia/Saigon", "Asia/Ho_Chi_Minh")]
+    [TestCase("Europe/Kiev", "Europe/Kyiv")]
+    [TestCase("Etc/UTC", "UTC")]
+    public async Task PutTimeZone_WhenTheBrowserSendsAnOlderName_ShouldSaveTheListedName(string sent, string saved)
+    {
+        using var client = ClientFor(TestUser.NewApproved());
+
+        var response = await client.PutAsJsonAsync(ROUTE, new { timeZone = sent, fromBrowser = true });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        var account = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("account");
+        account.GetProperty("timeZone").GetString().ShouldBe(saved);
+        account.GetProperty("timeZones").EnumerateArray().Select(zone => zone.GetProperty("id").GetString()).ShouldContain(saved);
+    }
+
     private void AdvanceToTwentyHundredUtc()
     {
         var now = Clock.GetUtcNow();
