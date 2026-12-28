@@ -8,6 +8,7 @@ using SlideWorks.WebApi.Features.Look.Views;
 using SlideWorks.WebApi.Features.OpenResponses;
 using SlideWorks.WebApi.Features.Polls;
 using SlideWorks.WebApi.Features.Qa;
+using SlideWorks.WebApi.Features.QuickPolls;
 using SlideWorks.WebApi.Features.Quiz;
 using SlideWorks.WebApi.Features.Sharing;
 using SlideWorks.WebApi.Features.Translations;
@@ -37,6 +38,8 @@ public class LiveCommands(
     IPolls polls,
     IQuizRounds quizRounds,
     QuizArrivals quizArrivals,
+    QuickPollArrivals quickArrivals,
+    IQuickPollSaves quickSaves,
     IQaRounds qaRounds,
     IReactions reactions,
     OpenResponseControls openResponses,
@@ -91,6 +94,7 @@ public class LiveCommands(
         // Before the session ends: an open poll round is closed with its final result, and a draft round is discarded (V4).
         await polls.EndSessionAsync(deckId, session.Id);
         await quizRounds.EndSessionAsync(deckId, session.Id);
+        await quickArrivals.EndSessionAsync(deckId, session.Id);
         // Then the session's Q&A round is closed, and the reactions still in memory are written (SW-9 Q6, Q7).
         await qaRounds.CloseAsync(deckId, session.Id);
         await reactions.EndSessionAsync(session.Id);
@@ -101,6 +105,9 @@ public class LiveCommands(
         // deck's lock when the first call ran saw a live session, and this takes the lock after it. Whatever takes it later
         // sees the session ended.
         await quizRounds.EndSessionAsync(deckId, session.Id);
+        await quickArrivals.EndSessionAsync(deckId, session.Id);
+        // The talk has ended, so the quick polls saved during it become slides (SW-619 C9).
+        await quickSaves.ApplyWaitingAsync(deckId, session.Id);
         await roster.ClosedAsync(deckId, session.Id.ToString());
         readingIn.Changed(deckId);
         await relay.EndedAsync(deckId);

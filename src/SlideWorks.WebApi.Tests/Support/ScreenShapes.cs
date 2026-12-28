@@ -575,12 +575,34 @@ public static class ScreenShapes
     // quiz-actions.json (C7, C8): the bodies of the quiz's routes. Nothing in them is null.
     public static readonly JsonShapeOptions QuizActions = new();
 
+    // quick-polls.json (SW-619 C2, C3, C4, C9, C10): every quick poll sample, keyed by state and preset.
+    private static JsonShapeOptions QuickPollsFile()
+    {
+        string[] presets = ["yesNo", "yesNoNotSure", "agree", "rating", "abcd", "number"];
+        string[] states = ["open", "hidden", "closed"];
+        var views = states.SelectMany(state => presets.Select(preset => $"{state}.{preset}.poll."))
+            .Concat(["small.poll.", "newRound.poll.", "dismissed.poll.", "saved.waiting.poll.", "saved.slide.poll."]);
+        var activities = states.SelectMany(state => presets.Select(preset => $"activity.{state}.{preset}."));
+        string[] viewNulls = ["round", "settings.max", "settings.correct", "ask.minLabel", "ask.maxLabel"];
+        string[] activityNulls = ["max", "correct", "ask.minLabel", "ask.maxLabel"];
+        return new()
+        {
+            NullablePaths =
+            [
+                .. views.SelectMany(view => viewNulls.Select(path => view + path)),
+                .. activities.SelectMany(activity => activityNulls.Select(path => activity + path)),
+                "items.none.savedSlide", "items.waiting.savedSlide", "items.slide.savedSlide", "list.polls[].savedSlide", "emptyList.playedOn",
+            ],
+        };
+    }
+
     // The nullable and opaque paths for each screen file when JsonShapeTests checks a sample against itself. A file with
     // no entry is checked with slides[].slots opaque, which is every play-shaped screen. The six deck samples show a
     // built-in deck as the server sends it, so their looks hold a built-in's nulls.
     public static JsonShapeOptions SelfCheckOf(string file) => file switch
     {
         "quiz-actions.json" => QuizActions,
+        "quick-polls.json" => QuickPollsFile(),
         "deck-play.json" or "presenter.json" => BuiltInLookFile("", "parts[].caption", "parts[].mark"),
         "deck-page.json" => BuiltInLookFile("", "parts[].caption", "parts[].mark", "findings[].language", "activity[].tool", "activity[].avatar"),
         "decks-library.json" => DecksLibrary,
