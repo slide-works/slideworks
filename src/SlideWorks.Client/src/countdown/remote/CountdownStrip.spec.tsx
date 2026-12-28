@@ -30,6 +30,7 @@ import { deckId as liveDeckId, settled, stubRemote } from '../../test-support/re
 import { stubApi } from '../../test-support/stubApi';
 import { stubDeckHub } from '../../test-support/stubDeckHub';
 import { stubPollControlApi } from '../../test-support/stubPollControlApi';
+import { OPEN_PRESENTER_IDS } from '../../openResponses/presenter/testIds';
 import { COUNTDOWN_STRIP_TEST_IDS as IDS } from './testIds';
 
 const MIN = 60_000;
@@ -103,6 +104,12 @@ const pressAtOnce = (page: Page, ids: string[]) =>
     for (const id of wanted) document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!.click();
   }, ids);
 const labels = (page: Page) => page.getByTestId(IDS.strip).locator('button[data-button]');
+// Stops the page's clock, so the guard's time passes only when the test says so. The clock is installed at 0, and this
+// is past anything the mount takes, short of the 30 s without a word after which SignalR drops the stub.
+const holdClock = (page: Page) => page.clock.pauseAt(20_000);
+// A press that was taken would be in flight and marked busy, so once nothing is, what was sent has arrived.
+const answered = (page: Page) =>
+  expect(page.getByTestId(IDS.strip).locator('[aria-busy]')).toHaveCount(0);
 
 test('CountdownStrip_WhenACountdownRuns_ShouldFoldToOneLineAndOpenToItsButtons', async ({
   mount,
@@ -172,67 +179,97 @@ test('CountdownStrip_WhenButtonsArePressed_ShouldSendTheirCommandsAndKeys', asyn
   await page.getByTestId(IDS.start).click();
   await page.getByTestId(IDS.subtract).click();
   await page.getByTestId(IDS.add).click();
-  // Reset and End wait out the guard of the press before them.
-  for (const [id, count] of [
-    [IDS.reset, 4],
-    [IDS.replace, 5],
-  ] as const)
-    await expect(async () => {
-      await page.getByTestId(id).click();
-      expect(hub.countdowns.length).toBe(count);
-    }).toPass();
-  expect(hub.countdowns).toEqual([
-    sent('start'),
-    sent('subtract'),
-    sent('add'),
-    sent('reset'),
-    sent('replace', OTHER_KEY),
-  ]);
+  await page.getByTestId(IDS.reset).click();
+  await page.getByTestId(IDS.replace).click();
+  await expect
+    .poll(() => hub.countdowns)
+    .toEqual([
+      sent('start'),
+      sent('subtract'),
+      sent('add'),
+      sent('reset'),
+      sent('replace', OTHER_KEY),
+    ]);
 });
 
-test('CountdownStrip_WhenTappedTwice_ShouldIgnoreResetAndCountEveryMinute', async ({
-  mount,
-  page,
-}) => {
+test('CountdownStrip_WhenTheButtonsStayTheSame_ShouldTakeEveryPress', async ({ mount, page }) => {
   const { hub } = await openRemote(mount, page, { state: { countdown: pausedWith(LEFT) } });
   await unfold(page);
-  await pressAtOnce(page, [IDS.add, IDS.reset, IDS.add, IDS.subtract]);
-  await expect.poll(() => hub.countdowns).toEqual([sent('add'), sent('add'), sent('subtract')]);
+  await pressAtOnce(page, [IDS.add, IDS.add, IDS.add, IDS.subtract, IDS.start]);
+  await expect
+    .poll(() => hub.countdowns)
+    .toEqual([sent('add'), sent('add'), sent('add'), sent('subtract'), sent('start')]);
+});
+
+test('CountdownStrip_WhenStartIsTappedTwice_ShouldNotPauseAtOnce', async ({ mount, page }) => {
+  await page.clock.install({ time: 0 });
+  const { hub } = await openRemote(mount, page, {});
+  await unfold(page);
+  await holdClock(page);
+  hub.setCountdownReply(runningWith(LEFT));
+  await page.getByTestId(IDS.start).click();
+  await expect(page.getByTestId(IDS.pause)).toBeVisible();
+  await answered(page);
+
+  // The second tap of the two lands on Pause, and one on the line would fold the strip.
+  await page.getByTestId(IDS.pause).click();
+  await fold(page).click();
+  await answered(page);
+  expect(hub.countdowns).toEqual([sent('start')]);
+  await expect(fold(page)).toHaveAttribute('aria-expanded', 'true');
+
+  await page.clock.runFor(500);
+  await page.getByTestId(IDS.pause).click();
+  await expect.poll(() => hub.countdowns).toEqual([sent('start'), sent('pause')]);
+});
+
+test('CountdownStrip_WhenMoreTimeIsTappedTwiceAtZero_ShouldNotPause', async ({ mount, page }) => {
+  await page.clock.install({ time: 0 });
+  const { hub } = await openRemote(mount, page, { state: { countdown: runningWith(0) } });
+  await unfold(page);
+  await holdClock(page);
+  hub.setCountdownReply(runningWith(MIN));
+  await page.getByTestId(IDS.add).click();
+  await expect(page.getByTestId(IDS.pause)).toBeVisible();
+
+  // Pause is where + 1 min was.
+  await page.getByTestId(IDS.pause).click();
+  await answered(page);
+  expect(hub.countdowns).toEqual([sent('add')]);
+
+  await page.clock.runFor(500);
+  await pressAtOnce(page, [IDS.add, IDS.add]);
+  await expect.poll(() => hub.countdowns).toEqual([sent('add'), sent('add'), sent('add')]);
 });
 
 test('CountdownStrip_WhenTheButtonsChangeUnderTheThumb_ShouldIgnoreClearForAMoment', async ({
   mount,
   page,
 }) => {
+  await page.clock.install({ time: 0 });
   const { hub, push } = await openRemote(mount, page, {
     state: { countdown: pausedWith(LEFT) },
   });
   await unfold(page);
-  // Clear is pressed the moment it appears, as a thumb already on its way down would.
-  const appeared = page.evaluate(
-    (id) =>
-      new Promise<void>((done) => {
-        const watch = new MutationObserver(() => {
-          const clear = document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
-          if (!clear) return;
-          watch.disconnect();
-          // After the effects of the change have run, well inside the guard's time.
-          setTimeout(() => {
-            clear.click();
-            done();
-          }, 50);
-        });
-        watch.observe(document.body, { childList: true, subtree: true });
-      }),
-    IDS.clear,
-  );
+  await holdClock(page);
   push({ countdown: runningWith(0) });
-  await appeared;
-  await expect(async () => {
-    await page.getByTestId(IDS.clear).click();
-    expect(hub.countdowns.length).toBe(1);
-  }).toPass();
-  expect(hub.countdowns).toEqual([sent('clear')]);
+  // The time ran out under the thumb: Clear is where another button was.
+  await page.getByTestId(IDS.clear).click();
+  await answered(page);
+  expect(hub.countdowns).toEqual([]);
+
+  await page.clock.runFor(500);
+  await page.getByTestId(IDS.clear).click();
+  await expect.poll(() => hub.countdowns).toEqual([sent('clear')]);
+});
+
+test('CountdownStrip_WhenAMinuteOrLessIsLeft_ShouldTurnMinusOneOff', async ({ mount, page }) => {
+  const { hub } = await openRemote(mount, page, { state: { countdown: pausedWith(MIN) } });
+  await unfold(page);
+  await expect(page.getByTestId(IDS.subtract)).toHaveAttribute('aria-disabled', 'true');
+  await expect(page.getByTestId(IDS.add)).not.toHaveAttribute('aria-disabled', 'true');
+  await pressAtOnce(page, [IDS.subtract, IDS.add]);
+  await expect.poll(() => hub.countdowns).toEqual([sent('add')]);
 });
 
 test('CountdownStrip_WhenAnotherPhoneHasControl_ShouldBeOff', async ({ mount, page }) => {
@@ -301,6 +338,45 @@ test('CountdownStrip_WhenAPressFails_ShouldSaySoAndOpenUntilOneWorks', async ({ 
   await expect(page.getByTestId('speaker-error')).toHaveCount(0);
 });
 
+test('CountdownStrip_WhenAWaitingPressGoesOut_ShouldKeepTheMessageOfALaterFailure', async ({
+  mount,
+  page,
+}) => {
+  const { hub } = await openRemote(mount, page, {
+    state: { countdown: pausedWith(LEFT) },
+    holdCountdowns: true,
+  });
+  await unfold(page);
+  await pressAtOnce(page, [IDS.add, IDS.add]);
+  await expect.poll(() => hub.countdowns.length).toBe(1);
+  hub.fail('UpdatePresentation', 'Not presenting');
+  await page.getByTestId('speaker-next').click();
+  await expect(page.getByTestId('speaker-error')).toHaveText(SEND_FAILED);
+  hub.releaseCountdowns();
+  await expect.poll(() => hub.countdowns.length).toBe(2);
+  await expect(page.getByTestId('speaker-error')).toHaveText(SEND_FAILED);
+});
+
+test('CountdownStrip_WhenItsSlideComesBackAfterAFailedStart_ShouldStayFolded', async ({
+  mount,
+  page,
+}) => {
+  const { hub, push } = await openRemote(mount, page, {});
+  await unfold(page);
+  hub.fail('SetCountdown', 'Not presenting');
+  await page.getByTestId(IDS.start).click();
+  await expect(page.getByTestId('speaker-error')).toHaveText(SEND_FAILED);
+  await fold(page).click();
+  await expect(fold(page)).toHaveAttribute('aria-expanded', 'false');
+  await page.getByTestId('speaker-next').click();
+  await expect(page.getByTestId('speaker-error')).toHaveCount(0);
+
+  push({ slide: 7 });
+  await expect(page.getByTestId(IDS.strip)).toHaveCount(0);
+  push({ slide: 8 });
+  await expect(fold(page)).toHaveAttribute('aria-expanded', 'false');
+});
+
 test('CountdownStrip_WhenTheTalkMovedOnAsStartWasPressed_ShouldDrawWhatComesBack', async ({
   mount,
   page,
@@ -331,8 +407,10 @@ test('CountdownStrip_WhenAPressedButtonChangesOrGoes_ShouldKeepFocusNearby', asy
   }).toPass();
 
   hub.setCountdownReply(runningWith(0));
-  await page.getByTestId(IDS.start).press('Enter');
-  await expect(page.getByTestId(IDS.add)).toBeVisible();
+  await expect(async () => {
+    await page.getByTestId(IDS.start).press('Enter', { timeout: 400 });
+    await expect(page.getByTestId(IDS.clear)).toBeVisible({ timeout: 400 });
+  }).toPass();
 });
 
 test('CountdownStrip_WhenClearTakesTheStrip_ShouldGiveFocusToNext', async ({ mount, page }) => {
@@ -360,6 +438,49 @@ test('CountdownStrip_WhenReadAloud_ShouldNotChangeEverySecondUnlessFocused', asy
   await expect(fold(page)).toHaveAccessibleName(heard);
   await fold(page).focus();
   await expect(fold(page)).not.toHaveAccessibleName(heard);
+});
+
+test('CountdownStrip_WhenTheTimeStandsStill_ShouldSayTheTimeItShows', async ({ mount, page }) => {
+  const view = timerView();
+  const { hub, push } = await openRemote(mount, page, { view });
+  await expect(fold(page)).toHaveAccessibleName('Countdown, ready, 25 minutes');
+
+  view.slides[7].timer = { ...slideTimer(), limitMs: 10 * MIN };
+  hub.push({ type: 'deckChanged', deckId: view.id });
+  await expect(fold(page)).toHaveText('Countdown · ready, 10:00');
+  await expect(fold(page)).toHaveAccessibleName('Countdown, ready, 10 minutes');
+
+  push({ countdown: pausedWith(LEFT) });
+  await expect(fold(page)).toHaveAccessibleName('Countdown, paused at 18 minutes 42 seconds');
+  // Resumed and paused again while the phone was away, in the same minute.
+  push({ countdown: pausedWith(18 * MIN + 10_000) });
+  await expect(fold(page)).toHaveAccessibleName('Countdown, paused at 18 minutes 10 seconds');
+});
+
+test('CountdownStrip_WhenThePhoneWakes_ShouldShowWhatItKnewUntilTheNewState', async ({
+  mount,
+  page,
+}) => {
+  await page.clock.install({ time: 0 });
+  const { hub, push } = await openRemote(mount, page, {
+    state: { countdown: runningWith(LEFT) },
+    holdJoin: true,
+  });
+  await unfold(page);
+  await holdClock(page);
+  const known = await page.getByTestId(IDS.time).textContent();
+  expect(known).toMatch(/^18:\d\d$/);
+
+  await page.evaluate(() => void document.dispatchEvent(new Event('visibilitychange')));
+  await expect.poll(() => hub.presentationJoins.length).toBe(2);
+  await expect(page.getByTestId(IDS.time)).toHaveText(known!);
+
+  // Ten minutes on, by the server.
+  push({ countdown: runningWith(8 * MIN) });
+  await expect(page.getByTestId(IDS.time)).toHaveText('8:00');
+  // The join's answer was made before that, so it changes nothing.
+  hub.releasePresentationJoins();
+  await expect(page.getByTestId(IDS.time)).toHaveText('8:00');
 });
 
 test('CountdownStrip_WhenTheRemoteDrawsTheNowSlide_ShouldFollowTheCountdown', async ({
@@ -418,6 +539,24 @@ test.describe('320x568', () => {
       expect(await button.evaluate((b) => b.scrollWidth - b.clientWidth)).toBeLessThanOrEqual(0);
     }
   });
+});
+
+test('CountdownStrip_WhenADeckWithoutATimerHasThreeStrips_ShouldLeaveTheSlideItsWidth', async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  await stubRemote(page, true);
+  // A poll's slide whose open-response read fails draws that strip's message, between the poll's and the questions'.
+  await page.route(`**/api/decks/${liveDeckId}/slides/9/response`, (route) =>
+    route.fulfill({ status: 500, json: {} }),
+  );
+  await mount(<AppRoutes />, { hooksConfig: { route: `/remote/${liveDeckId}` } });
+  await settled(page, true);
+  await expect(page.getByTestId(OPEN_PRESENTER_IDS.error)).toBeVisible();
+  await expect(page.locator('fieldset > section')).toHaveCount(3);
+  await expect(page.getByTestId(IDS.strip)).toHaveCount(0);
+  expect((await page.getByTestId('speaker-now').boundingBox())!.width).toBe(358);
 });
 
 test.describe('held sideways', () => {

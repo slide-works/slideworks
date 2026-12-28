@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { OFF_LOOK, StripFoldButton, useStripFold } from '../../remote/speaker/StripFold';
 import { useCountdownPhase } from '../phase';
 import { buttonOf, useCountdownCommands } from '../presenter/useCountdownCommands';
@@ -10,6 +10,8 @@ import { COUNTDOWN_STRIP_TEST_IDS as IDS } from './testIds';
 type Props = Pick<PresenterInput, 'countdown' | 'slides' | 'slide'> & {
   // False while the connection is down or another phone has control: nothing is sent and the time goes on.
   connected: boolean;
+  // The speaker pressed a button: what the page said about an earlier press is over.
+  onPress(): void;
   setCountdown(command: CountdownCommand, key: string): Promise<void>;
 };
 
@@ -19,15 +21,21 @@ const BUTTON =
 const PLAIN = `${BUTTON} border-white/10 bg-white/10 text-slate-100`;
 const PRIMARY = `${BUTTON} border-transparent bg-[#3b5bdb] text-white`;
 
-// PollStrip's guard: a button that takes something away ignores a tap right after another tap, or right after the
-// buttons changed under the thumb. + 1 min and − 1 min count every tap.
+// PollStrip's guard against a double tap: when the buttons change, one may have appeared where another was a moment
+// ago, so none takes a press for this long. While they stay the same nothing is held back.
 const TAP_GUARD_MS = 500;
-const GUARDED: ReadonlySet<CountdownCommand> = new Set(['reset', 'clear', 'replace']);
 
 // The countdown strip on the presenter's phone remote (SW-614 C6). It folds to one line with the state and the time;
 // open, it has the presenter panel's buttons. Nothing, and no space, where the panel would not be drawn. It is always
 // mounted, so presses keep their order while the strip comes and goes.
-export function CountdownStrip({ countdown, slides, slide, connected, setCountdown }: Props) {
+export function CountdownStrip({
+  countdown,
+  slides,
+  slide,
+  connected,
+  onPress,
+  setCountdown,
+}: Props) {
   const time = useCountdownPhase(countdown);
   const view = presenterView({
     countdown,
@@ -36,8 +44,22 @@ export function CountdownStrip({ countdown, slides, slide, connected, setCountdo
     slides,
     slide,
   });
-  const { busy, errorFor, send } = useCountdownCommands(setCountdown, connected);
-  const { open, toggle, rootClass } = useStripFold({ forceOpen: errorFor(view) !== '' });
+  // A failure opens the strip once, when it arrives: not again each time its slide comes back.
+  const [failures, setFailures] = useState(0);
+  const [seenFailures, setSeenFailures] = useState(0);
+  if (failures !== seenFailures) setSeenFailures(failures);
+  const counted = useCallback(
+    (command: CountdownCommand, key: string) =>
+      setCountdown(command, key).catch((error: unknown) => {
+        setFailures((n) => n + 1);
+        throw error;
+      }),
+    [setCountdown],
+  );
+  const { busy, errorFor, send } = useCountdownCommands(counted, connected);
+  const { open, toggle, rootClass } = useStripFold({
+    forceOpen: failures !== seenFailures && errorFor(view) !== '',
+  });
 
   const root = useRef<HTMLElement>(null);
   // Which button had focus last, while focus is in the strip: a button that goes takes focus with it.
@@ -50,28 +72,24 @@ export function CountdownStrip({ countdown, slides, slide, connected, setCountdo
     next?.focus({ preventScroll: true });
   });
 
-  // Taps on a guarded button are ignored while this is true; a timer ends it, so no clock is read.
+  // Presses are ignored while this is true; a timer ends it, so no clock is read.
   const guarded = useRef(false);
   const guardTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const guard = () => {
-    guarded.current = true;
-    if (guardTimer.current !== null) clearTimeout(guardTimer.current);
-    guardTimer.current = setTimeout(() => {
-      guarded.current = false;
-    }, TAP_GUARD_MS);
-  };
   const buttons = view
     ? [...view.buttons, ...(view.waiting ? [view.waiting.button] : [])]
         .map((b) => `${b.command}:${b.key}`)
         .join()
     : '';
   const lastButtons = useRef(buttons);
-  useEffect(() => {
-    if (lastButtons.current !== buttons) {
-      lastButtons.current = buttons;
-      guard();
-    }
-    // guard only touches refs
+  // A layout effect, so no tap can land between the new buttons and the guard.
+  useLayoutEffect(() => {
+    if (lastButtons.current === buttons) return;
+    lastButtons.current = buttons;
+    guarded.current = true;
+    if (guardTimer.current !== null) clearTimeout(guardTimer.current);
+    guardTimer.current = setTimeout(() => {
+      guarded.current = false;
+    }, TAP_GUARD_MS);
   }, [buttons]);
   useEffect(
     () => () => {
@@ -91,15 +109,19 @@ export function CountdownStrip({ countdown, slides, slide, connected, setCountdo
     : null;
 
   // Read aloud, the fold button says the time as it was at the last change or whole minute, not a new one every second
-  // while the speaker is somewhere else. Focused, it keeps up.
+  // while the speaker is somewhere else. Focused, it keeps up. A time that stands still is said as it is.
   const [foldFocused, setFoldFocused] = useState(false);
-  const moment = `${countdown?.state}:${countdown?.limitMs}:${time?.phase}:${key}:${Math.ceil((time?.seconds ?? 0) / 60)}`;
+  const moment =
+    time?.phase === 'running' || time?.phase === 'last'
+      ? `${countdown?.limitMs}:${time.phase}:${key}:${Math.ceil(time.seconds / 60)}`
+      : (line?.spoken ?? '');
   const [heard, setHeard] = useState({ moment, spoken: line?.spoken ?? '' });
   if (line && heard.moment !== moment) setHeard({ moment, spoken: line.spoken });
 
   if (!view || !line) return null;
 
   const toggleFold = () => {
+    if (guarded.current) return;
     // Folding takes the controls away: focus inside the strip goes to the line, not to the page.
     if (open && root.current?.contains(document.activeElement))
       root.current.querySelector<HTMLElement>('[aria-expanded]')?.focus();
@@ -119,8 +141,8 @@ export function CountdownStrip({ countdown, slides, slide, connected, setCountdo
         aria-busy={busy.includes(slot) || undefined}
         className={look}
         onClick={() => {
-          if (off || (GUARDED.has(command) && guarded.current)) return;
-          guard();
+          if (off || guarded.current) return;
+          onPress();
           send({ command, key: slideKey });
         }}
       >
@@ -151,7 +173,8 @@ export function CountdownStrip({ countdown, slides, slide, connected, setCountdo
         )
           focused.current = null;
       }}
-      className={`${rootClass} grid grid-cols-1 content-start rounded-xl border border-gray-800 bg-[#111827] outline-none`}
+      // SpeakerPage's rule for short screens looks for this class.
+      className={`countdown-strip ${rootClass} grid grid-cols-1 content-start rounded-xl border border-gray-800 bg-[#111827] outline-none`}
     >
       <StripFoldButton
         testId={IDS.fold}

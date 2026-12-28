@@ -371,11 +371,11 @@ function SpeakerMode({
   };
 
   // The strip's presses go one after the other (useCountdownCommands); one that fails says so where the page does, and
-  // those waiting behind it are dropped.
+  // those waiting behind it are dropped. The line is cleared when a button is pressed, not when its call goes out: a
+  // press that waited its turn must not take away what has failed since.
   const { setCountdown } = presentation;
   const pressCountdown = useCallback(
     (command: CountdownCommand, key: string) => {
-      setError('');
       return setCountdown(command, key).catch((error: unknown) => {
         setError(SEND_FAILED);
         throw error;
@@ -476,9 +476,9 @@ function SpeakerMode({
               </div>
             )}
             {/* A foldable's cover screen is wide and short: a narrower slide leaves room for the notes. */}
-            {/* With a countdown a slide can have three strips, a second row of them: a short screen gives it the room
-                from the slide, so two lines of notes stay in view. */}
-            <div className="relative mx-auto w-full pointer-coarse:[@media(orientation:portrait)_and_(min-width:440px)_and_(max-width:599px)_and_(max-height:700px)]:max-w-[calc(75dvh-90px)] [@media(orientation:portrait)_and_(max-height:700px)]:[main:has(fieldset>section:nth-of-type(3))_&]:max-w-56">
+            {/* With a countdown between two other strips there is a second row of them: a short upright screen gives it
+                the room from the slide, as much as its height asks, so two lines of notes stay in view. */}
+            <div className="relative mx-auto w-full pointer-coarse:[@media(orientation:portrait)_and_(min-width:440px)_and_(max-width:599px)_and_(max-height:700px)]:max-w-[calc(75dvh-90px)] [@media(orientation:portrait)_and_(max-height:700px)]:[main:has(fieldset>section~.countdown-strip~section)_&]:max-w-[max(14rem,calc(178dvh-870px))]">
               <FoldSwitchBar
                 to="window"
                 changed={unfolded}
@@ -522,6 +522,7 @@ function SpeakerMode({
                 slides={view.slides}
                 slide={state.slide}
                 connected={canDrive}
+                onPress={() => setError('')}
                 setCountdown={pressCountdown}
               />
               <QaStrip deckId={id} />
