@@ -15,6 +15,7 @@ export const EVERY_TEMPLATE: readonly LayoutName[] = [
   'guess',
   'pin',
   'quiz',
+  'timer',
 ];
 
 // The built-in layouts a template allows, in catalogue order, as the server's Template.Allows has

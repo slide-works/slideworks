@@ -1,0 +1,73 @@
+/* The timer slide: a clock in the middle of a night slide, in canvas px. */
+.timer {
+  align-items: center;
+  /* Safe centring: content taller than the box overflows downwards, never up past the content top. */
+  justify-content: safe center;
+  gap: 26px;
+  text-align: center;
+}
+
+.headline,
+.time,
+.line {
+  max-width: 1680px;
+  margin: 0;
+}
+
+.headline {
+  overflow-wrap: anywhere;
+  font: 700 60px/1.15 var(--sw-font-head);
+}
+
+.time {
+  font: 800 420px/1 var(--sw-font-head);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.04em;
+  white-space: nowrap;
+}
+
+/* 1:25:00 has three more characters than 25:00. */
+.time[data-long='true'] {
+  font-size: 300px;
+}
+
+.time[data-tone='last'] {
+  color: var(--sw-warn);
+}
+
+.bar {
+  flex: none;
+  width: 1180px;
+  height: 18px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--sw-night-line);
+}
+
+.left {
+  display: block;
+  height: 100%;
+  background: var(--sw-accent-glow);
+}
+
+.bar[data-tone='last'] .left {
+  background: var(--sw-warn);
+}
+
+.line {
+  overflow-wrap: anywhere;
+  color: var(--sw-night-2);
+  font: 400 38px/1.4 var(--sw-font-body);
+}
+
+@media (forced-colors: active) {
+  .bar {
+    border: 2px solid CanvasText;
+  }
+
+  .left,
+  .bar[data-tone='last'] .left {
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
+}

@@ -348,6 +348,20 @@ See the example under Emphasis. A quote has the `quote` (the words only; the lay
 
 See the example under Light and dark slides.
 
+## The timer slide
+
+[`timer`](../src/contracts/layouts/timer.md) is a dark slide that is only a clock, for group work and breaks, with no footer or tracker. It has a `headline`, which is the label people see on their phones, an optional `instruction` under the clock and an optional `done` that replaces the instruction at zero. Each of the two lines keeps to one line on the slide, so about 75 characters of prose fit. Every template allows it, and a template's own layout of the same name gives way to it. The length is not a slot: it is the slide's `timer`.
+
+```json
+{
+  "layout": "timer",
+  "slots": {
+    "headline": "Group work",
+    "instruction": "Pairs. One keyboard. Score your partner’s guardrail."
+  }
+}
+```
+
 ## Where the limits are
 
 Every slot limit, with its unit, is in the generated file for the layout. If this page and a generated file ever differ, the generated file is right.
