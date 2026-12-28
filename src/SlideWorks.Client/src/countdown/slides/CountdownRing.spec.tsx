@@ -108,12 +108,6 @@ const pulse = (page: Page) =>
     .locator('svg')
     .evaluate((svg) => getComputedStyle(svg.parentElement!).animationName !== 'none');
 
-// The body's gap under the heading is chrome.css's `.sw-body`. A layout module's own `margin: 0` has the same
-// specificity, and the built app puts chrome.css after the layouts, so the gap holds there. The CT bundle's order is
-// not fixed, so the built app's order is restored here, once a mount has loaded the CSS.
-const asBuilt = (page: Page) =>
-  page.addStyleTag({ content: '.sw-body { margin-top: var(--sw-space-5); }' });
-
 test.beforeEach(async ({ page }) => {
   await stubApi(page, {});
 });
@@ -268,8 +262,14 @@ test('a countdown that runs out while the slide is hidden is drawn up when it sh
   expect(headline.x + headline.width).toBeLessThanOrEqual(120 + 1240);
 });
 
+// Installed and then paused: the page's clock moves only by runFor, however slow the runner is.
+const holdClock = async (page: Page) => {
+  await page.clock.install({ time: 0 });
+  await page.clock.pauseAt(1000);
+};
+
 test('counts down by itself and empties smoothly', async ({ mount, page }) => {
-  await page.clock.install();
+  await holdClock(page);
   const receivedAt = await page.evaluate(() => performance.now());
   const countdown = runningWith(30_000, { limitMs: MINUTE, warnMs: 10_000 });
   await mount(slide({ countdown: { ...countdown, clock: { ...countdown.clock!, receivedAt } } }));
@@ -285,7 +285,7 @@ test('the ring steps once a second under reduced motion, and never pulses', asyn
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.clock.install();
+  await holdClock(page);
   const receivedAt = await page.evaluate(() => performance.now());
   const countdown = runningWith(3000, { limitMs: MINUTE, warnMs: 5000 });
   await mount(slide({ countdown: { ...countdown, clock: { ...countdown.clock!, receivedAt } } }));
@@ -378,7 +378,6 @@ test('on a one-line headline without a kicker the body still starts under the ri
   page,
 }) => {
   await mount(slide({ kicker: '', headline: 'Lab 1' }));
-  await asBuilt(page);
   await fontsLoaded(page);
 
   // 150 + 180 + 46.
@@ -434,6 +433,14 @@ test('forced colours keep the ring and the words', async ({ mount, page }) => {
   const canvasText = await colour(page, 'CanvasText');
   expect(await stroke(page, 1)).toBe(canvasText);
   expect(await stroke(page, 0)).toBe(await colour(page, 'GrayText'));
+
+  await view.update(slide({ countdown: paused(5 * MINUTE) }));
+  await expect(ring(page)).toHaveAttribute('data-phase', 'paused');
+  expect(await stroke(page, 1)).toBe(canvasText);
+
+  await view.update(slide({ countdown: running(47_000) }));
+  await expect(ring(page)).toHaveAttribute('data-phase', 'last');
+  expect(await stroke(page, 1)).toBe(canvasText);
 
   await view.update(slide({ countdown: running(0) }));
 
@@ -525,7 +532,6 @@ for (const [palette, dark] of [
   ] as const) {
     test(`screenshot: the ring ${phase}, ${where}`, async ({ mount, page }) => {
       await mount(slide({ countdown, palette, dark }));
-      await asBuilt(page);
       await fontsLoaded(page);
       await expect(ring(page)).toHaveAttribute('data-phase', phase);
       await expect(page).toHaveScreenshot(

@@ -131,7 +131,10 @@
     stroke: GrayText;
   }
 
-  .clock .left {
+  /* The phase rules above are more specific than .clock .left, so they are named too. */
+  .clock .left,
+  .clock[data-phase='paused'] .left,
+  .clock[data-phase='last'] .left {
     stroke: CanvasText;
   }
 
