@@ -9,13 +9,13 @@ using SlideWorks.WebApi.Features.Accounts;
 using SlideWorks.WebApi.Features.Decks;
 using SlideWorks.WebApi.Features.Live;
 using SlideWorks.WebApi.Features.Polls.Data;
-using SlideWorks.WebApi.Features.Slides;
 using SlideWorks.WebApi.Tests.Support.Storage;
 
 namespace SlideWorks.WebApi.Tests.Quiz;
 
-// Sw1882Quiz on a database with poll and Q&A rows in it, on the run's own database kind. No host starts. The tables the
-// migration leaves alone are written with the model; polls, rounds and answers with SQL, in their shape from before it.
+// Sw1882Quiz on a database with poll and Q&A rows in it, on the run's own database kind. No host starts. Polls, rounds and
+// answers, and the slide, which has gained columns since, are written with SQL in their shape from before it; the other
+// tables the migration leaves alone with the model.
 [TestFixture]
 public class QuizMigrationTests
 {
@@ -88,9 +88,11 @@ public class QuizMigrationTests
         db.AddRange(
             owner,
             new Deck { Id = DECK, Slug = "talk", Title = "Talk", PartsJson = "[]", OwnerId = owner.Id, Template = "talk", Palette = "cobalt", JoinCode = "ABC234", CreatedAt = at, UpdatedAt = at },
-            new Slide { Id = rows.Slide, DeckId = DECK, Layout = "poll", SlotsJson = """{"question":"Which?","options":["One","Two"]}""" },
             session);
         await db.SaveChangesAsync();
+        await db.Database.ExecuteSqlRawAsync(
+            """INSERT INTO "Slides" ("Id", "DeckId", "Position", "Layout", "SlotsJson", "Steps", "Revision", "DeepDive") VALUES ({0}, {1}, 0, 'poll', {2}, 0, 0, FALSE)""",
+            rows.Slide, DECK, """{"question":"Which?","options":["One","Two"]}""");
 
         // SQLite stores a time as the integer SqliteAppDbContext's converter makes.
         var time = _postgres is null ? new DateTimeOffsetToBinaryConverter().ConvertToProvider(at)! : at;
