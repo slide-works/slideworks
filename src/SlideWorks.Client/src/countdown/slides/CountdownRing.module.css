@@ -1,0 +1,147 @@
+/* The countdown's ring on a slide (SW-614 C5), in canvas px: top right of the slide's content box, which is where
+   SlideHeading's wrapper ends. Under it, centred on it, one line for the label and the state. */
+.clock {
+  position: absolute;
+  top: 8px;
+  right: 0;
+  width: 150px;
+  height: 150px;
+}
+
+.face {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.face svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.track,
+.left {
+  fill: none;
+  stroke-width: 10;
+}
+
+.track {
+  stroke: var(--sw-grid);
+}
+
+.left {
+  stroke: var(--sw-accent);
+  stroke-linecap: round;
+}
+
+.clock[data-phase='paused'] .left {
+  stroke: var(--sw-muted);
+}
+
+.clock[data-phase='last'] .left {
+  stroke: var(--sw-warn);
+}
+
+.clock[data-phase='up'] .track {
+  fill: var(--sw-time-up);
+  stroke: var(--sw-time-up);
+}
+
+.time {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--sw-ink);
+  font: 800 40px/1 var(--sw-font-head);
+  font-variant-numeric: tabular-nums;
+  /* 40 px digits nearly fill the 114 px hole: set tighter, 20:00 stays clear of the ring. */
+  letter-spacing: -0.04em;
+}
+
+/* From one hour, 1:25:00. */
+.clock[data-long] .time {
+  font-size: 28px;
+}
+
+/* Narrower than the ring, so the words stay inside the disc. */
+.clock[data-phase='up'] .time {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  inset: 0 22px;
+  color: var(--sw-on-time-up);
+  letter-spacing: normal;
+  line-height: 1.1;
+  text-align: center;
+}
+
+/* UpWords sets the size. Its width is compared with the box above, so it is left to grow as wide as its longest word. */
+.upWords {
+  display: inline-block;
+}
+
+.line {
+  position: absolute;
+  top: 158px;
+  left: 50%;
+  display: flex;
+  justify-content: center;
+  width: max-content;
+  max-width: 310px;
+  margin: 0;
+  transform: translateX(-50%);
+  color: var(--sw-muted);
+  font: 700 22px/1.1 var(--sw-font-body);
+  white-space: pre;
+}
+
+/* The label gives way, never the state. Clipped sideways only, so Thai marks and descenders are drawn whole. */
+.label {
+  min-width: 0;
+  overflow-x: clip;
+  overflow-y: visible;
+  text-overflow: ellipsis;
+}
+
+.state {
+  flex: none;
+}
+
+/* Three slow pulses, once the ring has seen zero. */
+.face[data-pulse] {
+  animation: pulse 1.2s 3;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .face[data-pulse] {
+    animation: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .track {
+    stroke: GrayText;
+  }
+
+  .clock .left {
+    stroke: CanvasText;
+  }
+
+  /* The red disc would sit under text the system colours itself. */
+  .clock[data-phase='up'] .track {
+    fill: Canvas;
+    stroke: CanvasText;
+  }
+
+  .clock[data-phase='up'] .time {
+    color: CanvasText;
+  }
+}
