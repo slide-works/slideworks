@@ -420,7 +420,7 @@ public sealed class DeckHub(
             readingIn.Changed(before);
         }
         // Restamped last, after the roster and the count, so the clock's now is the moment of sending.
-        return state with { Activity = ActivityClocks.Restamp(state.Activity, clock.GetUtcNow()) };
+        return AudienceCountdowns.Restamp(state, clock.GetUtcNow());
     }
 
     // The guest picked a language to read the slides in (SW-883 K5). The same checks as JoinAudience, in the same order,
