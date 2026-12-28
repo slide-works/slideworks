@@ -172,6 +172,43 @@ public class PrintPollResultsTests : PollTestFixture
     }
 
     [Test]
+    public async Task ReadAsync_WhenTheFormIsText_ShouldFillReplies()
+    {
+        var poll = await SeedPollAsync();
+        await Rows.SettingsAsync(poll.SlideId, PollSettings.Default with { Answers = PollAnswersForm.Text });
+        var round = await Rows.RoundAsync(poll.SlideId, poll.SessionId);
+        await Rows.TextAsync(round.Id, "guest-b", "Ship smaller");
+        Clock.Advance(TimeSpan.FromSeconds(1));
+        await Rows.TextAsync(round.Id, "guest-a", "Review sooner");
+        await Rows.CloseAsync(round.Id, joinedAtClose: 2);
+
+        var result = (await ReadAsync(poll.DeckId, poll.SessionId)).ShouldHaveSingleItem();
+
+        result.Answers.ShouldBe(PollAnswersForm.Text);
+        result.Answered.ShouldBe(2);
+        result.Replies.ShouldBe(["Ship smaller", "Review sooner"]);
+        result.Words.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task ReadAsync_WhenTheFormIsCloud_ShouldFillWords()
+    {
+        var poll = await SeedPollAsync();
+        await Rows.SettingsAsync(poll.SlideId, PollSettings.Default with { Answers = PollAnswersForm.Cloud });
+        var round = await Rows.RoundAsync(poll.SlideId, poll.SessionId);
+        await Rows.TextAsync(round.Id, "guest-a", "calm");
+        Clock.Advance(TimeSpan.FromSeconds(1));
+        await Rows.TextAsync(round.Id, "guest-b", "Calm focus");
+        await Rows.CloseAsync(round.Id, joinedAtClose: 2);
+
+        var result = (await ReadAsync(poll.DeckId, poll.SessionId)).ShouldHaveSingleItem();
+
+        result.Answers.ShouldBe(PollAnswersForm.Cloud);
+        result.Answered.ShouldBe(2);
+        result.Words.Select(w => (w.Text, w.Count)).ShouldBe([("calm", 2), ("focus", 1)]);
+    }
+
+    [Test]
     public async Task ReadAsync_WhenTheSlideWasDeleted_ShouldLeaveItOut()
     {
         var poll = await SeedPollAsync();

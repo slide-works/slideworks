@@ -139,6 +139,17 @@ public sealed class PollRowSeed(IServiceProvider services)
         return answer;
     }
 
+    // A guest's first answer to a text or word-cloud poll: its text, no picks.
+    public async Task<PollAnswer> TextAsync(Guid roundId, string guestId, string text)
+    {
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var answer = new PollAnswer { RoundId = roundId, GuestId = guestId, Picks = [], Text = text, Revision = 1, UpdatedAt = Now(scope) };
+        db.PollAnswers.Add(answer);
+        await db.SaveChangesAsync();
+        return answer;
+    }
+
     // A guest's answer to a question: its values in the order given, no picks.
     public async Task<PollAnswer> ValuesAsync(Guid roundId, string guestId, params int[] values)
     {
