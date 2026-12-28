@@ -5,6 +5,7 @@ using SlideWorks.WebApi.Infrastructure.Identity;
 using SlideWorks.WebApi.Tests.Mcp;
 using SlideWorks.WebApi.Tests.Sharing;
 using SlideWorks.WebApi.Tests.Support;
+using SlideWorks.WebApi.Tests.Support.ApiOnly;
 
 namespace SlideWorks.WebApi.Tests.Presenting;
 
@@ -71,6 +72,55 @@ public class CanPresentTests : ApiTestFixture
         var (_, ownerId) = await OwnDeckAsync();
 
         (await CanPresentAsync("nOsUcHdEcK00", new Actor(ownerId, TestUser.Sam.Email, ActorKind.Person))).ShouldBeFalse();
+    }
+
+    // PresentableAsync answers many decks at once and must say what CanPresentAsync says of each.
+    [Test]
+    public async Task Presentable_WhenAskedOfManyDecks_ShouldKeepTheOnesCanPresentAccepts()
+    {
+        var (own, samId) = await OwnDeckAsync();
+        await using var alexAgent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Alex);
+        using var alexClient = ClientFor(TestUser.Alex);
+        var decks = new Dictionary<string, string> { ["own"] = own };
+        foreach (var name in new[] { "unshared", "read", "write", "writeButPrivate", "parentWithWrite", "insideWrite", "insideOwn" })
+        {
+            decks[name] = await PresentingSeed.CreateDeckAsync(alexAgent);
+        }
+        await ShareWithSamAsync(alexClient, decks["read"], "named", "read");
+        await ShareWithSamAsync(alexClient, decks["write"], "named", "write");
+        await ShareWithSamAsync(alexClient, decks["writeButPrivate"], "private", "write");
+        await ShareWithSamAsync(alexClient, decks["parentWithWrite"], "named", "write");
+        await FamilySeed.PutInsideAsync(Factory, decks["insideWrite"], decks["parentWithWrite"]);
+        await FamilySeed.PutInsideAsync(Factory, decks["insideOwn"], own);
+        string[] ids = [.. decks.Values, "nOsUcHdEcK00"];
+        var sam = new Actor(samId, TestUser.Sam.Email, ActorKind.Person);
+
+        var one = new List<string>();
+        foreach (var id in ids)
+        {
+            if (await CanPresentAsync(id, sam))
+            {
+                one.Add(id);
+            }
+        }
+        var many = await PresentableAsync(ids, sam);
+
+        many.ShouldBe(one, ignoreOrder: true);
+        many.ShouldBe([own, decks["write"], decks["parentWithWrite"], decks["insideWrite"], decks["insideOwn"]], ignoreOrder: true);
+        (await PresentableAsync(ids, new Actor(samId, TestUser.Sam.Email, ActorKind.Agent))).ShouldBeEmpty();
+        (await PresentableAsync(ids, new Actor(null, null, ActorKind.Person))).ShouldBeEmpty();
+    }
+
+    private static async Task ShareWithSamAsync(HttpClient owner, string deck, string level, string access)
+    {
+        var response = await SharingApi.PutAsync(owner, deck, new { level, people = new[] { new { email = TestUser.Sam.Email, access } } });
+        response.EnsureSuccessStatusCode();
+    }
+
+    private async Task<IReadOnlySet<string>> PresentableAsync(IReadOnlyCollection<string> decks, ICurrentActor actor)
+    {
+        using var scope = Factory.Services.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<IDeckAccess>().PresentableAsync(decks, actor);
     }
 
     private async Task<(string Deck, Guid OwnerId)> OwnDeckAsync()

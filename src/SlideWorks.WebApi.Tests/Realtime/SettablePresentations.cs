@@ -119,7 +119,7 @@ public sealed class SettablePresentations : IPresentations
 
     public Task<PresentationRole?> RoleOfAsync(string deckId, string connectionId) => throw new NotSupportedException();
 
-    public Task<LivePresentationsView> ListLiveAsync(Func<string, Task<bool>> canPresent) => throw new NotSupportedException();
+    public Task<LivePresentationsView> ListLiveAsync(Func<IReadOnlyCollection<string>, Task<IReadOnlySet<string>>> presentable) => throw new NotSupportedException();
 
     public Task<PresentationControl> ControlAsync(string deckId) => throw new NotSupportedException();
 

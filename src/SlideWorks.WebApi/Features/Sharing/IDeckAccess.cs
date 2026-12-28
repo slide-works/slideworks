@@ -19,4 +19,7 @@ public interface IDeckAccess
     // Who may present the deck and see its notes (SW-4 D3, P2, P3): its owner, or a person with write access while the deck
     // is named or link (C5, D7), signed in as a person. An agent (the owner's too) and every viewer are false.
     Task<bool> CanPresentAsync(string deckId, ICurrentActor actor);
+
+    // The decks among these that CanPresentAsync accepts, in one query however many there are.
+    Task<IReadOnlySet<string>> PresentableAsync(IReadOnlyCollection<string> deckIds, ICurrentActor actor);
 }

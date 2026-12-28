@@ -333,7 +333,7 @@ public sealed class Presentations(
     public async Task<PresentationRole?> RoleOfAsync(string deckId, string connectionId)
         => (await PeekAsync(deckId))?.RoleOf(connectionId);
 
-    public async Task<LivePresentationsView> ListLiveAsync(Func<string, Task<bool>> canPresent)
+    public async Task<LivePresentationsView> ListLiveAsync(Func<IReadOnlyCollection<string>, Task<IReadOnlySet<string>>> presentable)
     {
         var snapshots = new List<(PresentationState State, long CreatedAt, TimeSpan Age, string? InControl)>();
         var accepted = new List<PresentationState>();
@@ -359,14 +359,7 @@ public sealed class Presentations(
         {
             return new LivePresentationsView([]);
         }
-        var ids = new List<string>();
-        foreach (var deckId in snapshots.Select(s => s.State.DeckId).Distinct(StringComparer.Ordinal))
-        {
-            if (await canPresent(deckId))
-            {
-                ids.Add(deckId);
-            }
-        }
+        var ids = await presentable([.. snapshots.Select(s => s.State.DeckId).Distinct(StringComparer.Ordinal)]);
         using var scope = scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var decks = await db.Decks.AsNoTracking()

@@ -16,6 +16,8 @@ public sealed class GatedDeckAccess(DeckAccess inner, Gate gate) : IDeckAccess
 
     public Task<bool> IsDeletedOwnerAsync(string deckId, ICurrentActor actor) => inner.IsDeletedOwnerAsync(deckId, actor);
 
+    public Task<IReadOnlySet<string>> PresentableAsync(IReadOnlyCollection<string> deckIds, ICurrentActor actor) => inner.PresentableAsync(deckIds, actor);
+
     public async Task<bool> CanPresentAsync(string deckId, ICurrentActor actor)
     {
         await gate.PassAsync(deckId);

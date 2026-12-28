@@ -79,5 +79,7 @@ public class DeckChecksServiceTests : ApiTestFixture
         public Task<bool> IsDeletedOwnerAsync(string deckId, ICurrentActor actor) => Task.FromResult(false);
 
         public Task<bool> CanPresentAsync(string deckId, ICurrentActor actor) => Task.FromResult(true);
+
+        public Task<IReadOnlySet<string>> PresentableAsync(IReadOnlyCollection<string> deckIds, ICurrentActor actor) => Task.FromResult<IReadOnlySet<string>>(deckIds.ToHashSet(StringComparer.Ordinal));
     }
 }

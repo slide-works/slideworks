@@ -17,5 +17,7 @@ public sealed class UnavailableDeckAccess : IDeckAccess
 
     public Task<bool> CanPresentAsync(string deckId, ICurrentActor actor) => throw Unavailable();
 
+    public Task<IReadOnlySet<string>> PresentableAsync(IReadOnlyCollection<string> deckIds, ICurrentActor actor) => throw Unavailable();
+
     private static LiveUnavailableException Unavailable() => new("Redis did not answer.", null);
 }

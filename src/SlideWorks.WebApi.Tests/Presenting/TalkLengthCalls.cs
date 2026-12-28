@@ -38,7 +38,7 @@ public sealed class TalkLengthCalls : IPresentations
 
     public Task<PresentationControl> TakeControlAsync(string deckId, string connectionId, string? name) => throw new NotSupportedException();
 
-    public Task<LivePresentationsView> ListLiveAsync(Func<string, Task<bool>> canPresent) => throw new NotSupportedException();
+    public Task<LivePresentationsView> ListLiveAsync(Func<IReadOnlyCollection<string>, Task<IReadOnlySet<string>>> presentable) => throw new NotSupportedException();
 
     public Task<PresentationState?> GetAsync(string deckId) => throw new NotSupportedException();
 

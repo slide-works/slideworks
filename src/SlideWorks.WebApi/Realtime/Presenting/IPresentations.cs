@@ -49,9 +49,9 @@ public interface IPresentations
     // display name.
     Task<PresentationControl> TakeControlAsync(string deckId, string connectionId, string? name);
 
-    // P4: the decks with at least one presenter or audience connection that canPresent accepts (IDeckAccess.CanPresentAsync
-    // for the caller: the owner, or a person with write), newest first.
-    Task<LivePresentationsView> ListLiveAsync(Func<string, Task<bool>> canPresent);
+    // P4: the decks with at least one presenter or audience connection that presentable keeps (IDeckAccess.PresentableAsync
+    // for the caller: the owner, or a person with write), newest first. It is asked once, for all of them.
+    Task<LivePresentationsView> ListLiveAsync(Func<IReadOnlyCollection<string>, Task<IReadOnlySet<string>>> presentable);
 
     // P7: the deck's talk length changed; sends a new state when the deck has one.
     Task TalkLengthChangedAsync(string deckId, int? minutes);

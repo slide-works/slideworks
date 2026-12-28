@@ -38,7 +38,7 @@ public sealed class ReplacingPresentations(Presentations inner) : IPresentations
 
     public Task<PresentationControl> TakeControlAsync(string deckId, string connectionId, string? name) => inner.TakeControlAsync(deckId, connectionId, name);
 
-    public Task<LivePresentationsView> ListLiveAsync(Func<string, Task<bool>> canPresent) => inner.ListLiveAsync(canPresent);
+    public Task<LivePresentationsView> ListLiveAsync(Func<IReadOnlyCollection<string>, Task<IReadOnlySet<string>>> presentable) => inner.ListLiveAsync(presentable);
 
     public Task TalkLengthChangedAsync(string deckId, int? minutes) => inner.TalkLengthChangedAsync(deckId, minutes);
 

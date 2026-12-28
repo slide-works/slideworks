@@ -8,6 +8,7 @@ using SlideWorks.WebApi.Realtime.Presenting;
 using SlideWorks.WebApi.Tests.Mcp;
 using SlideWorks.WebApi.Tests.Sharing;
 using SlideWorks.WebApi.Tests.Support;
+using SlideWorks.WebApi.Tests.Support.ApiOnly;
 
 namespace SlideWorks.WebApi.Tests.Presenting;
 
@@ -21,10 +22,13 @@ public class PresentationsTests : ApiTestFixture
 {
     private readonly List<PresentationStates> _connections = [];
     private readonly RecordingObserver _observer = new();
+    private readonly SqlCommandCounter _counter = new();
 
-    protected override Action<IServiceCollection>? ConfigureTestServices => services => services
-        .AddSingleton<IPresentationObserver>(new ThrowingObserver())
-        .AddSingleton<IPresentationObserver>(_observer);
+    protected override Action<IServiceCollection>? ConfigureTestServices => services =>
+    {
+        _counter.AddTo(services);
+        services.AddSingleton<IPresentationObserver>(new ThrowingObserver()).AddSingleton<IPresentationObserver>(_observer);
+    };
 
     private IPresentations Registry => Factory.Services.GetRequiredService<IPresentations>();
 
@@ -378,6 +382,31 @@ public class PresentationsTests : ApiTestFixture
         writerList.ShouldContain(deck);
         readerList.ShouldNotContain(deck);
         ownerList.ShouldContain(deck);
+    }
+
+    // One question about access for all the live decks, not one for each.
+    [Test]
+    public async Task ListLive_WhenMoreDecksAreLive_ShouldMakeNoMoreQueries()
+    {
+        var sam = await ConnectAsync(TestUser.Sam);
+        var decks = new List<string> { await OwnDeckAsync() };
+        await sam.JoinAsync(decks[0], "k-0");
+        _counter.Reset();
+        var few = await DeckIdsLiveAsync(Client);
+        var fewQueries = _counter.RequestCount;
+        for (var i = 1; i <= 4; i++)
+        {
+            decks.Add(await OwnDeckAsync());
+            await sam.JoinAsync(decks[i], $"k-{i}");
+        }
+
+        _counter.Reset();
+        var many = await DeckIdsLiveAsync(Client);
+
+        few.ShouldContain(decks[0]);
+        decks.ShouldBeSubsetOf(many.OfType<string>());
+        fewQueries.ShouldBeGreaterThan(0);
+        _counter.RequestCount.ShouldBe(fewQueries);
     }
 
     private static async Task<List<string?>> DeckIdsLiveAsync(HttpClient person)

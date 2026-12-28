@@ -48,5 +48,5 @@ public class PresenterQueries(
     }
 
     public Task<LivePresentationsView> LiveAsync()
-        => presentations.ListLiveAsync(deckId => access.CanPresentAsync(deckId, actor));
+        => presentations.ListLiveAsync(deckIds => access.PresentableAsync(deckIds, actor));
 }

@@ -36,16 +36,7 @@ public class DeckAccess(AppDbContext db, IDeckSources sources, IGroupMembership 
     }
 
     public Task<bool> CanEditAsync(string deckId, ICurrentActor actor)
-    {
-        var presenterId = actor.PresenterId;
-        var email = SignedInEmail(actor);
-        var teams = membership.GroupIdsOf(email);
-        return sources.Of(deckId).AnyAsync(source => source.OwnerId == presenterId
-            || (source.Sharing != DeckSharing.Private
-                && (db.DeckViewers.Any(v => v.DeckId == source.Id && v.Email == email && v.Access == DeckViewerAccess.Write)
-                    || db.DeckGroupGrants.Any(g => g.DeckId == source.Id && g.RemovedAt == null && teams.Contains(g.GroupId)
-                        && g.Access == DeckViewerAccess.Write))));
-    }
+        => Editable(sources.Of(deckId), actor).AnyAsync();
 
     public Task<bool> IsOwnerAsync(string deckId, ICurrentActor actor)
         => OwnsAsync(deckId, actor, deleted: false);
@@ -62,6 +53,35 @@ public class DeckAccess(AppDbContext db, IDeckSources sources, IGroupMembership 
 
     public async Task<bool> CanPresentAsync(string deckId, ICurrentActor actor)
         => actor.Kind == ActorKind.Person && await CanEditAsync(deckId, actor);
+
+    // CanEditAsync's rule over the sources of many decks: each deck itself, and its live parent. Two joins, as in
+    // DeckSources.Of: Postgres answers one join on either by scanning every deck.
+    public async Task<IReadOnlySet<string>> PresentableAsync(IReadOnlyCollection<string> deckIds, ICurrentActor actor)
+    {
+        if (actor.Kind != ActorKind.Person || deckIds.Count == 0)
+        {
+            return new HashSet<string>(StringComparer.Ordinal);
+        }
+        var asked = db.Decks.AsNoTracking().Where(deck => deckIds.Contains(deck.Id));
+        var editable = Editable(db.Decks.AsNoTracking(), actor);
+        var ids = await asked.Join(editable, deck => deck.Id, source => source.Id, (deck, _) => deck.Id)
+            .Concat(asked.Join(editable, deck => deck.ParentId, source => source.Id, (deck, _) => deck.Id))
+            .ToListAsync();
+        return ids.ToHashSet(StringComparer.Ordinal);
+    }
+
+    // The sources that let this caller edit: their own, or one that isn't private and names them, or a team of theirs, with write.
+    private IQueryable<Deck> Editable(IQueryable<Deck> among, ICurrentActor actor)
+    {
+        var presenterId = actor.PresenterId;
+        var email = SignedInEmail(actor);
+        var teams = membership.GroupIdsOf(email);
+        return among.Where(source => source.OwnerId == presenterId
+            || (source.Sharing != DeckSharing.Private
+                && (db.DeckViewers.Any(v => v.DeckId == source.Id && v.Email == email && v.Access == DeckViewerAccess.Write)
+                    || db.DeckGroupGrants.Any(g => g.DeckId == source.Id && g.RemovedAt == null && teams.Contains(g.GroupId)
+                        && g.Access == DeckViewerAccess.Write))));
+    }
 
     // Null for a caller no list can name, which matches no row.
     private static string? SignedInEmail(ICurrentActor actor)
