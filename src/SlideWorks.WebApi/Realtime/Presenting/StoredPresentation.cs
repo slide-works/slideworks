@@ -25,6 +25,11 @@ internal sealed class StoredPresentation
 
     public int? TalkMinutes { get; set; }
 
+    public StoredCountdown? Countdown { get; set; }
+
+    // The ids of slides whose timer has run or was cleared (SW-614 C4).
+    public IReadOnlyList<Guid> CountdownUsed { get; set; } = [];
+
     public IReadOnlyList<StoredEntry> Entries { get; set; } = [];
 
     public long NextOrder { get; set; }

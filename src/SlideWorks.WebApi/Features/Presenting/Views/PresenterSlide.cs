@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using SlideWorks.WebApi.Features.Decks.Views;
 using SlideWorks.WebApi.Features.Slides;
 using SlideWorks.WebApi.Features.Templates;
@@ -17,7 +18,8 @@ public sealed record PresenterSlide(
     int Steps,
     JsonElement Slots,
     string? Notes,
-    string? Headline)
+    string? Headline,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SlideTimerView? Timer = null)
 {
     // Notes are the stored notes, with no deep-dive prefix: the presenter view shows the deep-dive flag itself (SW-175 D4).
     public static PresenterSlide From(Slide slide, ResolvedTemplate template)
@@ -32,6 +34,7 @@ public sealed record PresenterSlide(
             slide.Steps,
             slots,
             slide.Notes,
-            DeckPageSlide.HeadlineOf(slide.Layout, slots));
+            DeckPageSlide.HeadlineOf(slide.Layout, slots),
+            SlideTimerView.Of(slide, slots));
     }
 }

@@ -210,6 +210,7 @@ internal sealed class Live(TimeProvider clock, string podId, string deckId, Stor
         }
     }
 
+    // TODO: the state carries no countdown until the stored one is run and put on it here.
     public PresentationState Snapshot(Instant now) => new(
         DeckId,
         Stored.Epoch,

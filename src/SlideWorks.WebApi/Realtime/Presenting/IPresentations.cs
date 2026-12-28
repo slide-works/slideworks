@@ -28,6 +28,10 @@ public interface IPresentations
     // P2 SetTimer. HubException(DeckHub.NOT_PRESENTING) unless this connection joined the deck's presentation.
     Task<PresentationState> SetTimerAsync(string connectionId, string deckId, TimerCommand command);
 
+    // SW-614 C4 SetCountdown, refused as UpdateAsync is: NOT_PRESENTING unless this connection joined, NOT_IN_CONTROL for a
+    // phone that does not hold control.
+    Task<PresentationState> SetCountdownAsync(string connectionId, string deckId, CountdownRequest request);
+
     // P2 LeavePresentation: removes the entry this connection holds, if it still holds it.
     Task LeaveAsync(string connectionId, string deckId);
 

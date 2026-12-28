@@ -26,6 +26,8 @@ public sealed class TalkLengthCalls : IPresentations
 
     public Task<PresentationState> SetTimerAsync(string connectionId, string deckId, TimerCommand command) => throw new NotSupportedException();
 
+    public Task<PresentationState> SetCountdownAsync(string connectionId, string deckId, CountdownRequest request) => throw new NotSupportedException();
+
     public Task LeaveAsync(string connectionId, string deckId) => Task.CompletedTask;
 
     public Task<IReadOnlyList<string>> LeaveAllAsync(string connectionId) => Task.FromResult<IReadOnlyList<string>>([]);

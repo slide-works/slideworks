@@ -235,6 +235,29 @@ public sealed class Presentations(
         return state;
     }
 
+    // TODO: this only checks the caller and returns the state unchanged; running the command on the stored countdown, and
+    // accepting the change as SetTimerAsync does, replaces it.
+    public async Task<PresentationState> SetCountdownAsync(string connectionId, string deckId, CountdownRequest request)
+    {
+        var facts = await DeckFactsAsync(deckId);
+        PresentationState state;
+        var accepted = new List<PresentationState>();
+        try
+        {
+            await using (await LockAsync(deckId))
+            {
+                var now = Now();
+                var live = await JoinedAsync(connectionId, deckId, facts, now, accepted);
+                state = live.Snapshot(now);
+            }
+        }
+        finally
+        {
+            await NotifyAsync(accepted);
+        }
+        return state;
+    }
+
     public async Task LeaveAsync(string connectionId, string deckId)
     {
         var accepted = new List<PresentationState>();

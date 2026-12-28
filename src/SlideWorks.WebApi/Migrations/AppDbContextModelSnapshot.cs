@@ -1981,6 +1981,9 @@ namespace SlideWorks.WebApi.Migrations
                     b.Property<string>("Surface")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("TimerJson")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("TranslationsJson")
                         .HasColumnType("TEXT");
 
