@@ -13,7 +13,7 @@ public class Poll
 
     public PollKind Kind { get; set; }
 
-    // The poll slide, for Kind Slide; null for the deck's Q&A poll.
+    // The poll slide, for Kind Slide; null for the deck's Q&A poll (Qa) and a quick poll's (Quick).
     public Guid? SlideId { get; set; }
 
     public required string DeckId { get; set; }

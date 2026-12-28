@@ -4,11 +4,13 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using SlideWorks.Core.Polls;
+using SlideWorks.Core.Polls.Quiz;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Accounts;
 using SlideWorks.WebApi.Features.Decks;
 using SlideWorks.WebApi.Features.Live;
 using SlideWorks.WebApi.Features.Polls.Data;
+using SlideWorks.WebApi.Features.Quiz.Data;
 using SlideWorks.WebApi.Features.Slides;
 using SlideWorks.WebApi.Tests.Support.Storage;
 
@@ -21,6 +23,8 @@ public class QuickPollMigrationTests
 {
     private const string DECK = "7Kq2xYp9LmQa";
     private const string FINAL = """{"options":["One","Two"],"counts":[1,0],"answered":1}""";
+
+    private const string QUIZ = """{"scoring":"speed"}""";
 
     private string _dbPath = null!;
     private string? _postgres;
@@ -51,7 +55,8 @@ public class QuickPollMigrationTests
         var added = all.Single(m => m.EndsWith("_Sw619QuickPolls", StringComparison.Ordinal));
         var migrator = db.GetService<IMigrator>();
         await migrator.MigrateAsync(all[all.IndexOf(added) - 1]);
-        var rows = new Seeded(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var rows = new Seeded(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
+            Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
         await SeedAsync(db, rows);
 
         await migrator.MigrateAsync();
@@ -59,11 +64,14 @@ public class QuickPollMigrationTests
         db.ChangeTracker.Clear();
         var polls = await db.Polls.AsNoTracking().ToListAsync();
         polls.Select(p => (p.Id, p.Kind, p.SlideId, p.LimitSeconds, p.Quiz)).ShouldBe(
-            [(rows.Poll, PollKind.Slide, rows.Slide, 30, null), (rows.QaPoll, PollKind.Qa, null, null, null)], ignoreOrder: true);
+            [(rows.Poll, PollKind.Slide, rows.Slide, 30, null), (rows.QaPoll, PollKind.Qa, null, null, null), (rows.QuizPoll, PollKind.Slide, rows.QuizSlide, null, QUIZ)], ignoreOrder: true);
         var rounds = await db.PollRounds.AsNoTracking().ToListAsync();
         rounds.Select(r => (r.Id, r.Kind, r.Number, Closed: r.ClosedAt != null, r.LimitMs)).ShouldBe(
-            [(rows.Closed, PollKind.Slide, 1, true, null), (rows.Open, PollKind.Slide, 2, false, 30000), (rows.Qa, PollKind.Qa, 1, false, null)],
+            [(rows.Closed, PollKind.Slide, 1, true, null), (rows.Open, PollKind.Slide, 2, false, 30000), (rows.Qa, PollKind.Qa, 1, false, null),
+                (rows.QuizRound, PollKind.Quiz, 1, true, null)],
             ignoreOrder: true);
+        var quiz = rounds.Single(r => r.Id == rows.QuizRound);
+        (quiz.SlideId, quiz.QuizRunId, quiz.Question, quiz.Correct).ShouldBe((rows.QuizSlide, rows.QuizRun, 2, 1));
         var final = rounds.Single(r => r.Id == rows.Closed).Final!;
         (final.Answered, final.Question).ShouldBe((1, null));
         final.Counts.ShouldBe([1, 0]);
@@ -78,7 +86,8 @@ public class QuickPollMigrationTests
         }
     }
 
-    // A slide poll with a closed and an open round, and the deck's Q&A poll with its open round and one option.
+    // A slide poll with a closed and an open round, the deck's Q&A poll with its open round and one option, and a quiz
+    // slide with a run and one closed round of it.
     private async Task SeedAsync(AppDbContext db, Seeded rows)
     {
         var at = TimeProvider.System.GetUtcNow();
@@ -88,7 +97,9 @@ public class QuickPollMigrationTests
             owner,
             new Deck { Id = DECK, Slug = "talk", Title = "Talk", PartsJson = "[]", OwnerId = owner.Id, Template = "talk", Palette = "cobalt", JoinCode = "ABC234", CreatedAt = at, UpdatedAt = at },
             new Slide { Id = rows.Slide, DeckId = DECK, Layout = "poll", SlotsJson = """{"question":"Which?","options":["One","Two"]}""" },
+            new Slide { Id = rows.QuizSlide, DeckId = DECK, Position = 1, Layout = "quiz", SlotsJson = "{}" },
             session);
+        db.Add(new QuizRun { Id = rows.QuizRun, SlideId = rows.QuizSlide, SessionId = session.Id, Number = 1, Scoring = QuizScoringMode.Speed, StartedAt = at });
         await db.SaveChangesAsync();
 
         // SQLite stores a time as the integer SqliteAppDbContext's converter makes.
@@ -109,6 +120,12 @@ public class QuickPollMigrationTests
         await db.Database.ExecuteSqlRawAsync(
             """INSERT INTO "PollRounds" ("Id", "PollId", "Kind", "SessionId", "Number", "OpenedAt") VALUES ({0}, {1}, 'Qa', {2}, 1, {3})""",
             rows.Qa, rows.QaPoll, session.Id, time);
+        await db.Database.ExecuteSqlRawAsync(
+            """INSERT INTO "Polls" ("Id", "Kind", "SlideId", "DeckId", "Pick", "Results", "Opens", "Privacy", "Answers", "Quiz") VALUES ({0}, 'Slide', {1}, {2}, 'One', 'Live', 'Manual', 'Private', 'Choice', {3})""",
+            rows.QuizPoll, rows.QuizSlide, DECK, QUIZ);
+        await db.Database.ExecuteSqlRawAsync(
+            """INSERT INTO "PollRounds" ("Id", "PollId", "Kind", "SlideId", "SessionId", "Number", "OpenedAt", "ClosedAt", "QuizRunId", "Question", "Correct") VALUES ({0}, {1}, 'Quiz', {2}, {3}, 1, {4}, {4}, {5}, 2, 1)""",
+            rows.QuizRound, rows.QuizPoll, rows.QuizSlide, session.Id, time, rows.QuizRun);
         foreach (var round in new[] { rows.Closed, rows.Qa })
         {
             await db.Database.ExecuteSqlRawAsync(
@@ -124,5 +141,6 @@ public class QuickPollMigrationTests
         : new PostgresAppDbContext(new DbContextOptionsBuilder<PostgresAppDbContext>().UseNpgsql(_postgres).Options);
 
     // The ids of what is seeded.
-    private sealed record Seeded(Guid Slide, Guid Poll, Guid QaPoll, Guid Closed, Guid Open, Guid Qa);
+    private sealed record Seeded(Guid Slide, Guid Poll, Guid QaPoll, Guid Closed, Guid Open, Guid Qa,
+        Guid QuizSlide, Guid QuizRun, Guid QuizPoll, Guid QuizRound);
 }

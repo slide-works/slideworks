@@ -292,8 +292,8 @@ public abstract class AppDbContext(DbContextOptions options) : DbContext(options
         ConfigureLiveSpeech(modelBuilder);
     }
 
-    // SW-6's poll tables (V1, V2), made general by SW-9 (Q2): a poll is a slide's poll or the deck's one Q&A poll, and a
-    // session has at most one unclosed round of each kind. Kind is stored by name ('Slide', 'Qa', and on a round also 'Quiz',
+    // SW-6's poll tables (V1, V2), made general by SW-9 (Q2): a poll is a slide's poll, the deck's one Q&A poll or a quick poll's (SW-619), and a
+    // session has at most one unclosed round of each kind. Kind is stored by name ('Slide', 'Qa', 'Quick', and on a round also 'Quiz',
     // SW-11); a check constraint ties it to SlideId on both the poll and the round. Nothing cascades from a deck, a slide or a session to a poll, a round,
     // an option or an answer: slides are soft-deleted and keep their poll, rounds and answers, and app code removes none
     // of them.
