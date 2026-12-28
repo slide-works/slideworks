@@ -386,23 +386,21 @@ test('PresenterWindow_WhenACallFailsWithAPressWaiting_ShouldKeepTheLineUntilANew
   mount,
   page,
 }) => {
-  const { hub } = await open(mount, page, {
-    countdown: runningWith(LEFT),
-    holdCountdowns: true,
-  });
-  // The pause's answer is held, so the minute waits behind it; the drop is what fails the pause.
-  await page.getByTestId(IDS.pause).click();
-  await page.getByTestId(IDS.add).click();
-  await expect.poll(() => hub.countdowns).toEqual([sent('pause')]);
-  hub.drop();
+  const { hub } = await open(mount, page, { countdown: runningWith(LEFT) });
+  // The next call fails, the one after it would work.
+  hub.fail('SetCountdown', 'Not presenting');
+  // Both in one task, so the minute is pressed before the pause's answer is back.
+  await page.evaluate(
+    (ids) => {
+      for (const id of ids) document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!.click();
+    },
+    [IDS.pause, IDS.add],
+  );
   const error = page.getByTestId(IDS.panel).getByRole('alert');
   await expect(error).toBeVisible();
-  await expect(page.getByTestId('presenter-reconnecting')).toHaveCount(0);
-  await expect(page.getByTestId(IDS.add)).toBeEnabled();
-  await page.getByTestId(IDS.add).click();
-  await expect.poll(() => hub.countdowns).toEqual([sent('pause'), sent('add')]);
-  await expect(error).toBeVisible();
-  hub.releaseCountdowns();
+  // A later command that does go out, so anything sent before it has arrived.
+  await page.getByTestId(IDS.reset).click();
+  await expect.poll(() => hub.countdowns).toEqual([sent('pause'), sent('reset')]);
   await expect(error).toHaveCount(0);
 });
 
