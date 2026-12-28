@@ -1,4 +1,7 @@
 import { CountdownSourceProvider } from '../countdown/CountdownSource';
+import { CountdownAnnouncement } from '../countdown/guest/CountdownAnnouncement';
+import { CountdownChip } from '../countdown/guest/CountdownChip';
+import { CountdownStrip } from '../countdown/guest/CountdownStrip';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
 import { languageName } from '@slideworks/core/i18n';
@@ -252,6 +255,13 @@ export function GuestFollowing({
   const [bars, setBars] = useState<PollBarsSeen | null>(null);
   // A word cloud's or open question's card is open: the sideways chip says so.
   const [cardOpen, setCardOpen] = useState(false);
+  // The slide's own countdown is a card; another slide's is a strip over the card, and never a ready one (C8).
+  const countdown = state.countdown;
+  const ownCountdown = countdown?.here ? countdown : undefined;
+  const otherCountdown =
+    countdown && !countdown.here && countdown.state !== 'ready' ? countdown : undefined;
+  // Held sideways the chip stands in for both, and for its own slide's too while the screen is black.
+  const chipCountdown = current?.black ? (ownCountdown ?? otherCountdown) : otherCountdown;
   const pollBars: PollScreenSource =
     current &&
     activity &&
@@ -332,6 +342,7 @@ export function GuestFollowing({
           className={`${styles.right} pointer-events-none`}
         />
       )}
+      {countdown && <CountdownAnnouncement countdown={countdown} />}
       {withListen(
         <GuestQa code={code} state={state} status={status} presenter={view.presenterName}>
           {onQuestionWaiting && <QuestionWaiting onChange={onQuestionWaiting} />}
@@ -376,7 +387,14 @@ export function GuestFollowing({
                   connected={!reconnecting}
                   progress={current.index / current.count}
                   languageChip={landscape ? chip : null}
-                  notice={landscape && <PollChip state={state} cardOpen={cardOpen} />}
+                  notice={
+                    landscape && (
+                      <>
+                        <PollChip state={state} cardOpen={cardOpen} />
+                        {chipCountdown && <CountdownChip countdown={chipCountdown} />}
+                      </>
+                    )
+                  }
                 />
                 {landscape && <PollChipSaid state={state} cardOpen={cardOpen} />}
               </>
@@ -416,8 +434,9 @@ export function GuestFollowing({
               </div>
             )}
             <div
-              className={`order-2 flex flex-1 flex-col ${question && !two ? '' : 'min-h-0'} [@media(orientation:landscape)_and_(max-height:500px)]:hidden ${two ? `${styles.act} min-h-0` : ''}`}
+              className={`order-2 flex flex-1 flex-col ${(question || ownCountdown) && !two ? '' : 'min-h-0'} [@media(orientation:landscape)_and_(max-height:500px)]:hidden ${two ? `${styles.act} min-h-0` : ''}`}
             >
+              {otherCountdown && <CountdownStrip countdown={otherCountdown} />}
               {current?.layout === 'word-cloud' ? (
                 <WordCard
                   key={current.index}
@@ -442,6 +461,7 @@ export function GuestFollowing({
                   activity={state.activity}
                   slide={current?.index}
                   qaSlide={current?.layout === 'qa'}
+                  countdown={ownCountdown}
                   status={status}
                   presenter={view.presenterName}
                   onPollBars={setBars}

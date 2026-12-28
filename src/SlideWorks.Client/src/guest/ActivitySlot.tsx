@@ -1,4 +1,6 @@
 import { useContext } from 'react';
+import { CountdownCard } from '../countdown/guest/CountdownCard';
+import type { Countdown } from '../countdown/types';
 import { useT } from '../i18n/useT';
 import { OpenQuestionsContext } from '../qa/guest/OpenQuestionsContext';
 import { PollAnswerLive, type PollBarsSeen } from '../polls/guest/PollAnswerLive';
@@ -26,6 +28,8 @@ export type ActivitySlotProps = {
   slide?: number;
   // The Q&A slide is on screen, where the card points at the Questions tab.
   qaSlide?: boolean;
+  // The countdown, when it is the slide on screen's own: its card stands in for the waiting card.
+  countdown?: Countdown;
   // The counts a poll's card shows, for the slide above it.
   onPollBars?(bars: PollBarsSeen | null): void;
   // Whether the guest has anything picked on a poll's card.
@@ -36,7 +40,8 @@ export type ActivitySlotProps = {
 
 // The card below the mirrored slide: it fills the space under the progress. A poll on screen takes it over with its
 // card (SW-6 V6), a question's when the activity has an `ask`, or the quiz's when it has a `quiz`; a poll's and a question's get the audience connection's poll channel from
-// GuestLive. Any other slide shows SW-5's waiting card.
+// GuestLive. Any other slide shows the countdown's card while
+// its own countdown goes, else SW-5's waiting card.
 export function ActivitySlot({
   code,
   activity,
@@ -44,6 +49,7 @@ export function ActivitySlot({
   presenter,
   slide,
   qaSlide,
+  countdown,
   onPollBars,
   onPollPicked,
   questionScroll = 'own',
@@ -128,6 +134,7 @@ export function ActivitySlot({
         </button>
       </section>
     );
+  if (countdown) return <CountdownCard countdown={countdown} presenter={presenter} />;
   return (
     <section
       data-testid={GUEST_TEST_IDS.activity}
