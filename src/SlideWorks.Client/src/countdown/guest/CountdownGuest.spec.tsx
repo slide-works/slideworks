@@ -635,7 +635,8 @@ test.describe('held sideways', () => {
             page,
           }) => {
             await page.setViewportSize(size);
-            const state = stateWith(running(47_000, false), over);
+            // A long label, so that the row reaches the end the pill is at.
+            const state = stateWith({ ...running(47_000, false), label: WIDE }, over);
             // A poll's card needs the audience connection.
             await stubDeckHub(page, { audience: { state } });
             await stubApi(page, { '/api/join/482913': { json: { ...view, state } } });
