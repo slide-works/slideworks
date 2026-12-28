@@ -17,6 +17,8 @@ ASP.NET Core (.NET 10) API with a React SPA (Vite + TypeScript) served from the 
 
 The ShipLean project **SW** (Slide Works). Each Feature is an SW key: SW-1 is the foundation (decks, player, building blocks, MCP), SW-2 to SW-15 are increments in backlog order, SW-16 set up this repo. Designs are in `design/`, one folder per Feature, and their decisions are in `design/features.md`.
 
+UI work: read `design/README.md` first. It has the look, the colour rules, the contrast tables and the text sizes.
+
 ## Project layout
 
 | Path | What |
