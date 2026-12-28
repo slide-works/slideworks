@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using SlideWorks.Core.Slides;
 
 namespace SlideWorks.WebApi.Features.Slides;
@@ -7,6 +8,13 @@ namespace SlideWorks.WebApi.Features.Slides;
 // How slots are stored in Slide.SlotsJson and read back.
 public static class SlideJson
 {
+    // A start given as a number, or as a number in text, is not a timer: it would read and then fail to be written. A
+    // converter here wins over the one on the enum's type, which accepts numbers.
+    private static readonly JsonSerializerOptions TimerOptions = new()
+    {
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false) },
+    };
+
     public static JsonElement Slots(Slide slide)
     {
         using var document = JsonDocument.Parse(slide.SlotsJson);
@@ -23,7 +31,7 @@ public static class SlideJson
         }
         try
         {
-            return JsonSerializer.Deserialize<SlideTimer>(slide.TimerJson);
+            return JsonSerializer.Deserialize<SlideTimer>(slide.TimerJson, TimerOptions);
         }
         catch (JsonException)
         {

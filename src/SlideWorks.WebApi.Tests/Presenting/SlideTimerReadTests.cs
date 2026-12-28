@@ -2,7 +2,11 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using SlideWorks.Core.Look;
 using SlideWorks.WebApi.Data;
+using SlideWorks.WebApi.Features.Decks.Views;
+using SlideWorks.WebApi.Features.Slides;
+using SlideWorks.WebApi.Features.Templates;
 using SlideWorks.WebApi.Tests.Mcp;
 using SlideWorks.WebApi.Tests.Support;
 
@@ -110,6 +114,8 @@ public class SlideTimerReadTests : ApiTestFixture
     [TestCase("{}")]
     [TestCase("""{"seconds":"soon","start":"manual","chime":false}""")]
     [TestCase("""{"seconds":60,"start":"later","chime":false}""")]
+    [TestCase("""{"seconds":60,"start":7,"chime":false}""")]
+    [TestCase("""{"seconds":60,"start":"7","chime":false}""")]
     public async Task GetViews_WhenStoredTimerIsMalformed_ShouldReadTheDeckWithNoTimer(string stored)
     {
         var deck = await OwnDeckAsync();
@@ -122,6 +128,27 @@ public class SlideTimerReadTests : ApiTestFixture
             slides.GetArrayLength().ShouldBe(PresentingSeed.SLIDES);
             slides[0].TryGetProperty("timer", out _).ShouldBeFalse();
         }
+    }
+
+    // A translated read passes slots in its language; the timer's label stays the deck's own headline (D14).
+    [Test]
+    public void From_WhenGivenOtherSlots_ShouldLabelTheTimerWithTheSlidesOwnHeadline()
+    {
+        var slide = new Slide
+        {
+            Id = Guid.NewGuid(),
+            DeckId = "7Kq2abcdEFGH",
+            Layout = "timer",
+            SlotsJson = """{"headline":"Lab 2"}""",
+            TimerJson = """{"seconds":300,"start":"onArrival","chime":false}""",
+        };
+        var template = BuiltInTemplates.Resolve(new TemplateCatalogue().Default);
+        var translated = JsonSerializer.SerializeToElement(new { headline = "Atelier 2" });
+
+        var view = DeckPlaySlide.From(slide, template, translated);
+
+        view.Slots.GetProperty("headline").GetString().ShouldBe("Atelier 2");
+        view.Timer.ShouldNotBeNull().Label.ShouldBe("Lab 2");
     }
 
     private async Task<string> OwnDeckAsync()
