@@ -88,8 +88,9 @@ internal static class CountdownRules
         return new Result(after, after.State == CountdownState.Running ? With(used, after.SlideId) : used, true);
     }
 
-    // The talk goes live: timers used in a rehearsal count as new, except on the slide on screen, and only a countdown of
-    // that slide, or one with time still to count, stays (D9).
+    // The talk goes live: timers used in a rehearsal count as new, except on the slide on screen and on the slide of a
+    // countdown that goes on (one with time still to count), and only a countdown of the slide on screen, or one that goes
+    // on, stays (D9).
     public static Result GoLive(
         StoredCountdown? countdown,
         IReadOnlyList<Guid> used,
@@ -98,18 +99,21 @@ internal static class CountdownRules
         TimeSpan elapsed)
     {
         var shown = timers.ElementAtOrDefault(slide - 1)?.SlideId;
-        var stays = countdown is not null
-            && (countdown.SlideId == shown || (countdown.State != CountdownState.Ready && Left(countdown, elapsed) > 0));
-        var kept = used.Where(id => id == shown).ToList();
+        var goingOn = countdown is { State: not CountdownState.Ready } && Left(countdown, elapsed) > 0 ? countdown.SlideId : (Guid?)null;
+        var stays = countdown is not null && (countdown.SlideId == shown || goingOn is not null);
+        var kept = used.Where(id => id == shown || id == goingOn).ToList();
         return new Result(stays ? countdown : null, kept, (countdown is not null && !stays) || kept.Count != used.Count);
     }
 
     // The countdown a client last saw, for a server that has no state. Its leftMs is the time left now. The slide on
-    // screen and the countdown's slide count as used, so nothing starts by itself. A countdown of a slide that is not in
-    // the deck, or one without a time or a known state, is dropped.
+    // screen and the countdown's slide count as used, so nothing starts by itself; in a deck with no timer the slide on
+    // screen does not, so that Go live has nothing to forget. A countdown of a slide that is not in the deck, or one
+    // without a time or a known state, is dropped.
     public static Result Resume(PresentationCountdown? sent, IReadOnlyList<DeckTimer> timers, int slide, Mark now)
     {
-        IReadOnlyList<Guid> used = timers.ElementAtOrDefault(slide - 1) is { } shown ? [shown.SlideId] : [];
+        IReadOnlyList<Guid> used = timers.Any(t => t.Timer is not null) && timers.ElementAtOrDefault(slide - 1) is { } shown
+            ? [shown.SlideId]
+            : [];
         if (sent is not { LeftMs: { } left } || !Enum.IsDefined(sent.State)
             || timers.FirstOrDefault(t => Key(t.SlideId) == sent.Key) is not { } own)
         {

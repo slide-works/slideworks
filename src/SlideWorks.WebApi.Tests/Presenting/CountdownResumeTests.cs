@@ -44,6 +44,38 @@ public class CountdownResumeTests : CountdownFixture
     }
 
     [Test]
+    public async Task Join_WhenTheResumedCountdownHasANullKey_ShouldDropItAndJoin()
+    {
+        var (deck, _) = await DeckAsync(second: LAB);
+        var sent = new { key = (string?)null, state = "paused", limitMs = MINUTE, setMs = MINUTE, warnMs = MINUTE, chime = false, leftMs = MINUTE };
+
+        var (_, state) = await ResumeAsync(deck, 1, sent);
+
+        Shown(state).ShouldBeNull();
+    }
+
+    [Test]
+    public async Task Join_WhenTheResumedCountdownHasNoLeftMs_ShouldDropItAndJoin()
+    {
+        var (deck, keys) = await DeckAsync(second: LAB);
+        var sent = new { key = keys[1], state = "paused", limitMs = MINUTE, setMs = MINUTE, warnMs = MINUTE, chime = false };
+
+        var (_, state) = await ResumeAsync(deck, 1, sent);
+
+        Shown(state).ShouldBeNull();
+    }
+
+    [Test]
+    public async Task GoLive_WhenResumedInADeckWithoutATimer_ShouldChangeNothing()
+    {
+        var (deck, _) = await DeckAsync();
+        var (presenter, _) = await ResumeAsync(deck, 1, countdown: null);
+        await presenter.UpdateAsync(deck, 2, 0);
+
+        (await ChangeAsync(deck, presenter, () => GoLiveAsync(deck))).ShouldBe(NoChange);
+    }
+
+    [Test]
     public async Task Join_WhenResumingOnASlideWithATimer_ShouldNotStartIt()
     {
         var (deck, keys) = await DeckAsync(second: LAB);

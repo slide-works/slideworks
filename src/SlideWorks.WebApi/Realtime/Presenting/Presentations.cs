@@ -497,12 +497,12 @@ public sealed class Presentations(
         }
     }
 
-    // A presentation with no countdown and no used timer has nothing to forget, so it is not locked or read further.
+    // A presentation with no countdown and no used timer has nothing to forget, so the deck is not read and nothing is locked.
     public async Task ToLiveCountdownAsync(string deckId)
     {
-        var facts = await DeckFactsAsync(deckId);
-        if (facts == null || await PeekAsync(deckId) is not { } found
-            || (found.Stored.Countdown == null && found.Stored.CountdownUsed.Count == 0))
+        if (await PeekAsync(deckId) is not { } found
+            || (found.Stored.Countdown == null && found.Stored.CountdownUsed.Count == 0)
+            || await DeckFactsAsync(deckId) is not { } facts)
         {
             return;
         }
@@ -918,8 +918,7 @@ public sealed class Presentations(
 
     private async Task<IAsyncDisposable> LockAsync(string deckId) => await locks.AcquireAsync(LiveKeys.PresentLock(deckId));
 
-    // The deck's owner-independent facts the registry needs: its talk length and each live slide's step count, layout and
-    // timer, in order.
+    // The deck's owner-independent facts the registry needs: its talk length and each live slide's step count, layout and timer, in order.
     // Null when the deck no longer exists.
     private async Task<DeckFacts?> DeckFactsAsync(string deckId)
     {

@@ -274,6 +274,18 @@ public class CountdownArrivalTests : CountdownFixture
     }
 
     [Test]
+    public async Task OpeningMove_WhenAfterATalkTimerCommand_ShouldBeIgnored()
+    {
+        var (deck, keys) = await DeckAsync(first: LAB, third: LAB);
+        var player = await PresentAsync(deck);
+        await player.SetTimerAsync(deck, "resume");
+
+        var opened = await player.OpenAtAsync(deck, 3);
+
+        Shown(opened).ShouldBe((keys[0], "running", 5 * MINUTE));
+    }
+
+    [Test]
     public async Task OpeningMove_WhenAfterACountdownCommand_ShouldBeIgnored()
     {
         var (deck, keys) = await DeckAsync(first: LAB, third: LAB);
@@ -312,6 +324,23 @@ public class CountdownArrivalTests : CountdownFixture
         await GoLiveAsync(deck);
 
         Shown(await StateAsync(deck)).ShouldBe((keys[1], "running", 4 * MINUTE));
+    }
+
+    // Its timer has run in this talk, so when the presenter comes back after it ran out it waits for Start (D8).
+    [Test]
+    public async Task GoLive_WhenTheCountdownThatGoesOnRunsOut_ShouldNotStartItAgain()
+    {
+        var (deck, keys) = await DeckAsync(second: LAB);
+        var presenter = await PresentAsync(deck);
+        await presenter.UpdateAsync(deck, 2, 0);
+        await presenter.UpdateAsync(deck, 1, 0);
+        await GoLiveAsync(deck);
+        Clock.Advance(TimeSpan.FromMinutes(6));
+        await presenter.UpdateAsync(deck, 3, 0);
+
+        var back = await presenter.UpdateAsync(deck, 2, 0);
+
+        Shown(back).ShouldBe((keys[1], "ready", 5 * MINUTE));
     }
 
     [Test]
