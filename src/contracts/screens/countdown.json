@@ -58,7 +58,7 @@
       "label": "Lab 1",
       "chime": false,
       "clock": {
-        "closesAt": 1798299995000,
+        "closesAt": 1798300000000,
         "limitMs": 1500000,
         "now": 1798300000000
       }
@@ -127,7 +127,7 @@
       "warnMs": 60000,
       "label": "Lab 1",
       "clock": {
-        "closesAt": 1798299995000,
+        "closesAt": 1798300000000,
         "limitMs": 1500000,
         "now": 1798300000000
       }
