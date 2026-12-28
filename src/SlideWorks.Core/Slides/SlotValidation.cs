@@ -17,6 +17,9 @@ public sealed class SlotValidation
     // The quiz title the slide already has, which HeadingRules doesn't check again; null on a new slide.
     public string? KeptTitle { get; init; }
 
+    // The timer the slide will have, which HeadingRules leaves room for; null for none.
+    public SlideTimer? Timer { get; init; }
+
     // Every failure counted, including those past MAX_ERRORS.
     public int ErrorCount { get; private set; }
 

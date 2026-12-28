@@ -24,10 +24,10 @@ public static class SlideChecks
 
     // The check for a slide of a deck on this template: the layout is the template's, the text is wrapped with the
     // widths of the template's fonts, and surface is the one the slide will have ("light", "dark" or null for the
-    // layout's own), then the images. Returns the layout's definition, which the caller counts the steps with.
-    public static async Task<LayoutDefinition> ValidateAsync(IDeckImages images, string deckId, ResolvedTemplate template, string layout, JsonElement slots, string? surface)
+    // layout's own), with the timer the slide will have (null for none), then the images. Returns the layout's definition, which the caller counts the steps with.
+    public static async Task<LayoutDefinition> ValidateAsync(IDeckImages images, string deckId, ResolvedTemplate template, string layout, JsonElement slots, string? surface, SlideTimer? timer = null)
     {
-        var (definition, result) = await ReportAsync(images, deckId, template, layout, slots, surface);
+        var (definition, result) = await ReportAsync(images, deckId, template, layout, slots, surface, timer: timer);
         if (!result.IsValid)
         {
             throw new BadRequestException(result.Error);
@@ -39,7 +39,7 @@ public static class SlideChecks
     // The same check as ValidateAsync, without refusing: a dry run and a batch both need the fit report
     // of a slide that does not fit. An unknown layout is still a refusal, as add_slide's is.
     public static async Task<(LayoutDefinition Definition, SlideValidationResult Result)> ReportAsync(
-        IDeckImages images, string deckId, ResolvedTemplate template, string layout, JsonElement slots, string? surface, string? keptTitle = null)
+        IDeckImages images, string deckId, ResolvedTemplate template, string layout, JsonElement slots, string? surface, string? keptTitle = null, SlideTimer? timer = null)
     {
         var definition = template.FindLayout(layout);
         if (definition is null)
@@ -57,7 +57,7 @@ public static class SlideChecks
                 ?? $"layout: \"{layout}\" is not a layout of this deck's template; call list_layouts for the ones it has");
         }
 
-        var result = SlideValidator.Validate(definition, slots, template.FitWidths, surface, keptTitle);
+        var result = SlideValidator.Validate(definition, slots, template.FitWidths, surface, keptTitle, timer);
         if (!result.IsValid)
         {
             return (definition, result with { Errors = QuizDrafts.SayWhereCorrectGoes(result.Errors) });
