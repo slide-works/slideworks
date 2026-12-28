@@ -74,6 +74,10 @@
   --sw-on-dd: #ffffff;
   --sw-dd-on-night: #fdba74;
 
+  /* A countdown at zero (SW-614 C5): the same red on every palette and surface. */
+  --sw-time-up: #b91c1c;
+  --sw-on-time-up: #fff;
+
   /* Tone panels (accent, positive, negative, inverse) and their text */
   --sw-panel-accent: #2f5bea;
   --sw-panel-accent-ink: #ffffff;

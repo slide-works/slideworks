@@ -1,7 +1,7 @@
 /* The dark surface of a slide (K6). The frame carries data-surface, and on
    dark the light tokens point at the palette's night set here, so no layout
    component changes. Tokens and color-mix() of tokens only. The always-dark
-   layouts (title, divider, close, join) carry data-dark as well: they keep
+   layouts (title, divider, close, join, timer) carry data-dark as well: they keep
    their night backdrop from chrome.css and their own tokens (the join slide
    reads the light good-soft), so the block leaves them out. */
 
@@ -17,9 +17,6 @@
   --sw-accent-text: var(--sw-accent);
   --sw-good-text: var(--sw-good);
   --sw-bad-text: var(--sw-bad);
-  /* A countdown at zero (SW-614 C5): the same red on every palette and surface. */
-  --sw-time-up: #b91c1c;
-  --sw-on-time-up: #fff;
 }
 
 .sw-frame[data-surface='dark']:not([data-dark='true']) {
