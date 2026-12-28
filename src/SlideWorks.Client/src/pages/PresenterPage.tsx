@@ -387,7 +387,8 @@ function PresenterWindow() {
                     phase={countdownTime?.phase}
                     connected={status === 'live'}
                     busy={countdownCommands.busy}
-                    error={countdownCommands.error}
+                    error={countdownCommands.errorFor(countdown)}
+                    keyC={countdownRequest !== null}
                     onCommand={countdownCommands.send}
                   />
                 )}

@@ -14,8 +14,10 @@ import {
 import { presenterView as deckView } from '../../test-support/fixtures/presenting';
 import { openPresenterWindow, presenterWindowRoute } from '../../test-support/openPresenterWindow';
 import { fontsLoaded } from '../../test-support/phone';
+import { stubApi } from '../../test-support/stubApi';
 import { stubQaControlApi } from '../../test-support/stubQaControlApi';
 import { TABLET_SIZES } from '../../test-support/tabletSizes';
+import { countdownKey } from '../countdownKey';
 import { phaseOf } from '../phase';
 import { presenterView, type PresenterInput } from '../presenterView';
 import type { Countdown, CountdownRequest } from '../types';
@@ -51,6 +53,7 @@ function panel(
         connected={connected}
         busy={NONE}
         error=""
+        keyC={countdownKey(row) !== null}
         onCommand={onCommand}
       />
     </div>
@@ -169,7 +172,7 @@ for (const { name, row, chip, right, time, under, buttons, note, waiting } of ro
     await expect(page.getByTestId(IDS.right)).toHaveText(right);
     await expect(page.getByTestId(IDS.time)).toHaveText(time);
     await expect(page.getByTestId(IDS.under)).toHaveText(under);
-    await expect(page.getByTestId(IDS.keys)).toHaveText('C start or pause');
+    await expect(page.getByTestId(IDS.keys)).toHaveText(name === 'Up' ? [] : ['C start or pause']);
     await expect(page.getByTestId(IDS.panel).getByRole('button')).toHaveText([
       ...buttons,
       ...(waiting ? [waiting[1]] : []),
@@ -352,6 +355,91 @@ test('PresenterWindow_WhenACallFails_ShouldSaySoInThePanelUntilOneWorks', async 
   );
   await page.getByTestId(IDS.add).click();
   await expect(error).toHaveCount(0);
+});
+
+test('PresenterWindow_WhenTheConnectionDropsWithPressesWaiting_ShouldSayItAndSendNoMore', async ({
+  mount,
+  page,
+}) => {
+  const { hub } = await open(mount, page, {
+    countdown: runningWith(LEFT),
+    holdCountdowns: true,
+  });
+  await page.getByTestId(IDS.add).click();
+  await page.getByTestId(IDS.add).click();
+  const pause = page.getByTestId(IDS.pause);
+  await pause.click();
+  await expect(pause).toHaveAttribute('aria-busy', 'true');
+  await expect.poll(() => hub.countdowns).toEqual([sent('add')]);
+
+  hub.drop();
+  const error = page.getByTestId(IDS.panel).getByRole('alert');
+  await expect(error).toBeVisible();
+  await expect(page.getByTestId('presenter-reconnecting')).toHaveCount(0);
+  await expect(pause).toBeEnabled();
+  await expect(pause).not.toHaveAttribute('aria-busy', 'true');
+  await expect(error).toBeVisible();
+  expect(hub.countdowns).toEqual([sent('add')]);
+});
+
+test('PresenterWindow_WhenACallFailsWithAPressWaiting_ShouldKeepTheLineUntilANewPressWorks', async ({
+  mount,
+  page,
+}) => {
+  const { hub } = await open(mount, page, {
+    countdown: runningWith(LEFT),
+    holdCountdowns: true,
+  });
+  // The pause's answer is held, so the minute waits behind it; the drop is what fails the pause.
+  await page.getByTestId(IDS.pause).click();
+  await page.getByTestId(IDS.add).click();
+  await expect.poll(() => hub.countdowns).toEqual([sent('pause')]);
+  hub.drop();
+  const error = page.getByTestId(IDS.panel).getByRole('alert');
+  await expect(error).toBeVisible();
+  await expect(page.getByTestId('presenter-reconnecting')).toHaveCount(0);
+  await expect(page.getByTestId(IDS.add)).toBeEnabled();
+  await page.getByTestId(IDS.add).click();
+  await expect.poll(() => hub.countdowns).toEqual([sent('pause'), sent('add')]);
+  await expect(error).toBeVisible();
+  hub.releaseCountdowns();
+  await expect(error).toHaveCount(0);
+});
+
+test('PresenterWindow_WhenAnotherSlidesPanelOpens_ShouldNotShowTheOldFailure', async ({
+  mount,
+  page,
+}) => {
+  const { hub, push } = await open(mount, page);
+  hub.fail('SetCountdown', 'Not presenting');
+  await page.getByTestId(IDS.start).click();
+  const error = page.getByTestId(IDS.panel).getByRole('alert');
+  await expect(error).toBeVisible();
+  push({ slide: 7 });
+  await expect(page.getByTestId(IDS.panel)).toHaveCount(0);
+  push({ slide: 5 });
+  await expect(page.getByTestId(IDS.right)).toHaveText('Scorecards · 4 min');
+  await expect(error).toHaveCount(0);
+});
+
+test('PresenterWindow_WhenTheCountdownsSlideIsDeleted_ShouldKeepThePanelAndItsButtons', async ({
+  mount,
+  page,
+}) => {
+  const { hub } = await open(mount, page, { countdown: runningWith(LEFT) });
+  const edited = timerView();
+  edited.slides.splice(7, 1);
+  edited.slides.forEach((slide, at) => (slide.number = at + 1));
+  const path = `/api/decks/${edited.id}/presenter`;
+  await page.unroute(`**${path}`);
+  await stubApi(page, { [path]: { json: edited } });
+  hub.push({ type: 'DeckChanged', deckId: edited.id, revision: 2 });
+
+  await expect(page.getByTestId('presenter-count')).toHaveText('8 / 15');
+  for (const id of [IDS.pause, IDS.subtract, IDS.add, IDS.reset])
+    await expect(page.getByTestId(id)).toBeEnabled();
+  await page.getByTestId(IDS.pause).click();
+  await expect.poll(() => hub.countdowns).toEqual([sent('pause')]);
 });
 
 test('PresenterWindow_WhenTheConnectionIsDown_ShouldTurnTheButtonsOffAndKeepCounting', async ({

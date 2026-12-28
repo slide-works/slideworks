@@ -12,6 +12,8 @@ type Props = {
   connected: boolean;
   busy: readonly string[];
   error: string;
+  // Whether C does anything now (countdownKey): the hint is drawn only then.
+  keyC: boolean;
   onCommand(request: CountdownRequest): void;
 };
 
@@ -31,7 +33,7 @@ const PLAIN = 'bg-white/10 text-[#e2e8f0] hover:bg-white/15';
 const GO = 'bg-[#2f5bea] text-white hover:bg-[#3d68f0]';
 
 // The presenter window's countdown panel (SW-614 C6). What it says and which buttons it has come from presenterView.
-export function CountdownPanel({ view, phase, connected, busy, error, onCommand }: Props) {
+export function CountdownPanel({ view, phase, connected, busy, error, keyC, onCommand }: Props) {
   const root = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   // Which button had focus last, while focus is in the panel: a button that goes takes focus with it.
@@ -44,7 +46,7 @@ export function CountdownPanel({ view, phase, connected, busy, error, onCommand 
     (next ?? heading.current)?.focus({ preventScroll: true });
   });
 
-  const tone = view.chip === 'Ready' ? 'ready' : (phase ?? 'ready');
+  const tone = phase ?? 'ready';
 
   const button = ({ command, key, label, enabled }: PresenterButton, primary = false) => {
     const slot = buttonOf(command);
@@ -135,9 +137,11 @@ export function CountdownPanel({ view, phase, connected, busy, error, onCommand 
             {error}
           </p>
         )}
-        <p data-testid={IDS.keys} className="text-[11px] text-[#94a3b8] pointer-coarse:hidden">
-          <kbd className="rounded border border-[#334155] px-1 font-mono">C</kbd> start or pause
-        </p>
+        {keyC && (
+          <p data-testid={IDS.keys} className="text-[11px] text-[#94a3b8] pointer-coarse:hidden">
+            <kbd className="rounded border border-[#334155] px-1 font-mono">C</kbd> start or pause
+          </p>
+        )}
         {view.note && (
           <p data-testid={IDS.note} className="text-xs text-[#94a3b8]">
             {view.note}
