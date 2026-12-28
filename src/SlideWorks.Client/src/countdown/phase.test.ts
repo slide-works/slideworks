@@ -27,12 +27,17 @@ describe('phaseOf', () => {
 });
 
 let root: Root;
-const seen: { shown: CountdownTime | null } = { shown: null };
+// shown is the last frame drawn, frames every one of them.
+const seen: { shown: CountdownTime | null; frames: (CountdownTime | null)[] } = {
+  shown: null,
+  frames: [],
+};
 
 function Probe({ countdown }: { countdown: Countdown | null }) {
   const time = useCountdownPhase(countdown);
   useEffect(() => {
     seen.shown = time;
+    seen.frames.push(time);
   });
   return null;
 }
@@ -63,6 +68,7 @@ describe('useCountdownPhase', () => {
       removeEventListener: () => undefined,
     }));
     root = createRoot(document.createElement('div'));
+    seen.frames = [];
   });
 
   afterEach(async () => {
@@ -104,5 +110,41 @@ describe('useCountdownPhase', () => {
 
     await pass(60_000);
     expect(seen.shown).toEqual({ phase: 'up', leftMs: 0, seconds: 0, share: 0 });
+  });
+
+  // The leftMs of each frame drawn by what comes next.
+  const framesOf = async (step: () => unknown) => {
+    seen.frames = [];
+    await step();
+    return [...new Set(seen.frames.map((frame) => frame?.leftMs))];
+  };
+
+  test('UseCountdownPhase_WhenPausedThenResumed_ShouldHoldThenCountOn', async () => {
+    await show(running(90_000));
+    await pass(10_000);
+
+    const paused = await framesOf(async () => {
+      await show({ ...base, state: 'paused', leftMs: 80_000 });
+      await pass(5_000);
+    });
+    expect(paused).toEqual([80_000]);
+    expect(seen.shown).toMatchObject({ phase: 'paused', seconds: 80 });
+    expect(vi.getTimerCount()).toBe(0);
+
+    const resumed = await framesOf(() => show(running(80_000)));
+    expect(resumed).toEqual([80_000]);
+
+    await pass(20_000);
+    expect(seen.shown).toMatchObject({ phase: 'last', seconds: 60 });
+  });
+
+  test('UseCountdownPhase_WhenTheCountdownChanges_ShouldShowOnlyTheNewOne', async () => {
+    await show(running(90_000));
+    await pass(10_000);
+
+    const changed = await framesOf(() => show(running(30_000)));
+
+    expect(changed).toEqual([30_000]);
+    expect(seen.shown).toMatchObject({ phase: 'last', seconds: 30 });
   });
 });

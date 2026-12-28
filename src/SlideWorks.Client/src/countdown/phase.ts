@@ -21,8 +21,8 @@ export type CountdownTime = {
 };
 
 // The countdown's phase and time now, or null without one. It ticks only while running, as useCountdown does. Give it
-// the countdown whether or not it is drawn: one that is taken away and given back with the same clock draws one frame
-// from the last tick, with too much time left.
+// the countdown whether or not it is drawn: a clock first given some time after it arrived, or taken away and given
+// back, draws one stale frame with too much time left.
 export function useCountdownPhase(countdown: Countdown | null | undefined): CountdownTime | null {
   const ticking = useCountdown(countdown?.state === 'running' ? countdown.clock : null);
   if (!countdown) return null;

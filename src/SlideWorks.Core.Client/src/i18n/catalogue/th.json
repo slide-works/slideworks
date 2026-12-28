@@ -494,7 +494,7 @@
   "left": "ที่เหลือ",
   "not translated": "ไม่ได้แปล",
   "of {total, number, integer} · {points, plural, one {# point} other {# points}}": "จาก {total, number, integer} คน · {points, plural, other {# คะแนน}}",
-  "paused_countdown": "พักอยู่",
+  "paused_countdown": "หยุดชั่วคราว",
   "the real number": "ตัวเลขจริง",
   "with {presenter}": "กับ {presenter}",
   "{answers, plural, one {{right, number, integer} of # got it right} other {{right, number, integer} of # got it right}}": "{answers, plural, other {ตอบถูก {right, number, integer} จาก # คน}}",
