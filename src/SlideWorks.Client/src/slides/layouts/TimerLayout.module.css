@@ -8,7 +8,6 @@
 }
 
 .headline,
-.time,
 .line {
   max-width: 1680px;
   margin: 0;
@@ -19,7 +18,21 @@
   font: 700 60px/1.15 var(--sw-font-head);
 }
 
+/* The digits and the bar, spaced as the layout's other parts are. */
+.clock {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 26px;
+}
+
+.digits {
+  position: relative;
+}
+
 .time {
+  max-width: 1680px;
+  margin: 0;
   font: 800 420px/1 var(--sw-font-head);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.04em;
@@ -31,7 +44,22 @@
   font-size: 300px;
 }
 
-.time[data-tone='last'] {
+/* In the room the digits leave under themselves, so nothing moves when the clock is paused. */
+.paused {
+  position: absolute;
+  bottom: -20px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--sw-night-2);
+  font: 700 38px/1.2 var(--sw-font-body);
+  white-space: nowrap;
+}
+
+.timer[data-phase='paused'] .time {
+  color: var(--sw-night-2);
+}
+
+.timer[data-phase='last'] .time {
   color: var(--sw-warn);
 }
 
@@ -50,8 +78,23 @@
   background: var(--sw-accent-glow);
 }
 
-.bar[data-tone='last'] .left {
+.timer[data-phase='paused'] .left {
+  background: var(--sw-night-2);
+}
+
+.timer[data-phase='last'] .left {
   background: var(--sw-warn);
+}
+
+/* One line, as wide as the slide's words may be; UpWords sets the size. */
+.upBox {
+  width: 1680px;
+}
+
+.upWords {
+  display: inline-block;
+  font: 800 260px/1.1 var(--sw-font-head);
+  white-space: nowrap;
 }
 
 .line {
@@ -60,13 +103,47 @@
   font: 400 38px/1.4 var(--sw-font-body);
 }
 
+/* At zero the whole frame is red, footer area and all. The selectors name the frame's layout, so they win over
+   chrome.css's night background whichever stylesheet comes first. */
+:global(.sw-frame[data-layout='timer']):has(.timer[data-phase='up']) {
+  background: var(--sw-time-up);
+}
+
+.timer[data-phase='up'],
+.timer[data-phase='up'] .line {
+  color: var(--sw-on-time-up);
+}
+
+/* The join bar's see-through panel and muted address are made for night, not for red. */
+:global(.sw-frame[data-layout='timer']):has(.timer[data-phase='up']) > :global(.sw-join-bar) {
+  background: var(--sw-night);
+}
+
+/* Three slow pulses of the red, once the slide has seen zero. Only the background, so every word stays readable. */
+:global(.sw-frame[data-layout='timer']):has(.timer[data-phase='up'][data-pulse]) {
+  animation: pulse 1.2s 3;
+}
+
+@keyframes pulse {
+  50% {
+    background-color: color-mix(in srgb, var(--sw-time-up) 45%, var(--sw-night));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :global(.sw-frame[data-layout='timer']):has(.timer[data-phase='up'][data-pulse]) {
+    animation: none;
+  }
+}
+
 @media (forced-colors: active) {
   .bar {
     border: 2px solid CanvasText;
   }
 
   .left,
-  .bar[data-tone='last'] .left {
+  .timer[data-phase='paused'] .left,
+  .timer[data-phase='last'] .left {
     background: CanvasText;
     forced-color-adjust: none;
   }

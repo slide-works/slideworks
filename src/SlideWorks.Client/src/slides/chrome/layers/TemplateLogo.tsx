@@ -30,8 +30,8 @@ function LogoImage({ url, className, testId }: { url: string; className: string;
 // .sw-frame[data-layout] and .sw-frame[data-surface]; logo.css decides on
 // which slides each image shows. In the footer the light logo shows on a light
 // slide and the dark one on a dark slide, unless the deck has a logo of its own and
-// the template has no pair (SW-554: the pair wins over the deck's logo). In the frame the dark logo sits in the corner of title, divider and
-// close slides.
+// the template has no pair (SW-554: the pair wins over the deck's logo). In the frame the dark logo sits in the corner of title, divider, close
+// and timer slides.
 export function TemplateLogo({ placement }: TemplateLogoProps) {
   const { logo, logos } = useSlideLook();
   if (placement === 'frame') {

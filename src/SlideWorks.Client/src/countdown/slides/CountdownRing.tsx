@@ -1,9 +1,10 @@
-import { useRef, useState } from 'react';
+import { useRef } from 'react';
 import { useT } from '../../i18n/useT';
 import { useFitText, type FitBudget } from '../../slides/useFitText';
 import { clockText } from '../clockText';
 import { pausedLower, ringName, timesUp, warnWords } from '../texts';
-import { useSlideClock, type SlideClock } from '../useSlideClock';
+import { useSawZero } from '../useSawZero';
+import { useSlideClock } from '../useSlideClock';
 import styles from './CountdownRing.module.css';
 import { SLIDE_COUNTDOWN_TEST_IDS as IDS } from './testIds';
 
@@ -21,18 +22,6 @@ function UpWords({ words }: { words: string }) {
       {words}
     </span>
   );
-}
-
-// True once the ring has seen the time run out: a step from running or last to up. A slide first drawn at zero, or one
-// that only now learns its countdown is up, has not seen it.
-function useSawZero(phase: SlideClock['phase'] | undefined): boolean {
-  const [seen, setSeen] = useState({ phase, sawZero: false });
-  if (seen.phase !== phase) {
-    const sawZero = phase === 'up' && (seen.phase === 'running' || seen.phase === 'last');
-    setSeen({ phase, sawZero });
-    return sawZero;
-  }
-  return seen.sawZero;
 }
 
 // The countdown of the slide being drawn (SW-614 C5): a ring that empties with the time in it, and under it the timer's
