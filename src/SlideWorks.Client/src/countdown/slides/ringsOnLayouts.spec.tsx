@@ -69,6 +69,12 @@ const TWO_LINES = 'Write the check before the agent runs it, and keep that check
 
 const WIDE_LABEL = 'WORKSHOP MORNING LAB ONE';
 
+// The body's gap under the heading is chrome.css's `.sw-body`. A layout module's own `margin: 0` has the same
+// specificity, and the built app puts chrome.css after the layouts, so the gap holds there. The CT bundle's order is
+// not fixed, so the built app's order is restored here, once a mount has loaded the CSS.
+const asBuilt = (page: Page) =>
+  page.addStyleTag({ content: '.sw-body { margin-top: var(--sw-space-5); }' });
+
 type Drawn = {
   c: WorstCase;
   headline: string;
@@ -204,6 +210,7 @@ for (const layout of LAYOUTS) {
     expect(fixtures.length).toBeGreaterThan(0);
     for (const c of fixtures) {
       const view = await mount(slide({ c, headline: TWO_LINES, timed: false }));
+      await asBuilt(page);
       await settle(page);
       const usual = await measure(page, layout);
       expect(usual.headlineLines, `${c.fixture}: the usual headline`).toBe(2);
@@ -229,6 +236,7 @@ const bullets = fixturesOf('bullets')[0]!;
 test('a deep dive’s pill stays on the kicker line, left of the ring', async ({ mount, page }) => {
   await stubApi(page, {});
   await mount(slide({ c: bullets, headline: HEADLINES.prose, timed: true, deepDive: true }));
+  await asBuilt(page);
   await settle(page);
 
   await expect(page.getByTestId('bullets-kicker').getByTestId('deep-dive-pill')).toBeVisible();
@@ -243,6 +251,7 @@ test('the join bar is nowhere near the ring', async ({ mount, page }) => {
       {slide({ c: bullets, headline: HEADLINES.prose, timed: true, joinBar: true })}
     </JoinProvider>,
   );
+  await asBuilt(page);
   await settle(page);
 
   const line = (await page.getByTestId(IDS.line).boundingBox())!;
@@ -257,6 +266,7 @@ test('a slide drawn at thumbnail size is laid out as at full size', async ({ mou
       {slide({ c: bullets, headline: HEADLINES.prose, timed: true })}
     </div>,
   );
+  await asBuilt(page);
   await settle(page);
 
   const fit = await page.getByTestId('bullets-headline').evaluate((h2: HTMLElement) => ({

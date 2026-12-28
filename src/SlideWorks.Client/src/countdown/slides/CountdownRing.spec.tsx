@@ -108,6 +108,12 @@ const pulse = (page: Page) =>
     .locator('svg')
     .evaluate((svg) => getComputedStyle(svg.parentElement!).animationName !== 'none');
 
+// The body's gap under the heading is chrome.css's `.sw-body`. A layout module's own `margin: 0` has the same
+// specificity, and the built app puts chrome.css after the layouts, so the gap holds there. The CT bundle's order is
+// not fixed, so the built app's order is restored here, once a mount has loaded the CSS.
+const asBuilt = (page: Page) =>
+  page.addStyleTag({ content: '.sw-body { margin-top: var(--sw-space-5); }' });
+
 test.beforeEach(async ({ page }) => {
   await stubApi(page, {});
 });
@@ -372,6 +378,7 @@ test('on a one-line headline without a kicker the body still starts under the ri
   page,
 }) => {
   await mount(slide({ kicker: '', headline: 'Lab 1' }));
+  await asBuilt(page);
   await fontsLoaded(page);
 
   // 150 + 180 + 46.
@@ -518,6 +525,7 @@ for (const [palette, dark] of [
   ] as const) {
     test(`screenshot: the ring ${phase}, ${where}`, async ({ mount, page }) => {
       await mount(slide({ countdown, palette, dark }));
+      await asBuilt(page);
       await fontsLoaded(page);
       await expect(ring(page)).toHaveAttribute('data-phase', phase);
       await expect(page).toHaveScreenshot(
