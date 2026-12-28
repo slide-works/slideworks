@@ -35,6 +35,8 @@ export const tokens = {
   dd: '#c2410c',
   onDd: '#ffffff',
   ddOnNight: '#fdba74',
+  timeUp: '#b91c1c',
+  onTimeUp: '#fff',
   panelAccent: '#2f5bea',
   panelAccentInk: '#ffffff',
   panelPositive: '#15803d',
