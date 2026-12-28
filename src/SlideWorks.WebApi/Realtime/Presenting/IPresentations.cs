@@ -71,6 +71,11 @@ public interface IPresentations
     // change does. Otherwise, and for a deck without a presentation, it does nothing.
     Task ToQuizStartAsync(string deckId);
 
+    // Go live, only for the call that opens the live session: timers used before it count as new again, except the one on
+    // screen, and a countdown that is not that slide's and has no time to count ends (SW-614 C4). A change goes out as any
+    // other does. Otherwise, and for a deck without a presentation, it does nothing.
+    Task ToLiveCountdownAsync(string deckId);
+
     // Play again (C7), after the new run is committed: a presentation that is still on this slide and on one of these steps,
     // the winners', goes to the slide's step 0, as any other change does. Otherwise, and for a deck without a presentation,
     // it does nothing. A move to one of those steps that comes within Presentations.SAME_ENTRY after is taken as sent

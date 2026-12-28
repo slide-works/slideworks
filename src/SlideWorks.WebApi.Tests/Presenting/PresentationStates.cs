@@ -40,6 +40,13 @@ public sealed class PresentationStates : IAsyncDisposable
     public Task<JsonElement> SetTimerAsync(string deckId, string command)
         => Connection.InvokeAsync<JsonElement>("SetTimer", deckId, command);
 
+    // The player's first move, to the slide it was already on (SW-614 C4).
+    public Task<JsonElement> OpenAtAsync(string deckId, int slide)
+        => Connection.InvokeAsync<JsonElement>("UpdatePresentation", deckId, new { slide, step = 0, black = false, skipDeepDives = false, opening = true });
+
+    public Task<JsonElement> SetCountdownAsync(string deckId, string command, string key)
+        => Connection.InvokeAsync<JsonElement>("SetCountdown", deckId, new { command, key });
+
     public Task LeaveAsync(string deckId) => Connection.InvokeAsync("LeavePresentation", deckId);
 
     public async Task<JsonElement> NextAsync()

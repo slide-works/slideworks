@@ -48,5 +48,7 @@ public sealed class TalkLengthCalls : IPresentations
 
     public Task ToQuizStartAsync(string deckId) => throw new NotSupportedException();
 
+    public Task ToLiveCountdownAsync(string deckId) => throw new NotSupportedException();
+
     public Task ToRestartedQuizAsync(string deckId, int slide, IReadOnlyList<int> winners) => throw new NotSupportedException();
 }

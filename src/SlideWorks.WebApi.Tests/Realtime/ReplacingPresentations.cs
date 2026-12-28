@@ -50,6 +50,8 @@ public sealed class ReplacingPresentations(Presentations inner) : IPresentations
 
     public Task ToQuizStartAsync(string deckId) => inner.ToQuizStartAsync(deckId);
 
+    public Task ToLiveCountdownAsync(string deckId) => inner.ToLiveCountdownAsync(deckId);
+
     // Runs before Play again's move, when the new run is committed: what else happens in between, or the move failing.
     public Func<string, Task>? BeforeToRestartedQuizAsync { get; set; }
 
