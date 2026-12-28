@@ -65,7 +65,9 @@ function Bars({ paused }: { paused: boolean }): ReactNode {
 // What a listening guest sees in landscape (D24, D25): headphones, level bars, the language's short label and ↷{n}
 // for 6 s after a skip, in the black bar beside the slide on the side away from the island or punch hole. With no
 // bar, a corner pill over the slide. Amber while paused.
-export function ListeningRail(): ReactNode {
+// With room it is an unseen copy of that pill, for a row along the top of the screen to lay out at its end so that
+// nothing in the row covers the pill; with no pill on screen it is nothing. The row is 8px in from the screen's sides.
+export function ListeningRail({ room: keepsRoom = false }: { room?: boolean }): ReactNode {
   const t = useT();
   const { ui } = useAppLanguage();
   const { status, language, skipped, skippedAt } = useListen();
@@ -83,25 +85,34 @@ export function ListeningRail(): ReactNode {
   const inset = insets[side];
   const room = bar - inset;
   const asRail = room >= MIN_BAR;
+  if (keepsRoom && asRail) return null;
 
-  const place: CSSProperties = asRail
-    ? { [side]: inset + (room - RAIL_WIDTH) / 2, top: '50%', transform: 'translateY(-50%)' }
-    : { [side]: Math.max(inset, 0) + 8, top: 8 };
+  const place: CSSProperties = keepsRoom
+    ? { [side === 'left' ? 'marginLeft' : 'marginRight']: inset }
+    : asRail
+      ? { [side]: inset + (room - RAIL_WIDTH) / 2, top: '50%', transform: 'translateY(-50%)' }
+      : { [side]: Math.max(inset, 0) + 8, top: 8 };
+  const position = keepsRoom
+    ? `invisible shrink-0 ${side === 'left' ? 'order-first' : ''}`
+    : 'pointer-events-none fixed z-10';
 
   return (
     <div
-      role="img"
+      role={keepsRoom ? undefined : 'img'}
+      aria-hidden={keepsRoom || undefined}
       aria-label={
-        paused
-          ? t('Paused')
-          : t('Listening in {language}', {
-              language: language === null ? '' : languageName(language, ui),
-            })
+        keepsRoom
+          ? undefined
+          : paused
+            ? t('Paused')
+            : t('Listening in {language}', {
+                language: language === null ? '' : languageName(language, ui),
+              })
       }
-      data-testid={IDS.rail}
+      data-testid={keepsRoom ? undefined : IDS.rail}
       data-tone={paused ? 'paused' : 'listening'}
       style={place}
-      className={`pointer-events-none fixed z-10 flex items-center gap-1 rounded-full border px-1.5 py-1.5 text-[10px] font-semibold ${
+      className={`${position} flex items-center gap-1 rounded-full border px-1.5 py-1.5 text-[10px] font-semibold ${
         asRail ? 'w-7 flex-col' : 'bg-black/70 px-2.5 py-1'
       } ${
         paused

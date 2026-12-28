@@ -8,6 +8,9 @@ import { GuestFollowing } from '../../guest/GuestFollowing';
 import { GuestScreens } from '../../guest/GuestScreens';
 import { GuestShell } from '../../guest/GuestShell';
 import { LISTEN_TEST_IDS as LISTEN } from '../../guest/listen/testIds';
+import { AudienceHarness } from '../../test-support/AudienceHarness';
+import { FakeListenProvider } from '../../test-support/listen/fakeListen';
+import { SafeAreaHarness } from '../../test-support/listen/SafeAreaHarness';
 import { GUEST_TEST_IDS } from '../../guest/testIds';
 import { OPEN_RESPONSE_TEST_IDS as OPEN } from '../../openResponses/testIds';
 import { stubOpenResponses } from '../../openResponses/stubOpenResponses';
@@ -360,6 +363,51 @@ test('Guest_WhenMoreTimeIsGivenInTheLastSeconds_ShouldHearTheMomentAgain', async
   expect(await heard()).toEqual(['One minute left', '', 'One minute left']);
 });
 
+// Zero passes unseen, so the warning's words go and more time says them again.
+test('Guest_WhenTheyMissZeroAndMoreTimeIsGiven_ShouldHearTheWarningAgain', async ({
+  mount,
+  page,
+}) => {
+  const { push } = await live(page, mount, stateWith(guestRunningWith(600_000)));
+  const heard = await listen(page);
+  push(stateWith(guestRunningWith(61_000)));
+  await expect(id(page, IDS.time)).toHaveText(/^1:0/);
+  await advance(page, 2_000);
+  await expect(id(page, IDS.announce)).toHaveText('One minute left');
+
+  push(stateWith(guestRunningWith(0)));
+  await expect(card(page)).toHaveAttribute('data-phase', 'up');
+  await expect(id(page, IDS.announce)).toHaveText('');
+  push(stateWith(guestRunningWith(60_000)));
+
+  await expect(id(page, IDS.announce)).toHaveText('One minute left');
+  expect(await heard()).toEqual(['One minute left', '', 'One minute left']);
+});
+
+test('Guest_WhenMoreTimeIsGivenWhilePausedAtTheEnd_ShouldHearTheWarningAgain', async ({
+  mount,
+  page,
+}) => {
+  const { push } = await live(page, mount, stateWith(guestRunningWith(600_000)));
+  const heard = await listen(page);
+  push(stateWith(guestRunningWith(61_000)));
+  await expect(id(page, IDS.time)).toHaveText(/^1:0/);
+  await advance(page, 2_000);
+  await expect(id(page, IDS.announce)).toHaveText('One minute left');
+
+  push(stateWith(guestPausedWith(2_000)));
+  await expect(id(page, IDS.time)).toHaveText('0:02');
+  push(stateWith(guestPausedWith(62_000)));
+  await expect(id(page, IDS.time)).toHaveText('1:02');
+  await expect(id(page, IDS.announce)).toHaveText('');
+  push(stateWith(guestRunningWith(62_000)));
+  await expect(id(page, IDS.state)).toHaveText('left');
+  await advance(page, 3_000);
+
+  await expect(id(page, IDS.announce)).toHaveText('One minute left');
+  expect(await heard()).toEqual(['One minute left', '', 'One minute left']);
+});
+
 // C8: on its own slide with something to answer, the countdown is drawn as another slide's is.
 const activity = pollActivity('open', { pick: 'one', max: null });
 const room = {
@@ -546,6 +594,77 @@ test.describe('held sideways', () => {
       await expect(card(page)).toBeHidden();
       await expect(strip(page)).toBeHidden();
     });
+  }
+
+  // Another slide's ready countdown reaches a slide with a timer of its own, without its label (C3).
+  test('Guest_WhenAnotherSlidesIsReadyBehindABlackScreenWithATimer_ShouldSeeAndHearNothing', async ({
+    mount,
+    page,
+  }) => {
+    const ready = { ...readyHere(), here: false, label: undefined };
+    const state = stateWith(ready, {
+      current: { ...current, black: true, timer: guestSlideTimer() },
+    });
+    const { push } = await live(page, mount, state);
+    const heard = await listen(page);
+    push(state);
+    await advance(page, 3_000);
+
+    await expect(id(page, GUEST_TEST_IDS.slide)).toHaveAttribute('data-black', 'true');
+    await expectNoCountdown(page);
+    await expect(id(page, IDS.announce)).toHaveText('');
+    expect(await heard()).toEqual([]);
+  });
+
+  // With no bar beside the slide the listening pill sits in a top corner, at the end of the chips' row.
+  for (const size of [
+    { width: 667, height: 375 },
+    { width: 640, height: 360 },
+  ]) {
+    for (const status of ['listening', 'paused'] as const) {
+      for (const [side, insets] of [
+        ['right', { left: 0, right: 0 }],
+        ['left', { left: 0, right: 20 }],
+      ] as const) {
+        for (const [poll, over] of [
+          ['WithAPoll', { activity }],
+          ['Alone', {}],
+        ] as const) {
+          test(`Guest_WhenSidewaysAt${size.width}And${status}PillOnThe ${side} ${poll}_ShouldSeeThePillUncovered`, async ({
+            mount,
+            page,
+          }) => {
+            await page.setViewportSize(size);
+            const state = stateWith(running(47_000, false), over);
+            // A poll's card needs the audience connection.
+            await stubDeckHub(page, { audience: { state } });
+            await stubApi(page, { '/api/join/482913': { json: { ...view, state } } });
+            await stubPollApi(page, { view: { ...guestPoll('notAnswered'), activity } });
+            await mount(
+              <AudienceHarness code="482913" view={view}>
+                <SafeAreaHarness {...insets}>
+                  <FakeListenProvider overrides={{ shown: true, status, language: 'th' }}>
+                    {following(state)}
+                  </FakeListenProvider>
+                </SafeAreaHarness>
+              </AudienceHarness>,
+            );
+            await fontsLoaded(page);
+
+            const pill = await box(id(page, LISTEN.rail));
+            const chips = [await box(id(page, IDS.chip))];
+            if (poll === 'WithAPoll') chips.push(await box(id(page, LISTEN.pollChip)));
+            expect(pill.y).toBeLessThan(20);
+            for (const chip of chips) {
+              if (side === 'right') expect(chip.x + chip.width).toBeLessThanOrEqual(pill.x);
+              else expect(chip.x).toBeGreaterThanOrEqual(pill.x + pill.width);
+              expect(chip.x).toBeGreaterThanOrEqual(0);
+              expect(chip.x + chip.width).toBeLessThanOrEqual(size.width);
+            }
+          });
+        }
+      }
+    }
   }
 
   test('Guest_WhenSidewaysAndItsOwnPollSlidesIsReady_ShouldNotSeeTheChip', async ({

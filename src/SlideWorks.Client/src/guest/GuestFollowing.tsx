@@ -38,6 +38,7 @@ import { PortraitHint } from './landscape/PortraitHint';
 import type { ScreenLock } from './listen/screenLock';
 import type { SpeechEngine } from './listen/speechEngine';
 import { ListenProvider } from './listen/ListenProvider';
+import { ListeningRail } from './listen/ListeningRail';
 import { useCaptionChoices } from './listen/useCaptionChoices';
 import { PollChip, PollChipSaid } from './listen/PollChip';
 import { ResumeBanner } from './listen/ResumeBanner';
@@ -398,10 +399,11 @@ export function GuestFollowing({
                   notice={
                     landscape &&
                     (chipCountdown ? (
-                      // One row, so neither chip can cover the other.
+                      // One row, so neither chip can cover the other, nor the listening pill at its end.
                       <div className="pointer-events-none fixed inset-x-2 top-2 z-10 hidden items-start gap-2 [@media(orientation:landscape)_and_(max-height:500px)]:flex">
                         <PollChip state={state} cardOpen={cardOpen} inRow />
                         <CountdownChip countdown={chipCountdown} />
+                        <ListeningRail room />
                       </div>
                     ) : (
                       <PollChip state={state} cardOpen={cardOpen} />
