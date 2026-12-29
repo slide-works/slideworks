@@ -39,8 +39,10 @@
   white-space: nowrap;
 }
 
-/* 1:25:00 has three more characters than 25:00. */
+/* 1:25:00 has three more characters than 25:00. Smaller digits leave less room under them, too little for a Thai
+   "Paused", so they are given some, in every phase so that nothing moves on pause. */
 .time[data-long='true'] {
+  margin-bottom: 12px;
   font-size: 300px;
 }
 

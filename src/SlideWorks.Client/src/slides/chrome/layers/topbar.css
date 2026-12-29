@@ -15,6 +15,7 @@
 .sw-frame[data-layout='divider'] .sw-top-bar,
 .sw-frame[data-layout='close'] .sw-top-bar,
 .sw-frame[data-layout='join'] .sw-top-bar,
+.sw-frame[data-layout='timer'] .sw-top-bar,
 .sw-frame[data-deep-dive='true'] .sw-top-bar {
   display: none;
 }

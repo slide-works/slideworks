@@ -122,6 +122,24 @@ const background = (page: Page) => style(page, 'slide-frame', 'background-color'
 const pulse = (page: Page) =>
   page.getByTestId('slide-frame').evaluate((frame) => getComputedStyle(frame).animationName);
 
+// Where an element's own letters are drawn, from top to bottom: its line box has more room than they fill.
+const ink = (page: Page, testId: string) =>
+  page.getByTestId(testId).evaluate((element) => {
+    const text = element.textContent ?? '';
+    // An empty inline block stands on the baseline.
+    const mark = element.appendChild(document.createElement('span'));
+    mark.style.display = 'inline-block';
+    const baseline = mark.getBoundingClientRect().bottom;
+    mark.remove();
+    const css = getComputedStyle(element);
+    const context = document.createElement('canvas').getContext('2d')!;
+    context.font = `${css.fontWeight} ${css.fontSize} ${css.fontFamily}`;
+    const drawn = context.measureText(text);
+    return {
+      top: baseline - drawn.actualBoundingBoxAscent,
+      bottom: baseline + drawn.actualBoundingBoxDescent,
+    };
+  });
 const size = (page: Page, testId: string) =>
   page.getByTestId(testId).evaluate((element) => ({
     font: getComputedStyle(element).fontSize,
@@ -265,6 +283,57 @@ test('a paused countdown greys the digits and says so under them', async ({ moun
   const word = (await page.getByTestId(IDS.paused).boundingBox())!;
   const bar = (await page.getByTestId(IDS.bar).boundingBox())!;
   expect(word.y + word.height).toBeLessThanOrEqual(bar.y);
+  expect((await ink(page, IDS.paused)).top).toBeGreaterThan((await ink(page, IDS.time)).bottom);
+});
+
+// Thai has a tone mark above its letters, and digits from one hour leave less room under them.
+for (const [lang, word] of [
+  ['en', 'Paused'],
+  ['th', 'หยุดชั่วคราว'],
+] as const) {
+  for (const limitMs of [25 * MINUTE, 85 * MINUTE]) {
+    test(`the paused word clears the digits and the bar: ${lang}, ${limitMs / MINUTE} min`, async ({
+      mount,
+      page,
+    }) => {
+      const timer = timerOf(limitMs);
+      await mount(slide({ timer, countdown: paused(limitMs, { limitMs }) }), {
+        hooksConfig: { lang },
+      });
+      await expect(page.getByTestId(IDS.paused)).toHaveText(word);
+      await fontsLoaded(page);
+
+      const digits = await ink(page, IDS.time);
+      const drawn = await ink(page, IDS.paused);
+      expect(drawn.top - digits.bottom).toBeGreaterThanOrEqual(3);
+      expect(drawn.bottom).toBeLessThan((await page.getByTestId(IDS.bar).boundingBox())!.y);
+    });
+  }
+}
+
+test('the template’s accent bar is hidden in every phase', async ({ mount, page }) => {
+  const view = await mount(slide());
+  const accent = page.getByTestId('top-bar');
+  await expect(root(page)).toBeVisible();
+  await expect(accent).toHaveCount(1);
+  await expect(accent).toBeHidden();
+
+  for (const [phase, countdown] of [
+    ['ready', readyWith(25 * MINUTE)],
+    ['running', running(20 * MINUTE)],
+    ['paused', paused(20 * MINUTE)],
+    ['last', running(47_000)],
+    ['up', held(upCountdown())],
+  ] as const) {
+    await view.update(slide({ countdown }));
+    await expect(root(page)).toHaveAttribute('data-phase', phase);
+    await expect(accent).toBeHidden();
+  }
+  await view.update(slide({ countdown: null }));
+  await expect(clock(page)).toHaveCount(0);
+  await expect(accent).toBeHidden();
+  await view.update(slide({ timer: null }));
+  await expect(accent).toBeHidden();
 });
 
 test('in the last minute the digits and the bar are orange', async ({ mount, page }) => {
@@ -544,3 +613,13 @@ for (const palette of ['cobalt', 'midnight']) {
     });
   }
 }
+
+test('screenshot: the timer slide paused in Thai at 1:25:00', async ({ mount, page }) => {
+  const limitMs = 85 * MINUTE;
+  await mount(slide({ timer: timerOf(limitMs), countdown: paused(limitMs, { limitMs }) }), {
+    hooksConfig: { lang: 'th' },
+  });
+  await expect(page.getByTestId(IDS.paused)).toHaveText('หยุดชั่วคราว');
+  await fontsLoaded(page);
+  await expect(page).toHaveScreenshot('timer-paused-hour-thai.png');
+});
