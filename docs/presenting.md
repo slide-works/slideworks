@@ -119,6 +119,7 @@ The phone and the laptop share one state. Pressing a key or button on either one
 
 ## Limits
 
+- Don't deploy or roll back in the middle of a talk with a countdown. A server from before countdowns rewrites the stored presentation without it, so the countdown disappears and timers that already ran start again.
 - The presentation state lives in one server process and is not shared between instances. Running two instances needs a shared bridge first.
 - Two very quick presses on two devices can collapse into one move, because each press sends the absolute position and the last one wins.
 - The presenter window can't make the audience window fullscreen; press **F** in the audience window itself.
