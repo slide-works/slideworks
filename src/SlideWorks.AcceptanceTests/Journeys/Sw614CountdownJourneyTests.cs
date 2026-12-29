@@ -101,6 +101,8 @@ public partial class Sw614CountdownJourneyTests : AcceptanceTest
         var reloaded = await AssertSameTimeAsync(clocks);
         reloaded.ShouldBeLessThan(added);
         reloaded.ShouldBeGreaterThan(added - 60, "the reload started the countdown again or dropped the added minute");
+        // A countdown started again would be of 25 min.
+        await Expect(panel.Under).ToHaveTextAsync("of 26 min");
     }
 
     [Test]
@@ -192,7 +194,7 @@ public partial class Sw614CountdownJourneyTests : AcceptanceTest
     [Test]
     public async Task GoLive_WhenARehearsalsCountdownIsRunning_ShouldKeepItAndCountTheOtherTimersAsNew()
     {
-        // 20 s: Go live and a guest joining have to fit inside it, and its zero is waited for.
+        // 20 s: it is paused before it runs out, and its zero is waited for.
         var deckId = await CreateDeckAsync(
             Quote(),
             Timed(new { seconds = 20, label = "Lab 1" }),
@@ -219,6 +221,11 @@ public partial class Sw614CountdownJourneyTests : AcceptanceTest
         await panel.Start.ClickAsync();
         await Expect(panel.Chip).ToHaveTextAsync("Running", new() { Timeout = PUSH_TIMEOUT });
         await MoveAsync("ArrowRight", 3);
+        // Paused under its full length, so a countdown started again would show another time.
+        await Expect(panel.Time).Not.ToHaveTextAsync("0:20", new() { Timeout = PUSH_TIMEOUT });
+        await panel.Pause.ClickAsync();
+        await Expect(panel.Chip).ToHaveTextAsync("Paused", new() { Timeout = PUSH_TIMEOUT });
+        var paused = (await panel.Time.TextContentAsync()).ShouldNotBeNull();
 
         var joinUrl = await GoLiveAsync(presenter, deckId);
         await using var guestContext = await LiveDeck.OpenPhoneAsync(Browser);
@@ -229,7 +236,11 @@ public partial class Sw614CountdownJourneyTests : AcceptanceTest
         // It goes on: nothing started it again.
         await Expect(panel.Right).ToHaveTextAsync("Lab 1 · on slide 2");
         await Expect(GuestCountdown.Label(phone.Strip)).ToHaveTextAsync("Lab 1", new() { Timeout = PUSH_TIMEOUT });
-        await Expect(GuestCountdown.Time(phone.Strip)).Not.ToHaveTextAsync("0:20");
+        await Expect(GuestCountdown.State(phone.Strip)).ToHaveTextAsync("Paused");
+        await Expect(GuestCountdown.Time(phone.Strip)).ToHaveTextAsync(paused);
+        await Expect(panel.Chip).ToHaveTextAsync("Paused");
+        await Expect(panel.Time).ToHaveTextAsync(paused);
+        await panel.Start.ClickAsync();
         await Expect(panel.Chip).ToHaveTextAsync(UP, new() { Timeout = ZERO_TIMEOUT });
         await Expect(GuestCountdown.Time(phone.Strip)).ToHaveTextAsync(UP, new() { Timeout = PUSH_TIMEOUT });
 
@@ -263,6 +274,8 @@ public partial class Sw614CountdownJourneyTests : AcceptanceTest
         await Page.Keyboard.PressAsync("c");
         await Expect(ring.State).ToHaveTextAsync("paused");
 
+        // Looked for from before the POST: the new countdown shows its full length for a few seconds only.
+        var restarted = Expect(ring.Time).ToHaveTextAsync(new Regex("^(5:00|4:5[89])$"), new() { Timeout = PUSH_TIMEOUT });
         var response = await Page.APIRequest.PostAsync($"/api/decks/{deckId}/live", new APIRequestContextOptions
         {
             Headers = new Dictionary<string, string> { ["Origin"] = AcceptanceApp.BaseUrl },
@@ -273,7 +286,7 @@ public partial class Sw614CountdownJourneyTests : AcceptanceTest
 
         // The server's countdown takes over: running again from the full length.
         await Expect(ring.State).ToHaveCountAsync(0, new() { Timeout = PUSH_TIMEOUT });
-        await Expect(ring.Time).ToHaveTextAsync(new Regex("^(5:00|4:5[89])$"), new() { Timeout = PUSH_TIMEOUT });
+        await restarted;
         await Expect(player.Layer(2)).ToHaveAttributeAsync("data-active", "true");
 
         await using var guestContext = await LiveDeck.OpenPhoneAsync(Browser);
