@@ -48,7 +48,7 @@ public class CustomLayoutUseTests : ApiTestFixture
     private FakeCustomLayoutCompiler Compiler => Factory.Services.GetRequiredService<FakeCustomLayoutCompiler>();
 
     // What a test asks of a layout: the compiled one is built from it for each upload.
-    private sealed record LayoutSpec(string Name, LayoutSurface Surface, bool Approved, int ItemMax, bool AlsoListed = false);
+    private sealed record LayoutSpec(string Name, LayoutSurface Surface, bool Approved, int ItemMax, bool AlsoListed = false, bool ReplacesBuiltIn = false);
 
     [Test]
     public async Task AddSlide_WhenTheLayoutIsCustom_ShouldValidateItsSlots()
@@ -129,6 +129,29 @@ public class CustomLayoutUseTests : ApiTestFixture
 
         error.ShouldContain("timer.items");
         (await SlideCalls.SlidesAsync(agent, deck)).ShouldHaveSingleItem().GetProperty("layout").GetString().ShouldBe("timer");
+    }
+
+    // The template's own layout takes no timer, so shortening is no way out of the finding: its ending says what is.
+    [Test]
+    public async Task CheckDeck_WhenTheNewLooksOwnLayoutCannotHoldTheTimer_ShouldSayHowToRemoveIt()
+    {
+        var template = await PublishNewTemplateAsync(Layout("bullets", LayoutSurface.Light) with { ReplacesBuiltIn = true });
+        await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
+        var deck = await DeckSeed.CreateDeckAsync(agent);
+        await SlideCalls.OkAsync(agent, "add_slide", new { deck, layout = "bullets", slots = new { headline = "Dials", items = new[] { "a" } }, timer = new { minutes = 5 } });
+        await SlideCalls.OkAsync(agent, "add_slide", new { deck, layout = "bullets", slots = new { headline = new string('x', 21), items = new[] { "a" } } });
+
+        await SlideCalls.OkAsync(agent, "set_look", new { deck, template });
+        var result = await SlideCalls.OkAsync(agent, "check_deck", new { deck });
+
+        var messages = result.GetProperty("findings").EnumerateArray()
+            .Where(f => f.GetProperty("source").GetString() == "stored")
+            .Select(f => f.GetProperty("message").GetString()!)
+            .ToList();
+        messages.Where(m => m.StartsWith("timer: ", StringComparison.Ordinal)).ShouldHaveSingleItem()
+            .ShouldEndWith(". The deck's look has changed since the timer was added. Give the slide another layout, or remove the timer with update_slide and \"timer\": null.");
+        messages.Where(m => m.StartsWith("bullets.headline: ", StringComparison.Ordinal)).ShouldHaveSingleItem()
+            .ShouldEndWith(". It fitted when it was added; the deck's look has changed since. Shorten it, or check it with validate_slide.");
     }
 
     [Test]
@@ -495,6 +518,12 @@ public class CustomLayoutUseTests : ApiTestFixture
         foreach (var listed in layouts.Where(l => l.AlsoListed))
         {
             manifest["layouts"]!.AsArray().Add(listed.Name);
+        }
+        // A custom name that takes the place of the built-in of that name.
+        foreach (var replaced in layouts.Where(l => l.ReplacesBuiltIn))
+        {
+            var names = manifest["layouts"]!.AsArray();
+            names.Remove(names.Single(n => n!.GetValue<string>() == replaced.Name));
         }
         using var put = await Client.PutAsJsonAsync($"/api/templates/{id}", new { manifest, revision = editor.GetProperty("revision").GetInt32() });
         put.StatusCode.ShouldBe(HttpStatusCode.OK, await put.Content.ReadAsStringAsync());

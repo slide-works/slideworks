@@ -17,6 +17,7 @@ public sealed class StoredSlideChecks(AppDbContext db, ITemplates templates, IDe
 {
     private const int WHERE_MAX = 80;
     private const string FIT_SUFFIX = "It fitted when it was added; the deck's look has changed since. Shorten it, or check it with validate_slide.";
+    private const string TIMER_SUFFIX = "The deck's look has changed since the timer was added. Give the slide another layout, or remove the timer with update_slide and \"timer\": null.";
 
     public async Task<IReadOnlyList<SlideFinding>> CheckAsync(string deckId, IReadOnlyList<int> slides, CancellationToken ct)
     {
@@ -69,7 +70,8 @@ public sealed class StoredSlideChecks(AppDbContext db, ITemplates templates, IDe
         foreach (var error in errors)
         {
             var colon = error.IndexOf(':');
-            findings.Add(Make(number, FindingRule.Fit, colon > 0 ? error[..colon] : slide.Layout, $"{error.TrimEnd('.')}. {FIT_SUFFIX}"));
+            var suffix = error.StartsWith("timer: ", StringComparison.Ordinal) ? TIMER_SUFFIX : FIT_SUFFIX;
+            findings.Add(Make(number, FindingRule.Fit, colon > 0 ? error[..colon] : slide.Layout, $"{error.TrimEnd('.')}. {suffix}"));
         }
 
         foreach (var (path, alt) in GenericAlt.Paths(slots, slide.Layout))
