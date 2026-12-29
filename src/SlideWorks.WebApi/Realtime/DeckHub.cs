@@ -26,10 +26,10 @@ namespace SlideWorks.WebApi.Realtime;
 // forbidden one with the same HubException so the two can't be told apart. CrossSiteWriteGuard refuses a negotiate or a
 // connect that carries another site's Origin, so a page elsewhere can't follow decks with a viewer's cookie.
 //
-// Presenting (SW-4, P2): JoinPresentation, UpdatePresentation, SetTimer, SetCountdown,
-// ReportCountdownSound and LeavePresentation. The hub only checks access
-// and delegates to IPresentations with the caller's connection id; the registry owns the present:{deckId} groups and
-// sends "presentationState". A closed connection leaves every presentation.
+// Presenting (SW-4, P2): JoinPresentation, UpdatePresentation, SetTimer, SetCountdown, ReportCountdownSound and
+// LeavePresentation. The hub only checks access and delegates to IPresentations with the caller's connection id; the
+// registry owns the present:{deckId} groups and sends "presentationState". A closed connection leaves every
+// presentation.
 //
 // Audience (SW-5, J4): a guest (anonymous, with the sw_guest cookie) calls JoinAudience(code) and receives "audienceEvent"
 // messages for that deck's session; the owner calls WatchAudience(deckId) for the joined count. The hub only checks and

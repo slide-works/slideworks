@@ -89,7 +89,9 @@ internal sealed class Live(TimeProvider clock, string podId, string deckId, Stor
     public bool Holds(string connectionId) => Stored.Entries.Any(e => e.ConnectionId == connectionId);
 
     // Adds this connection's entry, replacing one with the same clientId (in its place) and any other entry this
-    // connection held. What the same window said of its sound stays with it (SW-614 C7). Returns the other connections whose entry was replaced, so they leave the group.
+    // connection held. What the same window said of its sound passes to the new entry (SW-614 C7); a dropped connection
+    // takes it, and the window says it again after it joins. Returns the other connections whose entry was replaced, so
+    // they leave the group.
     public IReadOnlyList<string> Join(string connectionId, string clientId, PresentationRole role, string label)
     {
         var replaced = Stored.Entries.Where(e => e.ClientId == clientId || e.ConnectionId == connectionId).ToList();

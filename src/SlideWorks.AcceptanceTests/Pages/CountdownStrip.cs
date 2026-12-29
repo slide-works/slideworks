@@ -50,6 +50,9 @@ public sealed class CountdownStrip(IPage page)
 
     public ILocator Note => Root.GetByTestId("countdown-strip-note");
 
-    // "The big screen can’t play the chime yet. Click on it once.", in the open strip, which opens by itself when this starts.
+    // "The big screen can’t play the chime yet. Click on it once.", in the open strip.
     public ILocator Sound => Root.GetByTestId("countdown-strip-sound");
+
+    // The crossed-out speaker on the folded line, while the big screen can't play the chime.
+    public ILocator SoundMark => Root.GetByTestId("countdown-strip-sound-mark");
 }

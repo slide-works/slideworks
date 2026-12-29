@@ -596,29 +596,138 @@ for (const [name, state, open] of [
   });
 }
 
-test('CountdownStrip_WhenTheBigScreenIsBlocked_ShouldOpenOnceAndSayItUntilItCanPlay', async ({
+const SENTENCE = 'The big screen can’t play the chime yet. Click on it once.';
+const blocked = pausedWith(LEFT, { soundBlocked: true });
+
+test('CountdownStrip_WhenTheBigScreenIsBlocked_ShouldStayFoldedAndMarkItsLine', async ({
   mount,
   page,
 }) => {
-  await page.clock.install({ time: 0 });
   const { push } = await openRemote(mount, page, { state: { countdown: pausedWith(LEFT) } });
-  const line = page.getByTestId(IDS.sound);
-  await expect(line).toHaveCount(0);
+  const mark = page.getByTestId(IDS.soundMark);
+  const marked = 'Countdown, paused at 18 minutes 42 seconds, chime blocked';
+  const staysFolded = async () => {
+    await expect(mark).toBeVisible();
+    await expect(fold(page)).toHaveAccessibleName(marked);
+    await expect(fold(page)).toHaveAttribute('aria-expanded', 'false');
+  };
+  await expect(mark).toHaveCount(0);
 
-  push({ countdown: pausedWith(LEFT, { soundBlocked: true }) });
-  await expect(line).toHaveText('The big screen can’t play the chime yet. Click on it once.');
-  await expect(fold(page)).toHaveAttribute('aria-expanded', 'true');
-  // Folded by the speaker, it stays folded while the big screen stays blocked.
-  await page.clock.runFor(600);
-  await fold(page).click();
-  await expect(line).toHaveCount(0);
-  push({ countdown: pausedWith(MIN, { soundBlocked: true }) });
-  await expect(fold(page)).toContainText('1:00');
-  await expect(fold(page)).toHaveAttribute('aria-expanded', 'false');
+  push({ countdown: blocked });
+  await staysFolded();
+  await expect(fold(page)).toHaveText('Countdown · paused at 18:42');
+  await expect(page.getByTestId(IDS.sound)).toHaveCount(0);
 
+  // Open, the sentence says it, and the line needs no mark.
   await unfold(page);
-  await expect(line).toBeVisible();
-  push({ countdown: pausedWith(MIN) });
+  await expect(page.getByTestId(IDS.sound)).toHaveText(SENTENCE);
+  await expect(mark).toHaveCount(0);
+  await expect(fold(page)).toHaveAccessibleName('Countdown, paused at 18 minutes 42 seconds');
+  await fold(page).click();
+  await staysFolded();
 
-  await expect(line).toHaveCount(0);
+  // Away to a slide without a timer and back.
+  push({ slide: 7, countdown: undefined });
+  await expect(page.getByTestId(IDS.strip)).toHaveCount(0);
+  push({ countdown: blocked });
+  await staysFolded();
+
+  // The big screen's connection drops, which takes its report, and it says it again.
+  push({ countdown: pausedWith(LEFT) });
+  await expect(mark).toHaveCount(0);
+  await expect(fold(page)).toHaveAccessibleName('Countdown, paused at 18 minutes 42 seconds');
+  push({ countdown: blocked });
+  await staysFolded();
+});
+
+test('CountdownStrip_WhenTheBigScreenIsClicked_ShouldTakeAPressAtOnce', async ({ mount, page }) => {
+  await page.clock.install({ time: 0 });
+  const { hub, push } = await openRemote(mount, page, { state: { countdown: pausedWith(LEFT) } });
+  await unfold(page);
+  await holdClock(page);
+
+  // The clock stands still, so a press held back for a moment would never be sent.
+  push({ countdown: blocked });
+  await expect(page.getByTestId(IDS.sound)).toBeVisible();
+  await page.getByTestId(IDS.add).click();
+  push({ countdown: pausedWith(LEFT) });
+  await expect(page.getByTestId(IDS.sound)).toHaveCount(0);
+  await page.getByTestId(IDS.add).click();
+  await expect.poll(() => hub.countdowns).toEqual([sent('add'), sent('add')]);
+});
+
+// The mark adds no height to the strip, costs no line of notes, and leaves the time on the screen and in its box.
+async function expectMarkTakesNoRoom(page: Page, block: () => void) {
+  const height = async () => (await fold(page).boundingBox())!.height;
+  const before = { height: await height(), lines: (await notesInView(page)).lines };
+  expect(before.lines).toBeGreaterThanOrEqual(2);
+
+  block();
+  await expect(page.getByTestId(IDS.soundMark)).toBeVisible();
+  await expect(fold(page)).toHaveAttribute('aria-expanded', 'false');
+  expect({ height: await height(), lines: (await notesInView(page)).lines }).toEqual(before);
+  // The time is drawn whole, on one line, inside the button.
+  const time = await fold(page).evaluate((button) => {
+    const walker = document.createTreeWalker(button, NodeFilter.SHOW_TEXT);
+    const text = walker.nextNode() as Text;
+    const at = text.data.search(/\d+:\d\d/);
+    const range = document.createRange();
+    range.setStart(text, at);
+    range.setEnd(text, at + text.data.slice(at).split(' ')[0].length);
+    const box = button.getBoundingClientRect();
+    const rects = [...range.getClientRects()];
+    return {
+      lines: rects.length,
+      inside: rects.every(
+        (r) =>
+          r.left >= box.left && r.right <= box.right && r.top >= box.top && r.bottom <= box.bottom,
+      ),
+    };
+  });
+  expect(time).toEqual({ lines: 1, inside: true });
+  await expectTouchSize(fold(page));
+  await expectUncovered(page.getByTestId('speaker-next'));
+  await expectNoSidewaysScroll(page);
+}
+
+for (const [width, height] of [
+  [320, 568],
+  [390, 664],
+]) {
+  test.describe(`blocked at ${width}x${height}`, () => {
+    test.use({ hasTouch: true, viewport: { width, height } });
+
+    test(`CountdownStrip_WhenBlockedAloneAt${width}x${height}_ShouldTakeNoMoreRoom`, async ({
+      mount,
+      page,
+    }) => {
+      const { push } = await openRemote(mount, page, { state: { countdown: pausedWith(LEFT) } });
+      await expect(fold(page)).toContainText('18:42');
+      await expectMarkTakesNoRoom(page, () => push({ countdown: blocked }));
+    });
+
+    test(`CountdownStrip_WhenBlockedBesideAPollAndTheQuestionsAt${width}x${height}_ShouldTakeNoMoreRoom`, async ({
+      mount,
+      page,
+    }) => {
+      const hub = await stubRemote(page, true);
+      await mount(<AppRoutes />, { hooksConfig: { route: `/remote/${liveDeckId}` } });
+      await settled(page, true);
+      const push = (countdown: PresentationState['countdown']) =>
+        hub.pushState({
+          ...presentationState({ slide: 9, timer: { state: 'paused', elapsedMs: 760000 } }),
+          seq: undefined,
+          countdown,
+        });
+      push(pausedWith(LEFT));
+      await expect(fold(page)).toContainText('18:42');
+      await expectMarkTakesNoRoom(page, () => push(blocked));
+    });
+  });
+}
+
+test('screenshot: CountdownStrip blocked', async ({ mount, page }) => {
+  await openRemote(mount, page, { state: { countdown: blocked } });
+  await expect(page.getByTestId(IDS.soundMark)).toBeVisible();
+  await expect(page.getByTestId(IDS.strip)).toHaveScreenshot('countdown-strip-blocked.png');
 });

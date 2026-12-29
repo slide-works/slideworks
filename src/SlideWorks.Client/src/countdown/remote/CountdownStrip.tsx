@@ -57,12 +57,8 @@ export function CountdownStrip({
     [setCountdown],
   );
   const { busy, errorFor, send } = useCountdownCommands(counted, connected);
-  // So does a big screen that turns out not to play the chime, so the speaker knows while there is still time (C7).
-  const blocked = view?.sound !== undefined;
-  const [wasBlocked, setWasBlocked] = useState(false);
-  if (blocked !== wasBlocked) setWasBlocked(blocked);
   const { open, toggle, rootClass } = useStripFold({
-    forceOpen: (failures !== seenFailures && errorFor(view) !== '') || (blocked && !wasBlocked),
+    forceOpen: failures !== seenFailures && errorFor(view) !== '',
   });
 
   const root = useRef<HTMLElement>(null);
@@ -79,11 +75,9 @@ export function CountdownStrip({
   // Presses are ignored while this is true; a timer ends it, so no clock is read.
   const guarded = useRef(false);
   const guardTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // The strip opening by itself puts buttons under the thumb too.
   const buttons = view
     ? [...view.buttons, ...(view.waiting ? [view.waiting.button] : [])]
         .map((b) => `${b.command}:${b.key}`)
-        .concat(blocked ? 'blocked' : [])
         .join()
     : '';
   const lastButtons = useRef(buttons);
@@ -125,6 +119,11 @@ export function CountdownStrip({
   if (line && heard.moment !== moment) setHeard({ moment, spoken: line.spoken });
 
   if (!view || !line) return null;
+
+  // A big screen that can't play the chime never opens the strip, which would take the notes: the folded line is
+  // marked instead, and the sentence is in the open strip (C6).
+  const muted = !open && view.sound !== undefined;
+  const said = foldFocused ? line.spoken : heard.spoken;
 
   const toggleFold = () => {
     if (guarded.current) return;
@@ -184,11 +183,30 @@ export function CountdownStrip({
     >
       <StripFoldButton
         testId={IDS.fold}
-        label={foldFocused ? line.spoken : heard.spoken}
+        label={muted ? `${said}, chime blocked` : said}
         open={open}
         onToggle={toggleFold}
       >
-        {line.text}
+        {muted ? (
+          // Beside the arrow, and no higher than the line, so the strip takes no more room.
+          <span className="flex items-center gap-1.5">
+            <span className="min-w-0 flex-1">{line.text}</span>
+            {/* A crossed-out speaker: the shape says it, not only the colour. */}
+            <svg
+              data-testid={IDS.soundMark}
+              aria-hidden
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.4"
+              className="size-3.5 shrink-0 text-amber-300"
+            >
+              <path d="M11 5 6 9H3v6h3l5 4zM16 9l5 6M21 9l-5 6" />
+            </svg>
+          </span>
+        ) : (
+          line.text
+        )}
       </StripFoldButton>
       {open && (
         <div className="@container grid grid-cols-1 gap-2 px-2.5 pb-2.5 [@media(max-height:600px)]:gap-1 [@media(max-height:600px)]:px-1.5 [@media(max-height:600px)]:pb-1.5">

@@ -17,4 +17,5 @@ export const COUNTDOWN_STRIP_TEST_IDS = {
   waiting: 'countdown-strip-waiting',
   note: 'countdown-strip-note',
   sound: 'countdown-strip-sound',
+  soundMark: 'countdown-strip-sound-mark',
 } as const;

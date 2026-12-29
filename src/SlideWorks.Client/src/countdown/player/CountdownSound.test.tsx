@@ -28,15 +28,17 @@ class FakeAudioContext extends EventTarget {
     super();
     sound.contexts.push(this);
   }
+  private refuse?: () => void;
   resume() {
-    // A browser that blocks sound leaves the promise unanswered.
-    if (!sound.allowed) return new Promise<void>(() => {});
+    // A browser that blocks sound leaves the promise unanswered, here until the context closes.
+    if (!sound.allowed) return new Promise<void>((_, reject) => (this.refuse = () => reject()));
     this.state = 'running';
     this.dispatchEvent(new Event('statechange'));
     return Promise.resolve();
   }
   close() {
     this.state = 'closed';
+    this.refuse?.();
     return Promise.resolve();
   }
   createOscillator() {
@@ -299,6 +301,17 @@ describe('CountdownSound', () => {
 
     sound.allowed = true;
     await act(async () => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'c' })));
+
+    expect(notice()).toBeNull();
+  });
+
+  it('CountdownSound_WhenTheChimeGoesWhileAResumeWaits_ShouldNotAskForAClick', async () => {
+    sound.allowed = false;
+    await show({ alone: true });
+    await run(1000);
+
+    // Closing the context answers the waiting resume().
+    await show({ deckHasChime: false });
 
     expect(notice()).toBeNull();
   });

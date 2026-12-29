@@ -37,7 +37,11 @@ export function CountdownSound({ countdown, deckHasChime, alone, report }: Props
     if (!wanted) return;
     const context = createAudio();
     audio.current = context;
-    const read = () => setBlocked(context?.state !== 'running');
+    // A resume() still waiting may be answered after the cleanup, which must have the last word.
+    let gone = false;
+    const read = () => {
+      if (!gone) setBlocked(context?.state !== 'running');
+    };
     // Until it is allowed, a context stays suspended and says nothing about it.
     const settle = setTimeout(read, SETTLE_MS);
     // Only a press in the window may start a blocked one.
@@ -50,6 +54,7 @@ export function CountdownSound({ countdown, deckHasChime, alone, report }: Props
     if (context?.state === 'running') read();
     else resume();
     return () => {
+      gone = true;
       clearTimeout(settle);
       context?.removeEventListener('statechange', read);
       window.removeEventListener('click', resume, true);
