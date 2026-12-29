@@ -227,6 +227,25 @@ test('Player_WhenADeckReReadChangesOrRemovesTheTimer_ShouldKeepTheRunningCountdo
   await expect(ring(page, 2)).toHaveCount(0);
 });
 
+test('Player_WhenAnEditGivesTheSlideOnScreenATimer_ShouldStandAtItsFullTime', async ({
+  mount,
+  page,
+}) => {
+  await holdClock(page, '#3');
+  const player = await mount(<Player deck={deck} />);
+  const edited: DeckPlayView = {
+    ...deck,
+    slides: deck.slides.map((slide) =>
+      slide.number === 3 ? { ...slide, timer: { ...slideTimer(), key: 'k3' } } : slide,
+    ),
+  };
+
+  await player.update(<Player deck={edited} />);
+  await page.clock.runFor(5_000);
+
+  await expectRing(page, 3, 'still', '25:00');
+});
+
 const join = { ...deckPlay.join, live: true };
 const notLive = { ...deckPlay.join, live: false };
 const liveView = (live: boolean): LiveView => ({

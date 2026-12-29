@@ -1,3 +1,5 @@
+import { act, createElement } from 'react';
+import { createRoot } from 'react-dom/client';
 import { describe, expect, it } from 'vitest';
 import { slideTimer, runningWith, pausedWith } from '../../test-support/fixtures/countdown';
 import type { SlideTimer } from '../types';
@@ -5,6 +7,8 @@ import {
   countdownKeyAt,
   NOTHING_OWN,
   ownCountdownReducer as reduce,
+  useOwnCountdown,
+  type OwnCountdown,
   type OwnState,
 } from './useOwnCountdown';
 
@@ -136,5 +140,49 @@ describe('countdownKeyAt', () => {
       command: 'start',
       key: countdown.key,
     });
+  });
+});
+
+describe('useOwnCountdown', () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+  const plain = [{ number: 1 }, { number: 2 }, { number: 3 }];
+
+  function mount(deck: typeof slides | typeof plain, enabled: boolean) {
+    const seen = { renders: 0, own: undefined as OwnCountdown | undefined };
+    function Probe({ slide }: { slide: number }) {
+      seen.own = useOwnCountdown(deck, { slide }, enabled, false);
+      seen.renders += 1;
+      return null;
+    }
+    const root = createRoot(document.createElement('div'));
+    const show = (slide: number) => act(() => root.render(createElement(Probe, { slide })));
+    return { seen, show, unmount: () => act(() => root.unmount()) };
+  }
+
+  it.each([true, false])(
+    'UseOwnCountdown_WhenADeckWithoutATimerMoves_ShouldRenderOnce (enabled: %s)',
+    (enabled) => {
+      const { seen, show, unmount } = mount(plain, enabled);
+      show(1);
+      show(2);
+      const before = seen.renders;
+
+      show(3);
+
+      expect(seen.renders - before).toBe(1);
+      unmount();
+    },
+  );
+
+  it('UseOwnCountdown_WhenItHasNoCountdown_ShouldNotBeSettled', () => {
+    const { seen, show, unmount } = mount(slides, true);
+
+    show(1);
+
+    expect(seen.own?.source).toEqual({ countdown: null, settled: false });
+    show(2);
+    expect(seen.own?.source.settled).toBe(true);
+    unmount();
   });
 });

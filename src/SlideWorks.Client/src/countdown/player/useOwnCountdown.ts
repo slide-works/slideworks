@@ -1,7 +1,7 @@
 // The countdown of the owner's player while the deck isn't live and it follows nothing (SW-614 C7, D11): the player
 // counts by itself and sends nothing. Only this page knows it, so a reload starts it afresh, and the same deck open in
 // two tabs counts in each on its own, which is accepted.
-import { useCallback, useLayoutEffect, useMemo, useReducer } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useReducer, useRef } from 'react';
 import type { CountdownSource } from '../CountdownSource';
 import { countdownKey } from '../countdownKey';
 import { phaseOf } from '../phase';
@@ -9,7 +9,8 @@ import type { Countdown, CountdownRequest, SlideTimer } from '../types';
 
 type Slide = { number: number; timer?: SlideTimer };
 
-// countdown is the one as of slide at (null before the first arrival). used holds the keys of the slides whose timer
+// countdown is the one as of slide at (at is null before the first arrival, and where there is nothing to remember: no
+// countdown, so arriving there again is harmless). used holds the keys of the slides whose timer
 // has run. handedOver: the room's countdown has had its turn, so the next own one waits for C.
 export type OwnState = {
   at: number | null;
@@ -75,7 +76,7 @@ function ready({ key, limitMs, warnMs, label, chime }: SlideTimer): Countdown {
 function arrive(state: OwnState, { number, timer }: Slide, now: number): OwnState {
   if (state.at === number) return state;
   if (state.handedOver)
-    return { ...NOTHING_OWN, at: number, countdown: timer ? ready(timer) : null };
+    return { ...NOTHING_OWN, at: timer ? number : null, countdown: timer ? ready(timer) : null };
 
   let { countdown, used } = state;
   if (countdown && countdown.key !== timer?.key && leftAt(countdown, now) <= 0) countdown = null;
@@ -88,7 +89,7 @@ function arrive(state: OwnState, { number, timer }: Slide, now: number): OwnStat
       used = new Set(used).add(timer.key);
     }
   }
-  return { ...state, at: number, countdown, used };
+  return { ...state, at: countdown ? number : null, countdown, used };
 }
 
 function press(state: OwnState, slides: readonly Slide[], slide: number, now: number): OwnState {
@@ -117,7 +118,8 @@ export function ownCountdownReducer(state: OwnState, action: OwnAction): OwnStat
       return press(state, action.slides, action.slide, action.now);
     case 'stop': {
       const handedOver = state.handedOver || action.toRoom;
-      if (state.at === null && state.handedOver === handedOver) return state;
+      const nothing = state.countdown === null && state.used.size === 0;
+      if (nothing && state.handedOver === handedOver) return state;
       return { ...NOTHING_OWN, handedOver };
     }
   }
@@ -136,20 +138,31 @@ export function useOwnCountdown(
   const [state, dispatch] = useReducer(ownCountdownReducer, NOTHING_OWN);
   const number = position.slide;
   const shown = slides[number - 1];
-  // A layout effect, so a slide never paints with the last one's answer.
+  // Layout effects, so a slide never paints with the last one's answer. They ask the reducer only when the countdown can
+  // change, so a move in a deck without a timer draws the player once.
+  const at = useRef<number | null>(null);
+  const counting = state.countdown !== null || state.handedOver;
   useLayoutEffect(() => {
-    if (!enabled) dispatch({ type: 'stop', toRoom });
-    else if (shown) dispatch({ type: 'arrive', slide: shown, now: performance.now() });
-  }, [enabled, toRoom, shown]);
+    if (enabled) return;
+    at.current = null;
+    dispatch({ type: 'stop', toRoom });
+  }, [enabled, toRoom]);
+  useLayoutEffect(() => {
+    if (!enabled || !shown || at.current === number) return;
+    at.current = number;
+    if (shown.timer || counting) dispatch({ type: 'arrive', slide: shown, now: performance.now() });
+  }, [enabled, number, shown, counting]);
 
   const pressed = useCallback(
     () => dispatch({ type: 'press', slides, slide: number, now: performance.now() }),
     [slides, number],
   );
-  const { countdown, at } = state;
-  const settled = at === number;
+  const { countdown } = state;
+  // Alone nothing can be cleared, so no countdown never means that (C5): a timer an edit has just given the slide on
+  // screen stands at its full time.
   return useMemo(
-    () => (enabled ? { source: { countdown, settled }, press: pressed } : undefined),
-    [enabled, countdown, settled, pressed],
+    () =>
+      enabled ? { source: { countdown, settled: countdown !== null }, press: pressed } : undefined,
+    [enabled, countdown, pressed],
   );
 }
