@@ -155,6 +155,12 @@ export function CountdownPanel({ view, phase, connected, busy, error, keyC, onCo
             {button(view.waiting.button)}
           </div>
         )}
+        {/* Last, so it moves no button when it comes or goes. */}
+        {view.sound && (
+          <p data-testid={IDS.sound} role="status" className="text-xs text-[#fdba74]">
+            {view.sound}
+          </p>
+        )}
       </div>
     </section>
   );

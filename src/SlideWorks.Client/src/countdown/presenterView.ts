@@ -28,10 +28,13 @@ export type PresenterView = {
   under: string;
   buttons: PresenterButton[];
   note?: string;
+  // No big screen can play the chime of the countdown drawn here, which has not reached zero (C7).
+  sound?: string;
   waiting?: { line: string; button: PresenterButton };
 };
 
 const MINUTE = 60_000;
+const SOUND_BLOCKED = 'The big screen can’t play the chime yet. Click on it once.';
 
 const button = (command: CountdownCommand, key: string, label: string, enabled = true) => ({
   command,
@@ -129,6 +132,8 @@ export function presenterView({
 
   if (showing && !here) view.note = 'The room doesn’t see it here';
   else if (here && phase === 'up') view.note = 'The room sees “Time’s up”';
+
+  if (countdown.soundBlocked && phase !== 'up') view.sound = SOUND_BLOCKED;
 
   if (!here && timer?.key) {
     view.waiting = {

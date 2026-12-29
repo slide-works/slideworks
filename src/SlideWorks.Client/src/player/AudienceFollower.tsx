@@ -14,7 +14,13 @@ export function AudienceFollower({ deck }: { deck: DeckPlayView }) {
   // Computed once: a new label would rejoin the presentation.
   const [label] = useState(() => deviceLabel(navigator.userAgent, 'Browser'));
   const presentation = usePresentation(deck.id, 'audience', label);
-  const { state, status, update, setCountdown: command } = presentation;
+  const {
+    state,
+    status,
+    update,
+    setCountdown: command,
+    reportCountdownSound: reportSound,
+  } = presentation;
   const [problem, setProblem] = useState<string | null>(null);
 
   const send = useCallback(
@@ -35,6 +41,12 @@ export function AudienceFollower({ deck }: { deck: DeckPlayView }) {
       );
     },
     [command],
+  );
+
+  const reportCountdownSound = useCallback(
+    // Nothing to show the room: the next join says it again.
+    (blocked: boolean) => void reportSound(blocked).catch(() => undefined),
+    [reportSound],
   );
 
   const refused = status === 'refused';
@@ -59,8 +71,21 @@ export function AudienceFollower({ deck }: { deck: DeckPlayView }) {
             send,
             countdown,
             setCountdown,
+            reportCountdownSound: live ? reportCountdownSound : undefined,
           },
-    [refused, slide, step, live, driven, black, skipDeepDives, send, countdown, setCountdown],
+    [
+      refused,
+      slide,
+      step,
+      live,
+      driven,
+      black,
+      skipDeepDives,
+      send,
+      countdown,
+      setCountdown,
+      reportCountdownSound,
+    ],
   );
 
   const notice = problem && (

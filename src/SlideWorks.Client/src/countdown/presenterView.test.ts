@@ -333,3 +333,26 @@ describe('presenterView, the harder cases', () => {
     expect(view(countdown(), LEFT, 8, list)).toStrictEqual(running);
   });
 });
+
+describe('presenterView, a chime that is blocked', () => {
+  const line = 'The big screen can’t play the chime yet. Click on it once.';
+  const blocked = (over: Partial<Countdown> = {}) => countdown({ soundBlocked: true, ...over });
+
+  test.each([
+    ['before the start', 'ready', LEFT, 8],
+    ['while it runs', 'running', LEFT, 8],
+    ['while it is paused', 'paused', LEFT, 8],
+    ['in the last minute', 'running', 30_000, 8],
+    ['on another slide', 'running', LEFT, 5],
+  ] as const)('PresenterView_WhenBlocked_ShouldSaySo %s', (_, state, leftMs, slide) => {
+    expect(view(blocked({ state }), leftMs, slide)?.sound).toBe(line);
+  });
+
+  test('PresenterView_WhenBlockedAtZero_ShouldNotSayIt', () => {
+    expect(view(blocked(), 0, 8)?.sound).toBeUndefined();
+  });
+
+  test('PresenterView_WhenNotBlocked_ShouldNotSayIt', () => {
+    expect(view(countdown(), LEFT, 8)?.sound).toBeUndefined();
+  });
+});

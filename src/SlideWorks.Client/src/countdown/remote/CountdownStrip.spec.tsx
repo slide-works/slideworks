@@ -233,6 +233,7 @@ test('CountdownStrip_WhenMoreTimeIsTappedTwiceAtZero_ShouldNotPause', async ({ m
   await expect(page.getByTestId(IDS.pause)).toBeVisible();
 
   // Pause is where + 1 min was.
+  await page.clock.runFor(400);
   await page.getByTestId(IDS.pause).click();
   await answered(page);
   expect(hub.countdowns).toEqual([sent('add')]);
@@ -589,3 +590,20 @@ for (const [name, state, open] of [
     await expect(page.getByTestId(IDS.strip)).toHaveScreenshot(`countdown-strip-${name}.png`);
   });
 }
+
+test('CountdownStrip_WhenTheBigScreenIsBlocked_ShouldSaySoFoldedAndOpen', async ({
+  mount,
+  page,
+}) => {
+  const { push } = await openRemote(mount, page, {
+    state: { countdown: { ...pausedWith(LEFT), soundBlocked: true } },
+  });
+  const line = page.getByTestId(IDS.sound);
+  await expect(line).toHaveText('The big screen can’t play the chime yet. Click on it once.');
+
+  await unfold(page);
+  await expect(line).toBeVisible();
+  push({ countdown: pausedWith(LEFT) });
+
+  await expect(line).toHaveCount(0);
+});

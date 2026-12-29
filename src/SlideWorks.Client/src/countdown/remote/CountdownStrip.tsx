@@ -225,6 +225,12 @@ export function CountdownStrip({
           )}
         </div>
       )}
+      {/* Folded too, so the speaker knows while there is still time; last, so it moves no button. */}
+      {view.sound && (
+        <p data-testid={IDS.sound} role="status" className="m-0 px-2.5 pb-2 text-xs text-amber-300">
+          {view.sound}
+        </p>
+      )}
     </section>
   );
 }

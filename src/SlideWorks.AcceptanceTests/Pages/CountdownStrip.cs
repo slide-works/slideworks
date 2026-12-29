@@ -49,4 +49,7 @@ public sealed class CountdownStrip(IPage page)
     public ILocator Waiting => Root.GetByTestId("countdown-strip-waiting");
 
     public ILocator Note => Root.GetByTestId("countdown-strip-note");
+
+    // "The big screen can’t play the chime yet. Click on it once.", folded or open.
+    public ILocator Sound => Root.GetByTestId("countdown-strip-sound");
 }

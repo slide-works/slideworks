@@ -62,7 +62,13 @@ export function useLiveDrive(
   hasTimer: boolean,
 ): AudienceControl | undefined {
   const presentation = usePresentation(active ? deckId : '', 'presenter', 'Player');
-  const { status, state, update, setCountdown: command } = presentation;
+  const {
+    status,
+    state,
+    update,
+    setCountdown: command,
+    reportCountdownSound: reportSound,
+  } = presentation;
   // True once the player has decided whether to adopt the state or seed it; false until then and after End.
   const [decided, setDecided] = useState(false);
   const deciding = useRef(false);
@@ -185,6 +191,11 @@ export function useLiveDrive(
     [command, onError],
   );
   const countdown = state ? (state.countdown ?? null) : undefined;
+  const reportCountdownSound = useCallback(
+    // Nothing to tell the speaker: the next join says it again.
+    (blocked: boolean) => void reportSound(blocked).catch(() => undefined),
+    [reportSound],
+  );
 
   const black = state?.black ?? false;
   const skipDeepDives = state?.skipDeepDives ?? false;
@@ -208,6 +219,7 @@ export function useLiveDrive(
       // A move within a slide leaves the state about the slide drawn.
       settled: position?.slide === answered?.slide,
       setCountdown,
+      reportCountdownSound: live ? reportCountdownSound : undefined,
     };
   }, [
     active,
@@ -226,5 +238,6 @@ export function useLiveDrive(
     latest,
     countdown,
     setCountdown,
+    reportCountdownSound,
   ]);
 }

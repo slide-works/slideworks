@@ -41,6 +41,9 @@ public sealed class CountdownPanel(IPage page)
 
     public ILocator Note => Root.GetByTestId("countdown-panel-note");
 
+    // "The big screen can’t play the chime yet. Click on it once."
+    public ILocator Sound => Root.GetByTestId("countdown-panel-sound");
+
     // "C start or pause"
     public ILocator Keys => Root.GetByTestId("countdown-panel-keys");
 

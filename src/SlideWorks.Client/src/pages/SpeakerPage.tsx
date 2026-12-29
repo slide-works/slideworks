@@ -478,7 +478,7 @@ function SpeakerMode({
             {/* A foldable's cover screen is wide and short: a narrower slide leaves room for the notes. */}
             {/* With a countdown between two other strips there is a second row of them: a short upright screen gives it
                 the room from the slide, as much as its height asks, so two lines of notes stay in view. */}
-            <div className="relative mx-auto w-full pointer-coarse:[@media(orientation:portrait)_and_(min-width:440px)_and_(max-width:599px)_and_(max-height:700px)]:max-w-[calc(75dvh-90px)] [@media(orientation:portrait)_and_(max-height:700px)]:[main:has(fieldset>section~.countdown-strip~section)_&]:max-w-[max(14rem,calc(178dvh-870px))]">
+            <div className="relative mx-auto w-full pointer-coarse:[@media(orientation:portrait)_and_(min-width:440px)_and_(max-width:599px)_and_(max-height:700px)]:max-w-[calc(75dvh-90px)] [@media(orientation:portrait)_and_(max-height:712px)]:[main:has(fieldset>section~.countdown-strip~section)_&]:max-w-[max(14rem,calc(178dvh-870px))]">
               <FoldSwitchBar
                 to="window"
                 changed={unfolded}

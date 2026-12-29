@@ -140,6 +140,7 @@ export async function stubDeckHub(
   const updates: PresentationUpdate[] = [];
   const timers: TimerCommand[] = [];
   const countdowns: CountdownRequest[] = [];
+  const soundReports: boolean[] = [];
   // What SetCountdown's next answers carry: undefined leaves the state's countdown as it is, null takes it away.
   let countdownNext: Countdown | null | undefined;
   const takeControls: string[] = [];
@@ -275,6 +276,11 @@ export async function stubDeckHub(
         if (presentation?.holdCountdowns) heldCountdowns.push(apply);
         else apply();
       },
+    }),
+    // Recorded and answered with the state as it is: a test that wants soundBlocked puts it in the countdown.
+    ReportCountdownSound: presenting({
+      record: (args) => soundReports.push(args[1] as boolean),
+      answer: (_, reply) => reply.result(current),
     }),
     // D41: makes the caller the holder. The answer holds the caller's clientId and label from its newest join, and a
     // captions room that is off; pushPresentationControl plays the other phones' takes.
@@ -508,6 +514,8 @@ export async function stubDeckHub(
     timers,
     // Each SetCountdown's request, in order, failed ones included.
     countdowns,
+    // Each ReportCountdownSound's blocked, in order.
+    soundReports,
     // The countdown SetCountdown answers with and broadcasts from now on; null for none. Left alone, the state's own.
     setCountdownReply(countdown: Countdown | null) {
       countdownNext = countdown;

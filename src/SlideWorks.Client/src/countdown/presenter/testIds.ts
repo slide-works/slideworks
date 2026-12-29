@@ -16,6 +16,7 @@ export const COUNTDOWN_PANEL_TEST_IDS = {
   replace: 'countdown-panel-replace',
   waiting: 'countdown-panel-waiting',
   note: 'countdown-panel-note',
+  sound: 'countdown-panel-sound',
   keys: 'countdown-panel-keys',
   error: 'countdown-panel-error',
   tool: 'presenter-tool-countdown',

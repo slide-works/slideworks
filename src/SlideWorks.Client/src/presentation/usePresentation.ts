@@ -45,6 +45,8 @@ export interface Presentation {
   timer(cmd: TimerCommand): Promise<void>;
   // Starts, pauses or changes the countdown of the slide with this key (SW-614 C4). As timer.
   setCountdown(command: CountdownCommand, key: string): Promise<void>;
+  // Says whether this window's browser blocks the chime (SW-614 C7). As timer.
+  reportCountdownSound(blocked: boolean): Promise<void>;
   // Who holds control of the talk (D41): null until the hub has said. Only a phone is ever subject to it.
   control: PresentationControl | null;
   // Makes this phone the holder at once, no prompt. Rejects when the server or the connection fails.
@@ -295,6 +297,11 @@ export function usePresentation(
     [call],
   );
 
+  const reportCountdownSound = useCallback(
+    (blocked: boolean) => call('ReportCountdownSound', blocked),
+    [call],
+  );
+
   const takeControl = useCallback(async () => {
     const lease = leaseRef.current;
     if (!live.current || !lease) return;
@@ -310,6 +317,7 @@ export function usePresentation(
     update,
     timer,
     setCountdown,
+    reportCountdownSound,
     control,
     takeControl,
   };

@@ -643,3 +643,17 @@ for (const [name, row] of shots) {
     await expect(shown).toHaveScreenshot(`countdown-panel-${name}.png`);
   });
 }
+
+test('CountdownPanel_WhenTheBigScreenIsBlocked_ShouldSaySoUntilZero', async ({ mount, page }) => {
+  const blocked = { ...runningWith(LEFT), soundBlocked: true };
+  const component = await mount(panel(input(blocked, LEFT)));
+  await expect(page.getByTestId(IDS.sound)).toHaveText(
+    'The big screen can’t play the chime yet. Click on it once.',
+  );
+  await expect(page.getByTestId(IDS.note)).toHaveCount(0);
+
+  await component.update(panel(input(blocked, 0)));
+
+  await expect(page.getByTestId(IDS.sound)).toHaveCount(0);
+  await expect(page.getByTestId(IDS.note)).toHaveText('The room sees “Time’s up”');
+});

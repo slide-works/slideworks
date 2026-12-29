@@ -10,6 +10,7 @@ import {
 import { useLocation, useNavigate } from 'react-router-dom';
 import type { DeckPlayView } from '../api/types';
 import { CountdownSourceProvider } from '../countdown/CountdownSource';
+import { CountdownSound } from '../countdown/player/CountdownSound';
 import { countdownKeyAt, useOwnCountdown } from '../countdown/player/useOwnCountdown';
 import type { Countdown, CountdownCommand } from '../countdown/types';
 import { PortraitHint } from '../guest/landscape/PortraitHint';
@@ -55,6 +56,8 @@ export type AudienceControl = {
   // The owner's live player only: false while it draws a slide the hub hasn't answered for.
   settled?: boolean;
   setCountdown?(command: CountdownCommand, key: string): void;
+  // Says whether this window can play the chime (SW-614 C7). Left out while the connection has not joined.
+  reportCountdownSound?(blocked: boolean): void;
   // The owner's live player only: the newest position asked for and not yet answered, so a move is computed from it
   // and not from the last state (two presses inside one round trip are two moves), or null when there is none.
   latest?(): PlayerPosition | null;
@@ -378,6 +381,16 @@ export function Player({
         >
           Reconnecting · the room won't follow your moves until it's back
         </p>
+      )}
+      {/* The big screen's chime (SW-614 C7): never a phone's. Counting alone, a deck an edit took the last timer from
+          shows no countdown anywhere, so it chimes for none. */}
+      {deck.isOwner && !phone && (
+        <CountdownSound
+          countdown={own && !hasTimer ? undefined : countdownSource?.countdown}
+          deckHasChime={deck.slides.some((slide) => slide.timer?.chime)}
+          alone={own !== undefined}
+          report={control?.reportCountdownSound}
+        />
       )}
       {notice}
       {keysShown && (
