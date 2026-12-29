@@ -24,7 +24,8 @@ public static class SlideChecks
 
     // The check for a slide of a deck on this template: the layout is the template's, the text is wrapped with the
     // widths of the template's fonts, and surface is the one the slide will have ("light", "dark" or null for the
-    // layout's own), with the timer the slide will have (null for none), then the images. Returns the layout's definition, which the caller counts the steps with.
+    // layout's own), with the timer the slide will have (null for none), then the images. Returns the layout's definition,
+    // which the caller counts the steps with.
     public static async Task<LayoutDefinition> ValidateAsync(IDeckImages images, string deckId, ResolvedTemplate template, string layout, JsonElement slots, string? surface, SlideTimer? timer = null)
     {
         var (definition, result) = await ReportAsync(images, deckId, template, layout, slots, surface, timer: timer);

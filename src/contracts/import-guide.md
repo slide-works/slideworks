@@ -181,6 +181,12 @@ For each slide, pick the layout from what the slide holds. Use the PowerPoint la
 
 SmartArt is a diagram of text: read its text from `ppt/diagrams/dataN.xml` and pick a process, cycle or list layout from the table. A free arrangement of shapes, arrows and pictures has no layout: see the next section.
 
+### Timers
+
+- **A slide that says "25 min" or "hard stop" for an exercise** can carry a countdown the room sees: `"timer": { "minutes": 25, "label": "Lab 1" }` in its entry. Where the clock shows the time, leave the time out of the kicker.
+- **Don't guess a length.** If the slide doesn't give one, ask the person, or list the slide as **needs review**.
+- **A slide that is only a break or a work period** can use the `timer` layout: a full-screen clock, which needs a `timer`.
+
 ### A quiz
 
 - **One `quiz` slide holds every question** (1 to 20), so a run of quiz question slides becomes one. Each question is a pick of 2 to 4 `options`, or `"kind": "true-false"` without options.

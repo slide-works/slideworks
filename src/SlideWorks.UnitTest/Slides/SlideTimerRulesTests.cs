@@ -240,7 +240,7 @@ public class SlideTimerRulesTests
     }
 
     [TestCase("word-cloud", "timer: a word-cloud slide has its own time limit; set its limit slot")]
-    [TestCase("open-text", "timer: a open-text slide has its own time limit; set its limit slot")]
+    [TestCase("open-text", "timer: an open-text slide has its own time limit; set its limit slot")]
     [TestCase("quiz", "timer: a quiz slide has its own time limit; set quiz.limit")]
     [TestCase("quote", "timer: a quote slide can't hold one; use a layout with a headline at the top, or the timer layout")]
     [TestCase("close", "timer: a close slide can't hold one; use a layout with a headline at the top, or the timer layout")]

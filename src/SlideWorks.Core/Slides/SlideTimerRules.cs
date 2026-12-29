@@ -101,7 +101,8 @@ public static class SlideTimerRules
 
         return name switch
         {
-            "word-cloud" or "open-text" => $"a {name} slide has its own time limit; set its limit slot",
+            "word-cloud" => "a word-cloud slide has its own time limit; set its limit slot",
+            "open-text" => "an open-text slide has its own time limit; set its limit slot",
             "quiz" => "a quiz slide has its own time limit; set quiz.limit",
             _ when HeadingRules.IsImageRight(name, slots) => "an image slide with position \"right\" has no room for one; use position \"below\" or another layout",
             _ => LAYOUTS.Contains(name) ? null : cannot,

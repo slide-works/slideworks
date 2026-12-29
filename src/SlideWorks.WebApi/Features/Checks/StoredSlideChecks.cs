@@ -52,17 +52,18 @@ public sealed class StoredSlideChecks(AppDbContext db, ITemplates templates, IDe
             findings.Add(Make(number, FindingRule.LayoutOutsideTemplate, slide.Layout, OutsideMessage(warning, number)));
         }
 
+        var timer = SlideJson.Timer(slide);
         IReadOnlyList<string> errors;
         if (resolved.FindLayout(slide.Layout) != null)
         {
-            var (_, result) = await SlideChecks.ReportAsync(images, deckId, resolved, slide.Layout, slots, slide.Surface);
+            var (_, result) = await SlideChecks.ReportAsync(images, deckId, resolved, slide.Layout, slots, slide.Surface, timer: timer);
             errors = result.IsValid ? [] : result.Errors;
         }
         else
         {
             // The template does not have the layout; the built-in catalogue may, and the current font widths still apply.
             var definition = LayoutCatalogue.Find(slide.Layout);
-            errors = definition is null ? [] : SlideValidator.Validate(definition, slots, resolved.FitWidths, slide.Surface).Errors;
+            errors = definition is null ? [] : SlideValidator.Validate(definition, slots, resolved.FitWidths, slide.Surface, timer: timer).Errors;
         }
 
         foreach (var error in errors)
