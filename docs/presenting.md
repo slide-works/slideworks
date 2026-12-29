@@ -93,7 +93,7 @@ A slide can carry a timer, such as 25 minutes for group work. An agent sets it (
 - **Go live** makes the timers you used in rehearsal new again, so they start by themselves when you reach them. The timer of the slide on screen is the exception, as is one still counting: a countdown with time left goes on, and its label shows on guests' phones even if the room hasn't seen its slide.
 - When the deck isn't live and no presenter window or phone is driving it, the owner's player counts by itself. Going live then starts the slide on screen again at its full length.
 - If the server restarts, the first window to rejoin brings the countdown back with the time it had left. Neither its slide nor the slide on screen starts again by itself.
-- With the chime on, the big screen plays two soft notes at zero, on any slide and behind a blackout. Phones and the presenter window stay silent. A browser may block sound until you click or press a key in that window: the panel and the strip then say **The big screen can’t play the chime yet. Click on it once.** A player that is counting by itself says **Click once so the chime can play.**
+- With the chime on, the big screen plays two soft notes at zero, on any slide and behind a blackout. Phones and the presenter window stay silent. A browser may block sound until you click or press a key in that window: the presenter window's panel then says **The big screen can’t play the chime yet. Click on it once.** On the phone remote the folded strip shows a small sound blocked icon, and the open strip has the same sentence. A player that is counting by itself says **Click once so the chime can play.**
 
 ## The phone remote
 

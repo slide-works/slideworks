@@ -16,7 +16,7 @@ publisher → IDeckEvents (in-process bus) → DeckEventsRelay → DeckHub group
 The presentation holds at most one [countdown](presenting.md#countdown-timers), and nothing happens on the server at zero: each screen works out that time is up.
 
 - `SetCountdown(deckId, {command, key})` is `start`, `pause`, `add`, `subtract`, `reset`, `clear` or `replace`, where `key` names the slide the button was for. A stale button changes and sends nothing. A connection that hasn't joined is refused, as is a phone without control.
-- `ReportCountdownSound(deckId, blocked)` is how a big screen says its browser blocks the chime. A window says it again after each join.
+- `ReportCountdownSound(deckId, blocked)` is how a big screen says its browser blocks the chime. The report goes when the window's connection drops, and the window says it again after each join.
 - `countdown` is on `presentationState` and, while the deck is live, on the guests' `audienceState`, which carries no slide key or settings. While it runs it has a clock (`closesAt`, `limitMs`, `now`, by the server's clock), restamped as it is sent to a guest; otherwise `leftMs`.
 
 ## Locks a quiz takes
