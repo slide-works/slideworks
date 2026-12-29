@@ -26,7 +26,8 @@ namespace SlideWorks.WebApi.Realtime;
 // forbidden one with the same HubException so the two can't be told apart. CrossSiteWriteGuard refuses a negotiate or a
 // connect that carries another site's Origin, so a page elsewhere can't follow decks with a viewer's cookie.
 //
-// Presenting (SW-4, P2): JoinPresentation, UpdatePresentation, SetTimer, SetCountdown and LeavePresentation. The hub only checks access
+// Presenting (SW-4, P2): JoinPresentation, UpdatePresentation, SetTimer, SetCountdown,
+// ReportCountdownSound and LeavePresentation. The hub only checks access
 // and delegates to IPresentations with the caller's connection id; the registry owns the present:{deckId} groups and
 // sends "presentationState". A closed connection leaves every presentation.
 //
@@ -161,6 +162,9 @@ public sealed class DeckHub(
 
     public Task<PresentationState> SetCountdown(string deckId, CountdownRequest request)
         => presentations.SetCountdownAsync(Context.ConnectionId, deckId, request);
+
+    public Task<PresentationState> ReportCountdownSound(string deckId, bool blocked)
+        => presentations.ReportCountdownSoundAsync(Context.ConnectionId, deckId, blocked);
 
     // Captions from the speaker's phone (SW-884 L1). The caller must have joined the deck's presentation as a phone or presenter
     // on this connection (NOT_PRESENTING otherwise), and a phone must hold control (NOT_IN_CONTROL). A refused call changes and

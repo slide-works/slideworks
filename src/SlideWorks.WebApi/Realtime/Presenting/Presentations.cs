@@ -670,16 +670,40 @@ public sealed class Presentations(
         return live;
     }
 
+    public async Task<PresentationState> ReportCountdownSoundAsync(string connectionId, string deckId, bool blocked)
+    {
+        var facts = await DeckFactsAsync(deckId);
+        PresentationState state;
+        var accepted = new List<PresentationState>();
+        try
+        {
+            await using (await LockAsync(deckId))
+            {
+                var now = Now();
+                // Any window may say this: it drives nothing, so a phone needs no control for it.
+                var live = await JoinedAsync(connectionId, deckId, facts, now, accepted, drives: false);
+                state = live.ReportSound(connectionId, blocked) ? await AcceptAsync(live, now, accepted) : live.Snapshot(now);
+            }
+        }
+        finally
+        {
+            await NotifyAsync(accepted);
+        }
+        return state;
+    }
+
     // The state this connection may change: refused with NOT_PRESENTING, before anything changes, when the deck is gone,
-    // has no state, or this connection holds no entry in it. Under the lock.
-    private async Task<Live> JoinedAsync(string connectionId, string deckId, DeckFacts? facts, Instant now, List<PresentationState> accepted)
+    // has no state, or this connection holds no entry in it; with NOT_IN_CONTROL, when the call drives the talk, for a
+    // phone that is not in control. Under the lock.
+    private async Task<Live> JoinedAsync(
+        string connectionId, string deckId, DeckFacts? facts, Instant now, List<PresentationState> accepted, bool drives = true)
     {
         var live = facts == null ? null : await CurrentAsync(deckId, now, accepted);
         if (live == null || !live.Holds(connectionId))
         {
             throw new HubException(DeckHub.NOT_PRESENTING);
         }
-        if (!live.CanDrive(connectionId))
+        if (drives && !live.CanDrive(connectionId))
         {
             throw new HubException(DeckHub.NOT_IN_CONTROL);
         }

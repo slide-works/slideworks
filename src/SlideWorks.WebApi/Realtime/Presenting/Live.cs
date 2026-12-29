@@ -89,12 +89,13 @@ internal sealed class Live(TimeProvider clock, string podId, string deckId, Stor
     public bool Holds(string connectionId) => Stored.Entries.Any(e => e.ConnectionId == connectionId);
 
     // Adds this connection's entry, replacing one with the same clientId (in its place) and any other entry this
-    // connection held. Returns the other connections whose entry was replaced, so they leave the group.
+    // connection held. What the same window said of its sound stays with it (SW-614 C7). Returns the other connections whose entry was replaced, so they leave the group.
     public IReadOnlyList<string> Join(string connectionId, string clientId, PresentationRole role, string label)
     {
         var replaced = Stored.Entries.Where(e => e.ClientId == clientId || e.ConnectionId == connectionId).ToList();
-        var order = replaced.FirstOrDefault(e => e.ClientId == clientId)?.Order ?? Stored.NextOrder++;
-        Stored.Entries = [.. Stored.Entries.Where(e => !replaced.Contains(e)), new StoredEntry(connectionId, clientId, role, label, order, podId)];
+        var before = replaced.FirstOrDefault(e => e.ClientId == clientId);
+        var entry = new StoredEntry(connectionId, clientId, role, label, before?.Order ?? Stored.NextOrder++, podId, before?.SoundBlocked);
+        Stored.Entries = [.. Stored.Entries.Where(e => !replaced.Contains(e)), entry];
         Stored.IdleSince = null;
         return replaced.Select(e => e.ConnectionId).Where(c => c != connectionId).Distinct().ToList();
     }
@@ -123,6 +124,19 @@ internal sealed class Live(TimeProvider clock, string podId, string deckId, Stor
         {
             Stored.IdleSince = MarkAt(now);
         }
+        return true;
+    }
+
+    // What the window behind this connection says of its chime. False when it said the same before. It is not a move of
+    // the talk, so Untouched stays.
+    public bool ReportSound(string connectionId, bool blocked)
+    {
+        var entry = Stored.Entries.First(e => e.ConnectionId == connectionId);
+        if (entry.SoundBlocked == blocked)
+        {
+            return false;
+        }
+        Stored.Entries = [.. Stored.Entries.Select(e => e == entry ? e with { SoundBlocked = blocked } : e)];
         return true;
     }
 
@@ -275,8 +289,13 @@ internal sealed class Live(TimeProvider clock, string podId, string deckId, Stor
             countdown.Label,
             countdown.Chime,
             running ? new RoundClock(now.UtcMs + left, (int)countdown.LimitMs, now.UtcMs) : null,
-            running ? null : left);
+            running ? null : left,
+            countdown.Chime && NoWindowCanChime());
     }
+
+    // C7: a window says its sound is blocked and none says it works. A window that left took what it said with it.
+    private bool NoWindowCanChime()
+        => Stored.Entries.Any(e => e.SoundBlocked == true) && !Stored.Entries.Any(e => e.SoundBlocked == false);
 
     // How long since the countdown's mark: nothing without a countdown.
     private TimeSpan CountedFor(Instant now) => Stored.Countdown is { } countdown ? ElapsedSince(countdown.Since, now) : TimeSpan.Zero;

@@ -112,6 +112,8 @@ public sealed class SettablePresentations : IPresentations
 
     public Task<PresentationState> SetCountdownAsync(string connectionId, string deckId, CountdownRequest request) => throw new NotSupportedException();
 
+    public Task<PresentationState> ReportCountdownSoundAsync(string connectionId, string deckId, bool blocked) => throw new NotSupportedException();
+
     public Task LeaveAsync(string connectionId, string deckId) => throw new NotSupportedException();
 
     // A test sets it to make LeaveAllAsync fail, as a registry that throws on a disconnect would.

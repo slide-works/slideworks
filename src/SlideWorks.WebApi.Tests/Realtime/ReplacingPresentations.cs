@@ -30,6 +30,8 @@ public sealed class ReplacingPresentations(Presentations inner) : IPresentations
 
     public Task<PresentationState> SetCountdownAsync(string connectionId, string deckId, CountdownRequest request) => inner.SetCountdownAsync(connectionId, deckId, request);
 
+    public Task<PresentationState> ReportCountdownSoundAsync(string connectionId, string deckId, bool blocked) => inner.ReportCountdownSoundAsync(connectionId, deckId, blocked);
+
     public Task LeaveAsync(string connectionId, string deckId) => inner.LeaveAsync(connectionId, deckId);
 
     public Task<IReadOnlyList<string>> LeaveAllAsync(string connectionId) => inner.LeaveAllAsync(connectionId);

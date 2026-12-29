@@ -47,6 +47,9 @@ public sealed class PresentationStates : IAsyncDisposable
     public Task<JsonElement> SetCountdownAsync(string deckId, string command, string key)
         => Connection.InvokeAsync<JsonElement>("SetCountdown", deckId, new { command, key });
 
+    public Task<JsonElement> ReportCountdownSoundAsync(string deckId, bool blocked)
+        => Connection.InvokeAsync<JsonElement>("ReportCountdownSound", deckId, blocked);
+
     public Task LeaveAsync(string deckId) => Connection.InvokeAsync("LeavePresentation", deckId);
 
     public async Task<JsonElement> NextAsync()

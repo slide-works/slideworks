@@ -32,6 +32,10 @@ public interface IPresentations
     // phone that does not hold control.
     Task<PresentationState> SetCountdownAsync(string connectionId, string deckId, CountdownRequest request);
 
+    // SW-614 C7 ReportCountdownSound: whether this window's browser blocks the chime. NOT_PRESENTING unless this
+    // connection joined; a phone needs no control.
+    Task<PresentationState> ReportCountdownSoundAsync(string connectionId, string deckId, bool blocked);
+
     // P2 LeavePresentation: removes the entry this connection holds, if it still holds it.
     Task LeaveAsync(string connectionId, string deckId);
 
