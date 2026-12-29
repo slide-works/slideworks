@@ -57,8 +57,12 @@ export function CountdownStrip({
     [setCountdown],
   );
   const { busy, errorFor, send } = useCountdownCommands(counted, connected);
+  // So does a big screen that turns out not to play the chime, so the speaker knows while there is still time (C7).
+  const blocked = view?.sound !== undefined;
+  const [wasBlocked, setWasBlocked] = useState(false);
+  if (blocked !== wasBlocked) setWasBlocked(blocked);
   const { open, toggle, rootClass } = useStripFold({
-    forceOpen: failures !== seenFailures && errorFor(view) !== '',
+    forceOpen: (failures !== seenFailures && errorFor(view) !== '') || (blocked && !wasBlocked),
   });
 
   const root = useRef<HTMLElement>(null);
@@ -75,9 +79,11 @@ export function CountdownStrip({
   // Presses are ignored while this is true; a timer ends it, so no clock is read.
   const guarded = useRef(false);
   const guardTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The strip opening by itself puts buttons under the thumb too.
   const buttons = view
     ? [...view.buttons, ...(view.waiting ? [view.waiting.button] : [])]
         .map((b) => `${b.command}:${b.key}`)
+        .concat(blocked ? 'blocked' : [])
         .join()
     : '';
   const lastButtons = useRef(buttons);
@@ -223,13 +229,13 @@ export function CountdownStrip({
               {button(view.waiting.button)}
             </div>
           )}
+          {/* Last, so it moves no button when it comes or goes. */}
+          {view.sound && (
+            <p data-testid={IDS.sound} role="status" className="m-0 text-xs text-amber-300">
+              {view.sound}
+            </p>
+          )}
         </div>
-      )}
-      {/* Folded too, so the speaker knows while there is still time; last, so it moves no button. */}
-      {view.sound && (
-        <p data-testid={IDS.sound} role="status" className="m-0 px-2.5 pb-2 text-xs text-amber-300">
-          {view.sound}
-        </p>
       )}
     </section>
   );

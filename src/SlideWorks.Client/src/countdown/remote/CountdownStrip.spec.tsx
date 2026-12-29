@@ -500,12 +500,17 @@ test('CountdownStrip_WhenTheRemoteDrawsTheNowSlide_ShouldFollowTheCountdown', as
 test.describe('320x568', () => {
   test.use(SMALL_PHONE);
 
-  for (const height of [568, 640]) {
-    test(`CountdownStrip_WhenBesideAPollAndTheQuestionsAt320x${height}_ShouldLeaveTwoLinesOfNotes`, async ({
+  for (const [width, height] of [
+    [320, 568],
+    [320, 640],
+    // Just past where the height rule once ended.
+    [390, 701],
+  ]) {
+    test(`CountdownStrip_WhenBesideAPollAndTheQuestionsAt${width}x${height}_ShouldLeaveTwoLinesOfNotes`, async ({
       mount,
       page,
     }) => {
-      await page.setViewportSize({ width: 320, height });
+      await page.setViewportSize({ width, height });
       const hub = await stubRemote(page, true);
       await mount(<AppRoutes />, { hooksConfig: { route: `/remote/${liveDeckId}` } });
       await settled(page, true);
@@ -591,19 +596,29 @@ for (const [name, state, open] of [
   });
 }
 
-test('CountdownStrip_WhenTheBigScreenIsBlocked_ShouldSaySoFoldedAndOpen', async ({
+test('CountdownStrip_WhenTheBigScreenIsBlocked_ShouldOpenOnceAndSayItUntilItCanPlay', async ({
   mount,
   page,
 }) => {
-  const { push } = await openRemote(mount, page, {
-    state: { countdown: { ...pausedWith(LEFT), soundBlocked: true } },
-  });
+  await page.clock.install({ time: 0 });
+  const { push } = await openRemote(mount, page, { state: { countdown: pausedWith(LEFT) } });
   const line = page.getByTestId(IDS.sound);
+  await expect(line).toHaveCount(0);
+
+  push({ countdown: pausedWith(LEFT, { soundBlocked: true }) });
   await expect(line).toHaveText('The big screen can’t play the chime yet. Click on it once.');
+  await expect(fold(page)).toHaveAttribute('aria-expanded', 'true');
+  // Folded by the speaker, it stays folded while the big screen stays blocked.
+  await page.clock.runFor(600);
+  await fold(page).click();
+  await expect(line).toHaveCount(0);
+  push({ countdown: pausedWith(MIN, { soundBlocked: true }) });
+  await expect(fold(page)).toContainText('1:00');
+  await expect(fold(page)).toHaveAttribute('aria-expanded', 'false');
 
   await unfold(page);
   await expect(line).toBeVisible();
-  push({ countdown: pausedWith(LEFT) });
+  push({ countdown: pausedWith(MIN) });
 
   await expect(line).toHaveCount(0);
 });
