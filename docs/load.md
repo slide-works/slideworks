@@ -768,6 +768,10 @@ they are, because serving them from memory would let a tap outlive the presenter
 is not built: it was not the cause. Run the gate on a host with nothing else building.
 the poll's did.
 
+## Countdown timers
+
+Not load tested; this is from reading the code. A countdown command causes one publish per language, as a slide move does. A phone that wakes while a countdown runs reads `GET /api/join/{code}` again, as it already did for a timed question.
+
 ## Mixed languages
 
 `--languages en,th,ja` against a load host seeded with `LOADHOST_LANGUAGES=th,ja` (see "Running it"). The gate is unchanged;

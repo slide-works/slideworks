@@ -53,6 +53,7 @@ On a foldable held **half open** on a table, with the fold across the screen, th
 | B or . | Blackout (the audience window goes black; press again to return) |
 | D | Skip deep dives |
 | T | Reset the timer |
+| C | Start or pause the [countdown](#countdown-timers), in a deck with a timer |
 | Esc | Close the overview or the open dialog |
 | ? | The list of keys |
 
@@ -69,6 +70,7 @@ The presenter window also has P, R, A and H for polls, word clouds and open answ
 | F | Fullscreen |
 | B or . | Blackout, while the deck is live |
 | P | Presenter view (the owner's player only) |
+| C | Start or pause the countdown (the owner's player, in a deck with a timer) |
 | ? | The list of keys |
 
 No key works while you are typing in a field or a dialog is open. You can drive from the audience window's own screen if you have to. If the screen is black and no presenter window or phone is connected any more (closed, reloaded or crashed), the window says so: press B to bring the slide back. A crash is noticed after about half a minute.
@@ -80,6 +82,18 @@ A slide marked as a deep dive is skipped while **Skip deep dives** is on (D, or 
 ## Talk length
 
 A deck can have an optional talk length in whole minutes (1 to 600). The owner, or a person with write access, sets it from the timer in the presenter window (the length itself, or **Set length**) or from **Set talk length** on the deck page. An agent sets it with `set_talk_length`, and `PUT /api/decks/{id}/talk-length` does the same. Clearing it (`null`) removes the countdown; the timer then only counts up. Each change appears in the deck's activity.
+
+## Countdown timers
+
+A slide can carry a timer, such as 25 minutes for group work. An agent sets it (see [which slides take one](layouts.md#timers-on-other-slides)). The countdown is what the big screen, the presenter window, the phone remote and guests' phones then count together. It is not the talk timer: that one is private and counts the talk, and neither changes the other.
+
+- It starts when its slide shows, or waits for **Start** if the timer is set to start by hand. It keeps running when you move on, and the big screen shows it only on its own slide. A timer slide you reach while another countdown has time left waits.
+- The presenter window's panel and the phone remote's strip have **Start**, **Pause** and **Resume**, **− 1 min** and **+ 1 min**, **Reset**, and at zero **Clear**. On another timer slide they also offer to end the running one and start this one. **C** starts or pauses.
+- At zero the slide says **Time’s up**, and nothing moves on by itself. Coming back to a slide whose timer has run or was cleared shows the full time, waiting for **Start**.
+- **Go live** makes the timers you used in rehearsal new again, so they start by themselves when you reach them. The timer of the slide on screen is the exception, as is one still counting: a countdown with time left goes on, and its label shows on guests' phones even if the room hasn't seen its slide.
+- When the deck isn't live and no presenter window or phone is driving it, the owner's player counts by itself. Going live then starts the slide on screen again at its full length.
+- If the server restarts, the first window to rejoin brings the countdown back with the time it had left. Neither its slide nor the slide on screen starts again by itself.
+- With the chime on, the big screen plays two soft notes at zero, on any slide and behind a blackout. Phones and the presenter window stay silent. A browser may block sound until you click or press a key in that window: the panel and the strip then say **The big screen can’t play the chime yet. Click on it once.** A player that is counting by itself says **Click once so the chime can play.**
 
 ## The phone remote
 

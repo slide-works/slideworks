@@ -362,6 +362,10 @@ See the example under Light and dark slides.
 }
 ```
 
+### Timers on other slides
+
+A `timer` also goes on `bullets`, `two-column`, `practice`, `compare`, `big-number`, `image` (not with `position: "right"`), `video`, `table`, `chart`, `gantt`, `numbered-cards`, `rules`, `cards`, `links`, `stack`, `bars`, `flow`, `levels`, `columns-list`, `timeline`, `loop` and `code`. It shows as a ring beside the headline, so the headline and kicker get less width and one that is too long is refused. The body limits are the same with or without a timer: they already allow for a two-line headline under a kicker, which is all the height the ring takes.
+
 ## Where the limits are
 
 Every slot limit, with its unit, is in the generated file for the layout. If this page and a generated file ever differ, the generated file is right.
