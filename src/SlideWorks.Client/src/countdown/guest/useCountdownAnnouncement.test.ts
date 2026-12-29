@@ -125,6 +125,22 @@ const SEQUENCES: [string, Step[], string[]][] = [
     [run(600), run(110), run(50), run(110), run(61), run(60)],
     [W],
   ],
+  [
+    'a warning at 5 minutes, zero read, + 1 min: nothing until zero again',
+    [
+      run(600, 300),
+      run(301, 300),
+      run(300, 300),
+      run(299, 300),
+      run(1, 300),
+      run(0, 300),
+      run(60, 300),
+      run(59, 300),
+      run(1, 300),
+      run(0, 300),
+    ],
+    ['warn 300', 'up', '', 'up'],
+  ],
   ['run out while the phone reconnects', [run(5), run(3), run(1), run(0)], ['up']],
   ['the words stay through a new state in the last minute', [...toWarning, run(57)], [W]],
 ];
