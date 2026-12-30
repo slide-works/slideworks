@@ -77,7 +77,7 @@ export function QuickChoiceFoot({ activity, answer, counted, onSendAgain }: Quic
           {t('Answer sent')}
         </p>
       )}
-      {!open && (state === 'idle' || state === 'failed') && mine === null && (
+      {!open && state === 'idle' && mine === null && (
         <p
           data-testid={joinedLate ? QUICK_CARD_TEST_IDS.joinedLate : QUICK_CARD_TEST_IDS.noAnswer}
           className="rounded-lg bg-(--sw-paper) px-2.5 py-2 leading-snug"

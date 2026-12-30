@@ -182,6 +182,7 @@ test('a poll that closes while the answer is on its way says it wasn’t sent', 
   await expect(page.getByTestId(QUICK_CARD_TEST_IDS.failed)).toBeVisible();
   await expect(option(page, 0)).not.toBeChecked();
   await expect(page.getByTestId(QUICK_CARD_TEST_IDS.sent)).toHaveCount(0);
+  await expect(page.getByTestId(QUICK_CARD_TEST_IDS.noAnswer)).toHaveCount(0);
 });
 
 test('a waiting answer never says that none was sent', async ({ mount, page }) => {

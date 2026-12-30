@@ -25,6 +25,7 @@ const send = (page: Page) => page.getByTestId(IDS.send);
 
 const RANGE = 'From 0 to 100';
 const WRONG = 'Type a whole number from 0 to 100.';
+const WIDE: PollActivity = { ...open, ask: { type: 'guess', lowest: 0, highest: 1_000_000_000 } };
 
 async function guest(
   page: Page,
@@ -143,11 +144,7 @@ test('a number sent offline goes once when the connection is back', async ({ mou
 
 test('the range can be 0 to 1,000,000,000', async ({ mount, page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
-  const wide: PollActivity = {
-    ...open,
-    ask: { type: 'guess', lowest: 0, highest: 1_000_000_000 },
-  };
-  const { api } = await guest(page, mount, wide);
+  const { api } = await guest(page, mount, WIDE);
   await expect(range(page)).toHaveText('From 0 to 1,000,000,000');
 
   await field(page).fill('1000000001');
@@ -220,6 +217,161 @@ test('the focus stays in the card when the poll closes under Send', async ({ mou
 
   await expect(send(page)).toHaveCount(0);
   await expect(card(page).locator(':focus')).toHaveCount(1);
+});
+
+test('a conflict asks which number stands, and Send it sends the typed one', async ({
+  mount,
+  page,
+}) => {
+  const { api } = await guest(page, mount);
+  api.setView({ ...api.view, mine: { picks: [], values: [1], revision: 1 } });
+  await field(page).fill('40');
+  await send(page).click();
+
+  await aboveReactions(page, page.getByTestId(IDS.conflict));
+  await page.getByTestId(IDS.sendIt).click();
+
+  await expect(page.getByTestId(IDS.sent)).toBeVisible();
+  await expect(field(page)).toHaveValue('40');
+  expect(values(api).at(-1)).toEqual([40]);
+});
+
+test('clearing a conflict shows the number that counts', async ({ mount, page }) => {
+  const { api } = await guest(page, mount);
+  api.setView({ ...api.view, mine: { picks: [], values: [1], revision: 1 } });
+  await field(page).fill('40');
+  await send(page).click();
+
+  await page.getByTestId(IDS.clear).click();
+
+  await expect(field(page)).toHaveValue('1');
+  await expect(page.getByTestId(IDS.sent)).toBeVisible();
+  await expect(card(page).locator(':focus')).toHaveCount(1);
+  expect(values(api)).toEqual([[40]]);
+});
+
+test('a close before the number lands says only that it was not sent', async ({ mount, page }) => {
+  const { api, close } = await guest(page, mount);
+  api.queueAnswer({ hold: true });
+  await field(page).fill('40');
+  await send(page).click();
+  await expect(page.getByTestId(IDS.sending)).toBeVisible();
+
+  close(closed);
+  await expect(page.getByTestId(IDS.state)).toHaveText('Closed');
+  await api.release();
+
+  await expect(page.getByTestId(IDS.failed)).toBeVisible();
+  await expect(page.getByTestId(IDS.noAnswer)).toHaveCount(0);
+});
+
+// Ten digits, plain and with the reader's grouping marks, typed and then sent.
+for (const width of [360, 390]) {
+  for (const typed of ['1000000000', '1,000,000,000']) {
+    test(`shows every digit of ${typed} at ${width} px`, async ({ mount, page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      const { api } = await guest(page, mount, WIDE);
+      const spill = () => field(page).evaluate((el) => el.scrollWidth - el.clientWidth);
+
+      await field(page).pressSequentially(typed);
+      await expect(field(page)).toHaveValue(typed);
+      expect(await spill()).toBeLessThanOrEqual(0);
+      await send(page).click();
+
+      await expect(page.getByTestId(IDS.sent)).toBeVisible();
+      await expect(field(page)).toHaveValue(typed);
+      expect(await spill()).toBeLessThanOrEqual(0);
+      expect(values(api)).toEqual([[1_000_000_000]]);
+    });
+  }
+  test(`shows every digit of a sent number read back at ${width} px`, async ({ mount, page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await guest(page, mount, WIDE, { mine: 1_000_000_000 });
+    await expect(field(page)).toHaveValue('1000000000');
+
+    expect(await field(page).evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(
+      0,
+    );
+  });
+}
+
+// A keyboard on the screen: the visual viewport loses its height, and the layout viewport keeps it.
+const openKeyboard = (page: Page, height: number) =>
+  page.evaluate((keyboard) => {
+    const viewport = window.visualViewport!;
+    Object.defineProperty(viewport, 'height', {
+      configurable: true,
+      get: () => window.innerHeight - keyboard,
+    });
+    viewport.dispatchEvent(new Event('resize'));
+  }, height);
+
+const bottomOf = async (page: Page, testId: string) => {
+  const box = (await page.getByTestId(testId).boundingBox())!;
+  return box.y + box.height;
+};
+
+for (const [width, height, keyboard] of [
+  [360, 740, 300],
+  [320, 568, 253],
+] as const) {
+  test(`the out of range error is above the keyboard at ${width}x${height}`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await guest(page, mount);
+    await field(page).focus();
+    await openKeyboard(page, keyboard);
+
+    await field(page).pressSequentially('400');
+
+    await expect(range(page)).toHaveText(WRONG);
+    await expect.poll(() => bottomOf(page, IDS.range)).toBeLessThanOrEqual(height - keyboard);
+    await expect(field(page)).toBeInViewport({ ratio: 1 });
+
+    // The room made for the keyboard goes with it.
+    const end = () => page.evaluate(() => document.documentElement.scrollHeight);
+    const long = await end();
+    await openKeyboard(page, 0);
+    await expect.poll(end).toBeLessThan(long);
+  });
+}
+
+test('Enter gives up the field, so a refusal is not under the keyboard', async ({
+  mount,
+  page,
+}) => {
+  const { api } = await guest(page, mount);
+  api.queueAnswer({ status: 429, json: { error: 'too_many_answers' } });
+  await field(page).focus();
+  await openKeyboard(page, 300);
+  await field(page).pressSequentially('40');
+
+  await field(page).press('Enter');
+
+  await expect(page.getByTestId(IDS.failed)).toBeVisible();
+  await expect(field(page)).not.toBeFocused();
+  await expect(card(page).locator(':focus')).toHaveCount(1);
+  await aboveReactions(page, page.getByTestId(IDS.failed));
+});
+
+test('only the error is announced, and a sent field is named once', async ({ mount, page }) => {
+  await guest(page, mount);
+  const live = card(page)
+    .locator('[aria-live="polite"]')
+    .filter({ hasText: /whole number|From 0|Your number/ });
+  await field(page).fill('400');
+  await expect(live).toHaveText(WRONG);
+  await expect(range(page)).not.toHaveAttribute('aria-live');
+
+  await field(page).fill('40');
+  await expect(live).toHaveCount(0);
+  await expect(field(page)).toHaveAccessibleDescription(RANGE);
+  await send(page).click();
+
+  await expect(page.getByTestId(IDS.sent)).toBeVisible();
+  await expect(field(page)).toHaveAccessibleDescription('');
 });
 
 const SCREENSHOTS: [string, QuickAnswered, string?][] = [

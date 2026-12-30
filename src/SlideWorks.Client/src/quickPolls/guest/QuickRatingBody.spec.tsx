@@ -86,18 +86,120 @@ test('the arrow keys move the pick and send it', async ({ mount, page }) => {
   await expect(star(page, 3)).toBeFocused();
 });
 
-test('a tap while a send is out is ignored', async ({ mount, page }) => {
-  const { api } = await guest(page, mount);
-  api.queueAnswer({ hold: true });
-  await tap(page, 4);
+// Holds the first send, so what is picked meanwhile is picked while it is out.
+async function heldFirst(page: Page, mount: Mount) {
+  const stubs = await guest(page, mount);
+  stubs.api.queueAnswer({ hold: true });
+  await tap(page, 2);
   await expect(page.getByTestId(IDS.sending)).toBeVisible();
+  return stubs;
+}
 
+// The checked star and the focus are the same one.
+async function onStar(page: Page, value: number) {
+  await expect(star(page, value)).toBeChecked();
+  await expect(star(page, value)).toBeFocused();
+}
+
+test('arrow keys while a send is out send the last star once it is through', async ({
+  mount,
+  page,
+}) => {
+  const { api } = await heldFirst(page, mount);
+
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight');
+  await onStar(page, 5);
+  await api.release();
+
+  await expect.poll(() => values(api)).toEqual([[2], [5]]);
+  await expect(page.getByTestId(IDS.sent)).toBeVisible();
+  await onStar(page, 5);
+  expect(api.view.mine).toMatchObject({ values: [5], revision: 2 });
+});
+
+test('taps while a send is out send only the last one', async ({ mount, page }) => {
+  const { api } = await heldFirst(page, mount);
+
+  await tap(page, 4);
   await tap(page, 1);
+  await onStar(page, 1);
+  expect(values(api)).toEqual([[2]]);
+  await api.release();
+
+  await expect.poll(() => values(api)).toEqual([[2], [1]]);
+  await expect(page.getByTestId(IDS.sent)).toBeVisible();
+  await onStar(page, 1);
+});
+
+test('picking the star on its way again sends it once', async ({ mount, page }) => {
+  const { api } = await heldFirst(page, mount);
+
+  await tap(page, 4);
+  await tap(page, 2);
   await api.release();
 
   await expect(page.getByTestId(IDS.sent)).toBeVisible();
-  await expect(star(page, 4)).toBeChecked();
-  expect(values(api)).toEqual([[4]]);
+  await onStar(page, 2);
+  expect(values(api)).toEqual([[2]]);
+});
+
+test('Send again sends the star picked while the refused one was out', async ({ mount, page }) => {
+  const { api } = await guest(page, mount);
+  api.queueAnswer({ status: 429, json: { error: 'too_many_answers' }, hold: true });
+  await tap(page, 2);
+  await expect(page.getByTestId(IDS.sending)).toBeVisible();
+  await tap(page, 5);
+  await api.release();
+
+  await expect(page.getByTestId(IDS.failed)).toBeVisible();
+  await expect(star(page, 5)).toBeChecked();
+  expect(values(api)).toEqual([[2]]);
+  await page.getByTestId(IDS.sendAgain).click();
+
+  await expect(page.getByTestId(IDS.sent)).toBeVisible();
+  expect(values(api)).toEqual([[2], [5]]);
+  await onStar(page, 5);
+});
+
+test('a close drops the star waiting for the send', async ({ mount, page }) => {
+  const { api, close } = await heldFirst(page, mount);
+  await tap(page, 5);
+
+  close(quickPollActivity('rating', 'closed'));
+  await expect(page.getByTestId(IDS.state)).toHaveText('Closed');
+  await api.release();
+
+  await expect(page.getByTestId(IDS.failed)).toBeVisible();
+  await expect(page.getByTestId(IDS.noAnswer)).toHaveCount(0);
+  await expect(card(page).getByRole('radio')).toHaveCount(5);
+  await expect(card(page).getByRole('radio', { checked: true })).toHaveCount(0);
+  expect(values(api)).toEqual([[2]]);
+});
+
+test('a new round drops the star waiting for the send', async ({ mount, page }) => {
+  const { api, push } = await heldFirst(page, mount);
+  await tap(page, 5);
+
+  push(quickPollActivity('rating', 'open', { round: 'round-two', number: 2 }));
+  await expect(page.getByTestId(IDS.round)).toHaveText('Round 2');
+  await api.release();
+
+  await expect(page.getByTestId(IDS.options)).toHaveAttribute('aria-disabled', 'false');
+  await expect(card(page).getByRole('radio', { checked: true })).toHaveCount(0);
+  expect(values(api)).toEqual([[2]]);
+});
+
+test('the average and the count stay while a changed star is sending', async ({ mount, page }) => {
+  const { api } = await guest(page, mount, open, { mine: 4, room: 3.7 });
+  await expect(page.getByTestId(IDS.results)).toHaveText('Room 3.7');
+  api.queueAnswer({ hold: true });
+
+  await tap(page, 2);
+  await expect(page.getByTestId(IDS.sending)).toBeVisible();
+
+  await expect(page.getByTestId(IDS.results)).toHaveText('Room 3.7');
+  await expect(page.getByTestId(IDS.answered)).toHaveText('34 answers so far');
+  await api.release();
 });
 
 test('closed shows the guest’s answer and takes no more', async ({ mount, page }) => {

@@ -101,7 +101,9 @@ export function QuickRatingNumberFoot({
   };
 
   // The room's numbers show beside an answer that counts, or once the poll has closed, and only when they are sent.
-  const counted = !open || state === 'sent' || (state === 'loading' && mine !== null);
+  // A change on its way keeps them, as a choice does.
+  const changing = (state === 'loading' || state === 'sending') && mine !== null;
+  const counted = !open || state === 'sent' || changing;
   const average = counted ? (tally?.room?.[0] ?? null) : null;
   const answered = tally?.answered ?? null;
   let count: string | null = null;
@@ -117,6 +119,7 @@ export function QuickRatingNumberFoot({
     mine === null &&
     state !== 'loading' &&
     state !== 'sending' &&
+    state !== 'failed' &&
     state !== 'queued' &&
     state !== 'conflict';
 
