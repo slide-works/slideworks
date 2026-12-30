@@ -49,7 +49,7 @@ public class SlideCommands(
     // AddAsync for a caller that decides inside the write. place runs in the transaction with deck:<id> held, so no other
     // write moves a slide under it: it gives the 1-based position (the request's is not read), or null to decline, and then
     // nothing is written and the answer is null. stored runs with the new slide's id before the commit, so what it writes
-    // goes in with the slide or not at all.
+    // goes in with the slide or not at all. A person's action on the web, so its activity entry names no tool.
     public Task<AddSlideResult?> AddPlacedAsync(AddSlideRequest request, Func<Task<int?>> place, Func<Guid, Task> stored)
         => AddOneAsync(request, place, stored);
 
@@ -135,7 +135,7 @@ public class SlideCommands(
                     storedPoll = pollSettings;
                 }
                 await quizEdits.StoreAsync(slide.Id, deck.Id, quiz);
-                await activity.RecordAsync(deck.Id, ActivityEntry.By(actor, ADD_TOOL, $"added slide {position + 1} ({slide.Layout}){(slide.DeepDive ? " as a deep dive" : "")}"));
+                await activity.RecordAsync(deck.Id, ActivityEntry.By(actor, place == null ? ADD_TOOL : null, $"added slide {position + 1} ({slide.Layout}){(slide.DeepDive ? " as a deep dive" : "")}"));
                 if (stored != null)
                 {
                     await stored(slide.Id);

@@ -28,11 +28,21 @@ public static class StartChecks
         {
             throw new BadRequestException($"question: at most {MAX_QUESTION} characters");
         }
+        CheckOneLine("question", start.Question);
         CheckOptions(start);
         CheckRange(start);
         // Both fit an int once the range is checked.
         var content = QuickPresets.Of(start.Preset, start.Question, start.Options, (int?)start.Lowest, (int?)start.Highest);
         return start.HideResults ? content with { Results = Core.Polls.PollResults.AfterClose } : content;
+    }
+
+    // A text a slide takes: one line, with no control characters. Those at the ends are trimmed off before it is stored.
+    public static void CheckOneLine(string field, string? text)
+    {
+        if (text != null && text.Trim().Any(c => char.IsControl(c) || c is '\u2028' or '\u2029'))
+        {
+            throw new BadRequestException($"{field}: no line breaks or control characters");
+        }
     }
 
     public static bool HasOwnQuestion(string layout)
@@ -58,6 +68,7 @@ public static class StartChecks
             {
                 throw new BadRequestException($"options[{i}]: at most {MAX_OPTION} characters");
             }
+            CheckOneLine($"options[{i}]", options[i]);
         }
         // Compared as they will show: trimmed, an empty one as its letter.
         var shown = "ABCD".Select((letter, i) => options[i]?.Trim() is { Length: > 0 } text ? text : letter.ToString());

@@ -1,8 +1,11 @@
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using SlideWorks.Core.Polls.Questions;
 using SlideWorks.Core.Polls.Quick;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Live;
+using SlideWorks.WebApi.Features.Polls.Data;
+using SlideWorks.WebApi.Features.QuickPolls;
 using SlideWorks.WebApi.Infrastructure;
 using SlideWorks.WebApi.Tests.Support;
 
@@ -71,6 +74,19 @@ public class QuickPollListTests : QuickPollKeepingFixture
         list.GetProperty("polls").GetArrayLength().ShouldBe(0);
         list.GetProperty("playedOn").ValueKind.ShouldBe(JsonValueKind.Null);
         list.GetProperty("joined").GetInt32().ShouldBe(0);
+    }
+
+    // 23 of 40 is 57.5%, which the big screen shows as 57%: its doubles come out just under the half.
+    [Test]
+    public void Summary_ShouldRoundAsTheBigScreenDoes()
+    {
+        QuickPollTalks.Summary("{}", new PollFinal(["Yes", "No"], [23, 17], 40)).ShouldBe("Yes 57%");
+    }
+
+    [Test]
+    public void Summary_WhenTheMiddleIsLarge_ShouldGroupItsDigits()
+    {
+        QuickPollTalks.Summary("{}", new PollFinal([], [], 3, new QuestionResults.Guess([], 1_000_000))).ShouldBe("Middle 1,000,000");
     }
 
     private async Task JoinedAsync(Guid sessionId, int guests)

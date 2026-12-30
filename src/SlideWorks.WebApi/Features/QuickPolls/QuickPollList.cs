@@ -80,7 +80,7 @@ public class QuickPollTalks(AppDbContext db, QuickPollViews views, IDisplayDates
         switch (final.Results)
         {
             case QuestionResults.Guess guess:
-                return string.Create(CultureInfo.InvariantCulture, $"Middle {guess.Middle}");
+                return string.Create(CultureInfo.InvariantCulture, $"Middle {guess.Middle:N0}");
             case QuestionResults.Scales scales:
                 using (var slots = JsonDocument.Parse(slotsJson))
                 {
@@ -90,7 +90,8 @@ public class QuickPollTalks(AppDbContext db, QuickPollViews views, IDisplayDates
             default:
                 var most = final.Counts.Max();
                 var top = final.Options[final.Counts.ToList().IndexOf(most)];
-                var percent = (int)Math.Round(100m * most / final.Answered, MidpointRounding.AwayFromZero);
+                // In doubles, as the big screen rounds: 23 of 40 is 57% there.
+                var percent = (int)Math.Floor(((double)most / final.Answered * 100) + 0.5);
                 return string.Create(CultureInfo.InvariantCulture, $"{top} {percent}%");
         }
     }

@@ -38,7 +38,8 @@ public class QuickPollSlides(
         var settings = quick.Layout == PollRows.LAYOUT
             ? JsonSerializer.SerializeToElement(new { pick = PollPick.One, results, opens = PollOpens.OnArrival }, JsonSerializerOptions.Web)
             : JsonSerializer.SerializeToElement(new { results, opens = PollOpens.OnArrival }, JsonSerializerOptions.Web);
-        var request = new AddSlideRequest(deckId, quick.Layout, JsonSerializer.SerializeToElement(content), Part: null, Position: null, Notes: null, Poll: settings);
+        var part = await db.Slides.Where(s => s.Id == quick.AskedOnSlideId && s.DeletedAt == null).Select(s => s.Part).SingleOrDefaultAsync();
+        var request = new AddSlideRequest(deckId, quick.Layout, JsonSerializer.SerializeToElement(content), part, Position: null, Notes: null, Poll: settings);
 
         QuickPoll? stored = null;
         var number = 0;
@@ -71,7 +72,8 @@ public class QuickPollSlides(
     }
 
     // The 1-based position of the new slide: after the asked-on slide, or at its asked number when it is gone, no further
-    // than the end. The slides of polls asked earlier on that slide stay in front, so they keep the order they were asked in.
+    // than the end. It goes behind the slides of polls asked earlier on that slide, also ones that other slides have since
+    // come between, so they keep the order they were asked in.
     private async Task<int> PositionAsync(QuickPoll quick)
     {
         var deck = await db.Slides.AsNoTracking()
@@ -86,10 +88,6 @@ public class QuickPollSlides(
         var earlier = siblings.Where(q => q.StartedAt < quick.StartedAt).Select(q => q.SavedSlideId!.Value).ToHashSet();
         var askedOn = deck.IndexOf(quick.AskedOnSlideId);
         var index = askedOn >= 0 ? askedOn + 1 : Math.Min(quick.AskedOnNumber - 1, deck.Count);
-        while (index < deck.Count && earlier.Contains(deck[index]))
-        {
-            index++;
-        }
-        return index + 1;
+        return Math.Max(index, deck.FindLastIndex(earlier.Contains) + 1) + 1;
     }
 }

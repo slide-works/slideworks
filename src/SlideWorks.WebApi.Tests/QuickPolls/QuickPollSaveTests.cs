@@ -142,6 +142,72 @@ public class QuickPollSaveTests : QuickPollKeepingFixture
         (await ItemAsync(await SaveAsync(deck.DeckId, quick.Id, QUESTION))).GetProperty("saved").GetString().ShouldBe("waiting");
     }
 
+    // A pasted table cell brings a tab, a pasted paragraph a line break: the slide would refuse either at the end.
+    [TestCase("Tabs\tor spaces?")]
+    [TestCase("Two\nlines")]
+    [TestCase("Two\u2028lines")]
+    public async Task Save_WhenTheQuestionIsNotOneLine_ShouldBeRefused(string question)
+    {
+        var deck = await LiveDeckAsync();
+        var quick = await AskedAsync(deck);
+        var before = await SnapshotAsync(deck.DeckId);
+
+        (await RefusalAsync(await SaveAsync(deck.DeckId, quick.Id, question)))
+            .ShouldBe((HttpStatusCode.BadRequest, "question: no line breaks or control characters"));
+
+        (await SnapshotAsync(deck.DeckId)).ShouldBe(before);
+    }
+
+    [Test]
+    public async Task Save_WhenASlideWasMovedBetween_ShouldKeepTheOrderTheyWereAsked()
+    {
+        var deck = await LiveDeckAsync();
+        var first = await AskedAsync(deck, question: "First?");
+        var second = await AskedAsync(deck, question: "Second?");
+        await EndTalkAsync(deck.DeckId);
+        await ItemAsync(await SaveAsync(deck.DeckId, first.Id));
+        await using (var agent = await McpTestClient.ConnectAsAsync(Factory, SignedInAs))
+        {
+            await DeckSeed.AddQuoteAsync(agent, deck.DeckId, "In between", position: 2);
+        }
+
+        await ItemAsync(await SaveAsync(deck.DeckId, second.Id));
+
+        (await DeckAsync(deck.DeckId)).ShouldBe(["quote", "quote", "poll First?", "poll Second?", $"poll {PollSeed.QUESTION}"]);
+    }
+
+    [Test]
+    public async Task Save_WhenTheAskedOnSlideIsInAPart_ShouldPutTheSlideInIt()
+    {
+        var deck = await LiveDeckAsync();
+        await using (var agent = await McpTestClient.ConnectAsAsync(Factory, SignedInAs))
+        {
+            await SlideCalls.OkAsync(agent, "set_parts", new { deck = deck.DeckId, parts = new[] { "Start", "Ship" } });
+            var slide = (await SlideCalls.SlidesAsync(agent, deck.DeckId))[0];
+            await SlideCalls.UpdateAsync(agent, deck.DeckId, 1, slide.GetProperty("revision").GetInt64(), slide.GetProperty("slots").GetRawText(), part: 2);
+        }
+        var quick = await AskedAsync(deck);
+        await EndTalkAsync(deck.DeckId);
+
+        await ItemAsync(await SaveAsync(deck.DeckId, quick.Id));
+
+        (await SlidesAsync(deck.DeckId))[1].GetProperty("part").GetInt32().ShouldBe(2);
+    }
+
+    [Test]
+    public async Task Save_WhenAPersonAddsTheSlide_ShouldNameNoToolInTheActivity()
+    {
+        var deck = await LiveDeckAsync();
+        var quick = await AskedAsync(deck);
+        await EndTalkAsync(deck.DeckId);
+
+        await ItemAsync(await SaveAsync(deck.DeckId, quick.Id));
+
+        var added = (await DeckSeed.ActivityAsync(Client, deck.DeckId)).Take(2).ToList();
+        added.Select(e => e.GetProperty("summary").GetString()).ShouldBe(["saved a quick poll as slide 2", "added slide 2 (poll)"]);
+        added.Select(e => e.GetProperty("tool").GetString()).ShouldBe([null, null]);
+    }
+
     [Test]
     public async Task Save_WhenTheRoundIsOpenOrNobodyAnswered_ShouldBeRefused()
     {

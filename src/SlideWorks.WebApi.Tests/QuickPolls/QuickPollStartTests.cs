@@ -27,6 +27,8 @@ public class QuickPollStartTests : QuickPollActionFixture
         new object[] { new { slide = SLIDE, preset = "yesNo", options = new[] { "a", "b", "c", "d" } }, "options: only on A / B / C / D" },
         new object[] { new { slide = SLIDE, preset = "abcd", options = new[] { "a", "b" } }, "options: exactly 4 texts" },
         new object[] { new { slide = SLIDE, preset = "abcd", options = new[] { "a", _longOption, "c", "d" } }, "options[1]: at most 60 characters" },
+        new object[] { new { slide = SLIDE, preset = "yesNo", question = "Tabs\tor spaces?" }, "question: no line breaks or control characters" },
+        new object[] { new { slide = SLIDE, preset = "abcd", options = new[] { "a", "b", "two\nlines", "d" } }, "options[2]: no line breaks or control characters" },
         new object[] { new { slide = SLIDE, preset = "abcd", options = new[] { "Tabs", " tabs ", "", "" } }, "options: each answer must be different" },
         new object[] { new { slide = SLIDE, preset = "yesNo", lowest = 1 }, "lowest: only on Number" },
         new object[] { new { slide = SLIDE, preset = "yesNo", highest = 1 }, "highest: only on Number" },

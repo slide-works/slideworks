@@ -37,6 +37,8 @@ public class QuickPollSaves(
         {
             throw new BadRequestException($"question: at most {MAX_QUESTION} characters");
         }
+        // Refused now: the slide would refuse it at the end of the talk, when nobody is there to hear.
+        StartChecks.CheckOneLine("question", typed);
         QuickPoll quick;
         string question;
         bool live;
