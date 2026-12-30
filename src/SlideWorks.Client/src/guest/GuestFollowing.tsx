@@ -64,6 +64,7 @@ function MirroredSlide({
   room,
   dimmed,
   small,
+  smaller,
   lang,
   poll,
   quizOpened,
@@ -75,6 +76,8 @@ function MirroredSlide({
   dimmed: boolean;
   // At most 6rem high and centred, to leave the screen to the card under it. Not where the slide fills the screen.
   small: boolean;
+  // Smaller still on a short portrait screen, so that a quick poll's first answer is in view under its question.
+  smaller: boolean;
   // The language the slide is in, so the browser and tokens.css pick that language's glyph forms; undefined while off.
   lang?: string;
   // The counts the card under the slide shows, so the slide's bars match it.
@@ -133,7 +136,7 @@ function MirroredSlide({
       data-black={current.black}
       aria-hidden
       inert
-      className={`relative aspect-video w-full shrink-0 overflow-hidden rounded-[10px] bg-black shadow-[0_10px_30px_rgb(0_0_0/.35)] outline outline-white/10 ${landscapeWidth} [@media(orientation:landscape)_and_(max-height:500px)]:rounded-none ${dimmed ? 'opacity-60' : ''} ${small ? '[@media(orientation:portrait),(min-height:501px)]:mx-auto [@media(orientation:portrait),(min-height:501px)]:max-w-[calc(6rem*16/9)]' : ''}`}
+      className={`relative aspect-video w-full shrink-0 overflow-hidden rounded-[10px] bg-black shadow-[0_10px_30px_rgb(0_0_0/.35)] outline outline-white/10 ${landscapeWidth} [@media(orientation:landscape)_and_(max-height:500px)]:rounded-none ${dimmed ? 'opacity-60' : ''} ${small ? '[@media(orientation:portrait),(min-height:501px)]:mx-auto [@media(orientation:portrait),(min-height:501px)]:max-w-[calc(6rem*16/9)]' : ''} ${smaller ? '[@media(orientation:portrait)_and_(max-height:600px)]:max-w-[calc(4rem*16/9)]!' : ''}`}
     >
       {!current.black && (
         <div
@@ -254,6 +257,7 @@ export function GuestFollowing({
     (activity.ask !== undefined || quick) &&
     current?.layout !== 'word-cloud' &&
     current?.layout !== 'open-text';
+  const quickOpen = quick && !two && activity?.phase === 'open';
   const quizPhase = activity?.quiz?.phase;
   const quizOpened = quizPhase === 'open' || quizPhase === 'closed' || quizPhase === 'shown';
   const [bars, setBars] = useState<PollBarsSeen | null>(null);
@@ -332,21 +336,28 @@ export function GuestFollowing({
           reconnecting={reconnecting}
           languageChip={landscape ? null : chip}
         />
-        {/* Not over a poll on a phone: it speaks of the slide, which is hidden, and would push the reactions under the tabs. */}
-        {!(choicePoll && !two) &&
-          language?.banner &&
-          picked &&
-          picked.code !== language.translations.primary && (
-            <LanguageBanner
-              name={picked.name}
-              // Where the deck has no slides in it, the app is in that language and the slides are not.
-              slidesIn={picked.slides === 'none' && primary ? languageName(primary.code, ui) : null}
-              onChange={() => {
-                language.dismissBanner();
-                setSheetOpen(true);
-              }}
-            />
-          )}
+        {/* Not over a poll on a phone: it speaks of the slide, which is hidden, and would push the reactions under the tabs.
+            Nor over an open quick poll on a short portrait screen, which needs the room for its answers. */}
+        <div
+          className={`contents ${quickOpen ? '[@media(orientation:portrait)_and_(max-height:600px)]:hidden' : ''}`}
+        >
+          {!(choicePoll && !two) &&
+            language?.banner &&
+            picked &&
+            picked.code !== language.translations.primary && (
+              <LanguageBanner
+                name={picked.name}
+                // Where the deck has no slides in it, the app is in that language and the slides are not.
+                slidesIn={
+                  picked.slides === 'none' && primary ? languageName(primary.code, ui) : null
+                }
+                onChange={() => {
+                  language.dismissBanner();
+                  setSheetOpen(true);
+                }}
+              />
+            )}
+        </div>
       </div>
       {two && (
         <div
@@ -389,6 +400,7 @@ export function GuestFollowing({
                     room={state.room}
                     dimmed={reconnecting}
                     small={!two && (cardOpen || (question && activity?.phase === 'open'))}
+                    smaller={quickOpen}
                     lang={state.language?.code}
                     poll={pollBars}
                     quizOpened={quizOpened}
@@ -490,7 +502,14 @@ export function GuestFollowing({
               )}
             </div>
           </div>
-          <div className={two ? `${styles.note} empty:hidden mb-3` : 'contents'}>
+          {/* Left out over an open quick poll on a short portrait screen, as the banner is. */}
+          <div
+            className={
+              two
+                ? `${styles.note} empty:hidden mb-3`
+                : `contents ${quickOpen ? '[@media(orientation:portrait)_and_(max-height:600px)]:hidden' : ''}`
+            }
+          >
             {language && primary && (
               <FallbackNote
                 lines={language.fallbackLines}

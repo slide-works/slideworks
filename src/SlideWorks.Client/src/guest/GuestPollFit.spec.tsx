@@ -267,7 +267,9 @@ test('keeps the right pane to the screen when the card is long, in two panes', a
 });
 
 // A quick poll is asked over the slide, so its card has the slide above it and the page scrolls to the answers.
-const FULLEST_QUICK = quickPollActivity('agree', 'open', { question: LONG.question.slice(0, 120) });
+const FULLEST_QUICK = quickPollActivity('agree', 'open', {
+  question: LONG.question.padEnd(120, '?').slice(0, 120),
+});
 
 async function quickGuest(page: Page, mount: Mount) {
   const state = { ...view.state, room, activity: FULLEST_QUICK };
@@ -300,6 +302,13 @@ for (const size of [
         page,
       }) => {
         const api = await quickGuest(page, mount);
+        // The smallest phone shows the first answer under the longest question, with nothing scrolled.
+        if (size.height <= 600 && text === 100) {
+          const first = page.getByTestId(quickOptionTestId(0));
+          await expect(first).toBeInViewport({ ratio: 1 });
+          expect(await uncovered(first)).toBe(true);
+          expect(await page.evaluate(() => window.scrollY)).toBe(0);
+        }
         await page.evaluate((percent) => {
           document.documentElement.style.fontSize = `${percent}%`;
         }, text);
