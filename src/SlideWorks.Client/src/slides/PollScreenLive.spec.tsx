@@ -151,13 +151,20 @@ test('a presenter sees the bars from the GET when the presenter arrives on the p
   expect(polls.calls).toEqual([{ call: 'read', slide: POLL_SLIDE_NUMBER }]);
 });
 
-test('no poll is read for a slide that is not a poll', async ({ mount, page }) => {
+// A quick poll can lie over any slide (SW-619), so a watch reads the presenter's slide; moving on to another slide that
+// is not a poll reads nothing.
+test('a slide that is not a poll is read after the watch and not on arrival', async ({
+  mount,
+  page,
+}) => {
   const { hub, polls } = await stubLive(page);
   await mount(player(true));
   await watching(hub);
   hub.pushState(stateAt(1));
+  await expect.poll(() => polls.calls).toEqual([{ call: 'read', slide: 1 }]);
+  hub.pushState(stateAt(3));
   await settle(page, 300);
-  expect(polls.calls).toEqual([]);
+  expect(polls.calls).toEqual([{ call: 'read', slide: 1 }]);
   await expect(pollSlide(page).getByTestId(IDS.state)).toHaveCount(0);
 });
 

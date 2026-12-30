@@ -340,7 +340,7 @@ for (const { name, size } of [
         await expect(button).toBeVisible();
         const cut = await button.evaluate((el) => {
           // Each word on its own must fit between the button's edges.
-          const text = [...el.childNodes].find((node) => node instanceof Text)!;
+          const text = el.querySelector('span')!.firstChild!;
           const box = el.getBoundingClientRect();
           const range = document.createRange();
           let worst = 0;

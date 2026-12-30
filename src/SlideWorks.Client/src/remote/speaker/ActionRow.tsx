@@ -57,7 +57,8 @@ function Action({
       className={`grid justify-items-center gap-1 rounded-xl px-0.5 py-2 text-center text-[11px] sideways:min-h-11 sideways:content-center sideways:gap-0.5 sideways:py-1 leading-tight font-medium focus-visible:outline-2 focus-visible:outline-indigo-300 disabled:opacity-40 aria-disabled:opacity-45 ${look} ${pressedClass}`}
     >
       {children}
-      {label}
+      {/* With the button's padding, at least 44 px wide, and never narrower than its longest word. */}
+      <span className="min-w-[40px]">{label}</span>
     </button>
   );
 }
@@ -77,8 +78,9 @@ export function ActionRow({
 }: Props) {
   const reasonId = useId();
   return (
-    // As many to a row as fit whole words: the width is in rem, so large text wraps the row instead of cutting it.
-    <div className="grid grid-cols-[repeat(auto-fit,minmax(3.25rem,1fr))] gap-1.5 px-4 pb-4 sideways:pb-2">
+    // One row, each column as wide as its words need, so five buttons take no more lines than four did. The gap is in
+    // px: larger text leaves the words their room.
+    <div className="grid auto-cols-auto grid-flow-col gap-[4px] px-4 pb-4 sideways:pb-2">
       <Action
         testId="speaker-slides"
         label="Slides"

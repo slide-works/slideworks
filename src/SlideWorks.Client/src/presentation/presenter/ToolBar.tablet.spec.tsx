@@ -185,12 +185,12 @@ test.describe('on a tablet', () => {
 test('ToolBar_WhenUsedWithAMouse_ShouldKeepEveryToolAndItsKey', async ({ mount, page }) => {
   await open(mount, page);
   const tools = page.getByRole('navigation', { name: 'Presenter tools' });
-  const keys = { overview: 'O', notes: 'N', skip: 'D', black: 'B', questions: 'Q' };
+  const keys = { overview: 'O', notes: 'N', skip: 'D', black: 'B', ask: 'P', questions: 'Q' };
   for (const [tool, key] of Object.entries(keys)) {
     const button = tools.getByTestId(`presenter-tool-${tool}`);
     await expect(button).toHaveAttribute('aria-keyshortcuts', key);
     await expect(button.locator('kbd')).toHaveText(key);
   }
   await expect(tools.getByTestId('presenter-tool-phone')).toBeVisible();
-  await expect(tools.getByRole('button')).toHaveCount(6);
+  await expect(tools.getByRole('button')).toHaveCount(7);
 });

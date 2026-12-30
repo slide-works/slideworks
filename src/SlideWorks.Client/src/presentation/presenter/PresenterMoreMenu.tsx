@@ -150,33 +150,6 @@ export function PresenterMoreMenu({
         </div>
         <div className={SECTION}>{readingIn}</div>
         <div className={SECTION}>{liveControls}</div>
-        {ask && (
-          <div className="grid grid-cols-1 gap-1">
-            <button
-              type="button"
-              data-testid={QUICK_POLL_TEST_IDS.presenterAsk}
-              aria-disabled={ask.off !== null || undefined}
-              aria-describedby={ask.off === null ? undefined : askReason}
-              className={`${ROW_BUTTON} aria-disabled:opacity-50`}
-              onClick={() => {
-                if (ask.off !== null) return;
-                onClose();
-                ask.toggle();
-              }}
-            >
-              Ask the room
-            </button>
-            {ask.off !== null && (
-              <p
-                id={askReason}
-                data-testid={QUICK_POLL_TEST_IDS.presenterAskReason}
-                className="text-[0.75rem] text-slate-400"
-              >
-                {ask.off}
-              </p>
-            )}
-          </div>
-        )}
         <button
           type="button"
           data-testid="presenter-tool-notes"
@@ -222,6 +195,33 @@ export function PresenterMoreMenu({
             <p id={audienceHint} className="text-[0.75rem] text-slate-400">
               Opens in a new tab. Switch tabs to come back to your notes.
             </p>
+          </div>
+        )}
+        {ask && (
+          <div className="grid grid-cols-1 gap-1">
+            <button
+              type="button"
+              data-testid={QUICK_POLL_TEST_IDS.presenterAsk}
+              aria-disabled={ask.off !== null || undefined}
+              aria-describedby={ask.off === null ? undefined : askReason}
+              className={`${ROW_BUTTON} aria-disabled:opacity-50`}
+              onClick={() => {
+                if (ask.off !== null) return;
+                onClose();
+                ask.toggle();
+              }}
+            >
+              Ask the room
+            </button>
+            {ask.off !== null && (
+              <p
+                id={askReason}
+                data-testid={QUICK_POLL_TEST_IDS.presenterAskReason}
+                className="text-[0.75rem] text-slate-400"
+              >
+                {ask.off}
+              </p>
+            )}
           </div>
         )}
         {/* This window can be up without the Present menu having said it: by P, or by unfolding the tablet. */}
