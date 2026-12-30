@@ -156,6 +156,20 @@ public sealed class PresenterPage(IPage page)
 
     public ILocator PhoneConnectUrl => page.GetByTestId("phone-connect-url");
 
+    // Ask the room (SW-619): in the tool bar, or on a tablet in the More panel.
+    public ILocator AskTheRoom => page.GetByTestId("presenter-tool-ask");
+
+    // Why Ask the room is off.
+    public ILocator AskTheRoomReason => page.GetByTestId("presenter-ask-reason");
+
+    // The presets, a sheet on a tablet.
+    public ILocator AskMenu => page.GetByTestId("quick-ask-menu");
+
+    public ILocator QuickPollPanel => page.GetByTestId("quick-poll-panel");
+
+    // A quick poll over the slide in Now.
+    public ILocator NowQuickPoll => Now.GetByTestId("quick-poll-overlay");
+
     public async Task GotoAsync(string deckId) => await page.GotoAsync(PathFor(deckId));
 
     // Waits until the presenter window has rendered, and fails the test if it doesn't.

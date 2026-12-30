@@ -11,6 +11,7 @@ import {
 import { ApiError } from '../api/client';
 import { AUDIENCE_EVENT_METHOD, isAudienceEvent } from '../guest/audienceEvents';
 import { useLiveSessionContext } from '../live/LiveSessionProvider';
+import { holdPollView } from '../quickPolls/useQuickPoll';
 import { readPollControl } from '../polls/presenter/pollControlApi';
 import type { PollControlView } from '../polls/types';
 import type { PresentationState } from '../presentation/types';
@@ -72,9 +73,10 @@ function isPresentationState(value: unknown): value is PresentationState {
 // poll routes), it follows the presenter's slide from SW-4's presentation state from the moment it mounts, so a state
 // that arrives before the live session is confirmed, or before the deck goes live, is not lost. While the live session
 // confirms the viewer and the deck is live, it watches the deck's audience (WatchAudience, again after every
-// reconnect), reads GET /api/decks/{id}/polls/{slide} when the presenter's slide is a poll slide (on arrival, after
-// each watch, and when a poll slide appears there), and follows pollControl. Views are kept per slide and a view with a
-// lower or equal seq than the one held for its slide is dropped, as is a read for a slide the presenter has left. The
+// reconnect), reads GET /api/decks/{id}/polls/{slide} for the presenter's slide after each watch, whatever its layout
+// (a quick poll can lie over any slide, SW-619), and again on arriving at a poll slide or when one appears there, and
+// follows pollControl. Views are kept per slide and a view with a lower or equal seq than the one held for its slide is
+// dropped, as is a read for a slide the presenter has left; a dismissed quick poll is dropped by id (holdPollView). The
 // screen is the presenter's slide's view through pollScreenOf, so counts stay off the slide while the room can't see
 // them. Anyone else, a page outside a JoinProvider, a deck that isn't live and a page with no presentation state yet
 // get null: empty tracks.
@@ -88,7 +90,10 @@ export function PollScreenLive({ deckId, owner, children }: PollScreenLiveProps)
   const active = listening && session.liveView !== null && session.live;
   const connection = useDeckConnection();
   const [presenterSlide, setPresenterSlide] = useState<number | null>(null);
-  const [views, setViews] = useState<ReadonlyMap<number, PollControlView>>(new Map());
+  const [views, setViews] = useState<ReadonlyMap<number, PollControlView | null>>(new Map());
+  const dismissed = useRef(new Set<string>());
+  // The watch whose read of the presenter's slide has been answered.
+  const readForWatch = useRef(0);
   // How many times WatchAudience has succeeded on this connection: each success (the first, and after a reconnect)
   // reads the presenter's poll again, since pollControl events sent while offline are lost.
   const [watched, setWatched] = useState(0);
@@ -96,11 +101,7 @@ export function PollScreenLive({ deckId, owner, children }: PollScreenLiveProps)
   const [pollSlides, setPollSlides] = useState<ReadonlyMap<number, number>>(new Map());
 
   const apply = useCallback((view: PollControlView) => {
-    setViews((held) => {
-      const current = held.get(view.slide);
-      if (current !== undefined && view.seq <= current.seq) return held;
-      return new Map(held).set(view.slide, view);
-    });
+    setViews((held) => holdPollView(held, view, dismissed.current));
   }, []);
 
   // A new deck starts from nothing. The presenter's slide outlives a live session ending or starting (the presentation
@@ -133,6 +134,8 @@ export function PollScreenLive({ deckId, owner, children }: PollScreenLiveProps)
 
   useEffect(() => {
     if (!active) return;
+    readForWatch.current = 0;
+    dismissed.current = new Set();
     const stopEvents = connection.on(AUDIENCE_EVENT_METHOD, (event: unknown) => {
       if (isAudienceEvent(event) && event.type === 'pollControl')
         apply(receivedClock(event.control));
@@ -157,8 +160,13 @@ export function PollScreenLive({ deckId, owner, children }: PollScreenLiveProps)
     };
     const stopUp = connection.onUp(() => {
       // A quiz held from before the connection dropped may be of a run that has gone since, with its answer showing:
-      // the slide draws none until it is read again (SW-11).
-      setViews((held) => new Map([...held].filter(([, view]) => view.quiz === undefined)));
+      // the slide draws none until it is read again (SW-11). A quick poll may have been dismissed meanwhile (SW-619).
+      setViews(
+        (held) =>
+          new Map(
+            [...held].filter(([, view]) => view?.quiz === undefined && view?.quick === undefined),
+          ),
+      );
       retries = 0;
       watch();
     });
@@ -172,7 +180,8 @@ export function PollScreenLive({ deckId, owner, children }: PollScreenLiveProps)
 
   const isPollSlide = presenterSlide !== null && pollSlides.has(presenterSlide);
   useEffect(() => {
-    if (!active || watched === 0 || presenterSlide === null || !isPollSlide) return;
+    if (!active || watched === 0 || presenterSlide === null) return;
+    if (!isPollSlide && readForWatch.current === watched) return;
     let gone = false;
     let retries = 0;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -181,11 +190,17 @@ export function PollScreenLive({ deckId, owner, children }: PollScreenLiveProps)
     const read = () => {
       readPollControl(deckId, presenterSlide).then(
         (view) => {
-          if (!gone) apply(view);
+          if (gone) return;
+          readForWatch.current = watched;
+          apply(view);
         },
         (failure: unknown) => {
           // A 404 says the slide has no poll to read.
-          if (gone || (failure instanceof ApiError && failure.status === 404)) return;
+          if (gone) return;
+          if (failure instanceof ApiError && failure.status === 404) {
+            readForWatch.current = watched;
+            return;
+          }
           if (retries < RETRY_DELAYS_MS.length)
             retryTimer = setTimeout(read, RETRY_DELAYS_MS[retries++]);
         },
@@ -211,7 +226,7 @@ export function PollScreenLive({ deckId, owner, children }: PollScreenLiveProps)
   }, []);
 
   const view = active && presenterSlide !== null ? views.get(presenterSlide) : undefined;
-  const source = useMemo(() => (view === undefined ? null : pollScreenOf(view)), [view]);
+  const source = useMemo(() => (view == null ? null : pollScreenOf(view)), [view]);
 
   return (
     <PollSlidesContext value={listening ? mark : null}>

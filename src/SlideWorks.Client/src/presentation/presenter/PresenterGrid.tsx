@@ -5,6 +5,7 @@ import { usePollControl } from '../../polls/presenter/usePollControl';
 import { POLL_PANEL_TEST_IDS } from '../../polls/testIds';
 import { QA_PANEL_TEST_IDS } from '../../qa/testIds';
 import { QUIZ_PANEL_TEST_IDS } from '../../quiz/presenter/testIds';
+import { QUICK_POLL_TEST_IDS } from '../../quickPolls/testIds';
 import { PANEL_OPEN, presenterGridClasses, type PresenterTablet } from './presenterLayout';
 
 // The window's parts in their places: the slide now, what is next, the open panels (a poll, a word cloud or open
@@ -46,9 +47,11 @@ export function PresenterGrid({
   // The open poll or answers on the slide, whose panel is the first in the box; else a running countdown.
   const running =
     poll.control?.phase === 'open'
-      ? poll.control.quiz === undefined
-        ? { name: 'Poll open', testId: POLL_PANEL_TEST_IDS.panel }
-        : { name: 'Quiz open', testId: QUIZ_PANEL_TEST_IDS.panel }
+      ? poll.control.quick !== undefined
+        ? { name: 'Quick poll open', testId: QUICK_POLL_TEST_IDS.panel }
+        : poll.control.quiz === undefined
+          ? { name: 'Poll open', testId: POLL_PANEL_TEST_IDS.panel }
+          : { name: 'Quiz open', testId: QUIZ_PANEL_TEST_IDS.panel }
       : open.control?.phase === 'open'
         ? { name: 'Answers open', testId: OPEN_PRESENTER_IDS.panel }
         : countdown?.running

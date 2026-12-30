@@ -1,4 +1,5 @@
 import { createContext, useContext, type ReactNode } from 'react';
+import type { QuickControl } from '../quickPolls/types';
 import type { PollControlView, PollPhase, PollPick } from '../polls/types';
 import { answerShown, roomQuizOf, type RoomQuiz } from '../quiz/slides/roomQuiz';
 import type { QuestionAsk, QuestionResults } from '../questions/types';
@@ -33,6 +34,11 @@ export type PollScreen = {
   clock?: RoundClock;
   // On a quiz slide only (SW-11): the quiz as the room may see it, its arrival stamp included.
   quiz?: RoomQuiz;
+  // On a quick poll only (SW-619), over whatever slide the presenter is on. Its question is "" when none was typed.
+  quick?: Pick<QuickControl, 'preset' | 'typed' | 'small'> & {
+    question: string;
+    options: string[];
+  };
 };
 
 // What a provider gives: the live screen of one poll slide, the one the presenter is on, by its 1-based number. Every
@@ -84,6 +90,17 @@ export function pollScreenOf(control: PollControlView): PollScreenSource {
       ...(control.ask ? { ask: control.ask } : {}),
       ...(control.roomSeesCounts && control.results ? { results: control.results } : {}),
       ...(control.clock ? { clock: control.clock } : {}),
+      ...(control.quick && !control.quick.dismissed
+        ? {
+            quick: {
+              preset: control.quick.preset,
+              typed: control.quick.typed,
+              small: control.quick.small,
+              question: control.question,
+              options: control.options,
+            },
+          }
+        : {}),
     },
   };
 }

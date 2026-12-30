@@ -1,5 +1,7 @@
 import { useId, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
 import type { PresenterView } from '../../api/types';
+import { QUICK_POLL_TEST_IDS } from '../../quickPolls/testIds';
+import { useAsk } from '../../quickPolls/useAsk';
 import { formatClock, formatElapsed } from '../format';
 import { TalkLength } from '../TalkLength';
 import type { PresentationState, TimerCommand } from '../types';
@@ -54,6 +56,8 @@ export function PresenterMoreMenu({
   // Whether the press began on the backdrop: one that began in the panel and ended beside it doesn't close it.
   const pressedBeside = useRef(false);
   const audienceHint = useId();
+  const ask = useAsk();
+  const askReason = useId();
   const halfOpen = usePresenterTablet() === 'halfOpen';
 
   useLayoutEffect(() => {
@@ -146,6 +150,33 @@ export function PresenterMoreMenu({
         </div>
         <div className={SECTION}>{readingIn}</div>
         <div className={SECTION}>{liveControls}</div>
+        {ask && (
+          <div className="grid grid-cols-1 gap-1">
+            <button
+              type="button"
+              data-testid={QUICK_POLL_TEST_IDS.presenterAsk}
+              aria-disabled={ask.off !== null || undefined}
+              aria-describedby={ask.off === null ? undefined : askReason}
+              className={`${ROW_BUTTON} aria-disabled:opacity-50`}
+              onClick={() => {
+                if (ask.off !== null) return;
+                onClose();
+                ask.toggle();
+              }}
+            >
+              Ask the room
+            </button>
+            {ask.off !== null && (
+              <p
+                id={askReason}
+                data-testid={QUICK_POLL_TEST_IDS.presenterAskReason}
+                className="text-[0.75rem] text-slate-400"
+              >
+                {ask.off}
+              </p>
+            )}
+          </div>
+        )}
         <button
           type="button"
           data-testid="presenter-tool-notes"
