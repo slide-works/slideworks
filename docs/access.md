@@ -13,7 +13,8 @@ as built, commenting on a slide (`CanCommentAsync`). Viewing and editing answer 
 | Named on the deck with write access | Yes |
 | Named on the deck with read access | Yes |
 | Named through a team | Yes, the same as by name |
-| Named, but the deck is private | No |
+| Named on the deck's parent, or through a team there (parent not private) | Yes, even when the deck itself is private |
+| Named, but the deck is private and no parent lets them in | No |
 | Signed in with only the link | No |
 | Not signed in (a rejected person gets no session, so counts here) | No |
 | Signed in and waiting for approval | No, though they may watch a deck they are named on |
