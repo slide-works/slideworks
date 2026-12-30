@@ -17,7 +17,7 @@ client="$root/src/SlideWorks.Client"
 files=()
 for arg in "$@"; do
   case "$arg" in
-    --update-snapshots* | -u) agent_die 2 "--update-snapshots is not allowed: baselines are only made by CI" reason=update-snapshots ;;
+    --update-snapshots* | -u) agent_die 2 "--update-snapshots is not allowed here: baselines are only drawn in CI's container, by CI or with tools/agent/ct-redraw" reason=update-snapshots ;;
     -*) agent_die 2 "options are not accepted ($arg): name spec files only. $usage" reason=option ;;
   esac
   path="$arg"

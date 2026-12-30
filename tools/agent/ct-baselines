@@ -16,7 +16,8 @@ against the artifact and prints the list so you can open the images before you c
 
 Screenshot baselines
   Local runs never write baselines (playwright-ct.config.ts uses updateSnapshots 'none' outside CI).
-  ct-preview is how to look at a render locally. ct-baselines takes the baselines CI made.
+  Only baselines drawn in CI's container are committed, by CI or with tools/agent/ct-redraw. ct-baselines takes
+  the ones CI made. ct-preview is how to look at a render with this host's fonts.
 EOF
   exit 0
 fi

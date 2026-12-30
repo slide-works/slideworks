@@ -17,4 +17,9 @@ dotnet test src/SlideWorks.AcceptanceTests
 cd src/SlideWorks.Client && pnpm run test-ct   # functional assertions; screenshots may false-fail locally
 ```
 
-Screenshot assertions (`toHaveScreenshot()`) will likely fail on your machine even on unchanged code: the fonts installed there don't match the container the baselines were generated in. Never commit a baseline made outside that container. CI's `playwright` job runs in it, and a missing baseline makes the job write the image and attach it to that shard's `playwright-report-<shard>` artifact as `<name>-actual.png`; check it, then commit it as `<spec>.spec.tsx-snapshots/<name>-linux.png`. Or redraw it in the same image on your machine, with the command in the [README](../README.md#component-tests-and-screenshots). That command mounts all of `src/`, not just the client, because the pnpm workspace is rooted there and the component tests import `@contracts` from `src/contracts`. The container runs as root, so the files it writes in `node_modules` and the snapshot folders end up owned by root.
+Screenshot assertions (`toHaveScreenshot()`) will likely fail on your machine even on unchanged code: the fonts installed there don't match the container the baselines were drawn in. Only commit a baseline drawn in that container, by CI or with `ct-redraw`.
+
+- **With Docker:** `tools/agent/ct-redraw <spec file> [-g <title regex>]` redraws one spec's baselines in the image of CI's `playwright` job and lists each as new, changed or unchanged. It installs into a copy of `src/`, so your `node_modules` is left alone and no file ends up owned by root.
+- **From CI:** a missing baseline makes the `playwright` job write the image, upload it in that shard's `ct-new-baselines-<shard>` artifact and fail. `tools/agent/ct-baselines --apply` fetches those. For a changed baseline, the shard's `playwright-report-<shard>` artifact has `<name>-actual.png`; check it, then commit it as `<spec>.spec.tsx-snapshots/<name>-linux.png`.
+
+A pull request that adds or changes a baseline lists each one under "Screenshot changes" in its description, with what changed and why.

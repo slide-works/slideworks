@@ -17,9 +17,10 @@ These scripts are the one sanctioned way for coding agents (and people) to build
 | `client-check` | Runs prettier, eslint and tsc on the touched client files. | `tools/agent/client-check` |
 | `bite` | Applies one mutation to committed files (`--file/--from/--to`, or `--patch`), runs a `test-*` runner after `--`, and restores the files before its RESULT line. Refuses only when a target file has uncommitted changes. | `tools/agent/bite --file src/SlideWorks.Core/Polls/PollSettingsRules.cs --from 'optionCount < 2' --to 'optionCount < 1' -- tools/agent/test-dotnet src/SlideWorks.UnitTest "FullyQualifiedName~PollSettingsRulesTests"` |
 | `sync-push` | The only way to push: rebases on the shared branch, rebuilds when the incoming commits touch built files, runs each `--test` command, then pushes. | `tools/agent/sync-push --branch feature/sw-663-retro-actions --test 'tools/agent/test-vitest src/slides/safeHref.test.ts'` |
-| `ci-status` | Finds the CI run whose head contains the commit (default `HEAD`) and lists its jobs and their states. | `tools/agent/ci-status --branch feature/sw-663-retro-actions HEAD` |
+| `ci-status` | Finds the CI run whose head contains the commit (default `HEAD`) and lists its jobs and their states. When there is none because the pull request conflicts with its base, it says `reason=conflict-no-run`. | `tools/agent/ci-status --branch feature/sw-663-retro-actions HEAD` |
 | `self-check` | Checks the config files changed, stray files and commit subjects (max 120 characters) since `--base`. With `AGENT_TASK` set it looks only at commits whose subject starts with `$AGENT_TASK `. | `AGENT_TASK=SW-700 tools/agent/self-check --base <the task's base sha>` |
 | `ct-preview` | Renders screenshot specs into a scratch folder, never into `src` (see Screenshot baselines). | `tools/agent/ct-preview src/slides/SlideFrame.spec.tsx` |
+| `ct-redraw` | Redraws one spec's screenshot baselines in CI's container and lists each as new, changed or unchanged (see Screenshot baselines). | `tools/agent/ct-redraw src/slides/SlideFrame.spec.tsx` |
 | `ct-baselines` | Fetches the screenshot baselines CI made from a CI run's artifact (see Screenshot baselines). | `tools/agent/ct-baselines --run <run id> --apply` |
 
 Each script's `--help` gives its full usage. A new script starts like `build`: `#!/usr/bin/env bash`, `set -euo pipefail`, then `# shellcheck source-path=SCRIPTDIR source=lib.sh` above `source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"`, so CI's shellcheck job (every file here without an extension, plus `*.sh`) can follow it. `agent_start` prints the log path and makes sure the run ends with a summary line and a `.done` marker; `agent_finish <code> [k=v ...]` and `agent_die <code> <message> [k=v ...]` end it.
@@ -38,11 +39,12 @@ From `bite --help`. `bite` proves a test fails when the behaviour is broken: it 
 
 ## Screenshot baselines
 
-From `ct-preview --help` and `ct-baselines --help`. Local runs never write baselines (`playwright-ct.config.ts` uses `updateSnapshots: 'none'` outside CI).
+From `ct-preview --help`, `ct-redraw --help` and `ct-baselines --help`. Only baselines drawn in CI's container are committed, by CI or with `ct-redraw`. A run on the host writes none (`playwright-ct.config.ts` uses `updateSnapshots: 'none'` outside CI), because its fonts differ.
 
 - `ct-preview <spec> [-g <title regex>]` is how to look at a render locally: it writes each screenshot to a scratch folder, prints each PNG's path and checks that nothing was written into `src`.
+- `ct-redraw <spec> [-g <title regex>]` redraws the baselines of one spec with Docker, in the image of CI's `playwright` job. It copies `src/` to the scratch folder and installs there, so the host's `node_modules` is left alone, and copies back only that spec's `-snapshots` folder. For each changed baseline it prints the old and new picture.
 - `ct-baselines [--run <run id>] [--apply]` takes the baselines CI made: it downloads the `ct-new-baselines-<shard>` artifacts of the newest CI run of the branch, lists the files and, with `--apply`, copies each to its repo path and prints the list so you can open the images before you commit. It never commits.
-- Commit only baselines that came from CI. A baseline made on this host does not match the CI container's fonts.
+- A pull request that adds or changes a baseline lists each one under "Screenshot changes" in its description, with what changed and why. `ct-redraw` prints the list to fill in. The reviewer opens the old and new picture of every one.
 
 ## Output and exit codes
 

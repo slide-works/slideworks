@@ -97,13 +97,13 @@ The server tests use SQLite unless you ask for something else. These need a litt
 
 ### Component tests and screenshots
 
-`pnpm --dir src/SlideWorks.Client run test-ct` runs the web app's Playwright component tests. The screenshot checks will probably fail on your machine even when nothing changed, because your fonts differ from the ones in CI's container. If you change how a component looks, redraw its screenshots in that container:
+`pnpm --dir src/SlideWorks.Client run test-ct` runs the web app's Playwright component tests. The screenshot checks will probably fail on your machine even when nothing changed, because your fonts differ from the ones in CI's container. If you change how a component looks, redraw its screenshots in that container (it needs Docker):
 
 ```bash
-cd src
-docker run --rm -v "$PWD":/work -w /work mcr.microsoft.com/playwright:v1.62.0-resolute \
-  bash -c "corepack enable && pnpm install --frozen-lockfile --filter slide-works-client... && pnpm --dir SlideWorks.Client exec playwright test -c playwright-ct.config.ts --update-snapshots=all"
+tools/agent/ct-redraw src/slides/SlideFrame.spec.tsx
 ```
+
+List each new or changed picture in the pull request under "Screenshot changes", with what changed and why.
 
 ## Thanks
 

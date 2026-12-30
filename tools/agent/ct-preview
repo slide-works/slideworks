@@ -9,14 +9,15 @@ if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
   cat <<EOF
 $usage
 
-Runs the screenshot tests of the spec file with --output=<scratch>/ct-preview/<timestamp> and CT_PREVIEW_DIR set to the same
+Runs the screenshot tests of the spec file with --output=<scratch>/ct-preview/<timestamp>-<suffix> and CT_PREVIEW_DIR set to the same
 folder, which makes playwright-ct.config.ts write every screenshot there (Playwright writes no actual image for a
 missing or a matching baseline, so --update-snapshots=none alone shows nothing). Prints the path of each PNG so you
 can open them. Afterwards it checks that git status of src is unchanged: no file was written into src.
 
 Screenshot baselines
   Local runs never write baselines (playwright-ct.config.ts uses updateSnapshots 'none' outside CI).
-  ct-preview is how to look at a render locally. ct-baselines takes the baselines CI made.
+  ct-preview is how to look at a render with this host's fonts. ct-redraw redraws one spec's baselines in CI's
+  container; ct-baselines takes the baselines CI made.
 EOF
   exit 0
 fi
@@ -30,7 +31,7 @@ while [[ $# -gt 0 ]]; do
       grep_re="$2"
       shift 2
       ;;
-    --update-snapshots* | -u) agent_die 2 "--update-snapshots is not allowed: baselines are only made by CI" reason=update-snapshots ;;
+    --update-snapshots* | -u) agent_die 2 "--update-snapshots is not allowed here: baselines are only drawn in CI's container, by CI or with tools/agent/ct-redraw" reason=update-snapshots ;;
     -*) agent_die 2 "unknown option $1. $usage" reason=option ;;
     *)
       [[ -z "$spec" ]] || agent_die 2 "one spec file only. $usage" reason=many-files
@@ -69,7 +70,8 @@ out="$(agent_scratch)/ct-preview/$(date +%Y%m%d-%H%M%S)"
 if inside_repo "$out"; then
   agent_die 2 "the scratch folder ($out) is inside the repository: set AGENT_SCRATCH_ROOT outside it" reason=preview-dir-in-repo
 fi
-mkdir -p "$out"
+mkdir -p "$(dirname "$out")"
+out="$(mktemp -d "$out-XXXX")"
 before="$(git -C "$root" status --porcelain -- src)"
 args=("$rel" --output="$out" --reporter=list)
 [[ -z "$grep_re" ]] || args+=(-g "$grep_re")

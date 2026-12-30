@@ -1,0 +1,154 @@
+#!/usr/bin/env bash
+# Redraws one spec's screenshot baselines in the container CI's playwright job runs in, without touching the host's
+# node_modules and without leaving a root-owned file.
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+
+usage='usage: tools/agent/ct-redraw <spec file> [-g <title regex>]   e.g. tools/agent/ct-redraw src/slides/SlideFrame.spec.tsx -g "footer"'
+if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
+  cat <<EOF
+$usage
+
+Redraws the baselines of one spec file in the image of CI's playwright job (read from .github/workflows/ci.yml), so
+the fonts and the OS are CI's. It copies src/ (tracked and untracked files, nothing ignored) into the scratch folder,
+installs and renders there as your user, then copies back only that spec's -snapshots folder. A screenshot that
+matches its baseline within the threshold is left as it is. When a test fails nothing is copied back.
+
+Prints each baseline as new, changed or unchanged (with -g, the baselines of the tests left out count as unchanged),
+the old and new picture of each changed one, and a "Screenshot changes" list for the pull request description.
+A baseline whose test was removed or renamed is not deleted.
+
+Needs Docker. The pnpm and npm downloads are kept in \${XDG_CACHE_HOME:-~/.cache}/slideworks-ct-redraw.
+EOF
+  exit 0
+fi
+agent_start
+agent_refuse_repeat_each "$@"
+spec="" grep_re=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -g)
+      [[ $# -ge 2 ]] || agent_die 2 "-g needs a title regex. $usage" reason=missing-grep
+      grep_re="$2"
+      shift 2
+      ;;
+    -*) agent_die 2 "unknown option $1. $usage" reason=option ;;
+    *)
+      [[ -z "$spec" ]] || agent_die 2 "one spec file only. $usage" reason=many-files
+      spec="$1"
+      shift
+      ;;
+  esac
+done
+[[ -n "$spec" ]] || agent_die 2 "a spec file is required: there is no redraw of everything. $usage" reason=missing-file
+root="$(agent_root)"
+client="$root/src/SlideWorks.Client"
+path="$spec"
+[[ -e "$path" ]] || path="$root/$spec"
+[[ -e "$path" ]] || path="$client/$spec"
+[[ ! -d "$path" ]] || agent_die 2 "a directory is a full redraw: name one spec file ($spec)" reason=directory
+[[ -f "$path" ]] || agent_die 2 "no such spec file: $spec" reason=no-file
+path="$(realpath "$path")"
+rel="${path#"$client"/}"
+[[ "$rel" != "$path" && "$rel" == *.spec.tsx ]] || agent_die 2 "not a component spec of src/SlideWorks.Client: $spec" reason=not-a-spec
+grep -q 'toHaveScreenshot' "$path" ||
+  agent_die 2 "$rel has no screenshot tests (no toHaveScreenshot call)" reason=no-screenshot-tests
+agent_require docker flock timeout git tar cmp
+
+# The image of CI's playwright job, read from ci.yml so the two can't drift apart.
+image="$(sed -n '/^  playwright:$/,/^  [a-z0-9-]*:$/s/^ *image: *//p' "$root/.github/workflows/ci.yml")"
+[[ -n "$image" && "$image" != *$'\n'* ]] ||
+  agent_die 4 "cannot read the one image of the playwright job in .github/workflows/ci.yml" reason=no-image
+pnpm_version="$(sed -n 's/.*"packageManager": *"pnpm@\([^"+]*\).*/\1/p' "$root/src/package.json")"
+[[ -n "$pnpm_version" ]] || agent_die 4 "no pnpm packageManager in src/package.json" reason=no-pnpm-version
+docker image inspect "$image" >/dev/null 2>&1 || docker pull "$image" >>"$AGENT_LOG" 2>&1 ||
+  agent_die 4 "cannot pull $image (see the log)" reason=pull-failed
+
+scratch="$(agent_scratch)"
+work="$(mktemp -d "$scratch/ct-redraw-XXXXXX")"
+cache="${XDG_CACHE_HOME:-$HOME/.cache}/slideworks-ct-redraw"
+mkdir -p "$work/repo" "$cache"
+container="slideworks-ct-redraw-$$"
+# shellcheck disable=SC2329 # called from a trap
+cleanup() {
+  docker rm -f "$container" >/dev/null 2>&1 || true
+  rm -rf "$work/repo"
+}
+trap 'rc=$?; cleanup; agent__on_exit $rc' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+(cd "$root" && git ls-files -z -co --exclude-standard -- src | tar --null --ignore-failed-read -T - -cf - 2>>"$AGENT_LOG") |
+  tar -xf - -C "$work/repo"
+
+# Runs a command in the image, as this user, in the copy of src/.
+in_image() {
+  docker run --rm --init --name "$container" --user "$(id -u):$(id -g)" --shm-size=1g \
+    -e HOME=/cache/home -e CI=true -e NO_COLOR=1 -e FORCE_COLOR=0 \
+    -v "$work/repo":/work -v "$cache":/cache -w /work/src "$image" "$@"
+}
+export -f in_image
+export work cache container image
+
+# The install renders nothing, so it runs outside the lock.
+rc=0
+in_image npx --yes "pnpm@$pnpm_version" install --frozen-lockfile --store-dir /cache/pnpm-store \
+  --filter slide-works-client... >>"$AGENT_LOG" 2>&1 || rc=$?
+[[ $rc -eq 0 ]] || agent_finish 4 reason=install-failed
+
+# The spec argument is a regex on the absolute path: anchor it so no other spec matches.
+pattern="/work/src/SlideWorks\\.Client/$(printf '%s' "$rel" | sed 's/[][\\.*^$+?(){}|]/\\&/g')\$"
+args=("$pattern" --update-snapshots=changed --reporter=list)
+[[ -z "$grep_re" ]] || args+=(-g "$grep_re")
+rc=0
+# shellcheck disable=SC2016 # "$@" is for the inner shells
+agent_locked --exclusive timeout -k 10 "${AGENT_TEST_TIMEOUT:-600}" bash -c 'in_image "$@"' ct-redraw \
+  bash -c 'cd SlideWorks.Client && exec node_modules/.bin/playwright test -c playwright-ct.config.ts "$@"' \
+  playwright "${args[@]}" >>"$AGENT_LOG" 2>&1 || rc=$?
+[[ $rc -ne 5 ]] || agent_finish 5 reason=lock-wait-timed-out
+[[ $rc -ne 124 ]] || agent_finish 124 reason=test-timed-out
+if [[ $rc -ne 0 ]]; then
+  mapfile -t failures < <(grep '✘' "$AGENT_LOG" | sed -E 's/^ *✘ +[0-9]+ +//; s/ \([0-9.]+m?s\)$//' | sort -u)
+  details=()
+  [[ ${#failures[@]} -eq 0 ]] || details+=("failed_tests=$(IFS='|'; echo "${failures[*]}")")
+  echo "a test failed: nothing was copied into the repository"
+  agent_finish 1 reason=playwright-failed "${details[@]}"
+fi
+
+# Copy back this spec's baselines only, keeping the old picture of each changed one.
+snapshots="src/SlideWorks.Client/$rel-snapshots"
+new=() changed=() unchanged=0
+while IFS= read -r -d '' drawn; do
+  name="${drawn#"$work/repo/$snapshots/"}"
+  target="$root/$snapshots/$name"
+  if [[ ! -f "$target" ]]; then
+    mkdir -p "$(dirname "$target")"
+    cp "$drawn" "$target"
+    new+=("$snapshots/$name")
+    echo "new: $snapshots/$name"
+  elif cmp -s "$drawn" "$target"; then
+    unchanged=$((unchanged + 1))
+    echo "unchanged: $snapshots/$name"
+  else
+    mkdir -p "$(dirname "$work/old/$name")"
+    cp "$target" "$work/old/$name"
+    cp "$drawn" "$target"
+    changed+=("$snapshots/$name")
+    echo "changed: $snapshots/$name"
+    echo "  old: $work/old/$name"
+    echo "  new: $target"
+  fi
+done < <([[ ! -d "$work/repo/$snapshots" ]] || find "$work/repo/$snapshots" -name '*.png' -print0 | sort -z)
+[[ $((${#new[@]} + ${#changed[@]} + unchanged)) -gt 0 ]] || agent_finish 1 reason=no-baselines
+
+if [[ $((${#new[@]} + ${#changed[@]})) -eq 0 ]]; then
+  echo "Screenshot changes: none"
+else
+  echo
+  echo "## Screenshot changes"
+  for f in "${new[@]}"; do echo "- \`$f\` (new): <what it shows and why>"; done
+  for f in "${changed[@]}"; do echo "- \`$f\` (changed): <what changed and why>"; done
+  echo
+fi
+agent_finish 0 "new=${#new[@]}" "changed=${#changed[@]}" "unchanged=$unchanged"

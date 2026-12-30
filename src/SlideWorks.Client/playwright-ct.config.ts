@@ -24,14 +24,15 @@ export default defineConfig({
   timeout: 30_000,
   // Each CI shard runs on a 4-vCPU runner. Every worker is a whole Chromium, so 4 workers starved each other; 3 is being measured against 2.
   workers: process.env.CI ? 3 : undefined,
-  // Baselines are only ever written in CI's container: a local run against a missing baseline fails and writes nothing.
+  // Baselines are only ever drawn in CI's container, by CI or with tools/agent/ct-redraw (which passes
+  // --update-snapshots): a run on the host against a missing baseline fails and writes nothing.
   updateSnapshots: previewDir ? 'all' : process.env.CI ? 'missing' : 'none',
   ...(previewDir && {
     snapshotPathTemplate: `${previewDir}/{testFilePath}-snapshots/{arg}{-projectName}{-snapshotSuffix}{ext}`,
   }),
   reporter: [['list'], ['html', { open: 'never' }]],
   expect: {
-    // Baselines are generated inside the same Docker image CI runs in, so
+    // Baselines are drawn inside the same Docker image CI runs in, so
     // renders are near-deterministic and the budget can be a small absolute
     // one. The old 2% ratio was so lax that a full-page restyle of the
     // sparser (mostly-background) pages still passed against stale baselines.

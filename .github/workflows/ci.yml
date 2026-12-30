@@ -248,7 +248,7 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4]
-    # Same image used to generate the committed screenshot snapshots. The
+    # The image the committed screenshot snapshots are drawn in; tools/agent/ct-redraw reads it from here. The
     # GitHub-hosted runner image and this container ship different font
     # packages even on matching Ubuntu versions, which is enough to break
     # every screenshot assertion; running inside the image itself is what
@@ -270,7 +270,7 @@ jobs:
       - run: pnpm install --frozen-lockfile --filter slide-works-client...
         working-directory: src
       # A screenshot spec with no committed baseline writes one here instead of failing; a baseline that exists but
-      # differs still fails. Baselines are only ever made in this container, never on a laptop. Playwright writes a
+      # differs still fails. Baselines are only ever drawn in this image, here or with tools/agent/ct-redraw. Playwright writes a
       # missing baseline but still fails that test, so the first run may fail, and the second reruns only its failed
       # tests, now with the written baselines: what fails there fails the job.
       # On a pull request, only the component tests that import a changed file run. main still runs the full set, and

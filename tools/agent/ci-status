@@ -57,6 +57,11 @@ for page in 1 2 3 4 5; do
 done
 
 if [[ ${#picked[@]} -eq 0 ]]; then
+  mergeable="$(gh pr view "$branch" --json mergeable --jq .mergeable 2>>"$AGENT_LOG")" || mergeable=unknown
+  if [[ "$mergeable" == "CONFLICTING" ]]; then
+    echo "the pull request of $branch conflicts with its base, so GitHub starts no CI: merge the base branch first"
+    agent_finish 1 reason=conflict-no-run "sha=$(git rev-parse --short "$sha")"
+  fi
   echo "no run on branch $branch matches: none of the $searched newest runs has $(git rev-parse --short "$sha") as an ancestor of its head (not pushed, CI not started, or the branch is wrong: try --branch)"
   agent_finish 1 reason=no-run "sha=$(git rev-parse --short "$sha")"
 fi
