@@ -39,7 +39,6 @@ public class QuickPolls(
     IActivityLog activity,
     IAudienceRelay relay,
     IPollPublisher publisher,
-    IQuickGonePublisher gone,
     ICurrentActor actor,
     TimeProvider clock) : IQuickPolls
 {
@@ -112,12 +111,19 @@ public class QuickPolls(
             await RecordAsync(deckId, $"started a quick poll on slide {start.Slide}");
             await transaction.CommitAsync();
         }
-        await relay.RefreshAsync(deckId);
-        if (replaced != null)
+        try
         {
-            await PublishGoneAsync(deckId, replaced);
+            await relay.RefreshAsync(deckId);
         }
-        await publisher.PublishAsync(deckId, start.Slide);
+        finally
+        {
+            // A repeat of a committed action is refused, so these go out also when the phones' refresh failed.
+            if (replaced != null)
+            {
+                await views.PublishGoneAsync(deckId, replaced);
+            }
+            await publisher.PublishAsync(deckId, start.Slide);
+        }
         return await ViewAsync(quick);
     }
 
@@ -134,9 +140,7 @@ public class QuickPolls(
         }
         await db.SaveChangesAsync();
         var answered = (await rows.RoundsAsync(quick.Id))[^1].Final!.Answered;
-        var slide = await views.SlideNumberAsync(quick);
-        var where = slide == null ? "a deleted slide" : $"slide {slide}";
-        await RecordAsync(deckId, $"closed a quick poll on {where} with {(answered == 1 ? "1 answer" : $"{answered} answers")}");
+        await RecordAsync(deckId, QuickPollViews.ClosedSummary(await views.SlideNumberAsync(quick), answered));
     });
 
     public Task<QuickPollView> RevealAsync(string deckId, Guid quickId) => ChangeAsync(deckId, quickId, async quick =>
@@ -192,15 +196,21 @@ public class QuickPolls(
             await change(quick);
             await transaction.CommitAsync();
         }
-        await relay.RefreshAsync(deckId);
-        if (quick.DismissedAt != null)
+        try
         {
-            await PublishGoneAsync(deckId, quick);
+            await relay.RefreshAsync(deckId);
         }
-        // A deleted slide has no number to publish the view of.
-        else if (await views.SlideNumberAsync(quick) is { } slide)
+        finally
         {
-            await publisher.PublishAsync(deckId, slide);
+            if (quick.DismissedAt != null)
+            {
+                await views.PublishGoneAsync(deckId, quick);
+            }
+            // A deleted slide has no number to publish the view of.
+            else if (await views.SlideNumberAsync(quick) is { } slide)
+            {
+                await publisher.PublishAsync(deckId, slide);
+            }
         }
         return await ViewAsync(quick);
     }
@@ -212,9 +222,6 @@ public class QuickPolls(
         var stored = await db.QuickPolls.AsNoTracking().SingleAsync(q => q.Id == quick.Id);
         return new QuickPollView(await views.OfAsync(stamp, stored));
     }
-
-    private async Task PublishGoneAsync(string deckId, QuickPoll quick)
-        => await gone.PublishGoneAsync(deckId, await views.SlideNumberAsync(quick) ?? quick.AskedOnNumber, quick.Id);
 
     private Task LockPollsAsync(string deckId) => db.LockAsync(PollWrites.DeckLock(deckId));
 

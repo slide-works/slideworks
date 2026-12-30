@@ -4,6 +4,9 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.WebApi.Data;
+using SlideWorks.WebApi.Realtime;
+using SlideWorks.WebApi.Realtime.LiveState;
+using SlideWorks.WebApi.Tests.Support.Storage;
 using SlideWorks.WebApi.Tests.Decks;
 using SlideWorks.WebApi.Tests.Mcp;
 using SlideWorks.WebApi.Tests.Realtime;
@@ -17,6 +20,12 @@ namespace SlideWorks.WebApi.Tests.QuickPolls;
 [CancelAfter(60000)]
 public class QuickPollControlTests : QuickPollActionFixture
 {
+    // The longest a question and a typed answer may be (C2).
+    private static readonly string _longest = new('q', 120);
+    private static readonly string _longestOption = new('a', 60);
+
+    private readonly HashSet<string> _refreshFails = [];
+
     private static readonly object[] _presets =
     [
         new object[] { new { slide = SLIDE, preset = "yesNo", question = "  Who has tried this? " }, "Who has tried this?", "Yes|No", "live", false },
@@ -25,7 +34,41 @@ public class QuickPollControlTests : QuickPollActionFixture
         new object[] { new { slide = SLIDE, preset = "rating" }, "", "Rating", "live", false },
         new object[] { new { slide = SLIDE, preset = "abcd", options = new[] { "Tabs", "", "Both", "" }, hideResults = true }, "", "Tabs|B|Both|D", "afterClose", true },
         new object[] { new { slide = SLIDE, preset = "number", lowest = 0, highest = 500 }, "", "", "afterClose", false },
+        new object[] { new { slide = SLIDE, preset = "abcd", question = _longest, options = new[] { _longestOption, "", "", "" } }, _longest, $"{_longestOption}|B|C|D", "live", true },
     ];
+
+    protected override void ConfigurePollServices(IServiceCollection services)
+    {
+        base.ConfigurePollServices(services);
+        services.Decorate<IAudienceRelay>((_, inner) => new FailingRefresh(inner, _refreshFails));
+    }
+
+    // A retry of a committed action gets wrong_phase, so nothing else would send these.
+    [Test]
+    public async Task Back_WhenThePhonesRefreshFails_ShouldStillSayItIsGone()
+    {
+        var deck = await LiveDeckAsync();
+        var quick = await ClosedAsync(deck);
+        _refreshFails.Add(deck.DeckId);
+
+        (await ActAsync(deck.DeckId, quick.Id, "back")).IsSuccessStatusCode.ShouldBeFalse();
+
+        (await RowAsync(quick.Id)).DismissedAt.ShouldNotBeNull();
+        Gone.GoneFor(deck.DeckId).ShouldBe([(SLIDE, quick.Id)]);
+    }
+
+    [Test]
+    public async Task Start_WhenThePhonesRefreshFails_ShouldStillPublishWhatChanged()
+    {
+        var deck = await LiveDeckAsync();
+        var replaced = await ClosedAsync(deck);
+        _refreshFails.Add(deck.DeckId);
+
+        (await StartAsync(deck.DeckId)).IsSuccessStatusCode.ShouldBeFalse();
+
+        Gone.GoneFor(deck.DeckId).ShouldBe([(SLIDE, replaced.Id)]);
+        Publisher.PublishedFor(deck.DeckId).ShouldBe([SLIDE]);
+    }
 
     [TestCaseSource(nameof(_presets))]
     public async Task Start_WhenAsked_ShouldGiveThePresetsView(object body, string question, string options, string results, bool typed)
@@ -48,6 +91,18 @@ public class QuickPollControlTests : QuickPollActionFixture
         var read = await ControlAsync(deck.DeckId, SLIDE);
         read.GetProperty("quick").GetProperty("id").GetString().ShouldBe(quick.GetProperty("id").GetString());
         read.GetProperty("round").GetString().ShouldBe(view.GetProperty("round").GetString());
+    }
+
+    [TestCase(0, 500)]
+    [TestCase(999_999_999, 1_000_000_000)]
+    public async Task Start_WhenANumberHasARange_ShouldAskWithinIt(int lowest, int highest)
+    {
+        var deck = await LiveDeckAsync();
+
+        var view = await ViewAsync(await StartAsync(deck.DeckId, new { slide = SLIDE, preset = "number", lowest, highest }));
+
+        var ask = view.GetProperty("ask");
+        (ask.GetProperty("lowest").GetInt32(), ask.GetProperty("highest").GetInt32()).ShouldBe((lowest, highest));
     }
 
     [Test]
@@ -180,5 +235,17 @@ public class QuickPollControlTests : QuickPollActionFixture
         await using var agent = await McpTestClient.ConnectAsAsync(Factory, SignedInAs);
         var (isError, json) = await agent.CallToolAsync("delete_slide", new { deck = deckId, slide });
         isError.ShouldBeFalse(json.ToString());
+    }
+
+    private sealed class FailingRefresh(IAudienceRelay inner, HashSet<string> failing) : IAudienceRelay
+    {
+        public Task<AudienceState?> CurrentAsync(string deckId, string? language) => inner.CurrentAsync(deckId, language);
+
+        public Task StartedAsync(string deckId) => inner.StartedAsync(deckId);
+
+        public Task EndedAsync(string deckId) => inner.EndedAsync(deckId);
+
+        public Task RefreshAsync(string deckId)
+            => failing.Contains(deckId) ? throw new LiveUnavailableException("The refresh failed.", null) : inner.RefreshAsync(deckId);
     }
 }

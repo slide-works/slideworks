@@ -16,7 +16,7 @@ namespace SlideWorks.WebApi.Features.QuickPolls;
 // for the current one. It reads no tracked row, so a view is never older than its seq. It can't depend on PollReader, which
 // depends on QuickPollControls. Per request.
 [RegisterPerRequest]
-public class QuickPollViews(AppDbContext db, PollRows polls, PollRoundViews views, IAudienceRoster roster, ILiveSeq seq)
+public class QuickPollViews(AppDbContext db, PollRows polls, PollRoundViews views, IAudienceRoster roster, ILiveSeq seq, IQuickGonePublisher gone)
 {
     // The seq of a view, to be taken before the first read it is made from.
     public Task<long> StampAsync() => seq.NextAsync(LiveScopes.POLL);
@@ -27,6 +27,14 @@ public class QuickPollViews(AppDbContext db, PollRows polls, PollRoundViews view
             .Where(s => s.Id == quick.AskedOnSlideId && s.DeletedAt == null)
             .Select(s => (int?)s.Position + 1)
             .SingleOrDefaultAsync();
+
+    // The gone event of a dismissed quick poll (C3). A deleted slide has no number now, so it takes the asked one.
+    public async Task PublishGoneAsync(string deckId, QuickPoll quick)
+        => await gone.PublishGoneAsync(deckId, await SlideNumberAsync(quick) ?? quick.AskedOnNumber, quick.Id);
+
+    // The activity entry's words for a closed quick poll; slide is null when it has been deleted.
+    public static string ClosedSummary(int? slide, int answered)
+        => $"closed a quick poll on {(slide == null ? "a deleted slide" : $"slide {slide}")} with {(answered == 1 ? "1 answer" : $"{answered} answers")}";
 
     public async Task<PollControlView> OfAsync(long stamp, QuickPoll quick)
     {
@@ -46,7 +54,7 @@ public class QuickPollViews(AppDbContext db, PollRows polls, PollRoundViews view
     }
 
     // From the row: a slide only while the saved one exists.
-    private async Task<QuickSaved> SavedAsync(QuickPoll quick)
+    public async Task<QuickSaved> SavedAsync(QuickPoll quick)
     {
         if (quick.SavedSlideId is { } saved && await db.Slides.AnyAsync(s => s.Id == saved && s.DeletedAt == null))
         {

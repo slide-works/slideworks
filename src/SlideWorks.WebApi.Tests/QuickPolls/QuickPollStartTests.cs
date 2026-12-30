@@ -38,19 +38,25 @@ public class QuickPollStartTests : QuickPollActionFixture
 
     // A gate holds one call, once, so each test has its own.
     private Gate _quickLock = new();
+    private Gate _underLock = new();
+    private readonly CallCounter _asked = new();
     private readonly ConcurrentDictionary<string, int> _rowsAtRelease = new();
 
     protected override void ConfigurePollServices(IServiceCollection services)
     {
         base.ConfigurePollServices(services);
-        services.Decorate<ILiveLocks>((provider, inner) => new GatedLocks(inner, () => _quickLock, name => CountAtReleaseAsync(provider, name)));
+        services.Decorate<ILiveLocks>((provider, inner) => new GatedLocks(inner, () => _quickLock, () => _underLock, _asked, name => CountAtReleaseAsync(provider, name)));
     }
 
     [SetUp]
-    public void NewGate() => _quickLock = new Gate();
+    public void NewGates() => (_quickLock, _underLock) = (new Gate(), new Gate());
 
     [TearDown]
-    public void LetGo() => _quickLock.Release();
+    public void LetGo()
+    {
+        _quickLock.Release();
+        _underLock.Release();
+    }
 
     [TestCaseSource(nameof(_wrongBodies))]
     public async Task Start_WhenTheBodyIsWrong_ShouldSayWhy(object body, string error)
@@ -145,10 +151,18 @@ public class QuickPollStartTests : QuickPollActionFixture
     {
         var deck = await LiveDeckAsync();
 
-        var responses = await Task.WhenAll(StartAsync(deck.DeckId), StartAsync(deck.DeckId));
+        var name = LiveKeys.QuickPollLock(deck.DeckId);
+        _underLock.Arm(name);
 
-        var refused = responses.Single(r => r.StatusCode != HttpStatusCode.OK);
-        (await RefusalAsync(refused)).ShouldBe((HttpStatusCode.Conflict, QuickPollRefusals.QUICK_POLL_OPEN));
+        var first = StartAsync(deck.DeckId);
+        await _underLock.EnteredAsync();
+        var second = StartAsync(deck.DeckId);
+        await _asked.WhenCalledAsync(name, 2);
+        second.IsCompleted.ShouldBeFalse();
+        _underLock.Release();
+
+        await ViewAsync(await first);
+        (await RefusalAsync(await second)).ShouldBe((HttpStatusCode.Conflict, QuickPollRefusals.QUICK_POLL_OPEN));
         (await RoundsAsync(deck.DeckId)).ShouldHaveSingleItem();
     }
 
@@ -176,13 +190,17 @@ public class QuickPollStartTests : QuickPollActionFixture
         _rowsAtRelease[name] = await scope.ServiceProvider.GetRequiredService<AppDbContext>().QuickPolls.CountAsync(q => q.DeckId == deckId);
     }
 
-    // Holds the next caller of the armed lock before it asks for it, and runs a check before a lock is let go.
-    private sealed class GatedLocks(ILiveLocks inner, Func<Gate> gate, Func<string, Task> releasing) : ILiveLocks
+    // Holds the next caller of an armed lock, before it asks for it or once it has it, counts who asks, and runs a check
+    // before a lock is let go.
+    private sealed class GatedLocks(ILiveLocks inner, Func<Gate> before, Func<Gate> under, CallCounter asked, Func<string, Task> releasing) : ILiveLocks
     {
         public async Task<IAsyncDisposable> AcquireAsync(string name, CancellationToken ct = default)
         {
-            await gate().PassAsync(name);
-            return new Lease(await inner.AcquireAsync(name, ct), () => releasing(name));
+            await before().PassAsync(name);
+            asked.Record(name);
+            var held = await inner.AcquireAsync(name, ct);
+            await under().PassAsync(name);
+            return new Lease(held, () => releasing(name));
         }
 
         private sealed class Lease(IAsyncDisposable held, Func<Task> releasing) : IAsyncDisposable
