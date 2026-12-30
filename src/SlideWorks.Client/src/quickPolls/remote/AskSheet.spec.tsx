@@ -275,8 +275,10 @@ for (const viewport of [SMALL_PHONE.viewport, PHONE.viewport, { width: 390, heig
         // Nothing under the sheet can be tapped yet.
         const under = ['speaker-previous', 'speaker-next', 'speaker-slides', 'speaker-blackout'];
         const covered: boolean[] = [];
-        for (const id of [...under, QUICK_STRIP_TEST_IDS.fold])
-          covered.push(!(await takesTaps(page.getByTestId(id))));
+        for (const id of under) covered.push(!(await takesTaps(page.getByTestId(id))));
+        // Not waited for: a move sent by the second tap would have taken the strip away.
+        const fold = page.getByTestId(QUICK_STRIP_TEST_IDS.fold);
+        covered.push((await fold.count()) === 1 && !(await takesTaps(fold)));
 
         // A moment later the page takes taps again. Moves arrive in order, so one the second tap sent is ahead of this
         // one.
