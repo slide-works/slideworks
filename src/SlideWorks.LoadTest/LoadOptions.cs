@@ -2,7 +2,7 @@ using System.Globalization;
 
 namespace SlideWorks.LoadTest;
 
-// The command line: --scenario, --url, --code, --voters (--guests), --seconds, --pick, and --results-timeout (how long a voter
+// The command line: --scenario, --url, --code, --voters (--guests), --seconds, --pick, --quick, and --results-timeout (how long a voter
 // waits for a tally that includes its answer before it counts as not received). Parse throws ArgumentException with a message
 // for the user.
 public sealed record LoadOptions(
@@ -63,6 +63,12 @@ public sealed record LoadOptions(
     // then the answer window too, so --seconds is refused. Null is the run as it always was.
     public double? Last { get; init; }
 
+    // poll only: the preset of a quick poll the harness starts on --slide before the run, or null to answer the open poll.
+    public string? Quick { get; init; }
+
+    // The app's quick poll presets. The tool doesn't reference the app, so they are written again here.
+    public static readonly IReadOnlyList<string> QUICK_PRESETS = ["yesNo", "yesNoNotSure", "agree", "rating", "abcd", "number"];
+
     public const double DEFAULT_SETTLE_SECONDS = 2;
 
     public const int MAX_JOINS_IN_FLIGHT = 50;
@@ -76,10 +82,14 @@ public sealed record LoadOptions(
     public const string USAGE =
         "Usage: SlideWorks.LoadTest --code <join code> [--scenario poll|qa] [--url http://localhost:5510] [--voters 100] [--seconds 10]\n"
         + "                           [--pick random|<n>[,<n>...]] [--seed 1] [--results-timeout 10] [--no-results] [--last <s>]\n"
+        + "                           [--quick yesNo|yesNoNotSure|agree|rating|abcd|number]\n"
         + "  --scenario qa has each guest (--guests is --voters) read the questions, upvote three open ones and tap ten reactions, and\n"
         + "  gates the writes' p95, the p95 from an upvote's 200 to the first questionTally that includes it, and errors. [--questions 5]\n"
         + "  is how many questions the harness asks first (0 uses the ones the round has). qa refuses --pick, --owner-cookie, --deck,\n"
-        + "  --slide, --close-at and --seed; poll refuses --questions.\n"
+        + "  --slide, --close-at, --seed and --quick; poll refuses --questions.\n"
+        + "  --quick <preset> starts that quick poll on --slide, a slide with no question of its own, and the voters answer it. It needs\n"
+        + "  the presenter's three options and refuses --close-at, --then and --last. A number's results show only once it closes, so\n"
+        + "  give it --no-results.\n"
         + "  --last <s> is for a poll or question with a time limit: every voter answers in the last <s> seconds before it runs out,\n"
         + "  and the gate also fails when an answer that arrived in time was refused. Not with --seconds, --close-at or --then.\n"
         + "  --pick takes 0-based option positions; random (the default) picks one option per voter.\n"
@@ -113,7 +123,7 @@ public sealed record LoadOptions(
             }
             values[pairs[i]] = pairs[i + 1];
         }
-        var unknown = values.Keys.Except(["--url", "--code", "--voters", "--seconds", "--pick", "--results-timeout", "--scenario", "--guests", "--questions", "--owner-cookie", "--deck", "--slide", "--close-at", "--hub-urls", "--languages", "--seed", "--screens", "--slow-screen", "--then", "--rounds", "--host-stats", "--settle", "--last"]).ToList();
+        var unknown = values.Keys.Except(["--url", "--code", "--voters", "--seconds", "--pick", "--results-timeout", "--scenario", "--guests", "--questions", "--owner-cookie", "--deck", "--slide", "--close-at", "--hub-urls", "--languages", "--seed", "--screens", "--slow-screen", "--then", "--rounds", "--host-stats", "--settle", "--last", "--quick"]).ToList();
         if (unknown.Count > 0)
         {
             throw new ArgumentException($"Unknown option {unknown[0]}.");
@@ -138,7 +148,7 @@ public sealed record LoadOptions(
             throw new ArgumentException("--voters and --guests are the same option: give one.");
         }
         var forScenario = scenario == LoadScenario.QA
-            ? new[] { "--pick", "--owner-cookie", "--deck", "--slide", "--close-at", "--seed", "--screens", "--slow-screen", "--then", "--rounds", "--host-stats", "--settle", "--last" }
+            ? new[] { "--pick", "--owner-cookie", "--deck", "--slide", "--close-at", "--seed", "--screens", "--slow-screen", "--then", "--rounds", "--host-stats", "--settle", "--last", "--quick" }
             : ["--questions"];
         var refused = forScenario.FirstOrDefault(values.ContainsKey);
         if (refused != null)
@@ -172,6 +182,21 @@ public sealed record LoadOptions(
         {
             throw new ArgumentException($"{withPresenter} needs --owner-cookie, --deck and --slide.");
         }
+        var quick = values.GetValueOrDefault("--quick");
+        if (quick != null && !QUICK_PRESETS.Contains(quick))
+        {
+            throw new ArgumentException($"--quick must be one of {string.Join(", ", QUICK_PRESETS)}.");
+        }
+        if (quick != null && owner == null)
+        {
+            throw new ArgumentException("--quick needs --owner-cookie, --deck and --slide.");
+        }
+        // Closing and the steps after it are a slide poll's routes, and a quick poll has no time limit.
+        var notWithQuick = new[] { "--close-at", "--then", "--last" }.FirstOrDefault(values.ContainsKey);
+        if (quick != null && notWithQuick != null)
+        {
+            throw new ArgumentException($"--quick and {notWithQuick} can't go together.");
+        }
         var then = values.TryGetValue("--then", out var actions) ? ParseThen(actions) : [];
         if (then.Count > 0 && values.ContainsKey("--close-at"))
         {
@@ -186,6 +211,7 @@ public sealed record LoadOptions(
         {
             OwnerCookie = owner,
             Last = last,
+            Quick = quick,
             Deck = deck,
             Scenario = scenario,
             Seed = values.ContainsKey("--seed") ? Count(values, "--seed") : DEFAULT_SEED,

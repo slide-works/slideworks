@@ -4,7 +4,8 @@ using Microsoft.AspNetCore.SignalR.Client;
 
 namespace SlideWorks.LoadTest;
 
-// One answer per voter on an open round of a poll or a question, and the time to the first tally that includes it.
+// One answer per voter on an open round of a poll or a question, and the time to the first tally that includes it. With
+// --quick it starts the quick poll first (SW-619).
 public sealed class PollScenario(LoadOptions options, HttpClient http) : ILoadScenario
 {
     private RunState? _state;
@@ -21,11 +22,36 @@ public sealed class PollScenario(LoadOptions options, HttpClient http) : ILoadSc
     // The run's samples; set by PrepareAsync. The presenter's close line reads the acknowledged count from it.
     public RunState State => _state ?? throw new InvalidOperationException("PrepareAsync has not run.");
 
-    public async Task PrepareAsync(CancellationToken ct) => _state = new RunState(await BaselineAsync(ct));
+    public async Task PrepareAsync(CancellationToken ct)
+    {
+        if (options.Quick is not null)
+        {
+            await StartQuickPollAsync(ct);
+        }
+        _state = new RunState(await BaselineAsync(ct));
+    }
 
     public ILoadGuest CreateGuest(Uri hubBase, string? language) => new Voter(options, hubBase, http, State, language, Dice.Seeded(_seeds.Next(int.MaxValue)), _guests++, End);
 
     public IRunReport Report() => LoadReport.From(options, State);
+
+    // Starts the quick poll on the slide the presenter has been moved to (Presenter.StartAsync, which runs before this).
+    private async Task StartQuickPollAsync(CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/decks/{options.Deck}/quick-polls")
+        {
+            Content = JsonContent.Create(new { slide = options.Slide, preset = options.Quick }),
+        };
+        request.Headers.Add("Cookie", options.OwnerCookie);
+        // A signed-in write needs the app's own Origin, as Presenter's close does.
+        request.Headers.Add("Origin", options.Url.GetLeftPart(UriPartial.Authority));
+        using var response = await http.SendAsync(request, ct);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new InvalidOperationException(
+                $"Starting the quick poll answered {(int)response.StatusCode} {await response.Content.ReadAsStringAsync(ct)}. Is --slide a slide with no question of its own, and no quick poll open?");
+        }
+    }
 
     // A fresh guest reads the poll first: a run against a poll that is not open would only measure refusals, so it stops, and
     // the tally it finds is what the voters' answers are counted from.
