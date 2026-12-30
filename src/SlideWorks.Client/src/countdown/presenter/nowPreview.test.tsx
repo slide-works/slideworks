@@ -53,6 +53,9 @@ vi.mock('../../polls/presenter/PollControlLive', () => ({ PollControlLive: passT
 vi.mock('../../openResponses/presenter/OpenResponseControlLive', () => ({
   OpenResponseControlLive: passThrough,
 }));
+vi.mock('../../quickPolls/useQuickPoll', () => ({
+  useQuickPoll: () => ({ control: null, off: null, error: null }),
+}));
 vi.mock('../../polls/presenter/PollPanel', () => ({ PollPanel: () => null }));
 vi.mock('../../openResponses/presenter/PresenterOpenPanel', () => ({
   PresenterOpenPanel: () => null,
