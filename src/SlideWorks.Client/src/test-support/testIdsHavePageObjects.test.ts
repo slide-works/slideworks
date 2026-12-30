@@ -141,15 +141,27 @@ interface ParsedId {
 }
 
 // Every id in the text of a testIds file: the value of an entry (`key: 'id'` or `key: "id"`, optionally followed by a
-// comment) and the text of a template id (`id-${n}` counts up to its first ${). Imports, comments and the arrow
-// functions around template ids are not entries. An indented `key: value` line that is not a quoted id throws, naming
-// the file and line, so an entry this parser cannot read is never skipped.
+// comment), a template id written directly in an object entry (`key: \`id-${n}\``, counted up to its first ${, the
+// same as the template pass below), and the text of a template id returned straight from an arrow function
+// (`id-${n}` counts up to its first ${). Imports, comments and the arrow functions around template ids are not
+// entries. An indented `key: value` line that is not a quoted id or a template throws, naming the file and line, so
+// an entry this parser cannot read is never skipped.
 function parseIds(text: string, file: string): ParsedId[] {
   const ids: ParsedId[] = [];
   text.split('\n').forEach((line, index) => {
     if (!/^\s+\w+:/.test(line)) return;
     // An entry that is an arrow function over a template id is read by the template pass below.
     if (/^\s+\w+:\s*\([^)]*\)\s*=>/.test(line)) return;
+    // An object entry whose own value is a template literal carrying a placeholder (such as
+    // feedbackReplyComposerTestIds's `field` and `submit`, inside a function that returns an object rather than the
+    // template itself): the template pass below only matches "=> `...`" directly, so this is read here instead, the
+    // same way: up to its first ${. A backtick value with no placeholder is not a template id either, so it still
+    // falls through to the throw below, same as any other id this parser cannot read.
+    const backtick = /^\s+\w+:\s*`([^`]*\$\{[^`]*)`,?\s*(?:\/\/.*)?$/.exec(line);
+    if (backtick !== null) {
+      ids.push({ id: backtick[1].split('${')[0], isTemplate: true });
+      return;
+    }
     const entry = /^\s+\w+:\s*(?:'([^']+)'|"([^"]+)"),?\s*(?:\/\/.*)?$/.exec(line);
     if (entry === null) {
       throw new Error(`${file}:${index + 1}: cannot read this testIds entry: ${line.trim()}`);
@@ -208,6 +220,20 @@ describe('parseIds and isUsedIn', () => {
     const text = 'export const rowTestId = (n: number) => `row-${n}-x`;';
 
     expect(parseIds(text, 'x/testIds.ts')).toEqual([{ id: 'row-', isTemplate: true }]);
+  });
+
+  it('reads a template id written directly as an object entry, up to its first ${', () => {
+    const text = [
+      'export const rowIds = (n: number) => ({',
+      '  field: `row-${n}-field`,',
+      '  submit: `row-${n}-submit`,',
+      '});',
+    ].join('\n');
+
+    expect(parseIds(text, 'x/testIds.ts')).toEqual([
+      { id: 'row-', isTemplate: true },
+      { id: 'row-', isTemplate: true },
+    ]);
   });
 
   it('fails loudly, naming the file and line, on an entry it cannot read', () => {

@@ -388,7 +388,9 @@ for (const bar of ['viewer', 'owner'] as const) {
       await mountOwner(page, mount, false);
       await expect(page.getByTestId('live-chip-go-live')).toBeVisible();
     } else {
-      await mountPlayer(mount, page, <Player deck={{ ...sampleDeck, sharedWithMe: true }} />);
+      // Without the Feedback button, which takes a row of its own on a phone (SW-2070).
+      const deck = { ...sampleDeck, sharedWithMe: true, canComment: false };
+      await mountPlayer(mount, page, <Player deck={deck} />);
     }
     await expect(page.getByTestId('player-fullscreen')).toBeVisible();
 

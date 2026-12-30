@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { ActivityRow } from '../../api/types';
 import { Avatar } from '../../components/Avatar';
+import { initials } from '../../components/initials';
 import { ModalDialog } from '../../components/sharing/ModalDialog';
 
 type ActivityFeedProps = {
@@ -11,15 +12,6 @@ type ActivityFeedProps = {
 const SHORT = 5;
 // The most the server sends (DeckQueries.ACTIVITY_MAX): a full list of that length may have older changes behind it.
 const MOST = 50;
-
-function initials(name: string): string {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((word) => word[0].toUpperCase())
-    .join('');
-}
 
 // A key for each row that survives a re-read: rows have no id, and new rows
 // arrive at the top, so a row is keyed by what it says plus how many identical

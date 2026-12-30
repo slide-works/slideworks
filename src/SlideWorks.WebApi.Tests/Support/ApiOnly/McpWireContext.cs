@@ -17,13 +17,15 @@ public sealed class McpWireContext
 
     private readonly McpTestClient _agent;
     private readonly WebApplicationFactory<ApiMarker> _factory;
+    private readonly HttpClient _owner;
 
     private string? _template;
 
-    private McpWireContext(McpTestClient agent, WebApplicationFactory<ApiMarker> factory, string deck)
+    private McpWireContext(McpTestClient agent, WebApplicationFactory<ApiMarker> factory, HttpClient owner, string deck)
     {
         _agent = agent;
         _factory = factory;
+        _owner = owner;
         Deck = deck;
     }
 
@@ -53,7 +55,18 @@ public sealed class McpWireContext
         using var live = await owner.PostAsync($"/api/decks/{deck}/live", null);
         live.EnsureSuccessStatusCode();
 
-        return new McpWireContext(agent, factory, deck);
+        return new McpWireContext(agent, factory, owner, deck);
+    }
+
+    // Posts feedback on a slide as the deck's owner (auto-approved, D4), the one way to seed a top-level comment for
+    // answer_feedback/get_feedback: the REST route is person-only (CanCommentAsync), so no MCP tool creates one.
+    public async Task<string> FeedbackCommentIdAsync(int slide, string body)
+    {
+        using var response = await _owner.PostAsJsonAsync($"/api/decks/{Deck}/feedback", new { slide, body });
+        response.EnsureSuccessStatusCode();
+        var view = await response.Content.ReadFromJsonAsync<JsonElement>();
+        var threads = view.GetProperty("slides").EnumerateArray().Single(s => s.GetProperty("slide").GetInt32() == slide).GetProperty("threads");
+        return threads[threads.GetArrayLength() - 1].GetProperty("id").GetString()!;
     }
 
     // Sends a text file to an upload address a tool answered, as its curl line would, and reads the answer.

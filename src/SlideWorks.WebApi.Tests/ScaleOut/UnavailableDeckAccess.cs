@@ -11,6 +11,8 @@ public sealed class UnavailableDeckAccess : IDeckAccess
 
     public Task<bool> CanEditAsync(string deckId, ICurrentActor actor) => throw Unavailable();
 
+    public Task<bool> CanCommentAsync(string deckId, ICurrentActor actor) => throw Unavailable();
+
     public Task<bool> IsOwnerAsync(string deckId, ICurrentActor actor) => throw Unavailable();
 
     public Task<bool> IsDeletedOwnerAsync(string deckId, ICurrentActor actor) => throw Unavailable();

@@ -39,6 +39,8 @@ public class RenderApiTests : ApiTestFixture
         JsonShape.AssertMatches(play, "deck-play.json", ScreenShapes.DeckPlay);
         play.GetProperty("id").GetString().ShouldBe(deck);
         play.GetProperty("slides").GetArrayLength().ShouldBe(1);
+        // SW-2070: the render API has no real viewer to check CanCommentAsync against, so it is always false.
+        play.GetProperty("canComment").GetBoolean().ShouldBeFalse();
         (await response.Content.ReadAsStringAsync()).ShouldNotContain("SECRET-SPEAKER-NOTE");
     }
 

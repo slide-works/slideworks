@@ -6,6 +6,7 @@ import { GoTo } from '../test-support/GoTo';
 import { LocationProbe } from '../test-support/LocationProbe';
 import { deckPlay, me } from '../test-support/fixtures/screens';
 import { longerDeckPlay } from '../test-support/fixtures/longerDecks';
+import { presentationState } from '../test-support/fixtures/presenting';
 import { guestView, readingIn } from '../test-support/fixtures/guestStates';
 import { stubApi } from '../test-support/stubApi';
 import { gate, settle } from '../test-support/gate';
@@ -294,8 +295,10 @@ test('player page 404 mid-presentation offers sign-in back to the current slide'
   let reads = 0;
   await page.route(`**${playPath}`, (route) => {
     reads += 1;
+    // canComment false: an anonymous, signed-out visitor never gets the viewer's feedback panel (SW-2088), so this
+    // stays a single-subscriber page like the join assertion below expects.
     return reads <= 2
-      ? route.fulfill({ json: { ...deckPlay, isOwner: false } })
+      ? route.fulfill({ json: { ...deckPlay, isOwner: false, canComment: false } })
       : route.fulfill({ status: 404, json: { error: 'Deck not found.' } });
   });
   await stubApi(page, { '/api/me': signedOut });
@@ -534,4 +537,102 @@ test('PlayerPage_WhenOwnerLiveWithReadingIn_ShouldNotShowReadingIn', async ({ mo
 
   await expect(page.getByTestId('reading-in')).toHaveCount(0);
   await expect(page.getByTestId('presenter-reading-in')).toHaveCount(0);
+});
+
+// Feedback is for before a talk, never during it (SW-2070). A reviewer's page learns of the talk from liveChanged.
+test.describe('a reviewer’s feedback', () => {
+  const reviewerDeck: DeckPlayView = { ...deckPlay, isOwner: false, canComment: true };
+  const button = (page: Page) => page.getByTestId('player-feedback-button');
+  const panel = (page: Page) => page.getByTestId('player-feedback-panel');
+
+  // The deck, live or not as `room.live` says when it is read, and its feedback, with every read of it counted.
+  async function stubReviewer(page: Page, live: boolean) {
+    const room = { live, deckReads: 0, feedbackReads: 0 };
+    await page.route(`**${playPath}`, (route) => {
+      room.deckReads += 1;
+      return route.fulfill({
+        json: { ...reviewerDeck, join: { ...reviewerDeck.join, live: room.live } },
+      });
+    });
+    await page.route(`**/api/decks/${deckPlay.id}/feedback`, (route) => {
+      room.feedbackReads += 1;
+      return route.fulfill({ json: { slides: [] } });
+    });
+    return room;
+  }
+
+  test('PlayerPage_WhenTheTalkGoesLiveWithFeedbackOpen_ShouldTakeItAwayUntilTheTalkEnds', async ({
+    mount,
+    page,
+  }) => {
+    const hub = await stubDeckHub(page);
+    const room = await stubReviewer(page, false);
+    await mount(<AppRoutes />, { hooksConfig: { route: canonical } });
+    await button(page).click();
+    await expect(panel(page)).toBeVisible();
+    // The page's own join and the feedback's.
+    await expect.poll(() => hub.joined).toEqual([deckPlay.id, deckPlay.id]);
+    // Feedback is listening: a change is read.
+    const reads = room.feedbackReads;
+    hub.push({ type: 'feedbackChanged', deckId: deckPlay.id });
+    await expect.poll(() => room.feedbackReads).toBe(reads + 1);
+
+    room.live = true;
+    hub.push({ type: 'liveChanged', deckId: deckPlay.id });
+
+    await expect(panel(page)).toHaveCount(0);
+    await expect(button(page)).toHaveCount(0);
+    // A comment made during the talk reaches this page's deck read, and no feedback read.
+    const deckReads = room.deckReads;
+    hub.push({ type: 'feedbackChanged', deckId: deckPlay.id });
+    await expect.poll(() => room.deckReads).toBe(deckReads + 1);
+    await settle(page);
+    expect(room.feedbackReads).toBe(reads + 1);
+    await expect(button(page)).toHaveCount(0);
+
+    room.live = false;
+    hub.push({ type: 'liveChanged', deckId: deckPlay.id });
+    await expect(button(page)).toBeVisible();
+    await expect(panel(page)).toHaveCount(0);
+  });
+
+  test('PlayerPage_WhenOpenedDuringTheTalk_ShouldNeverAskForFeedback', async ({ mount, page }) => {
+    const hub = await stubDeckHub(page);
+    const room = await stubReviewer(page, true);
+    await mount(<AppRoutes />, { hooksConfig: { route: canonical } });
+    await expect(page.getByTestId('player-controls')).toBeVisible();
+    await expect.poll(() => hub.joined).toEqual([deckPlay.id]);
+    await settle(page);
+
+    await expect(button(page)).toHaveCount(0);
+    expect(room.feedbackReads).toBe(0);
+
+    // The same page shows it once the talk has ended.
+    room.live = false;
+    hub.push({ type: 'liveChanged', deckId: deckPlay.id });
+    await expect(button(page)).toBeVisible();
+    await expect.poll(() => room.feedbackReads).toBe(1);
+  });
+
+  test('PlayerPage_InTheAudienceWindow_ShouldShowNoFeedbackEvenWhenItsJoinIsRefused', async ({
+    mount,
+    page,
+  }) => {
+    await stubDeckHub(page, {
+      presentation: { state: presentationState({ deckId: deckPlay.id }), refuse: true },
+    });
+    const room = await stubReviewer(page, false);
+    const plain = await mount(<AppRoutes />, { hooksConfig: { route: canonical } });
+    await expect(button(page)).toBeVisible();
+    await expect.poll(() => room.feedbackReads).toBe(1);
+    await plain.unmount();
+
+    await mount(<AppRoutes />, { hooksConfig: { route: `${canonical}?present` } });
+    // Refused: the plain player, with its own bar.
+    await expect(page.getByTestId('player-controls')).toBeVisible();
+    await expect(page.getByTestId('audience-mode')).toHaveCount(0);
+    await settle(page);
+    await expect(button(page)).toHaveCount(0);
+    expect(room.feedbackReads).toBe(1);
+  });
 });

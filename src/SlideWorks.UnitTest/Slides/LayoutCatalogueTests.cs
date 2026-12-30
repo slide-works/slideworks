@@ -191,13 +191,13 @@ public class LayoutCatalogueTests
                 }
 
                 break;
-            case "enum" when value!.AsArray().Count == 0:
+            case "enum" when value?.AsArray().Count == 0:
                 problems.Add($"{path}: empty enum");
                 break;
             case "pattern":
                 _ = new Regex(value!.GetValue<string>(), RegexOptions.None, TimeSpan.FromSeconds(1));
                 break;
-            case "minItems" or "maxItems" or "minLength" or "maxLength" when value!.GetValue<int>() < 0:
+            case "minItems" or "maxItems" or "minLength" or "maxLength" when value?.GetValue<int>() < 0:
                 problems.Add($"{path}: negative");
                 break;
             default:

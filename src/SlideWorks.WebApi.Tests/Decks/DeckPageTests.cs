@@ -35,6 +35,8 @@ public class DeckPageTests : ApiTestFixture
         page.GetProperty("title").GetString().ShouldBe("Ship smaller");
         page.GetProperty("author").GetString().ShouldBe("Sam Rivera");
         page.GetProperty("isOwner").GetBoolean().ShouldBeTrue();
+        // SW-2070: the deck page is for editors only, and an owner may always comment.
+        page.GetProperty("canComment").GetBoolean().ShouldBeTrue();
         page.GetProperty("playUrl").GetString().ShouldBe($"/d/{deck}/ship-smaller");
         page.GetProperty("sharing").GetProperty("level").GetString().ShouldBe("private");
         page.GetProperty("sharing").GetProperty("viewerCount").GetInt32().ShouldBe(0);

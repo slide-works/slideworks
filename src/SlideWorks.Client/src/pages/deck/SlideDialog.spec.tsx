@@ -17,6 +17,7 @@ import { qaControlView } from '../../test-support/fixtures/qaStates';
 import { deckPage, me } from '../../test-support/fixtures/screens';
 import { HistoryButtons } from '../../test-support/HistoryButtons';
 import { LocationProbe } from '../../test-support/LocationProbe';
+import { feedbackStates } from '../../test-support/feedbackStates';
 import { stubApi } from '../../test-support/stubApi';
 import { stubDeckHub } from '../../test-support/stubDeckHub';
 import { stubQaControlApi } from '../../test-support/stubQaControlApi';
@@ -35,6 +36,9 @@ test.beforeEach(async ({ page }) => {
   await page.route(`**${deckPage.look.logo!.url}`, (r) =>
     r.fulfill({ path: 'src/test-support/fixtures/sample-image.png', contentType: 'image/png' }),
   );
+  // SW-2086: every test opens a slide dialog, which now mounts AuthorFeedbackPanel (useFeedback). Most tests have
+  // nothing to say about feedback, so this answers it with none; a test that cares overrides this route itself.
+  await page.route(`**${deckPath}/feedback`, (r) => r.fulfill({ json: { slides: [] } }));
 });
 
 async function stubs(page: Page, view: DeckPageView = deckPage, control?: QaControlView) {
@@ -305,7 +309,9 @@ test('SlideDialog_WhenTheOpenSlideIsDeletedByAReRead_ShouldShowTheLastSlide', as
   });
   await mount(app, at('#4'));
   await expect(title(page)).toHaveText('Slide 4 of 4');
-  await expect.poll(() => hub.joined).toEqual([deckPage.id]);
+  // Two joins: the deck page's own, and the open slide's AuthorFeedbackPanel's (SW-2070 D1), which calls
+  // useFeedback(deckId) itself and so holds its own, separate live subscription for as long as the dialog is open.
+  await expect.poll(() => hub.joined).toEqual([deckPage.id, deckPage.id]);
   await expect.poll(() => reads).toBe(2);
 
   hub.push({ type: 'deckChanged', deckId: deckPage.id });
@@ -546,3 +552,25 @@ test('SlideDialog_WhenTheTextIsTwiceAsLargeOnAPhone_ShouldKeepCloseInside', asyn
   const frame = (await dialog(page).boundingBox())!;
   expect(box.x + box.width).toBeLessThanOrEqual(frame.x + frame.width);
 });
+
+// The author's feedback where it is read (D1): in the open slide's window, scrolled to under the notes and checks.
+for (const [name, width, height] of [
+  ['desktop', 1280, 900],
+  ['phone', 390, 844],
+] as const) {
+  test(`screenshot: slide dialog feedback at ${name} width`, async ({ mount, page }) => {
+    await page.setViewportSize({ width, height });
+    await stubs(page);
+    await page.route(`**${deckPath}/feedback`, (r) =>
+      r.fulfill({ json: { slides: [{ slide: 2, threads: feedbackStates }] } }),
+    );
+    await mount(<AppRoutes />, at('#2'));
+    await expect(page.getByTestId(QA.slideReactions)).toBeVisible();
+    await expect(page.getByTestId('deck-thumbs')).toHaveAttribute('data-checks-measured', 'true');
+    const first = page.getByTestId('feedback-thread-fb-waiting');
+    await expect(first).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    await first.evaluate((row) => row.scrollIntoView({ block: 'center' }));
+    await expect(page).toHaveScreenshot(`slide-dialog-feedback-${name}.png`);
+  });
+}

@@ -112,6 +112,7 @@ public class PlayViewTests : ApiTestFixture
         var play = await Client.GetFromJsonAsync<JsonElement>($"/api/play/{deck}");
 
         play.GetProperty("isOwner").GetBoolean().ShouldBeTrue();
+        play.GetProperty("canComment").GetBoolean().ShouldBeTrue();
     }
 
     [Test]
@@ -124,6 +125,8 @@ public class PlayViewTests : ApiTestFixture
         var play = await alex.GetFromJsonAsync<JsonElement>($"/api/play/{deck}");
 
         play.GetProperty("isOwner").GetBoolean().ShouldBeFalse();
+        // SW-2070: a named viewer, read access by default, may still comment.
+        play.GetProperty("canComment").GetBoolean().ShouldBeTrue();
     }
 
     [Test]
@@ -136,6 +139,8 @@ public class PlayViewTests : ApiTestFixture
         var play = await anonymous.GetFromJsonAsync<JsonElement>($"/api/play/{deck}");
 
         play.GetProperty("isOwner").GetBoolean().ShouldBeFalse();
+        // SW-2070: a deck shared only by link, with no named entry, may not comment.
+        play.GetProperty("canComment").GetBoolean().ShouldBeFalse();
     }
 
     [Test]
@@ -149,6 +154,8 @@ public class PlayViewTests : ApiTestFixture
         var play = await pending.GetFromJsonAsync<JsonElement>($"/api/play/{deck}");
 
         play.GetProperty("isOwner").GetBoolean().ShouldBeFalse();
+        // SW-2070: they may watch, but the feedback API refuses a person waiting for approval, so they may not comment.
+        play.GetProperty("canComment").GetBoolean().ShouldBeFalse();
     }
 
     [Test]
@@ -202,6 +209,8 @@ public class PlayViewTests : ApiTestFixture
 
         play.GetProperty("isOwner").GetBoolean().ShouldBeTrue();
         play.GetProperty("sharedWithMe").GetBoolean().ShouldBeFalse();
+        // SW-2070: a named write viewer may comment.
+        play.GetProperty("canComment").GetBoolean().ShouldBeTrue();
     }
 
     [Test]
@@ -212,6 +221,8 @@ public class PlayViewTests : ApiTestFixture
         using var mira = ClientFor(TestUser.Mira);
 
         (await SharedWithMeAsync(mira, deck)).ShouldBeFalse();
+        // SW-2070: a stranger with only the link, not named on the deck, may not comment.
+        (await mira.GetFromJsonAsync<JsonElement>($"/api/play/{deck}")).GetProperty("canComment").GetBoolean().ShouldBeFalse();
     }
 
     [Test]
@@ -222,6 +233,7 @@ public class PlayViewTests : ApiTestFixture
         using var anonymous = ClientFor(TestUser.Anonymous);
 
         (await SharedWithMeAsync(anonymous, deck)).ShouldBeFalse();
+        (await anonymous.GetFromJsonAsync<JsonElement>($"/api/play/{deck}")).GetProperty("canComment").GetBoolean().ShouldBeFalse();
     }
 
     [Test]
@@ -234,6 +246,8 @@ public class PlayViewTests : ApiTestFixture
         bearer.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", agent.Tokens.AccessToken);
 
         (await SharedWithMeAsync(bearer, deck)).ShouldBeFalse();
+        // SW-2070: an agent actor may never comment, even acting for someone named on the deck.
+        (await bearer.GetFromJsonAsync<JsonElement>($"/api/play/{deck}")).GetProperty("canComment").GetBoolean().ShouldBeFalse();
     }
 
     private static async Task<bool> SharedWithMeAsync(HttpClient client, string deck)

@@ -12,6 +12,7 @@ import {
 import { deckPage, me, sharing } from '../test-support/fixtures/screens';
 import { longerDeckPage } from '../test-support/fixtures/longerDecks';
 import { translationsSample } from '../test-support/fixtures/translationsView';
+import { feedbackStates } from '../test-support/feedbackStates';
 import { stubApi } from '../test-support/stubApi';
 import { gate, settle } from '../test-support/gate';
 import { stubDeckHub } from '../test-support/stubDeckHub';
@@ -35,6 +36,10 @@ test.beforeEach(async ({ page }) => {
   await page.route(`**${deckPage.look.logo!.url}`, (route) =>
     route.fulfill({ path: 'src/test-support/fixtures/sample-image.png', contentType: 'image/png' }),
   );
+  // SW-2086: the slide list's badge (D12) and an open slide's AuthorFeedbackPanel both read GET .../feedback. Most
+  // tests here have nothing to say about feedback, so this answers it with none; a test that cares overrides this
+  // route itself (see the two feedback tests below).
+  await page.route(`**${deckPath}/feedback`, (route) => route.fulfill({ json: { slides: [] } }));
 });
 
 test('deck page grid shows thumbnails and notes of clicked slide', async ({ mount, page }) => {
@@ -472,4 +477,151 @@ test('deck page screenshot', async ({ mount, page }) => {
   await expect(page.getByTestId('activity-row')).toHaveCount(4);
   await expect(page.getByTestId('translations-row')).toHaveCount(3);
   await expect(page).toHaveScreenshot('deck-page.png');
+});
+
+// SW-2070 D1, D12: the author panel under a slide's speaker notes, and the slide list's open-feedback-count badge.
+test('the slide list shows each slide its open feedback count, and the open slide its own threads', async ({
+  mount,
+  page,
+}) => {
+  await stubApi(page, {
+    '/api/me': { json: me },
+    [deckPath]: { json: deckPage },
+    [`${deckPath}/feedback`]: {
+      json: {
+        slides: [
+          {
+            slide: 1,
+            threads: [
+              {
+                id: 'fb-1',
+                authorName: 'Riley',
+                byAgent: false,
+                isMe: false,
+                body: 'Hard to read from the back row.',
+                approvalStatus: 'pending',
+                rejectionReason: null,
+                resolved: false,
+                atLabel: 'just now',
+                replies: [],
+              },
+              {
+                id: 'fb-2',
+                authorName: 'Riley',
+                byAgent: false,
+                isMe: false,
+                body: 'Already fixed, thanks.',
+                approvalStatus: 'approved',
+                rejectionReason: null,
+                resolved: true,
+                atLabel: 'yesterday',
+                replies: [],
+              },
+            ],
+          },
+        ],
+      },
+    },
+  });
+  await mount(<AppRoutes />, route);
+
+  const thumbs = page.getByTestId('deck-thumb');
+  // Slide 1 has one open thread (fb-2 is resolved, so it does not count); slide 2 has none.
+  await expect(thumbs.nth(0).getByTestId('feedback-count-badge')).toHaveText('1');
+  await expect(thumbs.nth(1).getByTestId('feedback-count-badge')).toHaveCount(0);
+
+  await thumbs.nth(0).getByTestId('deck-thumb-select').click();
+  await expect(page.getByTestId('feedback-thread-fb-1')).toBeVisible();
+  await expect(page.getByTestId('feedback-thread-fb-2')).toBeVisible();
+});
+
+test('the open slide feedback panel refetches on a feedbackChanged event', async ({
+  mount,
+  page,
+}) => {
+  const hub = await stubDeckHub(page);
+  let feedbackReads = 0;
+  await stubApi(page, { '/api/me': { json: me }, [deckPath]: { json: deckPage } });
+  await page.route(`**${deckPath}/feedback`, (r) => {
+    feedbackReads += 1;
+    return r.fulfill({ json: { slides: [] } });
+  });
+  await mount(<AppRoutes />, route);
+  await page.getByTestId('deck-thumb').first().getByTestId('deck-thumb-select').click();
+  await expect(page.getByTestId('feedback-list-empty')).toBeVisible();
+  // One read for the slide list's badge (mount) and one for the open slide's own useFeedback(deckId) (AuthorFeedbackPanel
+  // reads independently of the badge, per useFeedback.ts's own contract).
+  await expect.poll(() => feedbackReads).toBe(2);
+
+  await page.route(`**${deckPath}/feedback`, (r) => {
+    feedbackReads += 1;
+    return r.fulfill({
+      json: {
+        slides: [
+          {
+            slide: 1,
+            threads: [
+              {
+                id: 'fb-3',
+                authorName: 'Riley',
+                byAgent: false,
+                isMe: false,
+                body: 'New comment just now.',
+                approvalStatus: 'pending',
+                rejectionReason: null,
+                resolved: false,
+                atLabel: 'just now',
+                replies: [],
+              },
+            ],
+          },
+        ],
+      },
+    });
+  });
+  hub.push({ type: 'feedbackChanged', deckId: deckPage.id });
+
+  await expect(page.getByTestId('feedback-thread-fb-3')).toBeVisible();
+});
+
+// The slide list's badges (D12), as in SW-2070's mock-up: blue for open feedback, amber where the author must approve
+// some, on light and dark slides, beside a checks badge, and none for a slide whose feedback is all rejected or resolved.
+test('screenshot: slide list with feedback badges in both colours', async ({ mount, page }) => {
+  const [waiting, approved, rejected, resolved] = feedbackStates;
+  const sixSlides = {
+    ...deckPage,
+    slides: [...deckPage.slides, ...deckPage.slides].map((slide, index) => ({
+      ...slide,
+      number: index + 1,
+    })),
+  };
+  await stubApi(page, {
+    '/api/me': { json: me },
+    [deckPath]: { json: sixSlides },
+    [`${deckPath}/feedback`]: {
+      json: {
+        slides: [
+          { slide: 1, threads: [approved] },
+          { slide: 2, threads: [approved] },
+          { slide: 3, threads: [waiting] },
+          { slide: 5, threads: [waiting, approved] },
+          { slide: 6, threads: [rejected, resolved] },
+        ],
+      },
+    },
+  });
+  await mount(<AppRoutes />, route);
+  const badge = (slide: number) =>
+    page
+      .getByTestId('deck-thumb')
+      .nth(slide - 1)
+      .getByTestId('feedback-count-badge');
+  await expect(badge(1)).toHaveAttribute('title', '1 open comment');
+  await expect(badge(3)).toHaveAttribute('title', '1 open comment, 1 needs your approval');
+  await expect(badge(5)).toHaveText('2');
+  await expect(badge(4)).toHaveCount(0);
+  await expect(badge(6)).toHaveCount(0);
+  await expect(page.getByTestId('deck-thumbs')).toHaveAttribute('data-checks-measured', 'true');
+  await page.evaluate(() => document.fonts.ready);
+  await expect(page.getByTestId('deck-thumbs')).toHaveScreenshot('deck-feedback-badges.png');
 });

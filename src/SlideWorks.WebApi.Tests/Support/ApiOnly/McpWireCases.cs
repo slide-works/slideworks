@@ -112,6 +112,18 @@ public static class McpWireCases
         ["update_qa"] = Plain(c => Json(new { deck = c.Deck, questions = "closed", show_on = "qaSlide", review = true })),
         ["get_questions"] = Plain(c => Json(new { deck = c.Deck, state = "open" })),
 
+        // Feedback (SW-2084): seeded through the owner's REST route (person-only), since no MCP tool creates a comment.
+        ["get_feedback"] = Plain(async c =>
+        {
+            await c.FeedbackCommentIdAsync(1, "Wire check comment.");
+            return Json(new { deck = c.Deck });
+        }),
+        ["answer_feedback"] = Plain(async c =>
+        {
+            var comment = await c.FeedbackCommentIdAsync(1, "Can we make this chart bigger?");
+            return Json(new { deck = c.Deck, entries = new[] { new { comment, changed = true, reply = "Bumped it up." } } });
+        }),
+
         // Translations
         ["set_translations"] = Plain(c => Json(new { deck = c.Deck, enabled = true, primary = "en", languages = new[] { "es", "th" } })),
         ["translate_slides"] = Plain(async c =>

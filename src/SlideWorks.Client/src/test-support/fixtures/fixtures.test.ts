@@ -173,6 +173,7 @@ const DECK_PAGE = keys<DeckPageView>({
   author: true,
   isOwner: true,
   canEdit: true,
+  canComment: true,
   access: true,
   playUrl: true,
   join: true,
@@ -221,6 +222,7 @@ const DECK_PLAY = keys<DeckPlayView>({
   isOwner: true,
   slides: true,
   sharedWithMe: true,
+  canComment: true,
 });
 const JOIN = keys<JoinView>({
   code: true,

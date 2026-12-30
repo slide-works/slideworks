@@ -36,6 +36,8 @@ public class RenderLanguageTests : ApiTestFixture
         var play = await response.Content.ReadFromJsonAsync<JsonElement>();
         JsonShape.AssertMatches(play, "deck-play.json", ScreenShapes.DeckPlay);
         play.GetProperty("slides")[0].GetProperty("slots").GetProperty("headline").GetString().ShouldBe("แผน");
+        // SW-2070: the render API has no real viewer to check CanCommentAsync against, so it is always false.
+        play.GetProperty("canComment").GetBoolean().ShouldBeFalse();
     }
 
     [Test]

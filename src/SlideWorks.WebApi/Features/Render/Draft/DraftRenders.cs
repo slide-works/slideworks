@@ -46,7 +46,8 @@ public class DraftRenders(
         var (slides, refused) = await CheckSlidesAsync(template, request.Images ?? [], drafts);
 
         var join = new JoinView(JOIN_CODE, JoinCodes.Display(JOIN_CODE), joinUrls.JoinUrl(JOIN_CODE), joinUrls.HostLabel(), Live: false);
-        return new DraftResult(new DeckPlayView(DRAFT_ID, DRAFT_ID, title, null, [], looks.Of(template), join, false, slides), refused);
+        // No real deck exists for a preview, so there is no CanCommentAsync answer to give; CanComment is always false here.
+        return new DraftResult(new DeckPlayView(DRAFT_ID, DRAFT_ID, title, null, [], looks.Of(template), join, false, slides, CanComment: false), refused);
     }
 
     // The rules for the slides as a whole. It answers the title, trimmed as a deck's is.

@@ -73,6 +73,8 @@ public class PlayViewLanguageTests : ApiTestFixture
         JsonShape.AssertMatches(play, "deck-play.json", ScreenShapes.DeckPlay);
         play.GetProperty("id").GetString().ShouldBe(deck);
         play.GetProperty("isOwner").GetBoolean().ShouldBeTrue();
+        // SW-2070: the deck's own owner may always comment.
+        play.GetProperty("canComment").GetBoolean().ShouldBeTrue();
         play.GetProperty("slides")[0].GetProperty("number").GetInt32().ShouldBe(1);
     }
 

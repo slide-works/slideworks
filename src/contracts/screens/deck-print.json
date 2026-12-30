@@ -160,6 +160,7 @@
     },
     "isOwner": true,
     "sharedWithMe": false,
+    "canComment": true,
     "slides": [
       {
         "number": 1,

@@ -49,7 +49,8 @@ public class DeckReader(
         }
         var deck = await LoadDeckAsync(deckId);
         var isOwner = await access.CanPresentAsync(deckId, actor);
-        return await PlayAsync(deck, isOwner, !isOwner && await IsSharedWithMeAsync(deck), language);
+        var canComment = await access.CanCommentAsync(deckId, actor);
+        return await PlayAsync(deck, isOwner, !isOwner && await IsSharedWithMeAsync(deck), canComment, language);
     }
 
     // The deck's picture: one slide, for anyone who may open the deck. The phone remote asks for a talk's current slide;
@@ -86,7 +87,7 @@ public class DeckReader(
     {
         var deck = await db.Decks.AsNoTracking().SingleOrDefaultAsync(d => d.Id == deckId) ?? throw new NotFoundException(NOT_FOUND);
         var reach = (await sources.ReachAsync([deckId])).GetValueOrDefault(deckId) ?? throw new NotFoundException(NOT_FOUND);
-        return new DeckForRender(await PlayAsync(deck, isOwner: false, sharedWithMe: false, language), deck.Subtitle, deck.Revision, reach.Level);
+        return new DeckForRender(await PlayAsync(deck, isOwner: false, sharedWithMe: false, canComment: false, language), deck.Subtitle, deck.Revision, reach.Level);
     }
 
     // The owner or a person with write (C5), or an agent acting for either: the slides carry notes and revisions. While
@@ -135,17 +136,17 @@ public class DeckReader(
         return new ReactionCounts(count(ReactionEmoji.ThumbsUp), count(ReactionEmoji.Heart), count(ReactionEmoji.Laugh), count(ReactionEmoji.Wow), count(ReactionEmoji.Clap));
     }
 
-    private async Task<DeckPlayView> PlayAsync(Deck deck, bool isOwner, bool sharedWithMe, string? language)
+    private async Task<DeckPlayView> PlayAsync(Deck deck, bool isOwner, bool sharedWithMe, bool canComment, string? language)
     {
         if (language is null)
         {
             var template = await templates.ForDeckAsync(deck, CancellationToken.None);
-            return DeckPlayView.From(deck, await LiveSlidesAsync(deck.Id), template, looks.Of(deck, template), await joinViews.ForAsync(deck), isOwner, sharedWithMe);
+            return DeckPlayView.From(deck, await LiveSlidesAsync(deck.Id), template, looks.Of(deck, template), await joinViews.ForAsync(deck), isOwner, sharedWithMe, canComment);
         }
 
         var snapshot = await merge.LoadAsync(deck.Id);
         var slides = snapshot.Slides.Select(slide => DeckPlaySlide.From(slide, snapshot.Template, TranslationMerge.For(slide, snapshot.Template, snapshot.Settings, language).Slots));
-        return DeckPlayView.From(deck, slides, looks.Of(deck, snapshot.Template), await joinViews.ForAsync(deck), isOwner, sharedWithMe);
+        return DeckPlayView.From(deck, slides, looks.Of(deck, snapshot.Template), await joinViews.ForAsync(deck), isOwner, sharedWithMe, canComment);
     }
 
     // The rule behind Shared with you on the Decks page: IDeckSources.IsNamedToAsync, for a person signed in as themselves.

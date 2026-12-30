@@ -8,4 +8,5 @@ namespace SlideWorks.WebApi.Realtime;
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
 [JsonDerivedType(typeof(DeckChanged), "deckChanged")]
 [JsonDerivedType(typeof(LiveChanged), "liveChanged")]
+[JsonDerivedType(typeof(FeedbackChanged), "feedbackChanged")]
 public abstract record DeckEvent(string DeckId);

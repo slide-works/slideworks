@@ -5,6 +5,7 @@ import { ModalDialog } from '../../components/sharing/ModalDialog';
 import { SlideRenderer } from '../../slides/SlideRenderer';
 import { slideDeckOf } from './slideDeckOf';
 import { DeepDiveTag } from './DeepDiveTag';
+import { AuthorFeedbackPanel } from './feedback/AuthorFeedbackPanel';
 import { SlideDetails } from './SlideDetails';
 import { SlidePresent } from './SlidePresent';
 import { SlideQaSwitches } from './SlideQaSwitches';
@@ -215,7 +216,15 @@ export function SlideDialog({
             data-testid={IDS.details}
             className="rounded-panel focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent max-sm:min-h-dvh sm:min-h-48 sm:flex-1 sm:basis-0 sm:overflow-y-auto sm:[scrollbar-gutter:stable]"
           >
-            <SlideDetails slide={slide} findings={findings} unchecked={unchecked}>
+            <SlideDetails
+              slide={slide}
+              findings={findings}
+              unchecked={unchecked}
+              canComment={view.canComment}
+              feedback={
+                <AuthorFeedbackPanel deckId={view.id} slide={slide.number} canEdit={view.canEdit} />
+              }
+            >
               {view.canEdit && (
                 <SlideQaSwitches key={slide.number} deckId={view.id} slide={slide.number} />
               )}

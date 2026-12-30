@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ApiError, api } from '../api/client';
 import type { DeckPageLook, DeckPageView } from '../api/types';
 import { SharingDialog } from '../components/SharingDialog';
+import type { FeedbackSlideThreads } from '../feedback/useFeedback';
 import { LookPanel } from '../look/LookPanel';
 import { QaControlLive } from '../qa/presenter/QaControlLive';
 import { QaSettingsCard } from '../qa/presenter/QaSettingsCard';
@@ -13,6 +14,7 @@ import { useReReadOnJoin } from '../realtime/useReReadOnJoin';
 import { ActivityFeed } from './deck/ActivityFeed';
 import { DeckHeader } from './deck/DeckHeader';
 import { SubtitleCorrections } from './deck/corrections/SubtitleCorrections';
+import { openFeedbackCounts } from '../feedback/openFeedbackCounts';
 import { SlideDialog } from './deck/SlideDialog';
 import { SideCard } from './deck/SideCard';
 import { SlideGrid } from './deck/SlideGrid';
@@ -105,7 +107,45 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
 
   const reReadOnJoin = useReReadOnJoin(read, latest);
 
-  useDeckRealtime(id, () => void read(), reReadOnJoin);
+  // D12: the slide list's open-feedback-count badge. A plain read, not useFeedback: that hook keeps its own live
+  // subscription (subscribeToDeck joins the deck again for every caller, not just the page's first), which would
+  // double the page's join for as long as it is open. This reads the same GET .../feedback instead, piggybacking on
+  // the deck subscription DeckPage already holds below.
+  const [feedbackSlides, setFeedbackSlides] = useState<FeedbackSlideThreads[] | null>(null);
+  // Another deck starts with no counts: the same render-time reset as useFeedback's shownDeck.
+  const [feedbackDeck, setFeedbackDeck] = useState(id);
+  if (feedbackDeck !== id) {
+    setFeedbackDeck(id);
+    setFeedbackSlides(null);
+  }
+  const latestFeedbackDeck = useRef(id);
+  useEffect(() => {
+    latestFeedbackDeck.current = id;
+  }, [id]);
+  const readFeedback = useCallback(() => {
+    const forDeck = id;
+    api
+      .get<{ slides: FeedbackSlideThreads[] }>(`/api/decks/${encodeURIComponent(id)}/feedback`)
+      .then(
+        (view) => {
+          if (latestFeedbackDeck.current === forDeck) setFeedbackSlides(view.slides);
+        },
+        () => undefined, // The badge simply shows nothing until the next successful read.
+      );
+  }, [id]);
+  useEffect(() => {
+    readFeedback();
+  }, [readFeedback]);
+  const feedbackCounts = useMemo(() => openFeedbackCounts(feedbackSlides), [feedbackSlides]);
+
+  useDeckRealtime(
+    id,
+    (event) => {
+      void read();
+      if ((event as unknown as { type: string }).type === 'feedbackChanged') void readFeedback();
+    },
+    reReadOnJoin,
+  );
 
   const root = useRef<HTMLElement>(null);
   const checks = useSlideChecks(root, load.kind === 'loaded' ? load.view : null, measure);
@@ -246,6 +286,7 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
           measured={checks.measured}
           selected={marked.id === id ? marked.number : 0}
           onSelect={openSlide}
+          feedbackCounts={feedbackCounts}
         />
         {/* min-w-0 on each card: nothing in one may make the column wider than its track. */}
         <div className="grid grid-cols-1 gap-4 *:min-w-0">

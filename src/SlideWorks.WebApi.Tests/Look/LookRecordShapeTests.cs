@@ -44,7 +44,7 @@ public class LookRecordShapeTests : ApiTestFixture
             DeepDive = slide.GetProperty("deepDive").GetBoolean(),
         });
 
-        var json = Serialise(DeckPlayView.From(deck, slides, BuiltInTemplates.Resolve(new TemplateCatalogue().Find("workshop")!), example.GetProperty("look").Deserialize<LookView>(AppJsonOptions())!, example.GetProperty("join").Deserialize<JoinView>(AppJsonOptions())!, example.GetProperty("isOwner").GetBoolean()));
+        var json = Serialise(DeckPlayView.From(deck, slides, BuiltInTemplates.Resolve(new TemplateCatalogue().Find("workshop")!), example.GetProperty("look").Deserialize<LookView>(AppJsonOptions())!, example.GetProperty("join").Deserialize<JoinView>(AppJsonOptions())!, example.GetProperty("isOwner").GetBoolean(), canComment: example.GetProperty("canComment").GetBoolean()));
 
         JsonShape.AssertMatches(json, "deck-play.json", ScreenShapes.DeckPlay);
         SameJson(json, example).ShouldBeTrue(Differs(json, example));

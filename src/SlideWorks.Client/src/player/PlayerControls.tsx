@@ -21,6 +21,8 @@ type PlayerControlsProps = {
   owner?: boolean;
   // What leads the bar: the way back to the deck, for those who have one.
   leading?: ReactNode;
+  // What ends the bar: the reviewer's Feedback button, for those who can comment.
+  trailing?: ReactNode;
   nextRef?: Ref<HTMLButtonElement>;
 };
 
@@ -132,6 +134,7 @@ export function PlayerControls({
   liveChip = true,
   owner = false,
   leading,
+  trailing,
   nextRef,
 }: PlayerControlsProps) {
   const progress = total > 0 ? (position.slide / total) * 100 : 0;
@@ -230,6 +233,7 @@ export function PlayerControls({
           </svg>
         </button>
       )}
+      {trailing}
     </div>
   );
 }

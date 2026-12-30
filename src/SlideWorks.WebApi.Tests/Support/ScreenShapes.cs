@@ -390,6 +390,10 @@ public static class ScreenShapes
     // "control". Round, here and onScreen are null when not live.
     public static readonly JsonShapeOptions QaControl = new() { NullablePaths = ["round", "here", "onScreen", "questions[].name", "questions[].fromLanguage"] };
 
+    // A DeckFeedbackView (deck-feedback.json, SW-2080): every feedback route's response and the feedbackChanged event's
+    // view. A thread's rejectionReason is null unless it was rejected.
+    public static readonly JsonShapeOptions Feedback = new() { NullablePaths = ["slides[].threads[].rejectionReason"] };
+
     // deck-checks.json (SW-3 K2): the error is null in the sample, so error strings are asserted directly, not through JsonShape.
     // The Translations card (translations.json, SW-886 K7). A complete language has no missing or out-of-date slides, so
     // both lists of slide numbers may be empty in the first language and filled in a later one.
@@ -653,6 +657,7 @@ public static class ScreenShapes
         "item-sharing.json" => ItemSharing,
         "admin-directory.json" => AdminDirectory,
         "deck-cover.json" => DeckCover,
+        "deck-feedback.json" => Feedback,
         "profile.json" => Profile,
         "admin-translations.json" or "admin-translations-openrouter.json" => AdminTranslations,
         "admin-translations-try.json" => AdminTranslationsTry,

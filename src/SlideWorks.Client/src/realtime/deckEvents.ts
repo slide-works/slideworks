@@ -13,4 +13,11 @@ export interface LiveChanged {
   deckId: string;
 }
 
-export type DeckEvent = DeckChanged | LiveChanged;
+/** The deck's feedback changed (SW-2070): a comment, reply, approval, rejection, resolve or reopen. Re-read
+ * GET /api/decks/{id}/feedback. */
+export interface FeedbackChanged {
+  type: 'feedbackChanged';
+  deckId: string;
+}
+
+export type DeckEvent = DeckChanged | LiveChanged | FeedbackChanged;

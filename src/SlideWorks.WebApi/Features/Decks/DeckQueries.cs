@@ -59,6 +59,7 @@ public class DeckQueries(
     {
         await RequireEditorAsync(deckId);
         var isOwner = await access.IsOwnerAsync(deckId, actor);
+        var canComment = await access.CanCommentAsync(deckId, actor);
         var deck = await db.RequireDeckAsync(deckId, tracking: false);
         var standing = await StandingAsync(deck);
         var slides = await db.Slides.AsNoTracking()
@@ -79,6 +80,7 @@ public class DeckQueries(
             deck.Revision,
             IsOwner: isOwner,
             CanEdit: true,
+            CanComment: canComment,
             Access: isOwner ? "owner" : "write",
             DeckLinks.Play(deck.Id, deck.Slug),
             await joinViews.ForAsync(deck),

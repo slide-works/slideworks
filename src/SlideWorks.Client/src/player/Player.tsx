@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import {
   useCallback,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -13,6 +14,8 @@ import { CountdownSourceProvider } from '../countdown/CountdownSource';
 import { CountdownSound } from '../countdown/player/CountdownSound';
 import { countdownKeyAt, useOwnCountdown } from '../countdown/player/useOwnCountdown';
 import type { Countdown, CountdownCommand } from '../countdown/types';
+import { openFeedbackCounts } from '../feedback/openFeedbackCounts';
+import { useFeedback } from '../feedback/useFeedback';
 import { PortraitHint } from '../guest/landscape/PortraitHint';
 import { useLiveDrive } from '../live/useLiveDrive';
 import { useLiveSessionContext } from '../live/LiveSessionProvider';
@@ -26,6 +29,8 @@ import { useJoin } from '../slides/JoinContext';
 import type { SlideDeck } from '../slides/slots';
 import { BackToDeckLink } from './BackToDeckLink';
 import { Blackout } from './Blackout';
+import { FeedbackButton } from './FeedbackButton';
+import { FeedbackPanel } from './FeedbackPanel';
 import { FIRST_POSITION, type PlayerPosition } from './parseHash';
 import { PlayerControls } from './PlayerControls';
 import { PlayerStage } from './PlayerStage';
@@ -285,6 +290,18 @@ export function Player({
   // one that doesn't follow the talk.
   const audienceWindow = new URLSearchParams(useLocation().search).has('present');
   const turnHint = phone && !audience && !audienceWindow;
+
+  // The reviewer's feedback (SW-2070 D2), for someone who can comment and isn't the owner, who has the deck page for it.
+  // It belongs to the time before a talk, never to the talk: while the deck is live, in the audience window and in
+  // fullscreen there is no button and no panel, and nothing is read or listened to. A viewer's roomLive is the play
+  // view's join.live, which the page re-reads on liveChanged. After a talk the panel is closed again.
+  const canGiveFeedback =
+    deck.canComment && !deck.isOwner && !roomLive && !audience && !audienceWindow && !fullscreen;
+  const feedback = useFeedback(canGiveFeedback ? deck.id : null);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  if (feedbackOpen && roomLive) setFeedbackOpen(false);
+  const feedbackShown = canGiveFeedback && feedbackOpen;
+  const feedbackPanelId = useId();
   const nextButton = useRef<HTMLButtonElement>(null);
 
   return (
@@ -295,55 +312,62 @@ export function Player({
       aria-label={deck.title}
       className="relative flex h-dvh w-full flex-col overflow-hidden bg-[#05070d]"
     >
-      {/* One relative box for the stage and its cover, so the black screen covers the slide and never the control bar. */}
-      <div className="relative flex min-h-0 flex-1 flex-col">
-        <CountdownSourceProvider source={countdownSource}>
-          <PlayerStage
-            deck={deck}
-            slideDeck={slideDeck}
-            position={position}
-            onNext={driven ? noop : next}
-            onPrevious={driven ? noop : previous}
-          />
-        </CountdownSourceProvider>
-        {/* Over the stage's black margin and no part of it, so the slide stays in the middle and a tap here moves
-            nothing. With large text it reaches over the slide, so its ground is solid. It is put off where the bar or
-            the slide is for the room. Closing it sends the focus to Next. */}
-        {turnHint && (
-          <div
-            className="absolute inset-x-2 top-2 rounded-[10px] bg-[#05070d] print:hidden"
-            onClick={(event) => {
-              if ((event.target as Element).closest('button')) nextButton.current?.focus();
-            }}
-          >
-            <PortraitHint putOff={fullscreen || control?.black} />
-          </div>
-        )}
-        <TypedSlide digits={typed} className="absolute inset-x-0 top-3" />
-        {/* The audience window and the owner's live player both show the room's black screen. */}
-        {control?.black && <Blackout />}
-        {/* Only in an audience window with no presenter or phone left to bring the slide back. */}
-        {audience && audience.black && audience.live && !driven && (
-          <p
-            data-testid="blackout-hint"
-            role="status"
-            className="absolute inset-x-0 bottom-3 px-4 text-center font-sans text-sm text-white/80"
-          >
-            {touch ? (
-              <>
-                Black screen{' '}
-                <button
-                  type="button"
-                  className="tap ml-2 rounded-panel border border-white/40 px-4 font-semibold text-white focus-visible:outline-2 focus-visible:outline-white"
-                  onClick={black}
-                >
-                  Bring the slide back
-                </button>
-              </>
-            ) : (
-              'Black screen · B to bring the slide back'
-            )}
-          </p>
+      {/* The stage column and, never over it, the feedback panel: beside it where there is room, else under the control
+          bar, where this row takes no part in the layout. */}
+      <div className="contents beside:flex beside:min-h-0 beside:flex-1">
+        {/* One relative box for the stage and its cover, so the black screen covers the slide and never the control bar. */}
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          <CountdownSourceProvider source={countdownSource}>
+            <PlayerStage
+              deck={deck}
+              slideDeck={slideDeck}
+              position={position}
+              onNext={driven ? noop : next}
+              onPrevious={driven ? noop : previous}
+            />
+          </CountdownSourceProvider>
+          {/* Over the stage's black margin and no part of it, so the slide stays in the middle and a tap here moves
+              nothing. With large text it reaches over the slide, so its ground is solid. It is put off where the bar or
+              the slide is for the room. Closing it sends the focus to Next. */}
+          {turnHint && (
+            <div
+              className="absolute inset-x-2 top-2 rounded-[10px] bg-[#05070d] print:hidden"
+              onClick={(event) => {
+                if ((event.target as Element).closest('button')) nextButton.current?.focus();
+              }}
+            >
+              <PortraitHint putOff={fullscreen || control?.black || feedbackShown} />
+            </div>
+          )}
+          <TypedSlide digits={typed} className="absolute inset-x-0 top-3" />
+          {/* The audience window and the owner's live player both show the room's black screen. */}
+          {control?.black && <Blackout />}
+          {/* Only in an audience window with no presenter or phone left to bring the slide back. */}
+          {audience && audience.black && audience.live && !driven && (
+            <p
+              data-testid="blackout-hint"
+              role="status"
+              className="absolute inset-x-0 bottom-3 px-4 text-center font-sans text-sm text-white/80"
+            >
+              {touch ? (
+                <>
+                  Black screen{' '}
+                  <button
+                    type="button"
+                    className="tap ml-2 rounded-panel border border-white/40 px-4 font-semibold text-white focus-visible:outline-2 focus-visible:outline-white"
+                    onClick={black}
+                  >
+                    Bring the slide back
+                  </button>
+                </>
+              ) : (
+                'Black screen · B to bring the slide back'
+              )}
+            </p>
+          )}
+        </div>
+        {feedbackShown && (
+          <FeedbackPanel id={feedbackPanelId} feedback={feedback} slide={position.slide} />
         )}
       </div>
       {!driven && (
@@ -361,6 +385,16 @@ export function Player({
           liveChip={!audience}
           owner={canPresent}
           leading={back}
+          trailing={
+            canGiveFeedback && (
+              <FeedbackButton
+                count={openFeedbackCounts(feedback.slides).get(position.slide)?.open ?? 0}
+                open={feedbackOpen}
+                panelId={feedbackPanelId}
+                onToggle={() => setFeedbackOpen((open) => !open)}
+              />
+            )
+          }
           nextRef={nextButton}
         />
       )}

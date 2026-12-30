@@ -3,6 +3,7 @@ import type { DeckPageSlide, SlideFinding } from '../../api/types';
 import { SlideRenderer } from '../../slides/SlideRenderer';
 import type { SlideDeck } from '../../slides/slots';
 import { DeepDiveTag } from './DeepDiveTag';
+import { FeedbackCountBadge } from './feedback/FeedbackCountBadge';
 import { SlideChecksBadge } from './SlideChecksBadge';
 import { useFitWidth } from './useFitWidth';
 
@@ -13,6 +14,9 @@ type SlideThumbProps = {
   deck: SlideDeck;
   total: number;
   findings?: SlideFinding[];
+  // D12: this slide's open feedback, for the badge on its corner, and how much of it needs approval. 0 draws nothing.
+  feedbackCount?: number;
+  feedbackWaiting?: number;
   selected: boolean;
   onSelect(slideNumber: number): void;
 };
@@ -25,6 +29,8 @@ export const SlideThumb = memo(function SlideThumb({
   deck,
   total,
   findings = [],
+  feedbackCount = 0,
+  feedbackWaiting = 0,
   selected,
   onSelect,
 }: SlideThumbProps) {
@@ -60,6 +66,13 @@ export const SlideThumb = memo(function SlideThumb({
         {/* A label, so the badge can show its title on hover and a click on it still opens the slide. */}
         <label htmlFor={selectId} className="absolute top-1 right-1 flex cursor-pointer">
           <SlideChecksBadge slide={slide.number} findings={findings} />
+        </label>
+        <label htmlFor={selectId} className="absolute right-1 bottom-1 flex cursor-pointer">
+          <FeedbackCountBadge
+            slide={slide.number}
+            count={feedbackCount}
+            waiting={feedbackWaiting}
+          />
         </label>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-x-2 text-xs text-ink-muted">

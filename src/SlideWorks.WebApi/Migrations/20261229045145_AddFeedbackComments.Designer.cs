@@ -11,8 +11,8 @@ using SlideWorks.WebApi.Data;
 namespace SlideWorks.WebApi.Migrations
 {
     [DbContext(typeof(SqliteAppDbContext))]
-    [Migration("20261228170216_Sw619QuickPolls")]
-    partial class Sw619QuickPolls
+    [Migration("20261229045145_AddFeedbackComments")]
+    partial class AddFeedbackComments
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -361,6 +361,57 @@ namespace SlideWorks.WebApi.Migrations
                         {
                             t.HasCheckConstraint("CK_DeviceSignInCodes_DeviceName_Length", "length(\"DeviceName\") <= 80");
                         });
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.Feedback.FeedbackComment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("ApprovedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("AuthorEmail")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("AuthorName")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("ByAgent")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("CreatedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("DeckId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("ParentCommentId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("RejectedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("RejectionReason")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("ResolvedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("SlideId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("FeedbackComments");
                 });
 
             modelBuilder.Entity("SlideWorks.WebApi.Features.Images.DeckImage", b =>
@@ -1437,7 +1488,7 @@ namespace SlideWorks.WebApi.Migrations
 
                     b.ToTable("Polls", t =>
                         {
-                            t.HasCheckConstraint("CK_Polls_Kind_SlideId", "(\"Kind\" = 'Slide' AND \"SlideId\" IS NOT NULL) OR (\"Kind\" IN ('Qa', 'Quick') AND \"SlideId\" IS NULL)");
+                            t.HasCheckConstraint("CK_Polls_Kind_SlideId", "(\"Kind\" = 'Slide' AND \"SlideId\" IS NOT NULL) OR (\"Kind\" = 'Qa' AND \"SlideId\" IS NULL)");
                         });
                 });
 
@@ -1579,7 +1630,7 @@ namespace SlideWorks.WebApi.Migrations
 
                     b.ToTable("PollRounds", t =>
                         {
-                            t.HasCheckConstraint("CK_PollRounds_Kind_SlideId", "(\"Kind\" IN ('Slide', 'Quiz') AND \"SlideId\" IS NOT NULL) OR (\"Kind\" IN ('Qa', 'Quick') AND \"SlideId\" IS NULL)");
+                            t.HasCheckConstraint("CK_PollRounds_Kind_SlideId", "(\"Kind\" IN ('Slide', 'Quiz') AND \"SlideId\" IS NOT NULL) OR (\"Kind\" = 'Qa' AND \"SlideId\" IS NULL)");
                         });
                 });
 
@@ -1761,81 +1812,6 @@ namespace SlideWorks.WebApi.Migrations
 
                             t.HasCheckConstraint("CK_ReactionTotals_Emoji", "\"Emoji\" IN ('ThumbsUp', 'Heart', 'Laugh', 'Wow', 'Clap')");
                         });
-                });
-
-            modelBuilder.Entity("SlideWorks.WebApi.Features.QuickPolls.Data.QuickPoll", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("TEXT");
-
-                    b.Property<int>("AskedOnNumber")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<Guid>("AskedOnSlideId")
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("DeckId")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.Property<long?>("DismissedAt")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<string>("Layout")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.Property<Guid?>("PollId")
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("Preset")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("SaveQuestion")
-                        .HasColumnType("TEXT");
-
-                    b.Property<long?>("SaveRequestedAt")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<Guid?>("SavedSlideId")
-                        .HasColumnType("TEXT");
-
-                    b.Property<Guid>("SessionId")
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("SlotsJson")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.Property<bool>("Small")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<long>("StartedAt")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<bool>("Typed")
-                        .HasColumnType("INTEGER");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("AskedOnSlideId");
-
-                    b.HasIndex("DeckId");
-
-                    b.HasIndex("PollId");
-
-                    b.HasIndex("SavedSlideId");
-
-                    b.HasIndex("SessionId")
-                        .IsUnique()
-                        .HasDatabaseName("IX_QuickPolls_SessionId_Current")
-                        .HasFilter("\"DismissedAt\" IS NULL");
-
-                    b.HasIndex(new[] { "SessionId" }, "IX_QuickPolls_SessionId");
-
-                    b.ToTable("QuickPolls");
                 });
 
             modelBuilder.Entity("SlideWorks.WebApi.Features.Quiz.Data.QuizPlayer", b =>
@@ -3026,37 +3002,6 @@ namespace SlideWorks.WebApi.Migrations
                     b.HasOne("SlideWorks.WebApi.Features.Slides.Slide", null)
                         .WithMany()
                         .HasForeignKey("SlideId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("SlideWorks.WebApi.Features.QuickPolls.Data.QuickPoll", b =>
-                {
-                    b.HasOne("SlideWorks.WebApi.Features.Slides.Slide", null)
-                        .WithMany()
-                        .HasForeignKey("AskedOnSlideId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("SlideWorks.WebApi.Features.Decks.Deck", null)
-                        .WithMany()
-                        .HasForeignKey("DeckId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("SlideWorks.WebApi.Features.Polls.Data.Poll", null)
-                        .WithMany()
-                        .HasForeignKey("PollId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.HasOne("SlideWorks.WebApi.Features.Slides.Slide", null)
-                        .WithMany()
-                        .HasForeignKey("SavedSlideId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.HasOne("SlideWorks.WebApi.Features.Live.AudienceSession", null)
-                        .WithMany()
-                        .HasForeignKey("SessionId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

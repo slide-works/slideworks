@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import type { DeckPageView, SlideFinding } from '../../api/types';
 import { slideDeckOf } from './slideDeckOf';
+import type { OpenFeedback } from '../../feedback/openFeedbackCounts';
 import { SlideThumb } from './SlideThumb';
 
 type SlideGridProps = {
@@ -9,12 +10,21 @@ type SlideGridProps = {
   measured: boolean;
   selected: number;
   onSelect(slideNumber: number): void;
+  // D12: each slide's open feedback count, for its thumbnail's badge. A slide with none is left out.
+  feedbackCounts: ReadonlyMap<number, OpenFeedback>;
 };
 
 const NO_FINDINGS: SlideFinding[] = [];
 
 // Every slide of the deck as a thumbnail, in order.
-export function SlideGrid({ view, findings, measured, selected, onSelect }: SlideGridProps) {
+export function SlideGrid({
+  view,
+  findings,
+  measured,
+  selected,
+  onSelect,
+  feedbackCounts,
+}: SlideGridProps) {
   const deck = useMemo(() => slideDeckOf(view), [view]);
   if (view.slides.length === 0) {
     return (
@@ -39,6 +49,8 @@ export function SlideGrid({ view, findings, measured, selected, onSelect }: Slid
           deck={deck}
           total={view.slides.length}
           findings={findings.get(slide.number) ?? NO_FINDINGS}
+          feedbackCount={feedbackCounts.get(slide.number)?.open ?? 0}
+          feedbackWaiting={feedbackCounts.get(slide.number)?.waiting ?? 0}
           selected={slide.number === selected}
           onSelect={onSelect}
         />

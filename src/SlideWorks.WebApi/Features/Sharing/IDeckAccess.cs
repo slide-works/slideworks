@@ -10,6 +10,11 @@ public interface IDeckAccess
 
     Task<bool> CanEditAsync(string deckId, ICurrentActor actor);
 
+    // Who may leave feedback (SW-2070): the owner, or a person named on the deck's list, read or write, while the
+    // deck's Sharing isn't Private. False for a deck shared only by Link with no named entries, and false for an agent
+    // actor or a person whose account isn't approved. False for an unknown deck, like every other check here.
+    Task<bool> CanCommentAsync(string deckId, ICurrentActor actor);
+
     // The deck's owner, as a person or through their agent (C5). Changing sharing, the title, deleting and transferring
     // use it, so a person with write access never passes. False for an unknown deck.
     Task<bool> IsOwnerAsync(string deckId, ICurrentActor actor);

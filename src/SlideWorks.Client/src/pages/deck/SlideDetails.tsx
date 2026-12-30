@@ -6,16 +6,22 @@ import { SlideChecksList } from './SlideChecksList';
 
 // The open slide's details under the large slide: its speaker notes (only ever shown here, never to viewers), then its
 // checks, layout, steps and the link that opens the player at it. children follow them (the slide's Q&A switches).
+// feedback (SW-2070 D1) renders under the speaker notes, hidden when canComment is false.
 export function SlideDetails({
   slide,
   findings,
   unchecked,
+  canComment,
+  feedback,
   children,
 }: {
   slide: DeckPageSlide;
   findings: SlideFinding[];
   // Measuring this slide threw.
   unchecked?: boolean;
+  // IDeckAccess.CanCommentAsync (SW-2070 D1): the feedback panel shows only while this is true.
+  canComment: boolean;
+  feedback?: ReactNode;
   children?: ReactNode;
 }) {
   return (
@@ -57,6 +63,7 @@ export function SlideDetails({
         </dl>
         {children}
       </section>
+      {canComment && feedback}
     </div>
   );
 }
