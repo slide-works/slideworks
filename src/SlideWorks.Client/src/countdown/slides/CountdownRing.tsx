@@ -46,7 +46,7 @@ export function CountdownRing() {
       data-testid={IDS.ring}
       data-phase={phase}
       data-long={seconds >= HOUR_SECONDS || undefined}
-      className={styles.clock}
+      className={`${styles.clock} sw-countdown`}
     >
       <div className={styles.face} data-pulse={sawZero || undefined}>
         <svg viewBox="0 0 100 100" aria-hidden="true">
@@ -69,7 +69,7 @@ export function CountdownRing() {
         </b>
       </div>
       {label !== undefined || state !== undefined ? (
-        <p data-testid={IDS.line} className={styles.line}>
+        <p data-testid={IDS.line} className={`${styles.line} sw-countdown-line`}>
           {label !== undefined ? (
             <span data-testid={IDS.label} className={styles.label}>
               {label}

@@ -33,7 +33,8 @@ export function QuickNumber({ screen }: { screen: PollScreen }) {
               key={bin.from}
               data-testid={IDS.bin}
               style={{
-                left: `calc(${left * 100}% + 3px)`,
+                // Anchored on the right, so a narrow last bin grows to the left and stays on the axis.
+                right: `calc(${(1 - right) * 100}% + 4px)`,
                 width: `max(8px, ${(right - left) * 100}% - 7px)`,
                 height: `${(bin.count / tallest) * 96}%`,
               }}

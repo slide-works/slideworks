@@ -46,6 +46,8 @@ type Scene = {
   palette?: string;
   dark?: boolean;
   timer?: boolean;
+  // A slide with a timer whose countdown was cleared: it keeps the ring's room but draws none.
+  cleared?: boolean;
   joinBar?: boolean;
   captions?: boolean;
   // Without one, the slide is drawn as the deck page, print and previews draw it: with no live screen.
@@ -73,6 +75,7 @@ function scene({
   palette = 'cobalt',
   dark = false,
   timer = false,
+  cleared = false,
   joinBar = false,
   captions = false,
   live = true,
@@ -110,10 +113,12 @@ function scene({
         source={
           timer
             ? {
-                countdown: {
-                  ...countdown,
-                  clock: { ...countdown.clock!, receivedAt: Number.MAX_SAFE_INTEGER },
-                },
+                countdown: cleared
+                  ? null
+                  : {
+                      ...countdown,
+                      clock: { ...countdown.clock!, receivedAt: Number.MAX_SAFE_INTEGER },
+                    },
                 settled: true,
               }
             : undefined
@@ -159,14 +164,23 @@ async function expectAllFits(page: Page) {
               rect.right > box.right)
           );
         });
-        const results = root.querySelector('[aria-hidden="true"]')!;
+        const results = root.querySelector('[data-results]')!;
+        const drawn = [...results.querySelectorAll('*')]
+          .map((element) => element.getBoundingClientRect())
+          .filter((rect) => rect.width > 0 && rect.height > 0);
+        const question = root.querySelector('h2') ?? root.querySelector('p')!;
+        const foot = root.querySelector('[data-phase]')!.parentElement!;
         return {
           outside: outside.length,
           scrolls: results.scrollHeight > results.clientHeight,
+          overQuestion:
+            Math.min(...drawn.map((rect) => rect.top)) < question.getBoundingClientRect().bottom,
+          overFoot:
+            Math.max(...drawn.map((rect) => rect.bottom)) > foot.getBoundingClientRect().top,
         };
       }),
     )
-    .toEqual({ outside: 0, scrolls: false });
+    .toEqual({ outside: 0, scrolls: false, overQuestion: false, overFoot: false });
 }
 
 const KIND: Record<QuickPreset, string> = {
@@ -410,6 +424,131 @@ for (const timer of [false, true]) {
     for (let i = 0; i < 5; i++)
       await expect(page.getByTestId(quickScreenRowTestId(i))).toContainText(LONG_ANSWERS[i]);
     await expectAllFits(page);
+  });
+}
+
+const JA_QUESTION =
+  'あなたのチームが最後に大きな機能をリリースしたとき、今ならどこを一番変えたいと思いますか。'
+    .repeat(3)
+    .slice(0, 120);
+const JA_ANSWERS = [
+  'お客様がもっと早く使えるように、もっと薄いスライスに分けてから順番に出していくべきでした。',
+  'フラグの後ろに置いて、まず協力的なひとつのチームに試してもらってから全体に広げるべきでした。',
+  '誰かがコードを書き始める前に、何をもって完了とするのかをきちんと全員で合意しておくべきでした。',
+  '運用している人たちに、夜中に何が起きたら呼び出されるのかを先に聞いておくべきだったと思います。',
+].map((answer) => answer.repeat(2).slice(0, 60));
+
+for (const timer of [false, true]) {
+  test(`a long Japanese question and typed answers fit${timer ? ' beside a countdown' : ''}`, async ({
+    mount,
+    page,
+  }) => {
+    expect(JA_QUESTION).toHaveLength(120);
+    expect(JA_ANSWERS.map((answer) => answer.length)).toEqual([60, 60, 60, 60]);
+    const control = quickPollControl('abcd', 'open', {
+      question: JA_QUESTION,
+      options: JA_ANSWERS,
+    });
+    await mount(
+      scene({ control: { ...control, quick: { ...control.quick!, typed: true } }, timer }),
+    );
+    for (let i = 0; i < 4; i++)
+      await expect(page.getByTestId(quickScreenRowTestId(i))).toContainText(JA_ANSWERS[i]);
+    await expectAllFits(page);
+  });
+}
+
+test('the question is fitted again when the countdown starts mid-poll', async ({ mount, page }) => {
+  const component = await mount(scene({ control: fullest(), timer: true, cleared: true }));
+  await expect(card(page)).toBeVisible();
+  await expect(page.getByTestId(RING.ring)).toHaveCount(0);
+  await expectAllFits(page);
+  const wide = (await boxOf(page, IDS.card)).width;
+
+  await component.update(scene({ control: fullest(), timer: true }));
+  await expect(page.getByTestId(RING.ring)).toBeVisible();
+  expect((await boxOf(page, IDS.card)).width).toBeLessThan(wide);
+  await expectAllFits(page);
+  await expect
+    .poll(() =>
+      page.getByTestId(IDS.question).evaluate((element) => {
+        const size = parseFloat(getComputedStyle(element).fontSize);
+        return Math.round((element as HTMLElement).offsetHeight / (size * 1.12));
+      }),
+    )
+    .toBe(2);
+});
+
+test('a narrow last bin stays on the axis', async ({ mount, page }) => {
+  const bins = Array.from({ length: 21 }, (_, i) => ({
+    from: i * 50,
+    to: i === 20 ? 1001 : (i + 1) * 50,
+    count: i === 0 || i === 20 ? 3 : 0,
+  }));
+  await mount(scene({ control: numberControl(0, 1001, bins, 500) }));
+  await expect(page.getByTestId(IDS.bin)).toHaveCount(2);
+  const last = (await page.getByTestId(IDS.bin).last().boundingBox())!;
+  const axis = await boxOf(page, IDS.axis);
+  expect(last.x + last.width).toBeLessThanOrEqual(axis.x + axis.width);
+});
+
+test('a new round and a new poll start with their own bars, not the old ones draining', async ({
+  mount,
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const view = (overrides: Partial<PollControlView>) =>
+    quickPollControl('yesNo', 'open', overrides);
+  const moving = () =>
+    page.getByTestId(quickScreenBarTestId(0)).evaluate((bar) => bar.getAnimations().length);
+  const component = await mount(scene({ control: view({}) }));
+  await expect(page.getByTestId(quickScreenBarTestId(0))).toBeVisible();
+
+  await component.update(scene({ control: view({ answered: 40, counts: [10, 30] }) }));
+  expect(await moving()).toBe(1);
+
+  await component.update(scene({ control: view({ number: 2, answered: 0, counts: [0, 0] }) }));
+  await expect(page.getByTestId(IDS.answered)).toHaveText('0 answers');
+  expect(await moving()).toBe(0);
+  expect((await boxOf(page, quickScreenBarTestId(0))).width).toBe(0);
+
+  await component.update(scene({ control: view({ question: 'And this one?' }) }));
+  await expect(page.getByTestId(IDS.question)).toHaveText('And this one?');
+  expect(await moving()).toBe(0);
+});
+
+for (const palette of ['cobalt', 'plum']) {
+  test(`the quick poll line can be read on a dark ${palette} slide, big and small`, async ({
+    mount,
+    page,
+  }) => {
+    // Drawn to a canvas, so that any way a colour is computed reads as red, green and blue.
+    const contrast = (surface: string) =>
+      page.getByTestId(IDS.kind).evaluate((line, id) => {
+        const context = document.createElement('canvas').getContext('2d')!;
+        const light = (colour: string) => {
+          context.fillStyle = colour;
+          context.fillRect(0, 0, 1, 1);
+          const [r, g, b] = [...context.getImageData(0, 0, 1, 1).data].map((value) => {
+            const share = value / 255;
+            return share <= 0.04045 ? share / 12.92 : ((share + 0.055) / 1.055) ** 2.4;
+          });
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        };
+        const card = line.closest(`[data-testid="${id}"]`)!;
+        const [low, high] = [
+          light(getComputedStyle(line).color),
+          light(getComputedStyle(card).backgroundColor),
+        ].sort((a, b) => a - b);
+        return (high + 0.05) / (low + 0.05);
+      }, surface);
+
+    const component = await mount(
+      scene({ control: quickPollControl('yesNo'), palette, dark: true }),
+    );
+    expect(await contrast(IDS.card)).toBeGreaterThanOrEqual(4.5);
+    await component.update(scene({ control: quickPollControlState('small'), palette, dark: true }));
+    expect(await contrast(IDS.small)).toBeGreaterThanOrEqual(4.5);
   });
 }
 

@@ -1,30 +1,17 @@
 import { useRef } from 'react';
 import type { PollScreen } from '../../slides/PollContext';
-import { useFitText, type FitBudget } from '../../slides/useFitText';
 import { QuickBars } from './QuickBars';
 import { QuickNumber } from './QuickNumber';
 import styles from './QuickOverlay.module.css';
 import { QuickRating } from './QuickRating';
 import { QUICK_SCREEN_TEST_IDS as IDS } from './testIds';
+import { useFitCard } from './useFitCard';
 import { answersWord, percentOf, written } from './words';
-
-// Up to 120 characters on two lines.
-const QUESTION_FIT: FitBudget = { start: 58, floor: 40, lines: 2, lineHeight: 1.12 };
 
 // Past this many characters a label takes the wider column and the smaller text.
 const LONG_LABEL = 28;
 
 const KINDS = { rating: 'Rate it', number: 'Your number' } as const;
-
-function Question({ text }: { text: string }) {
-  const ref = useRef<HTMLHeadingElement>(null);
-  useFitText(ref, QUESTION_FIT, text);
-  return (
-    <h2 ref={ref} dir="auto" data-testid={IDS.question} className={styles.question}>
-      {text}
-    </h2>
-  );
-}
 
 function ChoiceBars({
   screen,
@@ -58,16 +45,29 @@ export function QuickCard({
   const { preset, question } = quick;
   const open = screen.phase === 'open';
   const kind = preset === 'rating' || preset === 'number' ? KINDS[preset] : 'Pick one';
+  const card = useRef<HTMLElement>(null);
+  useFitCard(card);
   return (
     <>
       <div className={styles.scrim} />
-      <section data-testid={IDS.card} className={styles.card} aria-label="Quick poll">
+      <section ref={card} data-testid={IDS.card} className={styles.card} aria-label="Quick poll">
         <p data-testid={IDS.kind} className={styles.kind}>
           Quick poll · {kind}
         </p>
-        {question === '' ? null : <Question text={question} />}
+        {question === '' ? null : (
+          <h2 dir="auto" data-testid={IDS.question} className={styles.question}>
+            {question}
+          </h2>
+        )}
         {/* A screen reader gets the question and the state, not every count. */}
-        <div className={styles.results} aria-hidden="true">
+        {/* Keyed, so that a new round or poll draws its own bars and the old ones don't drain into it. */}
+        <div
+          key={JSON.stringify([screen.number, preset, question, quick.options])}
+          data-results=""
+          data-empty={screen.answered === 0 ? '' : undefined}
+          className={styles.results}
+          aria-hidden="true"
+        >
           {preset === 'rating' ? (
             <QuickRating screen={screen} />
           ) : preset === 'number' ? (

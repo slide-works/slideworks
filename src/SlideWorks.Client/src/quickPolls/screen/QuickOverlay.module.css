@@ -35,18 +35,18 @@
 
 /* The countdown's ring (SW-614) is top right of the slide's heading. The card stops left of it and its line, and the
    ring stands above the scrim on a disc of its own. */
-:global(.sw-frame):has(:global([data-testid='slide-countdown'])) .card {
+:global(.sw-frame):has(:global(.sw-countdown)) .card {
   right: 375px;
 }
 
-:global(.sw-frame):has(.scrim) :global([data-testid='slide-countdown']) {
+:global(.sw-frame):has(.scrim) :global(.sw-countdown) {
   z-index: 3;
   border-radius: 50%;
   background: var(--sw-paper);
   box-shadow: 0 0 0 14px var(--sw-paper);
 }
 
-:global(.sw-frame):has(.scrim) :global([data-testid='slide-countdown-line']) {
+:global(.sw-frame):has(.scrim) :global(.sw-countdown-line) {
   top: 172px;
   padding: 6px 14px;
   border-radius: var(--sw-radius-pill);
@@ -54,7 +54,7 @@
 }
 
 .kind {
-  color: var(--sw-accent);
+  color: var(--sw-accent-text);
   font: 700 30px/1.2 var(--sw-font-body);
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -73,7 +73,7 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  justify-content: center;
+  justify-content: safe center;
   min-height: 0;
   padding: 20px 0;
 }
@@ -190,7 +190,7 @@
 .bins {
   position: relative;
   flex: 1;
-  min-height: 0;
+  min-height: 160px;
   max-height: 390px;
   border-bottom: 4px solid var(--sw-grid);
 }
@@ -266,7 +266,7 @@
 }
 
 .smallKind {
-  color: var(--sw-accent);
+  color: var(--sw-accent-text);
   font: 700 20px/1.2 var(--sw-font-body);
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -294,6 +294,38 @@
   font: 500 23px/1.2 var(--sw-font-body);
 }
 
+/* The steps down (useFitCard), for a question and answers that take more lines, such as Japanese ones. */
+.card[data-step='1'] .bars,
+.card[data-step='2'] .bars,
+.card[data-step='3'] .bars {
+  gap: 10px;
+  --quick-label: 26px;
+  --quick-track: 56px;
+}
+
+.card[data-step='1'] .bars[data-size='long'],
+.card[data-step='2'] .bars[data-size='long'],
+.card[data-step='3'] .bars[data-size='long'] {
+  --quick-column: 800px;
+}
+
+.card[data-step='2'] .results,
+.card[data-step='3'] .results {
+  padding: 10px 0;
+}
+
+.card[data-step='2'] .bars {
+  gap: 8px;
+  --quick-label: 24px;
+  --quick-track: 48px;
+}
+
+.card[data-step='3'] .bars {
+  gap: 6px;
+  --quick-label: 21px;
+  --quick-track: 40px;
+}
+
 /* New answers move the bars; with reduced motion they jump. */
 @media (prefers-reduced-motion: no-preference) {
   .bar {
@@ -302,6 +334,11 @@
 
   .bins i {
     transition: height 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  /* Back to no answers, as in a new round: the bars are empty at once. */
+  .results[data-empty] .bar {
+    transition: none;
   }
 }
 
