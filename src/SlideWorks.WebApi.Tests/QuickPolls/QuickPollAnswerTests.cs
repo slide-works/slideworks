@@ -181,6 +181,30 @@ public class QuickPollAnswerTests : PollTestFixture
         change.SlideId.ShouldBeNull();
     }
 
+    // Moved first, so the number it was asked on is not the one it had when it went.
+    [Test]
+    public async Task Submit_WhenTheAskedOnSlideIsDeleted_ShouldChangeTheTallyUnderTheNumberItWasAskedOn()
+    {
+        var (seeded, _, round) = await OpenAsync(QuickPreset.YesNo);
+        await using var agent = await McpTestClient.ConnectAsAsync(Factory, SignedInAs);
+        var (moveFailed, moved) = await agent.CallToolAsync("move_slide", new { deck = seeded.DeckId, slide = 1, to = 2 });
+        moveFailed.ShouldBeFalse(moved.ToString());
+        var (deleteFailed, deleted) = await agent.CallToolAsync("delete_slide", new { deck = seeded.DeckId, slide = 2 });
+        deleteFailed.ShouldBeFalse(deleted.ToString());
+        var changes = new List<PollRoundRef>();
+        using var subscription = Factory.Services.GetRequiredService<IPollTallies>().Changed(change =>
+        {
+            changes.Add(change);
+            return Task.CompletedTask;
+        });
+        await using var guest = await JoinAsync(seeded);
+
+        var response = await guest.AnswerAsync(seeded.Code, new AnswerRequest(round, [0], 0));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, (await BodyAsync(response)).GetRawText());
+        changes.ShouldHaveSingleItem().Slide.ShouldBe(1);
+    }
+
     // A live deck with an open quick poll of this preset asked on slide 1, where the presenter is.
     private async Task<(SeededPoll Seeded, QuickPoll Quick, string Round)> OpenAsync(QuickPreset preset)
     {

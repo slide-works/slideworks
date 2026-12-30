@@ -89,7 +89,7 @@ public sealed record LoadOptions(
         + "  --slide, --close-at, --seed and --quick; poll refuses --questions.\n"
         + "  --quick <preset> starts that quick poll on --slide, a slide with no question of its own, and the voters answer it. It needs\n"
         + "  the presenter's three options and refuses --close-at, --then and --last. A number's results show only once it closes, so\n"
-        + "  give it --no-results.\n"
+        + "  it needs --no-results. rating and number refuse --pick. The quick poll is closed when the run ends.\n"
         + "  --last <s> is for a poll or question with a time limit: every voter answers in the last <s> seconds before it runs out,\n"
         + "  and the gate also fails when an answer that arrived in time was refused. Not with --seconds, --close-at or --then.\n"
         + "  --pick takes 0-based option positions; random (the default) picks one option per voter.\n"
@@ -197,6 +197,10 @@ public sealed record LoadOptions(
         {
             throw new ArgumentException($"--quick and {notWithQuick} can't go together.");
         }
+        if (quick != null)
+        {
+            CheckQuick(quick, pick, noResults);
+        }
         var then = values.TryGetValue("--then", out var actions) ? ParseThen(actions) : [];
         if (then.Count > 0 && values.ContainsKey("--close-at"))
         {
@@ -229,6 +233,33 @@ public sealed record LoadOptions(
             HostStats = values.GetValueOrDefault("--host-stats"),
             SettleSeconds = values.ContainsKey("--settle") ? ZeroOrMore(values, "--settle") : DEFAULT_SETTLE_SECONDS,
         };
+    }
+
+    // What the app or the run would refuse only after the quick poll had started.
+    private static void CheckQuick(string quick, string pick, bool noResults)
+    {
+        if (quick == "number" && !noResults)
+        {
+            throw new ArgumentException($"--quick number needs {NO_RESULTS}: its results show only once it closes.");
+        }
+        if (pick == PickChoice.RANDOM)
+        {
+            return;
+        }
+        var options = quick switch
+        {
+            "yesNo" => 2,
+            "yesNoNotSure" => 3,
+            "abcd" => 4,
+            "agree" => 5,
+            _ => throw new ArgumentException($"--pick and --quick {quick} can't go together: it is answered with random values (--seed)."),
+        };
+        // A quick poll is pick one.
+        var picks = PickChoice.For(pick, options);
+        if (picks.Count != 1 || picks[0] >= options)
+        {
+            throw new ArgumentException($"--quick {quick} takes one --pick from 0 to {options - 1}.");
+        }
     }
 
     private static List<string> ParseThen(string text)

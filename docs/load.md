@@ -221,6 +221,32 @@ where the same answers were spread over 30 s. Results p95 was the same for both.
 No answer came late in these runs, so they don't show a late refusal under load. They don't measure word clouds or open
 text either, which save each answer on its own.
 
+#### A quick poll
+
+`--quick <preset>` has the tool start a quick poll before the run and close it when the run ends, also
+after a failed or cancelled one. The voters answer it as they answer a slide's poll. The presets are `yesNo`,
+`yesNoNotSure`, `agree`, `abcd`, `rating` and `number`. It needs `--owner-cookie`, `--deck` and `--slide`, and the slide
+must have no question of its own: on the load host that is slide 1, not the `SLIDE` in `seed.env`, which is the poll.
+
+A choice preset (`yesNo`, `yesNoNotSure`, `agree`, `abcd`):
+
+```bash
+dotnet src/SlideWorks.LoadTest/bin/Release/net10.0/SlideWorks.LoadTest.dll \
+  --url $URL --hub-urls $HUB_URLS --code $CODE --voters 1000 --seconds 30 \
+  --owner-cookie "$OWNER_COOKIE" --deck $DECK --slide 1 --quick yesNo
+```
+
+`number` shows its results only once it closes, so it needs `--no-results`:
+
+```bash
+dotnet src/SlideWorks.LoadTest/bin/Release/net10.0/SlideWorks.LoadTest.dll \
+  --url $URL --hub-urls $HUB_URLS --code $CODE --voters 1000 --seconds 30 \
+  --owner-cookie "$OWNER_COOKIE" --deck $DECK --slide 1 --quick number --no-results
+```
+
+`rating` and `number` are answered with random values (`--seed`) and refuse `--pick`. `--quick` can't go with `--close-at`,
+`--then` or `--last`.
+
 #### The presenter's screens and actions
 
 A run like the one above has no screen that receives the presenter's full results (`pollControl`), and every phone reads
@@ -498,6 +524,7 @@ runs reuse the open round; each run's results are counted from the round's answe
 | `--seconds` | 10 | The window the answers are spread over. |
 | `--pick` | `random` | `random` picks one option per voter; or 0-based positions such as `1` or `0,2`. A poll only. |
 | `--last` | off | Answer in this many seconds before the round's [time limit](#a-time-limit) runs out. A poll or question only, and not with `--seconds`, `--close-at` or `--then`. |
+| `--quick` | none | A quick poll preset to start, answer and close (see [a quick poll](#a-quick-poll)). `qa` refuses it. |
 | `--seed` | 1 | What a [question's](#a-question) random values are drawn from; a whole number, zero or more. A poll doesn't use it, and `qa` refuses it. |
 | `--results-timeout` | 10 | Seconds a voter waits for the tally that includes its answer. |
 | `--no-results` | off | Tallies are not expected (a poll whose results are not live, or a `qa` run that does not time them): the results check is skipped, in either scenario. |
