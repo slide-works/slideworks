@@ -273,18 +273,21 @@ for (const viewport of [SMALL_PHONE.viewport, PHONE.viewport, { width: 390, heig
         await tap();
 
         // Nothing under the sheet can be tapped yet.
-        for (const id of ['speaker-previous', 'speaker-next', 'speaker-slides', 'speaker-blackout'])
-          expect(await takesTaps(page.getByTestId(id)), id).toBe(false);
-        expect(await takesTaps(page.getByTestId(QUICK_STRIP_TEST_IDS.fold))).toBe(false);
+        const under = ['speaker-previous', 'speaker-next', 'speaker-slides', 'speaker-blackout'];
+        const covered: boolean[] = [];
+        for (const id of [...under, QUICK_STRIP_TEST_IDS.fold])
+          covered.push(!(await takesTaps(page.getByTestId(id))));
+
+        // A moment later the page takes taps again. Moves arrive in order, so one the second tap sent is ahead of this
+        // one.
+        await page.clock.runFor(500);
+        await page.getByTestId('speaker-blackout').click();
+        await expect.poll(() => quick.hub.updates.at(-1)?.black).toBe(true);
+        expect(quick.hub.updates).toHaveLength(1);
         expect(starts(quick)).toHaveLength(1);
         expect(quick.calls.filter((call) => call.action === 'back')).toEqual([]);
         expect(quick.current()?.phase).toBe('open');
-
-        // And a moment later the page takes taps again, so the list of moves can be trusted to be empty.
-        expect(quick.hub.updates).toEqual([]);
-        await page.clock.runFor(500);
-        await page.getByTestId('speaker-next').click();
-        await expect.poll(() => quick.hub.updates.length).toBe(1);
+        expect(covered).toEqual([true, true, true, true, true]);
       });
   });
 }
