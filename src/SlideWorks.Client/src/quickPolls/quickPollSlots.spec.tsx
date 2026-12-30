@@ -221,6 +221,45 @@ test('a poll that goes takes no focus to the page', async ({ mount, page }) => {
   await expect(askTool(page)).toBeFocused();
 });
 
+// Focus that was in what a move takes away goes to the page, so Space moves the talk and presses nothing.
+for (const [to, from] of [
+  ['a plain slide', PLAIN_SLIDE + 2],
+  ['a slide with its own poll', OWN_POLL_SLIDE - 1],
+] as const) {
+  test(`after a move from the focused panel to ${to}, Space moves the talk`, async ({
+    mount,
+    page,
+  }) => {
+    const quick = await open(page, mount, {
+      slide: from,
+      current: quickPollControl('yesNo', 'open', { slide: from }),
+    });
+    await page.getByTestId(IDS.panel).focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(count(page)).toHaveText(`${from + 1} / 16`);
+    await expect(page.getByTestId(IDS.panel)).toHaveCount(0);
+
+    await page.keyboard.press(' ');
+    await expect.poll(() => quick.hub.updates.length).toBe(2);
+    await expect(page.getByTestId(IDS.menu)).toHaveCount(0);
+  });
+}
+
+test('after a move to a slide with its own poll closes the menu, Space moves the talk', async ({
+  mount,
+  page,
+}) => {
+  const quick = await open(page, mount);
+  await askTool(page).click();
+  await expect(page.getByTestId(IDS.menu)).toBeAttached();
+
+  quick.moveTo(OWN_POLL_SLIDE);
+  await expect(count(page)).toHaveText(`${OWN_POLL_SLIDE} / 16`);
+  await expect(page.getByTestId(IDS.menu)).toHaveCount(0);
+  await page.keyboard.press(' ');
+  await expect.poll(() => quick.hub.updates.length).toBe(1);
+});
+
 test('the answer to a start whose slide has changed stays off the new slide', async ({
   mount,
   page,

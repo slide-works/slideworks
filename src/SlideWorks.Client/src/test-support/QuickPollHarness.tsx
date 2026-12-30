@@ -3,7 +3,7 @@ import type { Page } from 'playwright/test';
 import type { PresenterView } from '../api/types';
 import type { LiveView } from '../live/liveView';
 import type { PollControlView } from '../polls/types';
-import type { PresentationState } from '../presentation/types';
+import type { PresentationState, PresentationUpdate } from '../presentation/types';
 import type { StartQuickPoll } from '../quickPolls/types';
 import { guestView } from './fixtures/guestStates';
 import { pollControlView } from './fixtures/pollStates';
@@ -46,6 +46,41 @@ export type QuickPollHarnessOptions = {
   // Changes the presenter view before it is served.
   view?(view: PresenterView): void;
 };
+
+type Results = PollControlView['results'];
+
+// The results of a round nobody has answered yet, as the server counts one.
+function emptied(results: Results): Results {
+  if (results?.type === 'scales')
+    return {
+      ...results,
+      rows: results.rows.map((row) => ({ average: null, counts: row.counts.map(() => 0) })),
+    };
+  if (results?.type === 'guess')
+    return { ...results, bins: results.bins.map((bin) => ({ ...bin, count: 0 })), middle: null };
+  return results;
+}
+
+// A Number's sample moved onto the range it was started with; the other presets are as they are.
+function ranged(
+  { ask, results }: PollControlView,
+  { lowest, highest }: StartQuickPoll,
+): Pick<PollControlView, 'ask' | 'results'> {
+  if (ask?.type !== 'guess' || results?.type !== 'guess') return { ask, results };
+  const to = { lowest: lowest ?? ask.lowest, highest: highest ?? ask.highest };
+  const scale = (value: number) =>
+    Math.round(
+      to.lowest + ((value - ask.lowest) * (to.highest - to.lowest)) / (ask.highest - ask.lowest),
+    );
+  return {
+    ask: { ...ask, ...to },
+    results: {
+      ...results,
+      bins: results.bins.map((bin) => ({ ...bin, from: scale(bin.from), to: scale(bin.to) })),
+      middle: results.middle === null ? null : scale(results.middle),
+    },
+  };
+}
 
 const ID = (number: number) => `3f6a1c2e-9b47-4d58-a1f0-7c2e5b90d00${number}`;
 
@@ -156,6 +191,7 @@ export async function quickPollHarness(
       started += 1;
       quick = stamp({
         ...sample,
+        ...ranged(sample, start),
         slide: start.slide,
         question: start.question ?? '',
         options: start.options?.map((text, i) => text || sample.options[i]) ?? sample.options,
@@ -183,6 +219,7 @@ export async function quickPollHarness(
         round: `round-${quick.number + 1}`,
         answered: 0,
         counts: quick.counts.map(() => 0),
+        results: emptied(quick.results),
         revealed: false,
         roomSeesCounts: quick.settings.results === 'live',
         quick: { ...quick.quick!, saved: 'none' },
@@ -242,6 +279,29 @@ export async function quickPollHarness(
     return sent;
   };
 
+  // Leaving its slide closes a quick poll, keeping the answers, and dismisses it (C5).
+  const leave = (to: number) => {
+    if (quick === null || quick.slide === to) return;
+    const { number, answered, joined, rounds } = quick;
+    push({
+      ...quick,
+      phase: 'closed',
+      roomSeesCounts: true,
+      rounds: quick.phase === 'open' ? [...rounds, { number, answered, joined }] : rounds,
+      quick: { ...quick.quick!, small: false, dismissed: true },
+    });
+  };
+  // This window's own moves reach the server as hub updates, which the hub's stub records before it answers them.
+  const record = hub.updates.push.bind(hub.updates);
+  Object.defineProperty(hub.updates, 'push', {
+    // Not enumerable, so the list still compares as a plain one.
+    enumerable: false,
+    value: (...updates: PresentationUpdate[]) => {
+      for (const update of updates) leave(update.slide);
+      return record(...updates);
+    },
+  });
+
   return {
     route: {
       hooksConfig: {
@@ -268,7 +328,9 @@ export async function quickPollHarness(
       return push({ ...quick, quick: { ...quick.quick!, dismissed: true } });
     },
     // Moves the presenter's slide, as the laptop's keys or the other phone would.
+    // A quick poll asked on another slide is dismissed first.
     moveTo(to: number) {
+      leave(to);
       hub.pushState({ ...state, seq: undefined, slide: to });
     },
     // The next call of `action` is refused with this code and writes nothing.

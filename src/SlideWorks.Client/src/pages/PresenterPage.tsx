@@ -272,6 +272,7 @@ function PresenterWindow() {
         >
           <AskRoom
             deckId={id}
+            slide={state.slide}
             asked={askAsked}
             onAsk={setAskAsked}
             covered={overviewOpen || phoneOpen}

@@ -8,6 +8,7 @@ import { usePresenterPollKeys } from './usePresenterKeys';
 // its own, Esc, and where focus goes. Only under a PollControlLive for deckId.
 export function AskRoom({
   deckId,
+  slide,
   asked,
   onAsk,
   covered,
@@ -17,6 +18,8 @@ export function AskRoom({
   children,
 }: {
   deckId: string;
+  // The presenter's slide.
+  slide: number;
   // The menu was asked for. It is open only while a poll can be started, and is forgotten once it can't.
   asked: boolean;
   onAsk(asked: boolean): void;
@@ -62,21 +65,30 @@ export function AskRoom({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [open, onAsk]);
 
-  // Back to the button once the menu goes, unless the presenter has put focus on something else.
-  const wasOpen = useRef(open);
+  // Where focus goes once the menu or the quick poll's panel has gone with it inside. Dismissed or closed on this
+  // slide, it goes back to the button. Gone because the presenter moved on, it goes to the window, so Space moves the
+  // talk; so too when the move is only heard of after the button was given the focus.
+  const was = useRef({ open, showing, slide });
+  const givenBack = useRef(false);
   useEffect(() => {
+    const before = was.current;
+    was.current = { open, showing, slide };
     const active = document.activeElement;
-    const free = active === null || active === document.body || active === page.current;
-    if (wasOpen.current && !open && free) opener.current?.focus();
-    wasOpen.current = open;
-  }, [open, opener, page]);
-  // The quick poll's panel goes with its last button, after Back to the slide: focus lost with it goes to the button.
-  const wasShowing = useRef(showing);
-  useEffect(() => {
-    const lost = document.activeElement === null || document.activeElement === document.body;
-    if (wasShowing.current && !showing && lost) opener.current?.focus();
-    wasShowing.current = showing;
-  }, [showing, opener]);
+    const lost = active === null || active === document.body;
+    // The menu closes on a press outside it too, which may leave focus on the window.
+    const menuWent = before.open && !open && (lost || active === page.current);
+    const panelWent = before.showing && !showing && lost;
+    const button = opener.current;
+    if (before.slide !== slide) {
+      // The button that opened the menu is off on the new slide too.
+      const onButton = active === button && (givenBack.current || (before.open && !open));
+      if (menuWent || panelWent || onButton) page.current?.focus({ preventScroll: true });
+    } else if ((menuWent || panelWent) && button) {
+      button.focus();
+      givenBack.current = true;
+      button.addEventListener('blur', () => (givenBack.current = false), { once: true });
+    }
+  }, [open, showing, slide, opener, page]);
 
   const value = useMemo<AskButtonValue>(
     () => ({ open, off, showing, buttonRef, toggle: () => onAsk(!open) }),
