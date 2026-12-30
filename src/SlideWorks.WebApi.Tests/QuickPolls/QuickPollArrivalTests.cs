@@ -309,15 +309,15 @@ public class QuickPollArrivalTests : QuickPollLeavingFixture
     }
 
     [Test]
-    public async Task Move_WhenTheDeckHasNoQuickPoll_ShouldWriteNothing()
+    public async Task Start_WhenTheGoneEventFails_ShouldStillPublishTheNewPoll()
     {
         var deck = await LiveDeckAsync();
-        var before = await SnapshotAsync(deck.DeckId);
+        await ClosedAsync(deck);
+        RefusedGone[deck.DeckId] = true;
 
-        // Past the last slide, so no slide's own poll opens as the presenter arrives.
-        await MoveAsync(deck.DeckId, deck.Slide + 1);
+        (await StartAsync(deck.DeckId)).IsSuccessStatusCode.ShouldBeFalse();
 
-        (await SnapshotAsync(deck.DeckId)).ShouldBe(before);
+        Publisher.PublishedFor(deck.DeckId).ShouldBe([SLIDE]);
     }
 
     private async Task CallAsync(string tool, object arguments)
