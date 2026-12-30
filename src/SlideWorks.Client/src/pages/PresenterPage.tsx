@@ -86,7 +86,7 @@ const PRESENTER_KEYS: KeyRow[] = [
   ['B · .', 'Black screen'],
   ['T', 'Reset the timer'],
   ['Q', 'Questions'],
-  ['P', 'Open or close the poll, word cloud or answers'],
+  ['P', 'Ask the room, or open or close the poll, word cloud or answers'],
   ['R', 'Reveal the poll results'],
   ['A', "Show the poll's answer"],
   ['H', 'Hide the focused word or answer'],
