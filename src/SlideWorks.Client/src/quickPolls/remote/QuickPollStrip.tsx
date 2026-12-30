@@ -16,8 +16,8 @@ const PLAIN = `${BUTTON} border-white/10 bg-white/10 text-slate-100`;
 const PRIMARY = `${BUTTON} border-transparent bg-[#3b5bdb] text-white`;
 const STOP = `${BUTTON} border-red-300/40 bg-red-600/25 text-red-200`;
 
-// How long taps are ignored after a tap, or after the poll appears or changes under the thumb: the second tap of a
-// double tap on a preset, or on Close, must not press what has just been drawn there.
+// How long taps are ignored after a tap, or after the poll appears or changes under the thumb, or the save form gives
+// way to the buttons: the second tap of a double tap must not press what has just been drawn there.
 const TAP_GUARD_MS = 500;
 // From this height the open strip and the notes both fit, so it starts open. On a shorter screen, or with the
 // countdown's strip taking a row of its own, it starts folded.
@@ -61,7 +61,7 @@ function Strip({ deckId, control }: { deckId: string; control: QuickPollControlV
     guard();
     return () => clearTimeout(guardTimer.current);
     // guard only touches refs
-  }, [round, phase]);
+  }, [round, phase, asking]);
 
   // A button that went, pressed or taken by another screen, leaves focus on the strip and not on the page.
   useEffect(() => {

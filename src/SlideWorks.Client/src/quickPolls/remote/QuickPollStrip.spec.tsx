@@ -167,6 +167,7 @@ test.describe('on a phone', () => {
     await press(page, IDS.close);
     await press(page, IDS.back);
     await expect(strip(page)).toHaveCount(0);
+    await expect(page.getByTestId('speaker-next')).toBeFocused();
     expect(sent(quick).map((call) => call.action)).toEqual([
       'size',
       'reveal',
@@ -202,6 +203,8 @@ test.describe('on a phone', () => {
     await expect(by(page, FORM.saveBlank)).toBeVisible();
     await by(page, FORM.saveCancel).click();
     await expect(strip(page)).toBeFocused();
+    // The second tap of a double tap on Cancel lands on the buttons that came back.
+    await by(page, IDS.newRound).click();
     await press(page, IDS.save);
     await field.fill('Who has tried this?');
     await by(page, FORM.saveConfirm).click();
