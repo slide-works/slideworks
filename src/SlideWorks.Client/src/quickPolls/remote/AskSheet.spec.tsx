@@ -332,8 +332,10 @@ test.describe('while a start is on its way', () => {
     mount,
     page,
   }) => {
+    await page.setViewportSize(SMALL_PHONE.viewport);
     const { quick } = await hang(page, mount);
     const cancel = page.getByTestId(IDS.cancel);
+    const { x, y, width, height } = (await cancel.boundingBox())!;
     await page.clock.runFor(2_900);
     await expect(cancel).toHaveText('Starting…');
     await page.clock.runFor(100);
@@ -341,10 +343,22 @@ test.describe('while a start is on its way', () => {
     await expect(cancel).not.toHaveAttribute('aria-disabled');
     await expect(sheet(page).getByRole('status')).toHaveText('Still starting…');
 
-    await cancel.click();
+    // Where the finger was waiting, not wherever the button has gone.
+    await page.mouse.click(x + width / 2, y + height / 2);
     await expect(sheet(page)).toHaveCount(0);
     await page.getByTestId('speaker-next').click();
     await expect.poll(() => quick.hub.updates.length).toBe(1);
+  });
+
+  test('at 200 % text nothing is cut sideways while a start hangs', async ({ mount, page }) => {
+    await page.setViewportSize(SMALL_PHONE.viewport);
+    await hang(page, mount);
+    await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+    await fontsLoaded(page);
+    await page.clock.runFor(3_000);
+    await expect(sheet(page).getByRole('status')).toHaveText('Still starting…');
+    await expectDialogFits(sheet(page), page.getByTestId(IDS.cancel));
+    await expectUncovered(page.getByTestId(IDS.cancel));
   });
 
   for (const [way, leave] of [

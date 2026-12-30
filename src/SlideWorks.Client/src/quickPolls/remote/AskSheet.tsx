@@ -114,19 +114,21 @@ export function AskSheet({
         <div
           className={`sticky top-0 z-10 -mx-3.5 grid gap-2 bg-[#111827] px-3.5 ${cramped ? 'pt-1' : 'pt-3'}`}
         >
-          <div className="flex flex-wrap items-center justify-between gap-x-3">
-            <h2 id="quick-ask-title" className="text-lg leading-tight font-bold">
-              Ask the room
-            </h2>
-            {/* There before it has words, so they are read when they arrive. */}
-            <span role="status" className="ml-auto text-sm text-slate-400">
-              {busy && !held ? 'Still starting…' : ''}
-            </span>
+          <div className="flex flex-wrap items-center gap-x-3">
+            <div className="grid min-w-0">
+              <h2 id="quick-ask-title" className="text-lg leading-tight font-bold">
+                Ask the room
+              </h2>
+              {/* There before it has words, so they are read when they arrive. Under the heading, so Cancel stays put. */}
+              <span role="status" className="text-sm leading-tight text-slate-400">
+                {busy && !held ? 'Still starting…' : ''}
+              </span>
+            </div>
             <button
               type="button"
               data-testid={IDS.cancel}
               aria-disabled={held || undefined}
-              className={`min-h-11 min-w-11 rounded-lg bg-white/10 px-3 text-sm font-semibold aria-disabled:opacity-60 forced-colors:border-2 ${FOCUS}`}
+              className={`ml-auto min-h-11 min-w-11 rounded-lg bg-white/10 px-3 text-sm font-semibold aria-disabled:opacity-60 forced-colors:border-2 ${FOCUS}`}
               onClick={cancel}
             >
               {held ? 'Starting…' : 'Cancel'}
