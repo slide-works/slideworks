@@ -1,4 +1,4 @@
-import { useId, useRef, type FC } from 'react';
+import { useId, useLayoutEffect, useRef, type FC } from 'react';
 import { PollConflict } from '../../polls/guest/PollConflict';
 import type { PollCardProps } from '../../polls/guest/PollAnswerLive';
 import { PollQueued } from '../../polls/guest/PollQueued';
@@ -34,6 +34,14 @@ export const QuickChoiceBody: FC<PollCardProps> = ({ activity, presenter }) => {
       : tally!.answered > 0
         ? Math.round(((counts[position] ?? 0) / tally!.answered) * 100)
         : 0;
+
+  // The card scrolls with the page, where the pinned reactions can lie over what is under the answers: news of an
+  // answer that failed, waits or must be asked again is brought into view.
+  const foot = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (answer.state === 'failed' || answer.state === 'conflict' || answer.state === 'queued')
+      foot.current!.scrollIntoView({ block: 'nearest' });
+  }, [answer.state]);
 
   // A button that sends or clears goes once it is pressed, so focus moves to the picked answer, or the first.
   const focusAnswer = () => {
@@ -101,6 +109,9 @@ export const QuickChoiceBody: FC<PollCardProps> = ({ activity, presenter }) => {
           </div>
           <h2
             id={questionId}
+            // Focusable by script only: the sideways hint leaves the focus here when the poll hides it.
+            tabIndex={-1}
+            data-question-heading
             data-testid={QUICK_CARD_TEST_IDS.question}
             className="font-head text-[17px] leading-snug font-bold [overflow-wrap:anywhere]"
           >
@@ -137,7 +148,9 @@ export const QuickChoiceBody: FC<PollCardProps> = ({ activity, presenter }) => {
             ))}
           </div>
         </div>
-        <div className="flex shrink-0 flex-col gap-2">{below}</div>
+        <div ref={foot} className="flex shrink-0 scroll-mb-36 flex-col gap-2">
+          {below}
+        </div>
       </article>
     </div>
   );

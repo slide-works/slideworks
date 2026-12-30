@@ -1,11 +1,13 @@
 import { test, expect } from '@playwright/experimental-ct-react';
-import type { Page } from 'playwright/test';
+import type { Locator, Page } from 'playwright/test';
 import { AppRoutes } from '../../AppRoutes';
+import { QA_REACTION_ROW_TEST_IDS } from '../../qa/testIds';
 import { guestView } from '../../test-support/fixtures/guestStates';
 import { quickPollActivity } from '../../test-support/fixtures/quickPollStates';
 import { stubApi } from '../../test-support/stubApi';
 import { stubDeckHub } from '../../test-support/stubDeckHub';
 import { stubPollApi } from '../../test-support/stubPollApi';
+import { POLL_CARD_TEST_IDS } from '../../polls/testIds';
 import type { GuestPollView, PollActivity } from '../../polls/types';
 import {
   QUICK_CARD_TEST_IDS,
@@ -173,11 +175,92 @@ test('a poll that closes while the answer is on its way says it wasn’t sent', 
   api.setView({ ...api.view, activity: closed });
   hub.pushActivity(closed);
   await expect(option(page, 0)).toBeDisabled();
+  await expect(page.getByTestId(QUICK_CARD_TEST_IDS.sending)).toBeVisible();
+  await expect(page.getByTestId(QUICK_CARD_TEST_IDS.noAnswer)).toHaveCount(0);
   await api.release();
 
   await expect(page.getByTestId(QUICK_CARD_TEST_IDS.failed)).toBeVisible();
   await expect(option(page, 0)).not.toBeChecked();
   await expect(page.getByTestId(QUICK_CARD_TEST_IDS.sent)).toHaveCount(0);
+});
+
+test('a waiting answer never says that none was sent', async ({ mount, page }) => {
+  const { api, hub } = await guest(page, mount, quickPollActivity('yesNo'));
+  await expect.poll(() => hub.audienceJoins.length).toBe(1);
+  hub.refuseAudience('too_many_attempts');
+  hub.drop();
+  await option(page, 0).check();
+  await expect(page.getByTestId(QUICK_CARD_TEST_IDS.queued)).toBeVisible();
+
+  const closed = quickPollActivity('yesNo', 'closed');
+  api.setView({ ...api.view, activity: closed });
+  hub.pushActivity(closed);
+
+  await expect(option(page, 0)).toBeDisabled();
+  await expect(page.getByTestId(QUICK_CARD_TEST_IDS.queued)).toBeVisible();
+  await expect(page.getByTestId(QUICK_CARD_TEST_IDS.noAnswer)).toHaveCount(0);
+});
+
+// The card scrolls with the page, so what became of an answer must be brought above the pinned reactions.
+const aboveReactions = async (page: Page, message: Locator) => {
+  await expect(message).toBeInViewport({ ratio: 1 });
+  const row = (await page.getByTestId(QA_REACTION_ROW_TEST_IDS.row).boundingBox())!;
+  await expect
+    .poll(async () => {
+      const box = (await message.boundingBox())!;
+      return box.y + box.height;
+    })
+    .toBeLessThanOrEqual(row.y);
+};
+const FIVE = quickPollActivity('agree', 'open', { question: 'Ship it?' });
+
+test('brings a refused answer’s message above the reaction row', async ({ mount, page }) => {
+  const { api } = await guest(page, mount, FIVE);
+  api.queueAnswer({ status: 429, json: { error: 'too_many_answers' } });
+
+  await option(page, 0).check();
+
+  await aboveReactions(page, page.getByTestId(QUICK_CARD_TEST_IDS.failed));
+});
+
+test('brings a conflicting answer’s question above the reaction row', async ({ mount, page }) => {
+  const { api } = await guest(page, mount, FIVE);
+  api.setView({ ...api.view, mine: { picks: [3], revision: 1 } });
+
+  await option(page, 0).check();
+
+  await aboveReactions(page, page.getByTestId(POLL_CARD_TEST_IDS.conflict));
+});
+
+test('brings a waiting answer’s note above the reaction row', async ({ mount, page }) => {
+  const { api } = await guest(page, mount, FIVE);
+  api.queueAnswer({ networkDown: true });
+  api.queueAnswer({ hold: true });
+
+  await option(page, 0).check();
+
+  await aboveReactions(page, page.getByTestId(QUICK_CARD_TEST_IDS.queued));
+});
+
+test('the question can take the focus, and a sent answer is announced', async ({ mount, page }) => {
+  await guest(page, mount, quickPollActivity('yesNo'));
+  const question = page.getByTestId(QUICK_CARD_TEST_IDS.question);
+  await expect(question).toHaveAttribute('data-question-heading');
+  await question.focus();
+  await expect(question).toBeFocused();
+  const said = card(page).getByRole('status').filter({ hasText: 'Answer sent' });
+  await expect(said).toHaveCount(0);
+
+  await option(page, 0).check();
+
+  await expect(said).toHaveCount(1);
+});
+
+test('a typed answer’s letter is part of its name', async ({ mount, page }) => {
+  await guest(page, mount, quickPollActivity('abcd'));
+
+  await expect(option(page, 1)).toHaveAccessibleName('B, Spaces Which would you pick?');
+  await expect(option(page, 2)).toHaveAccessibleName('C Which would you pick?');
 });
 
 test('a new round clears the last pick', async ({ mount, page }) => {

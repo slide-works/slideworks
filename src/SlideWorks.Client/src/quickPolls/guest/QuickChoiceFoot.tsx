@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { PollAnswer } from '../../polls/guest/usePollAnswer';
 import { useCalmAnnouncement } from '../../polls/guest/useCalmAnnouncement';
 import type { PollActivity } from '../../polls/types';
@@ -31,6 +32,10 @@ export function QuickChoiceFoot({ activity, answer, counted, onSendAgain }: Quic
       count: answered,
     });
   const announced = useCalmAnnouncement(open && count !== null ? count : '');
+  // Said once when the answer goes through. A reconnect goes through 'loading' and back: what was said stays.
+  const now = state === 'idle' && mine !== null ? t('Answer sent') : '';
+  const [said, setSaid] = useState('');
+  if (!loading && said !== now) setSaid(now);
 
   return (
     <div className="grid gap-1.5 text-[12px] text-(--sw-muted)">
@@ -72,7 +77,7 @@ export function QuickChoiceFoot({ activity, answer, counted, onSendAgain }: Quic
           {t('Answer sent')}
         </p>
       )}
-      {!open && !loading && mine === null && (
+      {!open && (state === 'idle' || state === 'failed') && mine === null && (
         <p
           data-testid={joinedLate ? QUICK_CARD_TEST_IDS.joinedLate : QUICK_CARD_TEST_IDS.noAnswer}
           className="rounded-lg bg-(--sw-paper) px-2.5 py-2 leading-snug"
@@ -98,6 +103,9 @@ export function QuickChoiceFoot({ activity, answer, counted, onSendAgain }: Quic
         activity.options.length <= MOST_OPTIONS_WITH_HINT && (
           <p className="text-center">{quickChangeHint(t)}</p>
         )}
+      <p role="status" className="sr-only">
+        {said}
+      </p>
       <p aria-live="polite" className="sr-only">
         {announced}
       </p>

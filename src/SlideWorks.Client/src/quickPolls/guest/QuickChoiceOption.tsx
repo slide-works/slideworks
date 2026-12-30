@@ -59,13 +59,18 @@ export function QuickChoiceOption({
         className={tile ? letters.radio : styles.radio}
         checked={checked}
         disabled={disabled}
-        aria-labelledby={`${id}-text ${questionId}`}
+        aria-labelledby={`${letter === undefined ? `${id}-text` : `${id}-name`} ${questionId}`}
         aria-describedby={described.length > 0 ? described.join(' ') : undefined}
         onChange={() => onToggle(position)}
       />
       {letter !== undefined && (
         <span aria-hidden className="relative z-1 font-head text-[15px] font-extrabold">
           {letter}
+        </span>
+      )}
+      {letter !== undefined && (
+        <span id={`${id}-name`} hidden>
+          {`${letter}, ${text}`}
         </span>
       )}
       {tile ? (
