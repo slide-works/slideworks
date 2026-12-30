@@ -1358,6 +1358,28 @@
       ]
     },
     {
+      "name": "timer",
+      "surface": "dark",
+      "tracker": true,
+      "slots": [
+        {
+          "name": "headline",
+          "kind": "text",
+          "required": true
+        },
+        {
+          "name": "instruction",
+          "kind": "text",
+          "required": false
+        },
+        {
+          "name": "done",
+          "kind": "text",
+          "required": false
+        }
+      ]
+    },
+    {
       "name": "code",
       "surface": "either",
       "tracker": true,

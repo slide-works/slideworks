@@ -26,9 +26,10 @@ namespace SlideWorks.WebApi.Realtime;
 // forbidden one with the same HubException so the two can't be told apart. CrossSiteWriteGuard refuses a negotiate or a
 // connect that carries another site's Origin, so a page elsewhere can't follow decks with a viewer's cookie.
 //
-// Presenting (SW-4, P2): JoinPresentation, UpdatePresentation, SetTimer and LeavePresentation. The hub only checks access
-// and delegates to IPresentations with the caller's connection id; the registry owns the present:{deckId} groups and
-// sends "presentationState". A closed connection leaves every presentation.
+// Presenting (SW-4, P2): JoinPresentation, UpdatePresentation, SetTimer, SetCountdown, ReportCountdownSound and
+// LeavePresentation. The hub only checks access and delegates to IPresentations with the caller's connection id; the
+// registry owns the present:{deckId} groups and sends "presentationState". A closed connection leaves every
+// presentation.
 //
 // Audience (SW-5, J4): a guest (anonymous, with the sw_guest cookie) calls JoinAudience(code) and receives "audienceEvent"
 // messages for that deck's session; the owner calls WatchAudience(deckId) for the joined count. The hub only checks and
@@ -158,6 +159,12 @@ public sealed class DeckHub(
 
     public Task<PresentationState> SetTimer(string deckId, TimerCommand command)
         => presentations.SetTimerAsync(Context.ConnectionId, deckId, command);
+
+    public Task<PresentationState> SetCountdown(string deckId, CountdownRequest request)
+        => presentations.SetCountdownAsync(Context.ConnectionId, deckId, request);
+
+    public Task<PresentationState> ReportCountdownSound(string deckId, bool blocked)
+        => presentations.ReportCountdownSoundAsync(Context.ConnectionId, deckId, blocked);
 
     // Captions from the speaker's phone (SW-884 L1). The caller must have joined the deck's presentation as a phone or presenter
     // on this connection (NOT_PRESENTING otherwise), and a phone must hold control (NOT_IN_CONTROL). A refused call changes and
@@ -417,7 +424,7 @@ public sealed class DeckHub(
             readingIn.Changed(before);
         }
         // Restamped last, after the roster and the count, so the clock's now is the moment of sending.
-        return state with { Activity = ActivityClocks.Restamp(state.Activity, clock.GetUtcNow()) };
+        return AudienceCountdowns.Restamp(state, clock.GetUtcNow());
     }
 
     // The guest picked a language to read the slides in (SW-883 K5). The same checks as JoinAudience, in the same order,

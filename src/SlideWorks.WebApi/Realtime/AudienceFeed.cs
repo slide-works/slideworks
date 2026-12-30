@@ -201,10 +201,10 @@ public sealed class AudienceFeed : IDisposable
         }
     }
 
-    // A state may have been composed a while ago (other languages, or a cached one going out again): its clock's now is
+    // A state may have been composed a while ago (other languages, or a cached one going out again): its clocks' now is
     // the moment it is sent.
     private AudienceState Restamped(AudienceState state)
-        => state with { Activity = ActivityClocks.Restamp(state.Activity, _clock.GetUtcNow()) };
+        => AudienceCountdowns.Restamp(state, _clock.GetUtcNow());
 
     // The one source of seq for every answer and push of every deck: strictly increasing, floored to the clock so it also rises
     // across a restart. One source (not one per deck entry, which comes and goes with the session) means a deck's seq keeps
@@ -283,7 +283,7 @@ public sealed class AudienceFeed : IDisposable
     private static async Task<AudienceState> ComposeLanguageAsync(IServiceProvider services, string deckId, LiveDeck live, string language, long seq)
     {
         var settings = live.Snapshot.Settings;
-        var (current, fallbackLines) = Project(live.Snapshot, live.Presentation, language);
+        var (current, currentSlideId, fallbackLines) = Project(live.Snapshot, live.Presentation, language);
         // After the language merge (SW-11 C10): a phone gets of a quiz's slots only what it may know. Every state a guest
         // is sent or reads is composed here.
         if (current is not null)
@@ -301,7 +301,8 @@ public sealed class AudienceFeed : IDisposable
             await ActivityAsync(services, deckId, settings.Enabled && settings.Languages.Contains(language, StringComparer.Ordinal) ? language : null),
             live.Room,
             // D24: FallbackLines already leaves out emphasis entries; taken as it is.
-            language != settings.Primary || settings.Enabled ? new AudienceLanguage(language, fallbackLines) : null);
+            language != settings.Primary || settings.Enabled ? new AudienceLanguage(language, fallbackLines) : null,
+            AudienceCountdowns.Of(live.Presentation?.Countdown, currentSlideId, current?.Timer is not null));
         return state with { Group = AudienceSlideGroups.Name(deckId, language) };
     }
 
@@ -346,14 +347,14 @@ public sealed class AudienceFeed : IDisposable
         return activity is null ? null : JsonSerializer.SerializeToElement(activity, JsonSerializerOptions.Web);
     }
 
-    // The one slide on screen, its slots merged in the language, and the merge's fallback lines (0 with no slide on screen).
-    // A position past the end of the deck (slides removed while live) shows the last slide.
-    private static (AudienceSlide? Current, int FallbackLines) Project(DeckSnapshot snapshot, PresentationState? presentation, string language)
+    // The one slide on screen, its slots merged in the language, its id, and the merge's fallback lines (0 with no slide on
+    // screen). A position past the end of the deck (slides removed while live) shows the last slide.
+    private static (AudienceSlide? Current, Guid? SlideId, int FallbackLines) Project(DeckSnapshot snapshot, PresentationState? presentation, string language)
     {
         var slides = snapshot.Slides;
         if (presentation is null || slides.Count == 0)
         {
-            return (null, 0);
+            return (null, null, 0);
         }
         var index = Math.Clamp(presentation.Slide, 1, slides.Count);
         var slide = slides[index - 1];
@@ -362,8 +363,13 @@ public sealed class AudienceFeed : IDisposable
         // is not in the built-in catalogue).
         var surface = DeckPlaySlide.SurfaceOf(slide, snapshot.Template);
         var merged = TranslationMerge.ForReader(slide, snapshot.Template, snapshot.Settings, language);
-        return (new AudienceSlide(index, slides.Count, slide.Layout, merged.Slots, slide.Steps, step, presentation.Black, surface), merged.FallbackLines);
+        var current = new AudienceSlide(index, slides.Count, slide.Layout, merged.Slots, slide.Steps, step, presentation.Black, surface, TimerOf(slide));
+        return (current, slide.Id, merged.FallbackLines);
     }
+
+    // The slide's timer as guests get it (C2), or null. Read from the deck's own slots: a label is never translated (D14).
+    private static AudienceTimer? TimerOf(Slide slide)
+        => SlideTimerView.Of(slide, SlideJson.Slots(slide)) is { } timer ? new AudienceTimer(timer.LimitMs, timer.WarnMs, timer.Label) : null;
 
     // J8: the first time the live state lands on a join slide. A conditional update, so a repeat (or a second process)
     // leaves the first stamp alone.

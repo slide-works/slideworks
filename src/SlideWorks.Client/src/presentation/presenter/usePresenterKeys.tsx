@@ -18,6 +18,8 @@ export type PresenterKeyActions = {
   resetTimer(): void;
   // Q: opens or closes the Questions panel (SW-9 D18). Given only where the window has the panel.
   questions?(): void;
+  // C: starts or pauses the countdown (SW-614 C6). Given only while there is one to start or pause.
+  countdown?(): void;
   // ?: the list of keys. Given only where the window has the list.
   help?(): void;
 };
@@ -53,11 +55,11 @@ function activates(target: EventTarget | null): boolean {
 }
 
 // The presenter window's keys (P8): → Space PgDn next; ← PgUp previous; Home and End; a number then Enter jumps; N
-// notes; O overview; Esc closes; B and . blackout; D skip deep dives; T timer reset; Q the Questions panel (SW-9); ? the
-// list of keys. Returns the slide number typed so far. Keys
+// notes; O overview; Esc closes; B and . blackout; D skip deep dives; T timer reset; Q the Questions panel (SW-9); C
+// starts or pauses the countdown (SW-614); ? the list of keys. Returns the slide number typed so far. Keys
 // are ignored in inputs, while composing, with a modifier held and while a dialog is open. While something is open on top (overview, phone
-// dialog) only O, N and Esc work, so the overview's own keys never move the talk. Q is a toggle, so a held Q's repeats
-// are ignored. actions may change on every render without re-subscribing; null
+// dialog) only O, N and Esc work, so the overview's own keys never move the talk. Q and C are toggles, so a held one's
+// repeats are ignored. actions may change on every render without re-subscribing; null
 // (nothing to drive yet) ignores every key.
 export function usePresenterKeys(
   actions: PresenterKeyActions | null,
@@ -93,7 +95,7 @@ export function usePresenterKeys(
         return;
       }
 
-      if (event.repeat && key.toLowerCase() === 'q') return;
+      if (event.repeat && ['q', 'c'].includes(key.toLowerCase())) return;
       const handler = handlerFor(key, act, covered, activates(event.target));
       if (!handler) return;
       event.preventDefault();
@@ -240,6 +242,8 @@ function handlerFor(
       return act.resetTimer;
     case 'q':
       return act.questions;
+    case 'c':
+      return act.countdown;
   }
   return undefined;
 }

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using SlideWorks.WebApi.Features.Blobs;
 using SlideWorks.WebApi.Features.Checks;
+using SlideWorks.WebApi.Features.Templates.Layouts;
 
 namespace SlideWorks.WebApi.Infrastructure.Rendering.Queue.Work;
 
@@ -58,6 +59,9 @@ public sealed class QueuedDraws(
 
     public Task<RenderedPicture> RenderPictureAsync(PictureWork work, TimeSpan wait, CancellationToken ct) =>
         DrawAsync(work, wait, PictureAsync, ct);
+
+    public Task<RenderedLayout> RenderLayoutAsync(LayoutWork work, TimeSpan wait, CancellationToken ct) =>
+        DrawAsync(work, wait, LayoutAsync, ct);
 
     private async Task<T> DrawAsync<T>(DrawWork work, TimeSpan wait, Func<DrawJobState, CancellationToken, Task<T>> read, CancellationToken ct)
     {
@@ -178,6 +182,9 @@ public sealed class QueuedDraws(
 
     private async Task<RenderedSlide> SlideAsync(DrawJobState done, CancellationToken ct) =>
         new(await BytesAsync(done, ct), JsonSerializer.Deserialize<List<SlideFinding>>(done.ResultJson!, FindingJson.Options)!);
+
+    private async Task<RenderedLayout> LayoutAsync(DrawJobState done, CancellationToken ct) =>
+        new(await BytesAsync(done, ct), JsonSerializer.Deserialize<LayoutMeasurement>(done.ResultJson!, JsonSerializerOptions.Web)!);
 
     private async Task<RenderedPicture> PictureAsync(DrawJobState done, CancellationToken ct)
     {

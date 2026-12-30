@@ -3,6 +3,7 @@ using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using SlideWorks.WebApi.Features.Templates.Assets;
 using SlideWorks.WebApi.Features.Templates.Data;
+using SlideWorks.WebApi.Features.Templates.Layouts;
 using SlideWorks.WebApi.Infrastructure;
 using SlideWorks.WebApi.Infrastructure.Identity;
 using SlideWorks.WebApi.Infrastructure.Mcp;
@@ -17,7 +18,7 @@ public sealed class UploadAssetTool
     private static readonly string[] KINDS = ["font", "logo", "art", "layout"];
 
     [McpServerTool(Name = "upload_asset")]
-    [Description("Start the upload of one file for a template draft you own: a font (WOFF2), a logo or art (SVG, PNG or WebP), or a custom layout. Returns upload_url, a curl line to run, the kind and when the address expires. Run the curl line, one file after another: the address works once, and the upload answers { assetId, kind, fileName, contentType, bytes, meta }. Put that assetId in the manifest with update_template. You cannot confirm font rights: a person ticks them in the template's editor before it can be published. A layout's file is one JSON document { markup, css, slots }. A layout must then be listed in the template's customLayouts as { name, file } with update_template, using the assetId as file. The template's owner approves the layout in the app before the template can be published. If the upload refuses it, the answer carries the error code and message, plus each finding's path, code and message when there are any.")]
+    [Description("Start the upload of one file for a template draft you own: a font (WOFF2), a logo or art (SVG, PNG or WebP), or a custom layout. Returns upload_url, a curl line to run, the kind and when the address expires. Run the curl line, one file after another: the address works once, and the upload answers { assetId, kind, fileName, contentType, bytes, meta }. Put that assetId in the manifest with update_template. You cannot confirm font rights: a person ticks them in the template's editor before it can be published. A layout's file is one JSON document { markup, css, slots }; give it to check_layout first to see what would keep it from being approved. For a layout the answer's maximum says how full the review draws it. A layout must then be listed in the template's customLayouts as { name, file } with update_template, using the assetId as file. The template's owner approves the layout in the app before the template can be published. If the upload refuses it, the answer carries the error code and message, plus each finding's path, code and message when there are any.")]
     public Task<CallToolResult> UploadAsset(
         ITemplateAssets assets,
         ICurrentActor actor,
@@ -28,7 +29,7 @@ public sealed class UploadAssetTool
         {
             var parsed = KindOf(kind);
             var started = await assets.StartUploadAsync(actor, template, parsed, filename, rightsConfirmed: false);
-            return new UploadAssetResult(started.UploadUrl, $"curl -T {Quote(filename)} \"{started.UploadUrl}\"", KINDS[(int)parsed], started.ExpiresLabel);
+            return new UploadAssetResult(started.UploadUrl, $"curl -T {Quote(filename)} \"{started.UploadUrl}\"", KINDS[(int)parsed], started.ExpiresLabel, parsed == TemplateAssetKind.Layout ? LayoutMaximum.TEXT : null);
         });
 
     private static TemplateAssetKind KindOf(string kind)

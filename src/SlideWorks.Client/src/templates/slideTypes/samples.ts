@@ -192,6 +192,10 @@ export const SLIDE_SAMPLES: { [L in LayoutName]: Slots[L] } = {
       { question: 'A flag lets a change ship before its launch.', kind: 'true-false' },
     ],
   },
+  timer: {
+    headline: 'Group work',
+    instruction: 'Pairs. One keyboard. Score your partner’s guardrail.',
+  },
   code: {
     kicker: 'Ship it',
     headline: 'A flag lets the change ship before the launch',

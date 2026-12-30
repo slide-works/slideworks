@@ -1,3 +1,4 @@
+using SlideWorks.WebApi.Features.Templates.Layouts;
 using SlideWorks.WebApi.Infrastructure.Rendering;
 using SlideWorks.WebApi.Infrastructure.Rendering.Queue;
 using SlideWorks.WebApi.Infrastructure.Rendering.Queue.Work;
@@ -117,6 +118,23 @@ public class QueuedDrawsTests
         node.Drafts.Slides.ShouldHaveSingleItem().Number.ShouldBe(3);
         node.Drafts.Pictures.ShouldHaveSingleItem().Files.ShouldHaveSingleItem().Name.ShouldBe("pictures/a.png");
         node.Blobs.Puts.Count.ShouldBe(7);
+        node.Blobs.Keys.ShouldBeEmpty();
+        node.Queue.Ids.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task RenderLayout_WhenDone_ShouldReturnThePictureAndEveryFinding()
+    {
+        await using var node = await QueueNode.StartAsync();
+        var box = new LayoutBox(120, 150, 1800, 1204);
+        node.Drafts.Measurement = new([new("safeArea", "maximum", "line", box, "line is too tall")], ["state: late"]);
+
+        var layout = await node.Draws.RenderLayoutAsync(new LayoutWork("tpl_1", "{}"), Wait, node.Limit);
+
+        layout.Png.ShouldBe(FakeRenderEngine.PNG);
+        layout.Measurement.Findings.ShouldHaveSingleItem().ShouldBe(node.Drafts.Measurement.Findings[0]);
+        layout.Measurement.NotChecked.ShouldBe(["state: late"]);
+        node.Drafts.Layouts.ShouldHaveSingleItem().ShouldBe(new LayoutDrawing("tpl_1", "{}"));
         node.Blobs.Keys.ShouldBeEmpty();
         node.Queue.Ids.ShouldBeEmpty();
     }

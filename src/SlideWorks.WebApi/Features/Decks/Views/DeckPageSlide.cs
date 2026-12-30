@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using SlideWorks.Core.Slides.Layouts;
 using SlideWorks.WebApi.Features.Slides;
 using SlideWorks.WebApi.Features.Templates;
@@ -22,7 +23,8 @@ public sealed record DeckPageSlide(
     int Steps,
     string? Notes,
     string Link,
-    JsonElement Slots)
+    JsonElement Slots,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SlideTimerView? Timer = null)
 {
     private const int QUOTE_HEADLINE_LENGTH = 80;
 
@@ -46,7 +48,8 @@ public sealed record DeckPageSlide(
             slide.Steps,
             DeckNotes.Of(slide),
             DeckLinks.Slide(deck.Id, deck.Slug, number),
-            slots);
+            slots,
+            SlideTimerView.Of(slide, slots));
     }
 
     // Also the presenter view's headline (PresenterSlide), so the two lists name a slide the same way.

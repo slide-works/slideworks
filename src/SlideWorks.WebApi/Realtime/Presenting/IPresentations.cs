@@ -28,6 +28,14 @@ public interface IPresentations
     // P2 SetTimer. HubException(DeckHub.NOT_PRESENTING) unless this connection joined the deck's presentation.
     Task<PresentationState> SetTimerAsync(string connectionId, string deckId, TimerCommand command);
 
+    // SW-614 C4 SetCountdown, refused as UpdateAsync is: NOT_PRESENTING unless this connection joined, NOT_IN_CONTROL for a
+    // phone that does not hold control.
+    Task<PresentationState> SetCountdownAsync(string connectionId, string deckId, CountdownRequest request);
+
+    // SW-614 C7 ReportCountdownSound: whether this window's browser blocks the chime. NOT_PRESENTING unless this
+    // connection joined; a phone needs no control.
+    Task<PresentationState> ReportCountdownSoundAsync(string connectionId, string deckId, bool blocked);
+
     // P2 LeavePresentation: removes the entry this connection holds, if it still holds it.
     Task LeaveAsync(string connectionId, string deckId);
 
@@ -66,6 +74,11 @@ public interface IPresentations
     // Go live, before the session exists: a presentation that is on a quiz slide goes to that slide's step 0, as any other
     // change does. Otherwise, and for a deck without a presentation, it does nothing.
     Task ToQuizStartAsync(string deckId);
+
+    // Go live, only for the call that opens the live session: timers used before it count as new again, except the one on
+    // screen, and a countdown that is not that slide's and has no time to count ends (SW-614 C4). A change goes out as any
+    // other does. Otherwise, and for a deck without a presentation, it does nothing.
+    Task ToLiveCountdownAsync(string deckId);
 
     // Play again (C7), after the new run is committed: a presentation that is still on this slide and on one of these steps,
     // the winners', goes to the slide's step 0, as any other change does. Otherwise, and for a deck without a presentation,

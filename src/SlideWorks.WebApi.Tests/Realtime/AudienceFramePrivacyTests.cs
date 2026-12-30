@@ -5,6 +5,7 @@ using SlideWorks.Core.Polls;
 using SlideWorks.Core.Qa;
 using SlideWorks.WebApi.Features.Polls.Contracts;
 using SlideWorks.WebApi.Realtime;
+using SlideWorks.WebApi.Realtime.Presenting;
 using SlideWorks.WebApi.Tests.Sharing;
 using SlideWorks.WebApi.Tests.Support;
 
@@ -92,6 +93,33 @@ public class AudienceFramePrivacyTests : ApiTestFixture
             PollActivityKeys.Of(frame.GetProperty("activity")).ShouldBe(PollActivityKeys.All, ignoreOrder: true);
             JsonShape.AssertMatches(frame.GetProperty("activity"), PollActivitySample("answerShown"), "poll-activity.json answerShown", ScreenShapes.PollActivity);
             frame.GetRawText().ShouldNotContain(deck, Case.Sensitive);
+        }
+    }
+
+    // A countdown and a slide's timer (SW-614 C3, C2): the frames have the contract's guest keys, and no key, chime, set
+    // length or start setting.
+    [Test]
+    public async Task Frames_WhenACountdownRuns_ShouldCarryExactlyTheGuestKeys()
+    {
+        var deck = await SharingApi.CreateDeckAsync(Client, "Private title");
+        var countdown = new AudienceCountdown(true, CountdownState.Running, 1_500_000, 60_000, "Lab 1", new RoundClock(1_798_301_122_000, 1_500_000, 1_798_300_000_000));
+        var slide = SlideOf() with { Timer = new AudienceTimer(1_500_000, 60_000, "Lab 1") };
+        var state = new AudienceState(deck, 45, AudiencePhase.Live, slide, 7, null, null, null, countdown);
+        Factory.Services.GetRequiredService<FakeAudienceSessions>().Set("123458", deck, "s3", AudiencePhase.Live);
+        Factory.Services.GetRequiredService<FakeAudienceRelay>().Set(state);
+        await using var guest = await GuestClient.ConnectAsync(Factory);
+        var bus = Factory.Services.GetRequiredService<IAudienceEvents>();
+
+        var joined = await guest.Connection.InvokeAsync<JsonElement>("JoinAudience", "123458");
+        await bus.PublishAsync(state with { Group = AudienceSlideGroups.Name(deck, "en") });
+        var pushed = await guest.NextAudienceAsync();
+
+        foreach (var frame in new[] { joined, pushed })
+        {
+            frame.GetProperty("countdown").EnumerateObject().Select(p => p.Name)
+                .ShouldBe(["here", "state", "limitMs", "warnMs", "label", "clock"], ignoreOrder: true);
+            frame.GetProperty("current").GetProperty("timer").EnumerateObject().Select(p => p.Name)
+                .ShouldBe(["limitMs", "warnMs", "label"], ignoreOrder: true);
         }
     }
 

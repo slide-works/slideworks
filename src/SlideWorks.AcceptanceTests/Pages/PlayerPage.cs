@@ -105,6 +105,9 @@ public sealed class PlayerPage(IPage page)
     // The black cover over the stage while the presentation is blacked out.
     public ILocator Blackout => page.GetByTestId("blackout");
 
+    // "Click once so the chime can play.", on a player counting alone until the browser lets it play.
+    public ILocator ChimeBlocked => page.GetByTestId("player-chime-blocked");
+
     // The bar under the stage; absent while a presenter or phone drives the audience window.
     public ILocator Controls => page.GetByTestId("player-controls");
 

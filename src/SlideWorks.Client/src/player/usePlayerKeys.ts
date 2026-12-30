@@ -15,6 +15,8 @@ export type PlayerKeyActions = {
   presenterView?(): void;
   // The owner's live player only: black the room out, or bring it back. Left out, B and . do nothing.
   black?(): void;
+  // A deck with a timer, in the owner's player or one following the talk: C starts or pauses the countdown.
+  countdown?(): void;
 };
 
 // Keys belong to whatever the person is typing in: form fields, editable text
@@ -36,7 +38,7 @@ function isButton(target: EventTarget | null): boolean {
 
 // The player's keyboard: ←/→, Space and Shift+Space, PageUp and PageDown,
 // Home and End, a slide number then Enter, F for fullscreen, B or . for the black screen while live, P for the
-// presenter view and ? for this list. It returns before preventDefault while
+// presenter view, C to start or pause the countdown and ? for this list. It returns before preventDefault while
 // the person types or composes with an IME or a dialog is open, leaves shortcuts that use a
 // modifier to the browser, and ignores auto-repeats of a held key. Returns the slide number typed so far.
 export function usePlayerKeys(actions: PlayerKeyActions, slide: number): string {
@@ -100,6 +102,9 @@ function actionFor(event: KeyboardEvent, actions: PlayerKeyActions): (() => void
     case 'p':
     case 'P':
       return actions.presenterView ?? null;
+    case 'c':
+    case 'C':
+      return actions.countdown ?? null;
     case '?':
       return actions.help;
     default:

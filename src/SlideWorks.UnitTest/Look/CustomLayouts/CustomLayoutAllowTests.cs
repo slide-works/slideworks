@@ -164,11 +164,12 @@ public class CustomLayoutAllowTests
         allow.CssUnits, allow.CssKeywords, allow.Tokens, allow.FontTokens,
     ];
 
-    // Each --sw- custom property tokens.css declares, with its value on one line.
+    // Each --sw- custom property of tokens.css's light theme, which declares them all, with its value on one line.
     private static Dictionary<string, string> DeclaredTokens()
     {
         var css = File.ReadAllText(Path.Combine(
-            Path.GetDirectoryName(ContractFiles.PathOf("palettes.json"))!, "..", "SlideWorks.Client", "src", "theme", "tokens.css"));
+            Path.GetDirectoryName(ContractFiles.PathOf("palettes.json"))!, "..", "SlideWorks.Client", "src", "theme", "tokens.css"))
+            .Split("@media (prefers-color-scheme: dark)")[0];
 
         return _declaration.Matches(css).ToDictionary(
             match => match.Groups[1].Value,

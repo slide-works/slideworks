@@ -27,7 +27,7 @@ import { sampleDeck } from './screens';
 const keys = <T>(table: Record<keyof T, true>) => Object.keys(table).sort();
 const sorted = (value: object) => Object.keys(value).sort();
 
-const STATE = keys<PresentationState>({
+const STATE = keys<Omit<PresentationState, 'countdown'>>({
   deckId: true,
   epoch: true,
   seq: true,
@@ -55,7 +55,7 @@ const PRESENTER = keys<PresenterView>({
   remoteUrl: true,
   screenCaptions: true,
 });
-const PRESENTER_SLIDE = keys<PresenterSlide>({
+const PRESENTER_SLIDE = keys<Omit<PresenterSlide, 'timer'>>({
   number: true,
   layout: true,
   part: true,

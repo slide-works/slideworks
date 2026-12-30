@@ -161,7 +161,15 @@ public sealed class Presentations(
             {
                 var now = Now();
                 var live = await JoinedAsync(connectionId, deckId, facts, now, accepted);
+                var from = live.Stored.Slide;
+                var opening = update.Opening && live.Stored.Untouched;
                 live.Move(update, facts!.Steps, now, entry);
+                // The opening move arrives even on the slide it was created on (slide 1, at a later step): the countdown the
+                // creation made has ended, and the talk that begins there gets its own.
+                if (live.Stored.Slide != from || opening)
+                {
+                    live.Arrive(opening, facts.Timers, now);
+                }
                 state = await AcceptAsync(live, now, accepted);
             }
         }
@@ -226,6 +234,28 @@ public sealed class Presentations(
                 var live = await JoinedAsync(connectionId, deckId, facts, now, accepted);
                 live.Time(command, now);
                 state = await AcceptAsync(live, now, accepted);
+            }
+        }
+        finally
+        {
+            await NotifyAsync(accepted);
+        }
+        return state;
+    }
+
+    public async Task<PresentationState> SetCountdownAsync(string connectionId, string deckId, CountdownRequest request)
+    {
+        var facts = await DeckFactsAsync(deckId);
+        PresentationState state;
+        var accepted = new List<PresentationState>();
+        try
+        {
+            await using (await LockAsync(deckId))
+            {
+                var now = Now();
+                var live = await JoinedAsync(connectionId, deckId, facts, now, accepted);
+                // A command with nothing to do is not a change: no seq, nothing sent, nobody told.
+                state = live.Count(request, facts!.Timers, now) ? await AcceptAsync(live, now, accepted) : live.Snapshot(now);
             }
         }
         finally
@@ -467,6 +497,34 @@ public sealed class Presentations(
         }
     }
 
+    // A presentation with no countdown and no used timer has nothing to forget, so the deck is not read and nothing is locked.
+    public async Task ToLiveCountdownAsync(string deckId)
+    {
+        if (await PeekAsync(deckId) is not { } found
+            || (found.Stored.Countdown == null && found.Stored.CountdownUsed.Count == 0)
+            || await DeckFactsAsync(deckId) is not { } facts)
+        {
+            return;
+        }
+        var accepted = new List<PresentationState>();
+        try
+        {
+            await using (await LockAsync(deckId))
+            {
+                var now = Now();
+                var live = await CurrentAsync(deckId, now, accepted);
+                if (live != null && live.GoLive(facts.Timers, now))
+                {
+                    await AcceptAsync(live, now, accepted);
+                }
+            }
+        }
+        finally
+        {
+            await NotifyAsync(accepted);
+        }
+    }
+
     public async Task ToRestartedQuizAsync(string deckId, int slide, IReadOnlyList<int> winners)
     {
         var accepted = new List<PresentationState>();
@@ -583,7 +641,12 @@ public sealed class Presentations(
         var live = new Live(clock, pods.Id, deckId, StoredPresentation.CreateFor(NewEpoch(), facts?.TalkMinutes, pods.Id, now), version: 0);
         if (resume != null)
         {
-            live.Resume(resume, facts?.Steps ?? [], now);
+            live.Resume(resume, facts?.Steps ?? [], facts?.Timers ?? [], now);
+        }
+        else
+        {
+            live.Arrive(opening: false, facts?.Timers ?? [], now);
+            live.Stored.Untouched = true;
         }
         await RefreshDeckSetAsync(deckId);
         if (await store.CompareAndSetVersionAsync(LiveKeys.Present(deckId), 0, live.Stored, STORE_TTL) is var created and not 0)
@@ -607,16 +670,40 @@ public sealed class Presentations(
         return live;
     }
 
+    public async Task<PresentationState> ReportCountdownSoundAsync(string connectionId, string deckId, bool blocked)
+    {
+        var facts = await DeckFactsAsync(deckId);
+        PresentationState state;
+        var accepted = new List<PresentationState>();
+        try
+        {
+            await using (await LockAsync(deckId))
+            {
+                var now = Now();
+                // Any window may say this: it drives nothing, so a phone needs no control for it.
+                var live = await JoinedAsync(connectionId, deckId, facts, now, accepted, drives: false);
+                state = live.ReportSound(connectionId, blocked) ? await AcceptAsync(live, now, accepted) : live.Snapshot(now);
+            }
+        }
+        finally
+        {
+            await NotifyAsync(accepted);
+        }
+        return state;
+    }
+
     // The state this connection may change: refused with NOT_PRESENTING, before anything changes, when the deck is gone,
-    // has no state, or this connection holds no entry in it. Under the lock.
-    private async Task<Live> JoinedAsync(string connectionId, string deckId, DeckFacts? facts, Instant now, List<PresentationState> accepted)
+    // has no state, or this connection holds no entry in it; with NOT_IN_CONTROL, when the call drives the talk, for a
+    // phone that is not in control. Under the lock.
+    private async Task<Live> JoinedAsync(
+        string connectionId, string deckId, DeckFacts? facts, Instant now, List<PresentationState> accepted, bool drives = true)
     {
         var live = facts == null ? null : await CurrentAsync(deckId, now, accepted);
         if (live == null || !live.Holds(connectionId))
         {
             throw new HubException(DeckHub.NOT_PRESENTING);
         }
-        if (!live.CanDrive(connectionId))
+        if (drives && !live.CanDrive(connectionId))
         {
             throw new HubException(DeckHub.NOT_IN_CONTROL);
         }
@@ -855,7 +942,7 @@ public sealed class Presentations(
 
     private async Task<IAsyncDisposable> LockAsync(string deckId) => await locks.AcquireAsync(LiveKeys.PresentLock(deckId));
 
-    // The deck's owner-independent facts the registry needs: its talk length and each live slide's step count, in order.
+    // The deck's owner-independent facts the registry needs: its talk length and each live slide's step count, layout and timer, in order.
     // Null when the deck no longer exists.
     private async Task<DeckFacts?> DeckFactsAsync(string deckId)
     {
@@ -874,9 +961,13 @@ public sealed class Presentations(
         var slides = await db.Slides.AsNoTracking()
             .Where(s => s.DeckId == deckId && s.DeletedAt == null)
             .OrderBy(s => s.Position)
-            .Select(s => new { s.Steps, s.Layout })
+            .Select(s => new { s.Id, s.Steps, s.Layout, s.TimerJson, SlotsJson = s.TimerJson == null ? null : s.SlotsJson })
             .ToListAsync();
-        return new DeckFacts(deck.TalkMinutes, [.. slides.Select(s => s.Steps)], [.. slides.Select(s => s.Layout)]);
+        return new DeckFacts(
+            deck.TalkMinutes,
+            [.. slides.Select(s => s.Steps)],
+            [.. slides.Select(s => s.Layout)],
+            [.. slides.Select(s => DeckTimer.Read(deckId, s.Id, s.Layout, s.TimerJson, s.SlotsJson))]);
     }
 
     private static string NewEpoch() => $"p-{Convert.ToHexString(RandomNumberGenerator.GetBytes(6)).ToLowerInvariant()}";
@@ -893,5 +984,9 @@ public sealed class Presentations(
         public void Dispose() => owner.ReleaseJoin(connectionId);
     }
 
-    private sealed record DeckFacts(int? TalkMinutes, IReadOnlyList<int> Steps, IReadOnlyList<string> Layouts);
+    private sealed record DeckFacts(
+        int? TalkMinutes,
+        IReadOnlyList<int> Steps,
+        IReadOnlyList<string> Layouts,
+        IReadOnlyList<DeckTimer> Timers);
 }

@@ -6,6 +6,7 @@ import type { OpenTextEvent, WordCloudEvent } from '../openResponses/types';
 import type { PollTally } from '../polls/types';
 import type { QuestionTally } from '../qa/types';
 import { receivedActivity, receivedClock } from '../time/received';
+import { receivedCountdown } from '../countdown/received';
 import type { CaptionSource } from '../captions/captionFeed';
 import type { CaptionLine, CaptionsState } from '../captions/types';
 import { createAudienceConnection } from '../realtime/audienceConnection';
@@ -110,6 +111,11 @@ const isHubException = (error: unknown) =>
 
 const hubRefusal = (error: unknown, message: string) =>
   error instanceof Error && error.message.endsWith(`HubException: ${message}`);
+
+// Every state is stamped as it arrives: its activity's clock and its countdown's.
+const receivedState = (state: AudienceState) => receivedCountdown(receivedActivity(state));
+const hasClock = ({ activity, countdown }: AudienceState) =>
+  activity?.clock !== undefined || countdown?.clock !== undefined;
 
 // The guest's realtime state (SW-5 J5). initial is the view GET /api/join/{code} returned; the hook returns the view the
 // screens show, which it re-reads when the state's revision changes. It joins the audience on every connection (the first
@@ -240,8 +246,8 @@ export function useAudience(
     heardFinals.current.clear();
     let lastSeq = initial.state.seq;
     let lastPhase = initial.state.phase;
-    // Whether the activity on screen has a clock running, as of the last state applied.
-    let clockRuns = initial.state.activity?.clock !== undefined;
+    // Whether the activity on screen or the countdown has a clock running, as of the last state applied.
+    let clockRuns = hasClock(initial.state);
     let refreshTimer: ReturnType<typeof setTimeout> | undefined;
     // The seq of the audienceEnded received, if it carried one: a state at or below it is older than the end (a stalled pod's
     // late send) and never brings the talk back.
@@ -293,7 +299,7 @@ export function useAudience(
                 // Two reads can finish out of order: never go back to an older view.
                 if (next.state.revision < viewRevision) return;
                 viewRevision = next.state.revision;
-                setView({ ...next, state: receivedActivity(next.state) });
+                setView({ ...next, state: receivedState(next.state) });
               },
               (error: unknown) => {
                 // A newer revision's read has taken over from this one: it does the retrying.
@@ -323,7 +329,7 @@ export function useAudience(
       lastSeq = next.seq;
       lastPhase = next.phase;
       pushedSinceJoin = true;
-      clockRuns = next.activity?.clock !== undefined;
+      clockRuns = hasClock(next);
       setState(next);
       reread(next.revision);
     };
@@ -336,7 +342,7 @@ export function useAudience(
       const asked = languageRef.current;
       void api.get<GuestView>(`${languagePath(asked)}/api/join/${encodeURIComponent(code)}`).then(
         // The guest changed language while the read was out: its words are the old one's, so it is read again.
-        (next) => (languageRef.current === asked ? apply(receivedActivity(next.state)) : refresh()),
+        (next) => (languageRef.current === asked ? apply(receivedState(next.state)) : refresh()),
         (error: unknown) => {
           if (!active) return;
           if (error instanceof ApiError && error.message === NO_SESSION) offline();
@@ -364,7 +370,7 @@ export function useAudience(
       }
       lastSeq = next.seq;
       lastPhase = next.phase;
-      clockRuns = next.activity?.clock !== undefined;
+      clockRuns = hasClock(next);
       setState(next);
       setStatus('live');
       reread(next.revision);
@@ -375,7 +381,7 @@ export function useAudience(
       if (!active || next.seq < lastSeq || (endedSeq !== null && next.seq <= endedSeq)) return;
       lastSeq = next.seq;
       lastPhase = next.phase;
-      clockRuns = next.activity?.clock !== undefined;
+      clockRuns = hasClock(next);
       setState(next);
       reread(next.revision);
     };
@@ -403,9 +409,7 @@ export function useAudience(
       languageRef.current = language;
       let next: AudienceState;
       try {
-        next = receivedActivity(
-          await connection.invoke<AudienceState>('SetLanguage', code, language),
-        );
+        next = receivedState(await connection.invoke<AudienceState>('SetLanguage', code, language));
       } catch (error) {
         // A refused move leaves the phone where it was.
         languageRef.current = before;
@@ -418,12 +422,12 @@ export function useAudience(
     // the second answer.
     const joinInLanguage = async (): Promise<void> => {
       const generation = endGeneration;
-      const joined = receivedActivity(await connection.invoke<AudienceState>('JoinAudience', code));
+      const joined = receivedState(await connection.invoke<AudienceState>('JoinAudience', code));
       const wanted = languageRef.current;
       if (!wanted || wanted === primaryRef.current) return land(joined, generation);
       // A refusal here goes through the join's own error path, like JoinAudience's: the pick is never dropped.
       const moved = await connection.invoke<AudienceState>('SetLanguage', code, wanted);
-      land(receivedActivity(moved), generation);
+      land(receivedState(moved), generation);
     };
 
     const join = (): void => {
@@ -460,7 +464,7 @@ export function useAudience(
 
     connection.on(AUDIENCE_EVENT_METHOD, (event: unknown) => {
       if (!isAudienceEvent(event)) return;
-      if (event.type === 'audienceState') apply(receivedActivity(event));
+      if (event.type === 'audienceState') apply(receivedState(event));
       else if (event.type === 'audienceEnded' && active) {
         // A sequenced end is applied only when it is not older than what is held: an old end (a stalled pod's) must not
         // overwrite a newer session's state. An end with no seq, as an older server sends it, is always applied, because

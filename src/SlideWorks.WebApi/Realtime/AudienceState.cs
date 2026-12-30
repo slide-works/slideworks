@@ -9,11 +9,20 @@ namespace SlideWorks.WebApi.Realtime;
 // from IAudienceSessions; Current is null unless the phase is live. Revision is the deck's change counter: a guest re-reads
 // GET /api/join/{code} when it moves (D10). Activity is the activity on screen (SW-6: a PollActivity), or null. Room is the
 // QaRoom for the slide on screen (SW-9 Q1, Q3), null in every phase but live. Language is the language the state is composed
-// in (SW-883 K5), null while translations are off. Group is the slide-state group the relay sends the state to; it never
+// in (SW-883 K5), null while translations are off. Countdown is left off when there is nothing to show (SW-614 C3). Group is the slide-state group the relay sends the state to; it never
 // goes on the wire.
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
 [JsonDerivedType(typeof(AudienceState), "audienceState")]
-public record AudienceState(string DeckId, long Seq, AudiencePhase Phase, AudienceSlide? Current, long Revision, JsonElement? Activity, JsonElement? Room, AudienceLanguage? Language)
+public record AudienceState(
+    string DeckId,
+    long Seq,
+    AudiencePhase Phase,
+    AudienceSlide? Current,
+    long Revision,
+    JsonElement? Activity,
+    JsonElement? Room,
+    AudienceLanguage? Language,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AudienceCountdown? Countdown = null)
     : AudienceEvent(DeckId)
 {
     // The slide-state group (AudienceSlideGroups.Name) the relay sends the state to. Set after any `with`, since `with` copies it.

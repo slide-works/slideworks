@@ -1,5 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import type { DeckPlayView } from '../api/types';
+import { COUNTDOWN_FAILED } from '../countdown/CountdownSource';
+import type { CountdownCommand } from '../countdown/types';
 import type { PresentationUpdate } from '../presentation/types';
 import { deviceLabel } from '../presentation/deviceLabel';
 import { usePresentation } from '../presentation/usePresentation';
@@ -12,7 +14,13 @@ export function AudienceFollower({ deck }: { deck: DeckPlayView }) {
   // Computed once: a new label would rejoin the presentation.
   const [label] = useState(() => deviceLabel(navigator.userAgent, 'Browser'));
   const presentation = usePresentation(deck.id, 'audience', label);
-  const { state, status, update } = presentation;
+  const {
+    state,
+    status,
+    update,
+    setCountdown: command,
+    reportCountdownSound: reportSound,
+  } = presentation;
   const [problem, setProblem] = useState<string | null>(null);
 
   const send = useCallback(
@@ -25,7 +33,24 @@ export function AudienceFollower({ deck }: { deck: DeckPlayView }) {
     [update],
   );
 
+  const setCountdown = useCallback(
+    (name: CountdownCommand, key: string) => {
+      command(name, key).then(
+        () => setProblem(null),
+        () => setProblem(COUNTDOWN_FAILED),
+      );
+    },
+    [command],
+  );
+
+  const reportCountdownSound = useCallback(
+    // Nothing to show the room: the next join says it again.
+    (blocked: boolean) => void reportSound(blocked).catch(() => undefined),
+    [reportSound],
+  );
+
   const refused = status === 'refused';
+  const countdown = state ? (state.countdown ?? null) : undefined;
   const slide = state?.slide;
   const step = state?.step;
   const black = state?.black ?? false;
@@ -44,8 +69,23 @@ export function AudienceFollower({ deck }: { deck: DeckPlayView }) {
             black,
             skipDeepDives,
             send,
+            countdown,
+            setCountdown,
+            reportCountdownSound: live ? reportCountdownSound : undefined,
           },
-    [refused, slide, step, live, driven, black, skipDeepDives, send],
+    [
+      refused,
+      slide,
+      step,
+      live,
+      driven,
+      black,
+      skipDeepDives,
+      send,
+      countdown,
+      setCountdown,
+      reportCountdownSound,
+    ],
   );
 
   const notice = problem && (

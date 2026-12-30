@@ -11,4 +11,5 @@ public sealed record SlideDraft(
     bool? DeepDive,
     string? Surface,
     JsonElement? Poll = null,
-    JsonElement? Quiz = null);
+    JsonElement? Quiz = null,
+    JsonElement? Timer = null);

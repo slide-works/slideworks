@@ -1,3 +1,5 @@
+using SlideWorks.Core.Polls;
+
 namespace SlideWorks.WebApi.Realtime.Presenting;
 
 // One deck's state as one call sees it: the stored shape, the version it was read at, and the rules that change it. Touched
@@ -87,12 +89,15 @@ internal sealed class Live(TimeProvider clock, string podId, string deckId, Stor
     public bool Holds(string connectionId) => Stored.Entries.Any(e => e.ConnectionId == connectionId);
 
     // Adds this connection's entry, replacing one with the same clientId (in its place) and any other entry this
-    // connection held. Returns the other connections whose entry was replaced, so they leave the group.
+    // connection held. What the same window said of its sound passes to the new entry (SW-614 C7); a dropped connection
+    // takes it, and the window says it again after it joins. Returns the other connections whose entry was replaced, so
+    // they leave the group.
     public IReadOnlyList<string> Join(string connectionId, string clientId, PresentationRole role, string label)
     {
         var replaced = Stored.Entries.Where(e => e.ClientId == clientId || e.ConnectionId == connectionId).ToList();
-        var order = replaced.FirstOrDefault(e => e.ClientId == clientId)?.Order ?? Stored.NextOrder++;
-        Stored.Entries = [.. Stored.Entries.Where(e => !replaced.Contains(e)), new StoredEntry(connectionId, clientId, role, label, order, podId)];
+        var before = replaced.FirstOrDefault(e => e.ClientId == clientId);
+        var entry = new StoredEntry(connectionId, clientId, role, label, before?.Order ?? Stored.NextOrder++, podId, before?.SoundBlocked);
+        Stored.Entries = [.. Stored.Entries.Where(e => !replaced.Contains(e)), entry];
         Stored.IdleSince = null;
         return replaced.Select(e => e.ConnectionId).Where(c => c != connectionId).Distinct().ToList();
     }
@@ -124,7 +129,20 @@ internal sealed class Live(TimeProvider clock, string podId, string deckId, Stor
         return true;
     }
 
-    public void Resume(PresentationResume resume, IReadOnlyList<int> steps, Instant now)
+    // What the window behind this connection says of its chime. False when it said the same before. It is not a move of
+    // the talk, so Untouched stays.
+    public bool ReportSound(string connectionId, bool blocked)
+    {
+        var entry = Stored.Entries.First(e => e.ConnectionId == connectionId);
+        if (entry.SoundBlocked == blocked)
+        {
+            return false;
+        }
+        Stored.Entries = [.. Stored.Entries.Select(e => e == entry ? e with { SoundBlocked = blocked } : e)];
+        return true;
+    }
+
+    public void Resume(PresentationResume resume, IReadOnlyList<int> steps, IReadOnlyList<DeckTimer> timers, Instant now)
     {
         (Stored.Slide, Stored.Step) = Clamp(resume.Slide, resume.Step, steps);
         Stored.Black = resume.Black;
@@ -132,6 +150,37 @@ internal sealed class Live(TimeProvider clock, string podId, string deckId, Stor
         Stored.Timer = resume.Timer.State;
         Stored.BankedMs = Stored.Timer == TimerState.NotStarted ? 0 : Math.Max(0, resume.Timer.ElapsedMs);
         Stored.RunningSince = MarkAt(now);
+        Keep(CountdownRules.Resume(resume.Countdown, timers, Stored.Slide, MarkAt(now)));
+    }
+
+    // The presentation got to the slide it is on now. opening: this was the player's first move, to where it already was.
+    public void Arrive(bool opening, IReadOnlyList<DeckTimer> timers, Instant now)
+    {
+        if (opening)
+        {
+            Keep(CountdownRules.Open(Stored.Countdown, Stored.CountdownUsed));
+        }
+        Keep(CountdownRules.Arrive(Stored.Countdown, Stored.CountdownUsed, timers, Stored.Slide, CountedFor(now), MarkAt(now)));
+    }
+
+    // False when the command has nothing to do, such as a button for a slide that is no longer the one it was drawn for.
+    public bool Count(CountdownRequest request, IReadOnlyList<DeckTimer> timers, Instant now)
+    {
+        var result = CountdownRules.Apply(Stored.Countdown, Stored.CountdownUsed, timers, Stored.Slide, request, CountedFor(now), MarkAt(now));
+        if (result.Changed)
+        {
+            Keep(result);
+            Stored.Untouched = false;
+        }
+        return result.Changed;
+    }
+
+    // False when there is nothing for Go live to forget or end.
+    public bool GoLive(IReadOnlyList<DeckTimer> timers, Instant now)
+    {
+        var result = CountdownRules.GoLive(Stored.Countdown, Stored.CountdownUsed, timers, Stored.Slide, CountedFor(now));
+        Keep(result);
+        return result.Changed;
     }
 
     // Entering a quiz slide lands on the step the quiz was left at, not the sent one (C7). Every client works out its next
@@ -174,6 +223,7 @@ internal sealed class Live(TimeProvider clock, string podId, string deckId, Stor
         (Stored.Slide, Stored.Step) = (slide, step);
         Stored.Black = update.Black;
         Stored.SkipDeepDives = update.SkipDeepDives;
+        Stored.Untouched = false;
     }
 
     // Back to the current slide's first step, for a talk starting again on a quiz. It starts no timer.
@@ -193,6 +243,7 @@ internal sealed class Live(TimeProvider clock, string podId, string deckId, Stor
     // pause stops a running timer; resume starts a paused or not-started one; reset goes back to 0 and notStarted.
     public void Time(TimerCommand command, Instant now)
     {
+        Stored.Untouched = false;
         switch (command)
         {
             case TimerCommand.Pause when Stored.Timer == TimerState.Running:
@@ -220,7 +271,38 @@ internal sealed class Live(TimeProvider clock, string podId, string deckId, Stor
         Stored.SkipDeepDives,
         new PresentationTimer(Stored.Timer, ElapsedMs(now)),
         Stored.TalkMinutes,
-        Stored.Entries.OrderBy(e => RoleOrder(e.Role)).ThenBy(e => e.Order).Select(e => new PresentationConnection(e.ClientId, e.Role, e.Label)).ToList());
+        Stored.Entries.OrderBy(e => RoleOrder(e.Role)).ThenBy(e => e.Order).Select(e => new PresentationConnection(e.ClientId, e.Role, e.Label)).ToList(),
+        CountdownNow(now));
+
+    private PresentationCountdown? CountdownNow(Instant now)
+    {
+        if (Stored.Countdown is not { } countdown)
+        {
+            return null;
+        }
+        var left = CountdownRules.Left(countdown, CountedFor(now));
+        var running = countdown.State == CountdownState.Running;
+        return new PresentationCountdown(
+            CountdownRules.Key(countdown.SlideId),
+            countdown.State,
+            countdown.LimitMs,
+            countdown.SetMs,
+            countdown.WarnMs,
+            countdown.Label,
+            countdown.Chime,
+            running ? new RoundClock(now.UtcMs + left, (int)countdown.LimitMs, now.UtcMs) : null,
+            running ? null : left,
+            countdown.Chime && NoWindowCanChime());
+    }
+
+    // C7: a window says its sound is blocked and none says it works. A window that left took what it said with it.
+    private bool NoWindowCanChime()
+        => Stored.Entries.Any(e => e.SoundBlocked == true) && !Stored.Entries.Any(e => e.SoundBlocked == false);
+
+    // How long since the countdown's mark: nothing without a countdown.
+    private TimeSpan CountedFor(Instant now) => Stored.Countdown is { } countdown ? ElapsedSince(countdown.Since, now) : TimeSpan.Zero;
+
+    private void Keep(CountdownRules.Result result) => (Stored.Countdown, Stored.CountdownUsed) = (result.Countdown, result.Used);
 
     private static int RoleOrder(PresentationRole role) => role switch
     {

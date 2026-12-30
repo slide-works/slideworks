@@ -191,7 +191,7 @@ public class TranslationWrites(
                 return;
             }
             _merged = SlideTranslation.Merge(_layout, _slots, _entries, dropUnmatchedEmphasis: false);
-            var validation = SlideValidator.Validate(_layout, _merged.Slots, widths, Slide.Surface, KeptTitle(_layout, language.Code));
+            var validation = SlideValidator.Validate(_layout, _merged.Slots, widths, Slide.Surface, KeptTitle(_layout, language.Code), SlideJson.Timer(Slide));
             if (!validation.IsValid)
             {
                 throw new BadRequestException($"slide {Number} in {language.EnglishName}: {validation.Error}");

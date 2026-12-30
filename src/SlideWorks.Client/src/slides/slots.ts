@@ -44,6 +44,7 @@ import { KEYS as GRID_KEYS, type GridSlots } from './slots/grid';
 import { KEYS as GUESS_KEYS, type GuessSlots } from './slots/guess';
 import { KEYS as PIN_KEYS, type PinSlots } from './slots/pin';
 import { KEYS as QUIZ_KEYS, type QuizSlots } from './slots/quiz';
+import { KEYS as TIMER_KEYS, type TimerSlots } from './slots/timer';
 import { KEYS as CODE_KEYS, type CodeSlots } from './slots/code';
 
 export type {
@@ -98,6 +99,7 @@ export type { GridSlots } from './slots/grid';
 export type { GuessSlots } from './slots/guess';
 export type { PinSlots } from './slots/pin';
 export type { QuizKind, QuizQuestion, QuizSlots } from './slots/quiz';
+export type { TimerSlots } from './slots/timer';
 export type { CodeFocus, CodeLanguage, CodePanel, CodeSlots } from './slots/code';
 
 export const LAYOUT_NAMES = [
@@ -139,6 +141,7 @@ export const LAYOUT_NAMES = [
   'guess',
   'pin',
   'quiz',
+  'timer',
   'code',
 ] as const;
 
@@ -188,11 +191,18 @@ export const LAYOUT_SURFACE: Record<LayoutName, Surface | 'either'> = {
   guess: 'light',
   pin: 'light',
   quiz: 'dark',
+  timer: 'dark',
   code: 'either',
 };
 
 // The layouts the frame draws without a tracker or a footer, whatever their surface.
-export const CHROMELESS_LAYOUTS: readonly LayoutName[] = ['title', 'divider', 'close', 'join'];
+export const CHROMELESS_LAYOUTS: readonly LayoutName[] = [
+  'title',
+  'divider',
+  'close',
+  'join',
+  'timer',
+];
 
 // The layouts that keep the footer but draw no tracker (K16).
 export const NO_TRACKER_LAYOUTS: readonly LayoutName[] = ['statement'];
@@ -236,6 +246,7 @@ export type Slots = {
   guess: GuessSlots;
   pin: PinSlots;
   quiz: QuizSlots;
+  timer: TimerSlots;
   code: CodeSlots;
 };
 
@@ -281,6 +292,7 @@ export const SLOT_KEYS = {
   guess: GUESS_KEYS,
   pin: PIN_KEYS,
   quiz: QUIZ_KEYS,
+  timer: TIMER_KEYS,
   code: CODE_KEYS,
 } as const satisfies { [L in LayoutName]: readonly (keyof Slots[L])[] };
 

@@ -13,11 +13,12 @@ namespace SlideWorks.WebApi.Features.Templates.Mcp;
 public sealed class GetTemplateTool
 {
     [McpServerTool(Name = "get_template", ReadOnly = true)]
-    [Description("Read a template you own: its name, status (draft, published or archived), revision, latest published version (null while only a draft), the manifest, the files uploaded to it (asset id, kind, file name, size, whether a person confirmed the rights), the publish checklist, who it is shared with, how many decks use it and the editor's url. Pass the revision back to update_template.")]
+    [Description("Read a template you own: its name, status (draft, published or archived), revision, latest published version (null while only a draft), the manifest, the files uploaded to it (asset id, kind, file name, size, whether a person confirmed the rights), its custom layouts (approved or not, and the review_url where a person approves each; check_layout says what keeps one from being approved), the publish checklist, who it is shared with, how many decks use it and the editor's url. Pass the revision back to update_template.")]
     public Task<CallToolResult> GetTemplate(
         ITemplateDrafts drafts,
         ICurrentActor actor,
         IPublicUrls urls,
+        TemplateLayoutLinks layouts,
         [Description("The template's `tpl_…` id, as create_template or list_templates gives it. The short name in the manifest is never an address.")] string template)
         => McpToolErrors.Run(async () =>
         {
@@ -33,7 +34,8 @@ public sealed class GetTemplateTool
                 view.Version == 0 ? null : view.Version,
                 view.Manifest,
                 [.. files],
-                TemplateChecks.Of(view),
+                await layouts.ListAsync(view.Id),
+                await layouts.ChecksAsync(view),
                 row.Sharing,
                 row.DeckCount,
                 TemplateUrls.Editor(urls, view.Id));

@@ -110,6 +110,10 @@ public sealed class SettablePresentations : IPresentations
 
     public Task<PresentationState> SetTimerAsync(string connectionId, string deckId, TimerCommand command) => throw new NotSupportedException();
 
+    public Task<PresentationState> SetCountdownAsync(string connectionId, string deckId, CountdownRequest request) => throw new NotSupportedException();
+
+    public Task<PresentationState> ReportCountdownSoundAsync(string connectionId, string deckId, bool blocked) => throw new NotSupportedException();
+
     public Task LeaveAsync(string connectionId, string deckId) => throw new NotSupportedException();
 
     // A test sets it to make LeaveAllAsync fail, as a registry that throws on a disconnect would.
@@ -131,6 +135,8 @@ public sealed class SettablePresentations : IPresentations
 
     // It knows no slide's layout: a test sets the position it wants.
     public Task ToQuizStartAsync(string deckId) => Task.CompletedTask;
+
+    public Task ToLiveCountdownAsync(string deckId) => Task.CompletedTask;
 
     public Task ToRestartedQuizAsync(string deckId, int slide, IReadOnlyList<int> winners) => Task.CompletedTask;
 }

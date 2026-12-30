@@ -6,7 +6,7 @@ namespace SlideWorks.Core.Slides;
 // match its schema.
 public static class SlideValidator
 {
-    private const string NOT_UTF16 = "text is not valid UTF-16";
+    public const string NOT_UTF16 = "text is not valid UTF-16";
 
     public static SlideValidationResult Validate(string layout, JsonElement slots) => Validate(layout, slots, LayoutCatalogue.LayoutNames);
 
@@ -34,12 +34,16 @@ public static class SlideValidator
 
     // The same check for a layout already found, with the glyph widths of the deck's fonts. The
     // surface is the slide's own: "light", "dark" or null. One the layout cannot take is refused.
-    // keptTitle is the title an edited quiz slide already has (SlotValidation.KeptTitle).
-    public static SlideValidationResult Validate(LayoutDefinition definition, JsonElement slots, FitWidths widths, string? surface = null, string? keptTitle = null)
+    // keptTitle is the title an edited quiz slide already has (SlotValidation.KeptTitle). timer is the one the slide will
+    // have: it narrows the headline and kicker of a slide that can hold one, and is refused on any other.
+    public static SlideValidationResult Validate(LayoutDefinition definition, JsonElement slots, FitWidths widths, string? surface = null, string? keptTitle = null, SlideTimer? timer = null)
     {
-        var validation = new SlotValidation { Widths = widths, KeptTitle = keptTitle };
+        var readable = IsValidUtf16(slots);
+        // Only a slide that can hold the timer leaves room for it: any other is told that it can't, and nothing about the ring.
+        var beside = readable && timer is not null && SlideTimerRules.MayHold(definition, slots) ? timer : null;
+        var validation = new SlotValidation { Widths = widths, KeptTitle = keptTitle, Timer = beside };
         SlideSurface.Resolve(definition, surface, validation);
-        if (!IsValidUtf16(slots))
+        if (!readable)
         {
             // Reading a lone surrogate (half an emoji, such as an escaped "\ud83d") as a .NET string throws, so the
             // schema walk would never return. Refuse the whole slide before it starts.
@@ -48,6 +52,7 @@ public static class SlideValidator
         else
         {
             definition.Validate(slots, validation);
+            SlideTimerRules.Check(definition, slots, timer, validation);
         }
 
         return Result(validation);
@@ -60,7 +65,7 @@ public static class SlideValidator
         };
 
     // True when every property name and string value in the slots decodes to valid UTF-16.
-    private static bool IsValidUtf16(JsonElement element)
+    public static bool IsValidUtf16(JsonElement element)
     {
         try
         {

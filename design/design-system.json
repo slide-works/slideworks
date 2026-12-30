@@ -2,7 +2,7 @@
   "name": "Cobalt",
   "tier": 0,
   "tokens": "src/SlideWorks.Client/src/theme/tokens.css",
-  "themes": { "default": "light" },
+  "themes": { "default": "system", "force": "data-theme" },
   "roles": {
     "background": "--sw-paper",
     "foreground": "--sw-ink",
@@ -22,7 +22,7 @@
     "font-mono": "--sw-font-mono"
   },
   "scales": {
-    "type": [],
+    "type": ["--sw-text-xs", "--sw-text-sm", "--sw-text-base", "--sw-text-lg", "--sw-text-xl", "--sw-text-2xl", "--sw-text-3xl"],
     "space": ["--sw-space-1", "--sw-space-2", "--sw-space-3", "--sw-space-4", "--sw-space-5", "--sw-space-6"],
     "radius": ["--sw-radius-sm", "--sw-radius-md", "--sw-radius-lg", "--sw-radius-xl", "--sw-radius-pill"],
     "shadow": ["--sw-lift"]

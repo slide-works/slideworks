@@ -40,6 +40,15 @@ An answer is late when it reaches the server after the time ran out. The server'
 
 If a phone is offline when its guest answers a poll or a question, it sends the answer once it is back, and the server decides whether it was in time. On a word cloud or open question, text that hasn't been sent when time runs out stays in the box, and the card says it wasn't sent.
 
+## Countdown timers
+
+While the deck is live, a guest's phone counts the slide's [countdown](presenting.md#countdown-timers) with the room.
+
+- On the timer's own slide, a card shows the label, the time and a bar. Before it starts it says who will start it. At zero it turns red and says **Time’s up**.
+- On another slide, a strip above that slide's own card shows a countdown that has started, so a poll or question is never covered. On a phone held sideways it is a small chip.
+- A screen reader hears the last-minute warning and **Time’s up** once each, never every second.
+- The label shows as written, in every language; the other words are in the guest's. A countdown never locks or closes anything.
+
 ## Question types
 
 Six more layouts ask the room something on their phones: `scales`, `ranking`, `points`, `grid`, `guess` and `pin`. Here they are called questions. A question runs the way a poll does, with rounds, the presenter's Open, Close, Reveal and New round, the `P` and `R` keys, the three results settings (`live`, `afterAnswer`, `afterClose`; `scales`, `ranking` and `points` start on `live`, the other three on `afterClose`), opening on arrival or by hand, the limit of 30 answers a minute and totals only. Every template allows the six layouts.

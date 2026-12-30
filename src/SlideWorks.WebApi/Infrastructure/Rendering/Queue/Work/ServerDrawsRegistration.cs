@@ -11,5 +11,5 @@ public static class ServerDrawsRegistration
             .AddHostedService<DrawWorker>()
             .AddSingleton<IServerDraws>(provider => provider.GetRequiredService<ServerPreviews>().On
                 ? ActivatorUtilities.CreateInstance<QueuedDraws>(provider)
-                : new DirectDraws(provider.GetRequiredService<IRenderEngine>()));
+                : new DirectDraws(provider.GetRequiredService<IRenderEngine>(), provider.GetRequiredService<IDraftEngine>()));
 }

@@ -65,6 +65,8 @@ public class LiveCommands(
         {
             // A talk that starts, or starts again, with a quiz on screen starts it at its start screen, before its run is made.
             await presentations.ToQuizStartAsync(deckId);
+            // Timers that ran in a rehearsal start by themselves again.
+            await presentations.ToLiveCountdownAsync(deckId);
         }
         var (sessionId, opened) = open == null ? await OpenAsync(deckId) : (open.Value, false);
         if (opened)

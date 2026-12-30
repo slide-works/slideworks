@@ -22,6 +22,9 @@ public class Slide
     // and the slide edits that carry the lines with the slide.
     public string? TranslationsJson { get; set; }
 
+    // The slide's timer as SlideTimer's JSON (SW-614 C1); null means none. Read with SlideJson.Timer.
+    public string? TimerJson { get; set; }
+
     public int Steps { get; set; }
 
     public long Revision { get; set; }

@@ -348,6 +348,24 @@ See the example under Emphasis. A quote has the `quote` (the words only; the lay
 
 See the example under Light and dark slides.
 
+## The timer slide
+
+[`timer`](../src/contracts/layouts/timer.md) is a dark slide that is only a clock, for group work and breaks, with no footer or tracker. It has a `headline`, which is the label people see on their phones, an optional `instruction` under the clock and an optional `done` that replaces the instruction at zero. Each of the two lines is at most 78 characters and keeps to one line on the slide, so wide letters or a large font leave room for fewer. Every template allows it, and a template's own layout of the same name gives way to it. The length is not a slot: it is the slide's `timer`.
+
+```json
+{
+  "layout": "timer",
+  "slots": {
+    "headline": "Group work",
+    "instruction": "Pairs. One keyboard. Score your partner’s guardrail."
+  }
+}
+```
+
+### Timers on other slides
+
+A `timer` also goes on `bullets`, `two-column`, `practice`, `compare`, `big-number`, `image` (not with `position: "right"`), `video`, `table`, `chart`, `gantt`, `numbered-cards`, `rules`, `cards`, `links`, `stack`, `bars`, `flow`, `levels`, `columns-list`, `timeline`, `loop` and `code`. It shows as a ring beside the headline, so the headline and kicker get less width and one that is too long is refused. The body limits are the same with or without a timer: they already allow for a two-line headline under a kicker, which is all the height the ring takes.
+
 ## Where the limits are
 
 Every slot limit, with its unit, is in the generated file for the layout. If this page and a generated file ever differ, the generated file is right.

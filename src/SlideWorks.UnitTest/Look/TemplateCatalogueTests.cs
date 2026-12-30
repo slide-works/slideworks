@@ -66,5 +66,6 @@ public class TemplateCatalogueTests
         talk.Allows("guess").ShouldBeTrue();
         talk.Allows("pin").ShouldBeTrue();
         talk.Allows("quiz").ShouldBeTrue();
+        talk.Allows("timer").ShouldBeTrue();
     }
 }

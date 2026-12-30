@@ -1,3 +1,7 @@
+import { CountdownSourceProvider } from '../countdown/CountdownSource';
+import { CountdownAnnouncement } from '../countdown/guest/CountdownAnnouncement';
+import { CountdownChip } from '../countdown/guest/CountdownChip';
+import { CountdownStrip } from '../countdown/guest/CountdownStrip';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
 import { languageName } from '@slideworks/core/i18n';
@@ -34,6 +38,7 @@ import { PortraitHint } from './landscape/PortraitHint';
 import type { ScreenLock } from './listen/screenLock';
 import type { SpeechEngine } from './listen/speechEngine';
 import { ListenProvider } from './listen/ListenProvider';
+import { ListeningRail } from './listen/ListeningRail';
 import { useCaptionChoices } from './listen/useCaptionChoices';
 import { PollChip, PollChipSaid } from './listen/PollChip';
 import { ResumeBanner } from './listen/ResumeBanner';
@@ -62,6 +67,7 @@ function MirroredSlide({
   lang,
   poll,
   quizOpened,
+  countdown,
 }: {
   view: GuestView;
   current: AudienceCurrent;
@@ -75,6 +81,7 @@ function MirroredSlide({
   poll: PollScreenSource;
   // The quiz's question on screen has opened, so the slots have its options.
   quizOpened: boolean;
+  countdown: AudienceState['countdown'];
 }) {
   const { code = '' } = useParams();
   const frame = useRef<HTMLDivElement>(null);
@@ -107,6 +114,10 @@ function MirroredSlide({
       live: true,
     }),
     [code, view.joinUrl, view.joinHostLabel],
+  );
+  const countdownSource = useMemo(
+    () => ({ countdown: countdown ?? null, settled: true }),
+    [countdown],
   );
   const slide =
     current.layout === 'join'
@@ -145,12 +156,14 @@ function MirroredSlide({
               <ScreenLanguage language={livePrimary(view)}>
                 <UnliveQuizContext value={quizOpened}>
                   <PollScreenProvider source={poll}>
-                    <SlideRenderer
-                      slide={{ ...slide, number: current.index, part: null, deepDive: false }}
-                      deck={deck}
-                      total={current.count}
-                      step={current.step}
-                    />
+                    <CountdownSourceProvider source={countdownSource}>
+                      <SlideRenderer
+                        slide={{ ...slide, number: current.index, part: null, deepDive: false }}
+                        deck={deck}
+                        total={current.count}
+                        step={current.step}
+                      />
+                    </CountdownSourceProvider>
                   </PollScreenProvider>
                 </UnliveQuizContext>
               </ScreenLanguage>
@@ -243,6 +256,21 @@ export function GuestFollowing({
   const [bars, setBars] = useState<PollBarsSeen | null>(null);
   // A word cloud's or open question's card is open: the sideways chip says so.
   const [cardOpen, setCardOpen] = useState(false);
+  // The slide's own countdown is a card where the waiting card would stand. Any other is a strip over the card that is
+  // there, and never a ready one (C8): another slide's, or its own on a slide with something to answer.
+  const countdown = state.countdown;
+  const answering =
+    current?.layout === 'word-cloud' ||
+    current?.layout === 'open-text' ||
+    activity !== null ||
+    (current?.layout === 'qa' && state.room?.questions === 'open');
+  const ownCountdown = countdown?.here && !answering ? countdown : undefined;
+  const otherCountdown =
+    countdown && !ownCountdown && countdown.state !== 'ready' ? countdown : undefined;
+  // Held sideways the chip stands in for both, unless the slide on the phone draws this countdown itself: not behind a
+  // black screen, and not once its timer is removed.
+  const drawn = countdown?.here && current?.timer !== undefined && !current.black;
+  const chipCountdown = drawn ? undefined : (ownCountdown ?? otherCountdown);
   const pollBars: PollScreenSource =
     current &&
     activity &&
@@ -323,6 +351,7 @@ export function GuestFollowing({
           className={`${styles.right} pointer-events-none`}
         />
       )}
+      {countdown && <CountdownAnnouncement countdown={countdown} />}
       {withListen(
         <GuestQa code={code} state={state} status={status} presenter={view.presenterName}>
           {onQuestionWaiting && <QuestionWaiting onChange={onQuestionWaiting} />}
@@ -358,6 +387,7 @@ export function GuestFollowing({
                     lang={state.language?.code}
                     poll={pollBars}
                     quizOpened={quizOpened}
+                    countdown={state.countdown}
                   />
                 </div>
                 <LandscapeLayer
@@ -366,7 +396,19 @@ export function GuestFollowing({
                   connected={!reconnecting}
                   progress={current.index / current.count}
                   languageChip={landscape ? chip : null}
-                  notice={landscape && <PollChip state={state} cardOpen={cardOpen} />}
+                  notice={
+                    landscape &&
+                    (chipCountdown ? (
+                      // One row, so neither chip can cover the other, nor the listening pill at its end.
+                      <div className="pointer-events-none fixed inset-x-2 top-2 z-10 hidden items-start gap-2 [@media(orientation:landscape)_and_(max-height:500px)]:flex">
+                        <PollChip state={state} cardOpen={cardOpen} inRow />
+                        <CountdownChip countdown={chipCountdown} />
+                        <ListeningRail room />
+                      </div>
+                    ) : (
+                      <PollChip state={state} cardOpen={cardOpen} />
+                    ))
+                  }
                 />
                 {landscape && <PollChipSaid state={state} cardOpen={cardOpen} />}
               </>
@@ -406,8 +448,9 @@ export function GuestFollowing({
               </div>
             )}
             <div
-              className={`order-2 flex flex-1 flex-col ${question && !two ? '' : 'min-h-0'} [@media(orientation:landscape)_and_(max-height:500px)]:hidden ${two ? `${styles.act} min-h-0` : ''}`}
+              className={`order-2 flex flex-1 flex-col ${(question || ownCountdown) && !two ? '' : 'min-h-0'} [@media(orientation:landscape)_and_(max-height:500px)]:hidden ${two ? `${styles.act} min-h-0` : ''}`}
             >
+              {otherCountdown && <CountdownStrip countdown={otherCountdown} />}
               {current?.layout === 'word-cloud' ? (
                 <WordCard
                   key={current.index}
@@ -432,6 +475,7 @@ export function GuestFollowing({
                   activity={state.activity}
                   slide={current?.index}
                   qaSlide={current?.layout === 'qa'}
+                  countdown={ownCountdown}
                   status={status}
                   presenter={view.presenterName}
                   onPollBars={setBars}

@@ -3,15 +3,14 @@ import { Link, useParams } from 'react-router-dom';
 import { ApiError } from '../api/client';
 import type { LookView } from '../api/types';
 import { useFitWidth } from '../pages/deck/useFitWidth';
-import { SlideRenderer, type RenderableSlide } from '../slides/SlideRenderer';
+import { SlideRenderer } from '../slides/SlideRenderer';
 import { templateErrorCode, templatesApi } from './api';
 import { cssText, markupText } from './review/sourceText';
-import { BASE_PALETTE } from './editor/EditorPreview';
 import { LayoutUploader } from './editor/layouts/LayoutUploader';
-import { lookFromManifest } from './editor/preview/lookFromManifest';
-import { gradientTextsOf, lowContrastOf } from './review/contrast';
+import { lowContrastOf } from './review/contrast';
+import { measureRenders, onDark, onLight, type MeasuredRenders } from './review/measure';
+import { reviewDeck, reviewLook, reviewSlide } from './review/reviewSlide';
 import { overflowOf, SAFE_AREA } from './review/safeArea';
-import { undrawnOf } from './review/undrawn';
 import { undrawnValuesOf } from './review/undrawnValues';
 import { CANVAS_WIDTH } from './review/textRuns';
 import { REVIEW_TEST_IDS, reviewRenderTestId, type ReviewRender } from './review/testIds';
@@ -28,17 +27,7 @@ type Measure = {
   measureContrast?: (frame: HTMLElement) => string[];
 };
 
-// What the browser found in this layout's renders: how far the maximum leaves the safe area, the
-// text that did not pass contrast on light and on dark, and how many texts sit on a gradient.
-// A render that was missing or not drawn is a finding too (`undrawn`): it can never read as a pass.
-type Measured = {
-  overflow: string[];
-  light: string[];
-  dark: string[];
-  gradients: number;
-  undrawn: string[];
-  notDrawn: ReviewRender[];
-};
+type Measured = MeasuredRenders<string, string>;
 
 const FRAME = '[data-testid="slide-frame"]';
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
@@ -62,10 +51,6 @@ export function LayoutReviewPage(measure: Measure) {
     />
   );
 }
-
-// A dark-only layout's sample is drawn dark, so it is the dark render and there is no light one.
-const onLight = (review: LayoutReviewView) => review.surface !== 'dark';
-const onDark = (review: LayoutReviewView) => review.surface !== 'light';
 
 function Review({
   id,
@@ -120,38 +105,9 @@ function Review({
       if (!active) return;
       const frameOf = (render: ReviewRender) =>
         frames.current[render]?.querySelector<HTMLElement>(FRAME) ?? null;
-      const maximum = frameOf('maximum');
-      const sample = frameOf('sample');
-      const either = review.surface === 'either';
-      const undrawn: string[] = [];
-      const notDrawn: ReviewRender[] = [];
-      // A render that cannot be measured is reported, and measured as nothing.
-      const drawn = (frame: HTMLElement | null, what: ReviewRender): HTMLElement | null => {
-        const why = undrawnOf(frame, what);
-        if (why !== null) {
-          undrawn.push(why);
-          notDrawn.push(what);
-        }
-        return why === null ? frame : null;
-      };
-      const maximumFrame = drawn(maximum, 'maximum');
-      const sampleFrame = drawn(sample, 'sample');
-      const darkFrame = either ? drawn(frameOf('dark'), 'dark') : null;
-      const lightFrame = onLight(review) ? sampleFrame : null;
-      const nightFrame = either ? darkFrame : onDark(review) ? sampleFrame : null;
       setMeasured({
         asset: forAsset,
-        found: {
-          overflow: maximumFrame === null ? [] : measureOverflow(maximumFrame),
-          light: lightFrame === null ? [] : measureContrast(lightFrame),
-          dark: nightFrame === null ? [] : measureContrast(nightFrame),
-          gradients: [sampleFrame, darkFrame].reduce(
-            (total, frame) => total + (frame === null ? 0 : gradientTextsOf(frame)),
-            0,
-          ),
-          undrawn,
-          notDrawn,
-        },
+        found: measureRenders(review.surface, frameOf, measureOverflow, measureContrast),
       });
     })();
     return () => {
@@ -161,13 +117,7 @@ function Review({
   }, [ready, asset]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const look = useMemo<LookView | null>(
-    () =>
-      review === null || loadedDraft === null
-        ? null
-        : {
-            ...lookFromManifest(loadedDraft.manifest, loadedDraft.assets, BASE_PALETTE),
-            customLayouts: [review.layout],
-          },
+    () => (review === null || loadedDraft === null ? null : reviewLook(loadedDraft, review)),
     [review, loadedDraft],
   );
 
@@ -575,7 +525,7 @@ function Checks({
       label: 'Stays inside the safe area with text and lists at their maximum',
       ...measured('maximum', found?.overflow),
     },
-    ...(onLight(review)
+    ...(onLight(surface)
       ? [
           {
             check: 'contrast-light',
@@ -584,7 +534,7 @@ function Checks({
           },
         ]
       : []),
-    ...(onDark(review)
+    ...(onDark(surface)
       ? [
           {
             check: 'contrast-dark',
@@ -670,15 +620,7 @@ function Render({
   safeArea: boolean;
 }): ReactNode {
   const { ref, scale } = useFitWidth<HTMLDivElement>(CANVAS_WIDTH);
-  const slide = {
-    number: 1,
-    layout: name,
-    part: null,
-    deepDive: false,
-    surface: surface ?? null,
-    steps,
-    slots,
-  } as unknown as RenderableSlide;
+  const slide = reviewSlide({ name, steps, slots, surface });
   return (
     <div
       ref={(element) => {
@@ -694,13 +636,7 @@ function Render({
         className="pointer-events-none absolute top-0 left-0 origin-top-left"
         style={{ transform: `scale(${scale})`, visibility: scale > 0 ? 'visible' : 'hidden' }}
       >
-        <SlideRenderer
-          slide={slide}
-          deck={{ title: '', author: null, parts: [], look, deepDives: [] }}
-          total={1}
-          step={step}
-          still
-        />
+        <SlideRenderer slide={slide} deck={reviewDeck(look)} total={1} step={step} still />
         {safeArea ? (
           <div
             data-testid={REVIEW_TEST_IDS.safeAreaBox}

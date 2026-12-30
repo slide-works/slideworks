@@ -12,7 +12,7 @@ namespace SlideWorks.WebApi.Features.Slides.Mcp;
 public sealed class AddSlidesTool
 {
     [McpServerTool(Name = SlideCommands.ADD_MANY_TOOL)]
-    [Description("Add several slides to a deck you own, in the order given. Each entry is a layout, its slots, and optionally part, notes, deep_dive, surface, poll and quiz, as add_slide takes them. A quiz entry needs quiz with its correct answers, one per question and counted from 1: {\"layout\": \"quiz\", \"slots\": {...}, \"quiz\": {\"correct\": [2, 1]}}. A poll entry can carry its settings, including answers text or cloud, so the poll is complete when this returns; a question slide (such as scales) takes only results and opens, and a guess slide also answer, its real number, a whole number from lowest to highest that guests see only once it is shown. Either takes limit too (5 to 600 seconds), which closes each round by itself when the time runs out. A slide that cannot render is reported and left out: it does not move the others and it does not take a number. The slides that fit are stored together at one position. Returns each slide's fit, and for each stored slide its number, steps, revision, url and warnings.")]
+    [Description("Add several slides to a deck you own, in the order given. Each entry is a layout, its slots, and optionally part, notes, deep_dive, surface, poll, quiz and timer, as add_slide takes them. timer puts a countdown on a slide with a headline at the top, such as {\"minutes\": 25, \"label\": \"Lab 1\"}. A quiz entry needs quiz with its correct answers, one per question and counted from 1: {\"layout\": \"quiz\", \"slots\": {...}, \"quiz\": {\"correct\": [2, 1]}}. A poll entry can carry its settings, including answers text or cloud, so the poll is complete when this returns; a question slide (such as scales) takes only results and opens, and a guess slide also answer, its real number, a whole number from lowest to highest that guests see only once it is shown. Either takes limit too (5 to 600 seconds), which closes each round by itself when the time runs out. A slide that cannot render is reported and left out: it does not move the others and it does not take a number. The slides that fit are stored together at one position. Returns each slide's fit, and for each stored slide its number, steps, revision, url and warnings.")]
     public Task<CallToolResult> AddSlides(
         SlideCommands commands,
         [Description("The deck's id.")] string deck,
@@ -76,7 +76,10 @@ public sealed class AddSlidesTool
             JsonElement? quiz = item.TryGetProperty("quiz", out var quizValue) && quizValue.ValueKind != JsonValueKind.Null
                 ? quizValue
                 : null;
-            list.Add(new SlideDraft(layout, slots, part, notes, deepDive, surface, poll, quiz));
+            JsonElement? timer = item.TryGetProperty("timer", out var timerValue) && timerValue.ValueKind != JsonValueKind.Null
+                ? timerValue
+                : null;
+            list.Add(new SlideDraft(layout, slots, part, notes, deepDive, surface, poll, quiz, timer));
         }
 
         return list;

@@ -2305,6 +2305,9 @@ namespace SlideWorks.WebApi.Migrations.Postgres
                     b.Property<string>("Surface")
                         .HasColumnType("text");
 
+                    b.Property<string>("TimerJson")
+                        .HasColumnType("text");
+
                     b.Property<string>("TranslationsJson")
                         .HasColumnType("text");
 

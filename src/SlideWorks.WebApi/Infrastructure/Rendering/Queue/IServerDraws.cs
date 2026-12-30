@@ -16,6 +16,10 @@ public interface IServerDraws
 
     Task<double> MeasureFontAsync(byte[] woff2, CancellationToken ct);
 
+    // A custom layout, drawn and measured as its review page does. With server previews off it is drawn in this process, one
+    // at a time, and DrawBusyException says that wait ran out before its turn.
+    Task<RenderedLayout> RenderLayoutAsync(LayoutWork work, TimeSpan wait, CancellationToken ct);
+
     // One slide of a page preview. Only with server previews on.
     Task<RenderedSlide> RenderPageSlideAsync(PageSlideWork work, TimeSpan wait, CancellationToken ct);
 

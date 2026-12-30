@@ -7,6 +7,7 @@ namespace SlideWorks.WebApi.Infrastructure.Rendering.Queue;
 [JsonDerivedType(typeof(DeckSlideWork), "deckSlide")]
 [JsonDerivedType(typeof(PageSlideWork), "pageSlide")]
 [JsonDerivedType(typeof(PictureWork), "picture")]
+[JsonDerivedType(typeof(LayoutWork), "layout")]
 [JsonDerivedType(typeof(CardWork), "card")]
 [JsonDerivedType(typeof(PdfWork), "pdf")]
 [JsonDerivedType(typeof(FontWork), "font")]

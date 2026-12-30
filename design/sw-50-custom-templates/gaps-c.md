@@ -462,7 +462,7 @@ In the repo's order of preference.
 | `src/SlideWorks.WebApi.Tests/Slides/AddSlideTests.cs`, `ListLayoutsByTemplateTests.cs`, `Decks/DeckReadToolsTests.cs` | New cases |
 | `src/SlideWorks.AcceptanceTests/Journeys/Sw369DiagramJourneyTests.cs`, `MeasureJourney.cs`, a page object in `Pages/` | New journey; four more layouts measured |
 | `src/SlideWorks.WebApi/Features/Decks/Mcp/*` | Unchanged: `list_layouts` and `list_blocks` read the catalogue |
-| `design/README.md` | SW-50 section: add this page and its PNGs when the three gap designs are merged |
+| `design/features.md` | SW-50 section: add this page and its PNGs when the three gap designs are merged |
 
 The four layouts are independent of each other after one shared task (catalogue entries, `slots.ts`, `index.ts`, `layoutSlots.ts`), so they can be four parallel lanes. `levels` should follow group B's `two-column` or surface changes if those touch `TwoColumnColumn`.
 

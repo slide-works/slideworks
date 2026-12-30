@@ -13,6 +13,8 @@ is covered in [self-hosting.md](self-hosting.md#server-previews).
   1920×1080 in its own headless Chromium: one browser for all of them, a Chrome, Edge or Chromium already on the computer
   first, and a download of Playwright 1.62.0's headless shell only when there is none. `check_deck` returns the same
   findings without the pictures. What each finding means and how to fix it: [`agent-checks.md`](agent-checks.md).
+- **A custom layout is checked by the server.** `check_layout` draws and measures it on `/render/layout`, one at a time
+  ([templates.md](templates.md#checking-a-layout-before-review)). With server previews on, it goes through the queue.
 - **A page is previewed on the agent's computer.** The page editor's **Preview** button gives a message to paste into
   your agent ([playbooks.md](playbooks.md#previewing-a-page)). `try_page` takes a page, unsaved text or both, and a template, and
   returns the steps, the address of the draft page (`/render/draft`) and a `preview.mjs` script. It makes no deck and
@@ -51,7 +53,7 @@ so.
 
 **The queue.** Each drawing is a row in a Postgres table, and any instance may take it. An instance draws one preview
 and one other thing at a time, so large previews take turns. Page previews, pictures,
-`preview_deck` and `check_deck` count as previews; the other things are share cards, PDFs and font checks. The code is in
+`preview_deck`, `check_deck` and `check_layout` count as previews; the other things are share cards, PDFs and font checks. The code is in
 [`Infrastructure/Rendering/Queue/`](../src/SlideWorks.WebApi/Infrastructure/Rendering/Queue/).
 
 ## Share cards and rendering

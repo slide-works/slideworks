@@ -20,6 +20,9 @@ export type ToolBarProps = {
   overviewRef?: Ref<HTMLButtonElement>;
   phoneRef?: Ref<HTMLButtonElement>;
   questionsRef?: Ref<HTMLButtonElement>;
+  // The countdown's tool (SW-614 C6): drawn only when given, which is for a deck with a timer. Pressed while one runs,
+  // off while the window has no countdown panel. Not in the tablet bar: the panel has the buttons.
+  countdown?: { pressed: boolean; available: boolean; onToggle(): void };
   // Given on a tablet: one 64 px row that never wraps, with the tools on the left half, Previous and Next on the right
   // half, and no Notes or Phone tool (the top bar's More panel has them). Where large text leaves a half too narrow for
   // four words in a row, the tools go two by two without their icons and the bar grows.
@@ -55,6 +58,7 @@ export function ToolBar({
   overviewRef,
   phoneRef,
   questionsRef,
+  countdown,
   tablet,
 }: ToolBarProps) {
   const compact = tablet !== undefined;
@@ -181,6 +185,19 @@ export function ToolBar({
       {skip}
       {blackout}
       {questions}
+      {countdown && (
+        <Tool
+          compact={false}
+          testId="presenter-tool-countdown"
+          pressed={countdown.pressed}
+          shortcut="C"
+          icon={ICONS.countdown}
+          off={countdown.available ? undefined : 'This slide has no countdown'}
+          onClick={countdown.onToggle}
+        >
+          Countdown
+        </Tool>
+      )}
       <button
         ref={phoneRef}
         type="button"
@@ -215,6 +232,12 @@ const ICONS = {
   skip: <path d="M5 12h14M13 6l6 6-6 6M3 5v14" />,
   black: <rect x="3" y="5" width="18" height="14" rx="2" fill="currentColor" />,
   questions: <path d="M4 5h16v11H9l-5 4z" />,
+  countdown: (
+    <>
+      <circle cx="12" cy="13" r="8" />
+      <path d="M12 9v4l3 2M9 2h6" />
+    </>
+  ),
   previous: <path d="M15 6l-6 6 6 6" />,
   next: <path d="M9 6l6 6-6 6" />,
   phone: (
@@ -252,10 +275,12 @@ type ToolProps = {
   children: ReactNode;
   // The tablet bar's tool: the icon over the words, an equal share of the row, and no key to name.
   compact: boolean;
+  // Why the tool can't be used now: it is grey, says so in its title and does nothing.
+  off?: string;
 };
 
 const TOOL =
-  'rounded-md bg-white/5 font-medium hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-[#8ea5ff] aria-pressed:bg-[#8ea5ff]/20 aria-pressed:ring-1 aria-pressed:ring-[#8ea5ff]/60';
+  'rounded-md bg-white/5 font-medium hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-[#8ea5ff] aria-pressed:bg-[#8ea5ff]/20 aria-pressed:ring-1 aria-pressed:ring-[#8ea5ff]/60 aria-disabled:cursor-default aria-disabled:text-[#64748b] aria-disabled:hover:bg-white/5';
 const WIDE_TOOL = `inline-flex items-center gap-2 px-3 py-1.5 text-[12.5px] ${TOOL}`;
 const COMPACT_TOOL = `flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 px-px text-center text-[0.6875rem] leading-tight ${TOOL}`;
 
@@ -267,6 +292,7 @@ function Tool({
   onClick,
   buttonRef,
   compact,
+  off,
   children,
 }: ToolProps) {
   return (
@@ -276,8 +302,10 @@ function Tool({
       data-testid={testId}
       aria-pressed={pressed}
       aria-keyshortcuts={shortcut}
+      aria-disabled={off === undefined ? undefined : true}
+      title={off}
       className={compact ? COMPACT_TOOL : WIDE_TOOL}
-      onClick={onClick}
+      onClick={off === undefined ? onClick : undefined}
     >
       <Icon>{icon}</Icon>
       {children}

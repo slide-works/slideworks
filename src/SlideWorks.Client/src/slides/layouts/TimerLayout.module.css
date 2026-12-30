@@ -1,0 +1,152 @@
+/* The timer slide: a clock in the middle of a night slide, in canvas px. */
+.timer {
+  align-items: center;
+  /* Safe centring: content taller than the box overflows downwards, never up past the content top. */
+  justify-content: safe center;
+  gap: 26px;
+  text-align: center;
+}
+
+.headline,
+.line {
+  max-width: 1680px;
+  margin: 0;
+}
+
+.headline {
+  overflow-wrap: anywhere;
+  font: 700 60px/1.15 var(--sw-font-head);
+}
+
+/* The digits and the bar, spaced as the layout's other parts are. */
+.clock {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 26px;
+}
+
+.digits {
+  position: relative;
+}
+
+.time {
+  max-width: 1680px;
+  margin: 0;
+  font: 800 420px/1 var(--sw-font-head);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.04em;
+  white-space: nowrap;
+}
+
+/* 1:25:00 has three more characters than 25:00. Smaller digits leave less room under them, too little for a Thai
+   "Paused", so they are given some, in every phase so that nothing moves on pause. */
+.time[data-long='true'] {
+  margin-bottom: 12px;
+  font-size: 300px;
+}
+
+/* In the room the digits leave under themselves, so nothing moves when the clock is paused. */
+.paused {
+  position: absolute;
+  bottom: -20px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--sw-night-2);
+  font: 700 38px/1.2 var(--sw-font-body);
+  white-space: nowrap;
+}
+
+.timer[data-phase='paused'] .time {
+  color: var(--sw-night-2);
+}
+
+.timer[data-phase='last'] .time {
+  color: var(--sw-warn);
+}
+
+.bar {
+  flex: none;
+  width: 1180px;
+  height: 18px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--sw-night-line);
+}
+
+.left {
+  display: block;
+  height: 100%;
+  background: var(--sw-accent-glow);
+}
+
+.timer[data-phase='paused'] .left {
+  background: var(--sw-night-2);
+}
+
+.timer[data-phase='last'] .left {
+  background: var(--sw-warn);
+}
+
+/* One line, as wide as the slide's words may be; UpWords sets the size. */
+.upBox {
+  width: 1680px;
+}
+
+.upWords {
+  display: inline-block;
+  font: 800 260px/1.1 var(--sw-font-head);
+  white-space: nowrap;
+}
+
+.line {
+  overflow-wrap: anywhere;
+  color: var(--sw-night-2);
+  font: 400 38px/1.4 var(--sw-font-body);
+}
+
+/* At zero the whole frame is red, footer area and all. The selectors name the frame's layout, so they win over
+   chrome.css's night background whichever stylesheet comes first. */
+:global(.sw-frame[data-layout='timer']):has(.timer[data-phase='up']) {
+  background: var(--sw-time-up);
+}
+
+.timer[data-phase='up'],
+.timer[data-phase='up'] .line {
+  color: var(--sw-on-time-up);
+}
+
+/* The join bar's see-through panel and muted address are made for night, not for red. */
+:global(.sw-frame[data-layout='timer']):has(.timer[data-phase='up']) > :global(.sw-join-bar) {
+  background: var(--sw-night);
+}
+
+/* Three slow pulses of the red, once the slide has seen zero. Only the background, so every word stays readable. */
+:global(.sw-frame[data-layout='timer']):has(.timer[data-phase='up'][data-pulse]) {
+  animation: pulse 1.2s 3;
+}
+
+@keyframes pulse {
+  50% {
+    background-color: color-mix(in srgb, var(--sw-time-up) 45%, var(--sw-night));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :global(.sw-frame[data-layout='timer']):has(.timer[data-phase='up'][data-pulse]) {
+    animation: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .bar {
+    border: 2px solid CanvasText;
+  }
+
+  .left,
+  .timer[data-phase='paused'] .left,
+  .timer[data-phase='last'] .left {
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
+}

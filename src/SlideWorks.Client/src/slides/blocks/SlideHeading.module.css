@@ -14,3 +14,19 @@
   letter-spacing: -0.025em;
   text-wrap: balance;
 }
+
+/* A slide with a timer (SW-614 C5): the ring (CountdownRing) is top right of the content box, the kicker and headline
+   keep to 1240 px, as the server's check does (HeadingRules), and the heading is at least as tall as a kicker and two
+   headline lines, so the body starts below the ring. The height is on the wrapper, not on the headline, which
+   useFitText measures. */
+.timed {
+  position: relative;
+  flex: none;
+  align-self: stretch;
+  min-height: 180px;
+}
+
+.timed > p,
+.timed > h2 {
+  max-width: 1240px;
+}

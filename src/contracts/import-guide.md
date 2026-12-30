@@ -181,6 +181,12 @@ For each slide, pick the layout from what the slide holds. Use the PowerPoint la
 
 SmartArt is a diagram of text: read its text from `ppt/diagrams/dataN.xml` and pick a process, cycle or list layout from the table. A free arrangement of shapes, arrows and pictures has no layout: see the next section.
 
+### Timers
+
+- **A slide that says "25 min" or "hard stop" for an exercise** can carry a countdown the room sees: `"timer": { "minutes": 25, "label": "Lab 1" }` in its entry. Where the clock shows the time, leave the time out of the kicker. It starts when the slide shows; add `"start": "manual"` to wait for the presenter.
+- **Don't guess a length.** If the slide doesn't give one, ask the person, or list the slide as **needs review**.
+- **A slide that is only a break or a work period** can use the `timer` layout: a full-screen clock, which needs a `timer`.
+
 ### A quiz
 
 - **One `quiz` slide holds every question** (1 to 20), so a run of quiz question slides becomes one. Each question is a pick of 2 to 4 `options`, or `"kind": "true-false"` without options.
@@ -203,7 +209,7 @@ SmartArt is a diagram of text: read its text from `ppt/diagrams/dataN.xml` and p
 - **Bold lead-ins** ("Speed: we ship weekly") map to a point's bold lead where the layout has one.
 - **Second-level bullets** fold into their parent point, or become the notes.
 - **Limits are in characters and in space.** A slot has a character limit, and the server also measures whether the text fits: `bullets` has about 620 px of height for its points, so a few long points can be refused even when the count is allowed, and an `image` headline beside the picture fits 3 lines (about 60 characters). The refusal says how much space the text needs. Shorten the text or split the slide.
-- **Check a slide you're unsure of** with `validate_slide` (`deck`, `layout`, `slots`) before adding it.
+- **Check a slide you're unsure of** with `validate_slide` (`deck`, `layout`, `slots`, and `timer` when it has one) before adding it.
 
 ### Notes, builds and hidden slides
 

@@ -9,6 +9,10 @@ import {
 } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import type { DeckPlayView } from '../api/types';
+import { CountdownSourceProvider } from '../countdown/CountdownSource';
+import { CountdownSound } from '../countdown/player/CountdownSound';
+import { countdownKeyAt, useOwnCountdown } from '../countdown/player/useOwnCountdown';
+import type { Countdown, CountdownCommand } from '../countdown/types';
 import { PortraitHint } from '../guest/landscape/PortraitHint';
 import { useLiveDrive } from '../live/useLiveDrive';
 import { useLiveSessionContext } from '../live/LiveSessionProvider';
@@ -18,6 +22,7 @@ import { nextPosition, previousPosition } from '../presentation/navigate';
 import { usePhone } from '../platform/usePhone';
 import { usePresenterTablet } from '../presentation/presenter/presenterLayout';
 import type { PresentationUpdate } from '../presentation/types';
+import { useJoin } from '../slides/JoinContext';
 import type { SlideDeck } from '../slides/slots';
 import { BackToDeckLink } from './BackToDeckLink';
 import { Blackout } from './Blackout';
@@ -46,6 +51,13 @@ export type AudienceControl = {
   black: boolean;
   skipDeepDives: boolean;
   send(update: PresentationUpdate): void;
+  // The presentation's countdown: undefined while not joined, null when there is none (SW-614 C5).
+  countdown?: Countdown | null;
+  // The owner's live player only: false while it draws a slide the hub hasn't answered for.
+  settled?: boolean;
+  setCountdown?(command: CountdownCommand, key: string): void;
+  // Says whether this window can play the chime (SW-614 C7). Left out while the connection has not joined.
+  reportCountdownSound?(blocked: boolean): void;
   // The owner's live player only: the newest position asked for and not yet answered, so a move is computed from it
   // and not from the last state (two presses inside one round trip are two moves), or null when there is none.
   latest?(): PlayerPosition | null;
@@ -64,6 +76,7 @@ function playerKeys(can: {
   fullscreen: boolean;
   black: boolean;
   presenterView: boolean;
+  countdown: boolean;
 }): KeyRow[] {
   const rows: (KeyRow | false)[] = [
     ['→ · Page Down · Space', 'Next'],
@@ -73,6 +86,7 @@ function playerKeys(can: {
     can.fullscreen && ['F', 'Fullscreen'],
     can.black && ['B · .', 'Black screen'],
     can.presenterView && ['P', 'Presenter view'],
+    can.countdown && ['C', 'Start or pause the countdown'],
     ['?', 'This list'],
   ];
   return rows.filter((row) => row !== false);
@@ -112,12 +126,14 @@ export function Player({
     (slide: number) => deck.slides[slide - 1]?.layout === 'quiz',
     [deck.slides],
   );
+  const hasTimer = deck.slides.some((slide) => slide.timer !== undefined);
   const liveDrive = useLiveDrive(
     deck.id,
     live && !audience,
     ownPosition,
     session.reportError,
     isQuiz,
+    hasTimer,
   );
   const control = audience ?? liveDrive;
   const navigation = usePlayerNavigation(
@@ -167,6 +183,40 @@ export function Player({
     return () => send({ ...(latest?.() ?? position), black: !control.black, skipDeepDives });
   }, [control, position]);
   const driven = audience?.driven ?? false;
+  const countdown = control?.countdown;
+  const settled = control?.settled ?? true;
+  // The owner's player with no live session and following nothing counts by itself (SW-614 C7). The join knows that a
+  // deck is live before the live session has answered, so nothing runs here that the room's countdown would take over.
+  const join = useJoin();
+  const roomLive = live || join?.live === true;
+  const own = useOwnCountdown(
+    deck.slides,
+    position,
+    deck.isOwner && !audience && !roomLive,
+    // An audience window that is still joining has no position yet, and may turn out to be refused.
+    roomLive || Boolean(audience?.position),
+  );
+  const serverSource = useMemo(
+    () => (countdown === undefined ? undefined : { countdown, settled }),
+    [countdown, settled],
+  );
+  const countdownSource = own?.source ?? serverSource;
+  // C: on the player's own countdown, or the presentation's while a press would reach it. Left out, it does nothing.
+  const countdownToggle = useMemo(() => {
+    if (!hasTimer) return undefined;
+    if (own) return own.press;
+    if (!control?.setCountdown || !control.live || control.frozen) return undefined;
+    const { setCountdown } = control;
+    return () => {
+      const request = countdownKeyAt(
+        control.countdown,
+        deck.slides,
+        position.slide,
+        performance.now(),
+      );
+      if (request) setCountdown(request.command, request.key);
+    };
+  }, [hasTimer, own, control, deck.slides, position.slide]);
 
   const fullscreen = useSyncExternalStore(subscribeFullscreen, isFullscreen);
   const toggleFullscreen = useCallback(() => {
@@ -207,8 +257,20 @@ export function Player({
       presenterView,
       fullscreen: toggleFullscreen,
       black,
+      countdown: countdownToggle,
     }),
-    [next, previous, first, last, jump, help, presenterView, toggleFullscreen, black],
+    [
+      next,
+      previous,
+      first,
+      last,
+      jump,
+      help,
+      presenterView,
+      toggleFullscreen,
+      black,
+      countdownToggle,
+    ],
   );
   const typed = usePlayerKeys(keyActions, position.slide);
 
@@ -235,13 +297,15 @@ export function Player({
     >
       {/* One relative box for the stage and its cover, so the black screen covers the slide and never the control bar. */}
       <div className="relative flex min-h-0 flex-1 flex-col">
-        <PlayerStage
-          deck={deck}
-          slideDeck={slideDeck}
-          position={position}
-          onNext={driven ? noop : next}
-          onPrevious={driven ? noop : previous}
-        />
+        <CountdownSourceProvider source={countdownSource}>
+          <PlayerStage
+            deck={deck}
+            slideDeck={slideDeck}
+            position={position}
+            onNext={driven ? noop : next}
+            onPrevious={driven ? noop : previous}
+          />
+        </CountdownSourceProvider>
         {/* Over the stage's black margin and no part of it, so the slide stays in the middle and a tap here moves
             nothing. With large text it reaches over the slide, so its ground is solid. It is put off where the bar or
             the slide is for the room. Closing it sends the focus to Next. */}
@@ -318,6 +382,16 @@ export function Player({
           Reconnecting · the room won't follow your moves until it's back
         </p>
       )}
+      {/* The big screen's chime (SW-614 C7): never a phone's. Counting alone, a deck an edit took the last timer from
+          shows no countdown anywhere, so it chimes for none. */}
+      {deck.isOwner && !phone && (
+        <CountdownSound
+          countdown={own && !hasTimer ? undefined : countdownSource?.countdown}
+          deckHasChime={deck.slides.some((slide) => slide.timer?.chime)}
+          alone={own !== undefined}
+          report={control?.reportCountdownSound}
+        />
+      )}
       {notice}
       {keysShown && (
         <KeysDialog
@@ -325,6 +399,7 @@ export function Player({
             fullscreen: document.fullscreenEnabled,
             black: black !== undefined,
             presenterView: canPresent,
+            countdown: countdownToggle !== undefined,
           })}
           onClose={() => setKeysShown(false)}
         />

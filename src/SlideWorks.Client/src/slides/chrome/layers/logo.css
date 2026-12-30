@@ -15,13 +15,14 @@
   display: block;
 }
 
-/* In the corner of the three chromeless slides that have no footer: its right
+/* In the corner of the four chromeless slides that have no footer: its right
    edge on the slide's side padding and its vertical centre on the footer's text
    line (17 px high, 40 px from the bottom), so it does not jump between a
    divider and the next slide. Not on a join slide. */
 .sw-frame[data-layout='title'] .sw-tlogo-corner,
 .sw-frame[data-layout='divider'] .sw-tlogo-corner,
-.sw-frame[data-layout='close'] .sw-tlogo-corner {
+.sw-frame[data-layout='close'] .sw-tlogo-corner,
+.sw-frame[data-layout='timer'] .sw-tlogo-corner {
   position: absolute;
   right: var(--sw-slide-pad-x);
   bottom: calc(40px + (17px - 34px) / 2);

@@ -55,6 +55,9 @@ test('draws every layout the template allows, asking for nothing', async ({ moun
   await showAll(page);
   await expect(page.getByTestId('layout-join')).toContainText('123 456');
   await expect(page.getByTestId('layout-quiz')).toHaveAttribute('data-stage', 'start');
+  // A sample holds slots only, so the timer's tile has no clock.
+  await expect(page.getByTestId('layout-timer')).toContainText('Group work');
+  await expect(page.getByTestId('timer-time')).toHaveCount(0);
   await expect(page.locator('iframe')).toHaveCount(0);
   await page.waitForLoadState('networkidle');
   expect(requests).toEqual([]);

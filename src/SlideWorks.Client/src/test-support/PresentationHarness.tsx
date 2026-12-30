@@ -54,6 +54,21 @@ function PresentationView({
         {presentation.clockMinutes === null ? '' : formatClock(presentation.clockMinutes)}
       </output>
       <output data-testid="error">{error}</output>
+      <output data-testid="countdown">
+        {state?.countdown ? `${state.countdown.state} ${state.countdown.label ?? ''}` : ''}
+      </output>
+      <output data-testid="countdown-stamped">
+        {state?.countdown?.clock ? typeof state.countdown.clock.receivedAt : ''}
+      </output>
+      <button
+        type="button"
+        data-testid="countdown-pause"
+        onClick={() =>
+          void presentation.setCountdown('pause', state?.countdown?.key ?? '').catch(failed)
+        }
+      >
+        Pause the countdown
+      </button>
       <button
         type="button"
         data-testid="next"

@@ -26,6 +26,10 @@ public sealed class TalkLengthCalls : IPresentations
 
     public Task<PresentationState> SetTimerAsync(string connectionId, string deckId, TimerCommand command) => throw new NotSupportedException();
 
+    public Task<PresentationState> SetCountdownAsync(string connectionId, string deckId, CountdownRequest request) => throw new NotSupportedException();
+
+    public Task<PresentationState> ReportCountdownSoundAsync(string connectionId, string deckId, bool blocked) => throw new NotSupportedException();
+
     public Task LeaveAsync(string connectionId, string deckId) => Task.CompletedTask;
 
     public Task<IReadOnlyList<string>> LeaveAllAsync(string connectionId) => Task.FromResult<IReadOnlyList<string>>([]);
@@ -45,6 +49,8 @@ public sealed class TalkLengthCalls : IPresentations
     public Task<PresentationState> StartAsync(string deckId) => throw new NotSupportedException();
 
     public Task ToQuizStartAsync(string deckId) => throw new NotSupportedException();
+
+    public Task ToLiveCountdownAsync(string deckId) => throw new NotSupportedException();
 
     public Task ToRestartedQuizAsync(string deckId, int slide, IReadOnlyList<int> winners) => throw new NotSupportedException();
 }

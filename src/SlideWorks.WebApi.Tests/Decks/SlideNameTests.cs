@@ -1,6 +1,7 @@
 using System.Net.Http.Json;
 using System.Text.Json;
 using SlideWorks.WebApi.Tests.Mcp;
+using SlideWorks.WebApi.Tests.Slides;
 using SlideWorks.WebApi.Tests.Support;
 
 namespace SlideWorks.WebApi.Tests.Decks;
@@ -44,6 +45,31 @@ public class SlideNameTests : ApiTestFixture
         var names = await NamesAsync($"/api/decks/{deck}");
 
         names.ShouldBe(["Join"]);
+    }
+
+    [TestCase("")]
+    [TestCase("/presenter")]
+    public async Task View_WhenASlideIsATimer_ShouldNameItByItsHeadline(string view)
+    {
+        await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
+        var deck = await DeckSeed.CreateDeckAsync(agent);
+        await SlideCalls.OkAsync(agent, "add_slide", new { deck, layout = "timer", slots = new { headline = "Group work", instruction = "Pairs." }, timer = new { minutes = 5 } });
+
+        var names = await NamesAsync($"/api/decks/{deck}{view}");
+
+        names.ShouldBe(["Group work"]);
+    }
+
+    [Test]
+    public async Task GetDeck_WhenASlideIsATimer_ShouldNameItByItsHeadline()
+    {
+        await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
+        var deck = await DeckSeed.CreateDeckAsync(agent);
+        await SlideCalls.OkAsync(agent, "add_slide", new { deck, layout = "timer", slots = new { headline = "Group work" }, timer = new { minutes = 5 } });
+
+        var summary = await SlideCalls.OkAsync(agent, "get_deck", new { deck, detail = "summary" });
+
+        summary.GetProperty("slides").EnumerateArray().ShouldHaveSingleItem().GetProperty("headline").GetString().ShouldBe("Group work");
     }
 
     [Test]

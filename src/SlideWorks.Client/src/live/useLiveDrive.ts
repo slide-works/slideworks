@@ -7,6 +7,8 @@ import {
   useState,
   type RefObject,
 } from 'react';
+import { COUNTDOWN_FAILED } from '../countdown/CountdownSource';
+import type { CountdownCommand } from '../countdown/types';
 import type { AudienceControl } from '../player/Player';
 import type { PlayerPosition } from '../player/parseHash';
 import type { PresentationState, PresentationUpdate } from '../presentation/types';
@@ -36,7 +38,8 @@ function isUntouchedAndAlone(state: PresentationState): boolean {
 // - a presentation that has been moved, or that another presenter window or phone is connected to: the player adopts
 //   its position and moves its view to it
 // - a presentation nobody is connected to and nothing has moved (the one Go live just started): the player's own
-//   position is where the talk starts, published once; the black screen and skip setting stay as the state has them
+//   position is where the talk starts, published once; the black screen and skip setting stay as the state has them.
+//   In a deck with a timer that one move says it is the opening (SW-614 C4)
 // - a join that is not answered within a second freezes the moves and shows a Connecting notice: until then a press
 //   moves the view as before, and the seed reads it
 // - after a reconnect the player adopts the state it finds and publishes nothing, and its moves are frozen meanwhile
@@ -56,9 +59,16 @@ export function useLiveDrive(
   seed: RefObject<PlayerPosition>,
   onError: (message: string) => void,
   isQuiz: (slide: number) => boolean,
+  hasTimer: boolean,
 ): AudienceControl | undefined {
   const presentation = usePresentation(active ? deckId : '', 'presenter', 'Player');
-  const { status, state, update } = presentation;
+  const {
+    status,
+    state,
+    update,
+    setCountdown: command,
+    reportCountdownSound: reportSound,
+  } = presentation;
   // True once the player has decided whether to adopt the state or seed it; false until then and after End.
   const [decided, setDecided] = useState(false);
   const deciding = useRef(false);
@@ -163,8 +173,9 @@ export function useLiveDrive(
       step: ownStep,
       black: state.black,
       skipDeepDives: state.skipDeepDives,
+      ...(hasTimer && { opening: true }),
     });
-  }, [active, decided, status, state, seed, publish]);
+  }, [active, decided, status, state, seed, publish, hasTimer]);
 
   const send = useCallback(
     (to: PresentationUpdate) => {
@@ -173,44 +184,60 @@ export function useLiveDrive(
     [publish],
   );
   const latest = useCallback(() => targetRef.current, []);
+  const setCountdown = useCallback(
+    (name: CountdownCommand, key: string) => {
+      command(name, key).catch(() => onError(COUNTDOWN_FAILED));
+    },
+    [command, onError],
+  );
+  const countdown = state ? (state.countdown ?? null) : undefined;
+  const reportCountdownSound = useCallback(
+    // Nothing to tell the speaker: the next join says it again.
+    (blocked: boolean) => void reportSound(blocked).catch(() => undefined),
+    [reportSound],
+  );
 
   const black = state?.black ?? false;
   const skipDeepDives = state?.skipDeepDives ?? false;
   const live = status === 'live';
-  return useMemo(
-    () =>
-      active && status !== 'refused'
-        ? {
-            position:
-              decided && slide !== undefined && step !== undefined
-                ? (live && (entering ?? target)) || { slide, step }
-                : null,
-            live: decided && live,
-            frozen: (waiting && slow) || (decided && !live),
-            reconnecting: decided && !live,
-            connecting: waiting && slow,
-            driven: false,
-            black,
-            skipDeepDives,
-            send,
-            latest,
-          }
-        : undefined,
-    [
-      active,
-      status,
-      decided,
-      live,
-      waiting,
-      slow,
-      entering,
-      target,
-      slide,
-      step,
+  return useMemo(() => {
+    if (!active || status === 'refused') return undefined;
+    const answered = slide === undefined || step === undefined ? null : { slide, step };
+    const position = decided && answered ? (live && (entering ?? target)) || answered : null;
+    return {
+      position,
+      live: decided && live,
+      frozen: (waiting && slow) || (decided && !live),
+      reconnecting: decided && !live,
+      connecting: waiting && slow,
+      driven: false,
       black,
       skipDeepDives,
       send,
       latest,
-    ],
-  );
+      countdown: decided ? countdown : undefined,
+      // A move within a slide leaves the state about the slide drawn.
+      settled: position?.slide === answered?.slide,
+      setCountdown,
+      reportCountdownSound: live ? reportCountdownSound : undefined,
+    };
+  }, [
+    active,
+    status,
+    decided,
+    live,
+    waiting,
+    slow,
+    entering,
+    target,
+    slide,
+    step,
+    black,
+    skipDeepDives,
+    send,
+    latest,
+    countdown,
+    setCountdown,
+    reportCountdownSound,
+  ]);
 }

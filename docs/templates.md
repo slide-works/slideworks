@@ -139,11 +139,12 @@ An agent can share a template with `set_sharing`, giving `template` instead of `
 
 1. `list_templates` returns the built-in templates and your own. Each entry has a `ref`: the built-in's name, or an uploaded template's `tpl_…` id. Use the `ref` wherever a tool takes a template.
 2. `create_template` makes a draft: a `name` (up to 60 characters; the short name is made from it, so "Northwind kickoff" becomes `northwind-kickoff`), `from` (a built-in's name) and an optional `manifest` of fields that change. It returns the `template` id, the editor's `url` and the checklist.
-3. `upload_asset` starts an upload for a `font`, `logo`, `art` or `layout`. It returns an `upload_url` that works once and a `curl` line. Run the line. The answer to the upload has the `assetId`.
-4. `update_template` changes the draft. Give only the fields that change: each top-level key replaces the stored value, and a key set to `null` is refused. Name files by the `assetId`. You can pass the `revision` you last read, and a stale one is refused. Leave it out to use the current one. It returns the new revision and the checklist.
-5. `get_template` reads the draft: its manifest, files, checklist, sharing and the number of decks on it.
-6. `publish_template` publishes the next version once every check passes. A failed check is refused with what to fix, such as `Can't publish yet: extra-1 needs 4.5:1; these colours give 1.1:1.`
-7. Then, for a deck: `create_deck` with `template`, `set_look` with `template_version` (a whole number, or `"latest"`), and `list_layouts` with a `template` or a `deck` to see the layouts, custom ones included.
+3. `upload_asset` starts an upload for a `font`, `logo`, `art` or `layout`. It returns an `upload_url` that works once and a `curl` line. Run the line. The answer to the upload has the `assetId`. For a `layout`, `maximum` says how full the review will draw it.
+4. `update_template` changes the draft. Give only the fields that change: each top-level key replaces the stored value, and a key set to `null` is refused. Name files by the `assetId`. You can pass the `revision` you last read, and a stale one is refused. Leave it out to use the current one. It returns the new revision and the checklist, and the `layouts` check links to the review page of each custom layout that still needs approval.
+5. `get_template` reads the draft: its manifest, files, custom layouts (each with `approved` and its `review_url`), checklist, sharing and the number of decks on it.
+6. `check_layout` checks a custom layout the way its review page does, before you ask a person to look. See [Checking a layout before review](#checking-a-layout-before-review).
+7. `publish_template` publishes the next version once every check passes. A failed check is refused with what to fix, such as `Can't publish yet: extra-1 needs 4.5:1; these colours give 1.1:1.`
+8. Then, for a deck: `create_deck` with `template`, `set_look` with `template_version` (a whole number, or `"latest"`), and `list_layouts` with a `template` or a `deck` to see the layouts, custom ones included.
 
 A checklist entry is `{ "check": "palette", "ok": true, "detail": "" }`. The checks are `fonts`, `fontRights`, `logoArt`, `palette`, `layouts` and `limits`.
 
@@ -419,6 +420,31 @@ It then checks the layout:
 **Approve layout** is on only when every check is clear. An approved layout is tied to its files: change one and the layout needs review again. An agent can't approve, and `publish_template` refuses a template with a layout that isn't approved.
 
 The contrast check reads the backgrounds of a text's ancestors only. Text that sits over a separately positioned box, such as a badge placed on top of a picture, is not measured. Check those by eye.
+
+### Checking a layout before review
+
+`check_layout` draws the same renders in the server's browser and measures them with the review page's own code, so an agent can fix a layout before anyone is asked to approve it. Give `template` and one of these:
+
+- `layout`, the name of a layout in the draft's `customLayouts`,
+- `document`, the same `{ markup, css, slots }` JSON you would upload. Nothing is stored. Everything the upload would refuse comes back in `refused`, each with a path, a code and a message.
+
+`passed` is true when the layout was measured and nothing was found. Otherwise each entry in `findings` looks like this:
+
+```json
+{
+  "check": "safeArea",
+  "render": "maximum",
+  "element": "lanes",
+  "box": { "left": 120, "top": 318, "right": 1800, "bottom": 1204 },
+  "message": "lanes at x 120–1800, y 318–1204"
+}
+```
+
+`check` is `safeArea`, `contrast` or `drawn` (the render could not be drawn). `element` is one of your classes, or the start of a text. Only `safeArea` has a `box`, and at most 20 of those are listed. `not_checked` names enum values that no render shows. The answer also carries a picture of the maximum render. If the server could not draw, `measured` is false and `error` says why.
+
+The maximum render is where most layouts fail. Every list has its max items, every text its max length in wide made-up words, every number its max, every enum its longest value, and every optional slot is set, all at once. Images are left out. If the layout can't hold that, lower the limits in `slots`.
+
+A pass is not an approval. Only the owner approves, on the review page.
 
 ## What a refusal means
 

@@ -97,10 +97,12 @@ public class DraftRenders(
 
         var images = new DraftImages(names);
         var surface = SurfaceOf(draft.Surface);
-        var (definition, result) = await SlideChecks.ReportAsync(images, DRAFT_ID, template, layout, images.WithIds(draft.Slots), surface);
-        if (!result.IsValid)
+        var timer = SlideTimerRules.Read(draft.Timer);
+        var (definition, result) = await SlideChecks.ReportAsync(images, DRAFT_ID, template, layout, images.WithIds(draft.Slots), surface, timer: timer.Timer);
+        var errors = result.Errors.Concat(SlideCommands.TimerErrors(layout, timer)).ToList();
+        if (errors.Count > 0)
         {
-            throw new BadRequestException(images.Error(result.Error));
+            throw new BadRequestException(images.Error(string.Join("; ", errors)));
         }
 
         using var stored = JsonDocument.Parse(SlideJson.ForStorage(draft.Slots));
@@ -115,8 +117,12 @@ public class DraftRenders(
             Steps = SlideSteps.Count(definition, slots),
             DeepDive = draft.DeepDive ?? false,
             Surface = SlideChecks.SurfaceToStore(template, layout, surface),
+            TimerJson = SlideJson.ForStorage(timer.Timer),
         };
-        return DeckPlaySlide.From(slide, template, slots);
+        var drawn = DeckPlaySlide.From(slide, template, slots);
+        // The timer layout's label is its headline, which is in these slots and not on the row. There is no slide id to
+        // make a key of.
+        return SlideTimerView.Of(slide, slots) is { } view ? drawn with { Timer = view with { Key = "" } } : drawn;
     }
 
     // A lone surrogate can't be read as a string, which would fail the whole request instead of this one slide.

@@ -56,7 +56,8 @@ public class PaletteCatalogueTests
     [Test]
     public void Find_WhenCobalt_ShouldEqualTokensCssForEveryKeyItHas()
     {
-        var css = File.ReadAllText(Path.Combine(Path.GetDirectoryName(ContractFiles.PathOf("x"))!, "..", "SlideWorks.Client", "src", "theme", "tokens.css"));
+        var css = File.ReadAllText(Path.Combine(Path.GetDirectoryName(ContractFiles.PathOf("x"))!, "..", "SlideWorks.Client", "src", "theme", "tokens.css"))
+            .Split("@media (prefers-color-scheme: dark)")[0];
         var declared = Regex.Matches(css, @"--sw-([a-z0-9-]+):\s*(#[0-9a-fA-F]{3,8})\s*;", RegexOptions.None, TimeSpan.FromSeconds(1))
             .ToDictionary(m => m.Groups[1].Value, m => m.Groups[2].Value.ToLowerInvariant());
         var cobalt = new PaletteCatalogue().Find("cobalt")!;

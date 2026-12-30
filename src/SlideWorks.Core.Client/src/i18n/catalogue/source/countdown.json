@@ -1,0 +1,24 @@
+{
+  "lint": true,
+  "globs": [
+    "src/SlideWorks.Client/src/countdown/*.{ts,tsx}",
+    "src/SlideWorks.Client/src/countdown/guest/**/*.{ts,tsx}",
+    "src/SlideWorks.Client/src/countdown/slides/**/*.{ts,tsx}"
+  ],
+  "keys": {
+    "Back to {name}": "Phone card at zero, under Time’s up: attention goes back to the presenter. {name} is their full name, any script or direction; no gender or ending on it. 1 or 2 lines.",
+    "Countdown": "Accessible name of the countdown card on a guest’s phone. Not shown.",
+    "Countdown, {time} left": "Accessible name of the countdown ring on a slide; {time} is the time left as digits, such as 18:42. Not shown.",
+    "Paused_countdown": "Phone card and strip: the presenter has paused the countdown (not the listening feature). At most 12 characters.",
+    "Starts when {name} does": "Phone card of a countdown that has not started. {name} is the presenter’s full name, any script or direction; no gender or ending on it. 1 or 2 lines.",
+    "Time’s up": "At zero: white inside the red ring at the top right of a slide (about 8 characters a line, 2 lines at most), very large over the whole red timer slide (about 12 characters), and on the phone’s red card and strip (about 12 characters).",
+    "left": "Phone, under the big time of a countdown, and in the narrow strip beside it: the time shown is what remains. One short word, at most 12 characters.",
+    "paused_countdown": "On a slide, under the countdown ring, after the timer’s label and a “·”, or alone without a label. Lower case where the language allows. The label (up to 24 characters) and this share 310 px at 22 px: as short as the language allows.",
+    "{n, plural, one {# second left} other {# seconds left}}": "Read once by a screen reader on the phone when a short countdown turns orange; # is the whole seconds left. Not shown. One short phrase.",
+    "{n, plural, one {Last minute} other {Last # minutes}}": "Phone card and strip, once the countdown turns orange; # is the whole minutes it warns at (usually 1). About 12 characters in the strip; may wrap between words on the card.",
+    "{n, plural, one {Last second} other {Last # seconds}}": "Phone card and strip, once a short countdown turns orange; # is the seconds it warns at (usually 10). About 12 characters in the strip; may wrap between words on the card.",
+    "{n, plural, one {One minute left} other {# minutes left}}": "Read once by a screen reader on the phone when a countdown turns orange; # is the whole minutes left (usually 1). Not shown. One short phrase.",
+    "{n, plural, one {last minute} other {last # minutes}}": "On a slide, under the countdown ring, after the timer’s label and a “·”, once it turns orange; # is the whole minutes it warns at. Lower case where the language allows. It shares 310 px at 22 px with the label: as short as the language allows.",
+    "{n, plural, one {last second} other {last # seconds}}": "On a slide, under the countdown ring, after the timer’s label and a “·”, once a short countdown turns orange; # is the seconds it warns at. Lower case where the language allows. It shares 310 px at 22 px with the label: as short as the language allows."
+  }
+}

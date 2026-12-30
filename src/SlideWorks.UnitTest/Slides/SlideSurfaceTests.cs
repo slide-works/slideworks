@@ -58,6 +58,7 @@ public class SlideSurfaceTests
 
     [TestCase("title", "dark", "dark")]
     [TestCase("title", null, "dark")]
+    [TestCase("timer", null, "dark")]
     [TestCase("bullets", "light", "light")]
     [TestCase("bullets", null, "light")]
     public void Resolve_WhenFixedLayoutIsAskedItsOwnSurface_ShouldAccept(string layout, string? requested, string expected)

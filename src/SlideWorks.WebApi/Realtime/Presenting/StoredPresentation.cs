@@ -25,6 +25,15 @@ internal sealed class StoredPresentation
 
     public int? TalkMinutes { get; set; }
 
+    public StoredCountdown? Countdown { get; set; }
+
+    // The ids of slides whose timer has run or was cleared (SW-614 C4).
+    public IReadOnlyList<Guid> CountdownUsed { get; set; } = [];
+
+    // True from a creation without a resume until the first move, timer or countdown command is accepted: only then does
+    // a move that says it is the player's opening one end the countdown the creation made (SW-614 C4).
+    public bool Untouched { get; set; }
+
     public IReadOnlyList<StoredEntry> Entries { get; set; } = [];
 
     public long NextOrder { get; set; }

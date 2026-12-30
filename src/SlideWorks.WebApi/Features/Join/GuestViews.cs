@@ -62,7 +62,7 @@ public class GuestViews(
             joinUrls.JoinUrl(code),
             joinUrls.HostLabel(),
             // Restamped last, after every read, so the clock's now is the moment of sending.
-            state with { Activity = ActivityClocks.Restamp(state.Activity, clock.GetUtcNow()) },
+            AudienceCountdowns.Restamp(state, clock.GetUtcNow()),
             guestTranslations);
     }
 }

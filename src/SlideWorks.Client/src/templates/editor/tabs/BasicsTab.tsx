@@ -8,7 +8,7 @@ import { fieldOfPath, linesOf, omit, type BasicsField } from '../basics/fields';
 import { SHAPE_CHOICES, shapeChoiceOf, shapeFor } from '../basics/shapeChoices';
 import { leftForDialog, movedOn, useHold, useTyping, type EditorTabProps } from '../tabProps';
 
-// join, poll, qa and the question types are allowed in every template, so they are not chips.
+// join, poll, qa, the question types, the quiz and the timer slide are allowed in every template, so they are not chips.
 const ALWAYS = [
   'join',
   'poll',
@@ -20,6 +20,7 @@ const ALWAYS = [
   'guess',
   'pin',
   'quiz',
+  'timer',
 ];
 const CHIPS = LAYOUT_NAMES.filter((name) => !ALWAYS.includes(name));
 const ALWAYS_SENTENCE = `${ALWAYS.slice(0, -1).join(', ')} and ${ALWAYS.at(-1)} are always allowed.`;

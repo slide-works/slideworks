@@ -5,6 +5,7 @@ import type { ControlTaken, PresentationControl } from '../captions/types';
 import type { AudienceEvent, AudienceState } from '../guest/audienceEvents';
 import type { OpenTextEvent, WordCloudEvent } from '../openResponses/types';
 import type { PollActivity, PollTally } from '../polls/types';
+import type { Countdown, CountdownRequest } from '../countdown/types';
 import type { PresentationState, PresentationUpdate, TimerCommand } from '../presentation/types';
 import type { QaRoom, QuestionTally } from '../qa/types';
 import { DECK_NOT_FOUND } from '../realtime/hubErrors';
@@ -28,8 +29,8 @@ function missingMethod(target: string): string {
 export type StubPresentationState = Omit<PresentationState, 'seq'> & { seq?: number };
 
 export interface StubPresentationOptions {
-  // The state JoinPresentation answers with, as it is when the join arrives. UpdatePresentation, SetTimer and
-  // pushState change it. A seq left out is 1.
+  // The state JoinPresentation answers with, as it is when the join arrives. UpdatePresentation, SetTimer,
+  // SetCountdown and pushState change it. A seq left out is 1.
   state: StubPresentationState;
   // The clockMinutes JoinPresentation answers with. 872 (14:32) when left out.
   clockMinutes?: number;
@@ -39,6 +40,8 @@ export interface StubPresentationOptions {
   holdJoin?: boolean;
   // Leave each UpdatePresentation unanswered (recorded, not applied) until releaseUpdates(), as a slow round trip would be.
   holdUpdates?: boolean;
+  // Leave each SetCountdown unanswered (recorded, not applied) until releaseCountdowns().
+  holdCountdowns?: boolean;
   // Where a quiz on this slide was left: an UpdatePresentation that moves onto it from another slide lands on this step,
   // whatever step it sent, as the server does.
   quizLeftAt?: { slide: number; step: number };
@@ -101,7 +104,7 @@ type Sink = { send(text: string): void };
 // Component tests only: plays the deck hub (/hubs/deck) at the network boundary, deck events and presentations both.
 // It answers negotiate, the handshake and JoinDeck, records the deck ids each JoinDeck asked for, and pushes deckEvents
 // to the client the way the server does. With the presentation option it also answers JoinPresentation (or refuses
-// it), records each UpdatePresentation and SetTimer, answers them with the changed state (seq one higher) and sends
+// it), records each UpdatePresentation, SetTimer and SetCountdown, answers them with the changed state (seq one higher) and sends
 // that state to the page as the hub's "presentationState" broadcast. It records LeaveDeck and LeavePresentation. Any
 // method can be made to fail with fail(), and a method the stub doesn't play is answered with the real hub's error for
 // a missing method, so a test fails fast instead of waiting. It can hold joins and drop the connection, and it counts
@@ -130,11 +133,16 @@ export async function stubDeckHub(
   const presentationJoins: StubPresentationJoin[] = [];
   const heldPresentationJoins: (() => void)[] = [];
   const heldUpdates: (() => void)[] = [];
+  const heldCountdowns: (() => void)[] = [];
   // WatchAudience answers held per deck id, by holdWatches().
   const heldWatchDecks = new Set<string>();
   const heldWatches: { deckId: string; complete: () => void }[] = [];
   const updates: PresentationUpdate[] = [];
   const timers: TimerCommand[] = [];
+  const countdowns: CountdownRequest[] = [];
+  const soundReports: boolean[] = [];
+  // What SetCountdown's next answers carry: undefined leaves the state's countdown as it is, null takes it away.
+  let countdownNext: Countdown | null | undefined;
   const takeControls: string[] = [];
   const leaves: unknown[] = [];
   const failures = new Map<string, { message: string; sticky: boolean }>();
@@ -254,6 +262,25 @@ export async function stubDeckHub(
         reply.result(state);
         broadcast(state);
       },
+    }),
+    SetCountdown: presenting({
+      record: (args) => countdowns.push(args[1] as CountdownRequest),
+      answer: (_, reply) => {
+        const apply = () => {
+          const state = change(
+            countdownNext === undefined ? {} : { countdown: countdownNext ?? undefined },
+          );
+          reply.result(state);
+          broadcast(state);
+        };
+        if (presentation?.holdCountdowns) heldCountdowns.push(apply);
+        else apply();
+      },
+    }),
+    // Recorded and answered with the state as it is: a test that wants soundBlocked puts it in the countdown.
+    ReportCountdownSound: presenting({
+      record: (args) => soundReports.push(args[1] as boolean),
+      answer: (_, reply) => reply.result(current),
     }),
     // D41: makes the caller the holder. The answer holds the caller's clientId and label from its newest join, and a
     // captions room that is off; pushPresentationControl plays the other phones' takes.
@@ -485,6 +512,18 @@ export async function stubDeckHub(
     updates,
     // Each SetTimer's command, in order, failed ones included.
     timers,
+    // Each SetCountdown's request, in order, failed ones included.
+    countdowns,
+    // Each ReportCountdownSound's blocked, in order.
+    soundReports,
+    // The countdown SetCountdown answers with and broadcasts from now on; null for none. Left alone, the state's own.
+    setCountdownReply(countdown: Countdown | null) {
+      countdownNext = countdown;
+    },
+    // Applies and answers every SetCountdown held so far, in the order they arrived.
+    releaseCountdowns() {
+      for (const apply of heldCountdowns.splice(0)) apply();
+    },
     // Each TakeControl's deck id, in order, failed ones included.
     takeControls,
     // Each LeavePresentation's deck id, in order.

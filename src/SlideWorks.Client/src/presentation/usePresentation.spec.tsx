@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
+import { COUNTDOWN_KEY, pausedCountdown, runningWith } from '../test-support/fixtures/countdown';
 import { presentationState } from '../test-support/fixtures/presenting';
 import { PresentationHarness } from '../test-support/PresentationHarness';
 import { stubDeckHub } from '../test-support/stubDeckHub';
@@ -477,4 +478,104 @@ test('usePresentation is refused when a rejoin is refused mid-talk', async ({ mo
 
   await expect(status(page)).toHaveText('refused');
   expect(hub.presentationJoins).toHaveLength(2);
+});
+
+// SW-614: the countdown is stamped where a state arrives, and handed back with what is left of it.
+const counting = (label: string, overrides: Partial<PresentationState> = {}) =>
+  presentationState({ countdown: runningWith(90_000, { label }), ...overrides });
+const countdown = (page: Page) => page.getByTestId('countdown');
+const stamped = (page: Page) => page.getByTestId('countdown-stamped');
+
+test('usePresentation stamps a countdown from a join and from a push, and an older seq never replaces it', async ({
+  mount,
+  page,
+}) => {
+  const hub = await stubDeckHub(page, { presentation: { state: counting('joined') } });
+  await mount(<PresentationHarness deckId={deckId} />);
+  await expect(countdown(page)).toHaveText('running joined');
+  await expect(stamped(page)).toHaveText('number');
+
+  hub.pushState(counting('pushed', { seq: 43 }));
+  await expect(countdown(page)).toHaveText('running pushed');
+  await expect(stamped(page)).toHaveText('number');
+
+  hub.pushState(counting('older', { seq: 42 }));
+  hub.pushState(counting('newer', { seq: 44 }));
+  await expect(countdown(page)).toHaveText('running newer');
+});
+
+test('usePresentation setCountdown sends the request and stamps the state it gets back', async ({
+  mount,
+  page,
+}) => {
+  const hub = await stubDeckHub(page, {
+    presentation: { state: presentationState({ countdown: pausedCountdown() }) },
+  });
+  await mount(<PresentationHarness deckId={deckId} />);
+  await expect(countdown(page)).toHaveText('paused Lab 1');
+  await expect(stamped(page)).toHaveText('');
+  hub.setCountdownReply(runningWith(90_000, { label: 'answered' }));
+
+  await page.getByTestId('countdown-pause').click();
+
+  await expect(countdown(page)).toHaveText('running answered');
+  await expect(stamped(page)).toHaveText('number');
+  expect(hub.countdowns).toEqual([{ command: 'pause', key: COUNTDOWN_KEY }]);
+});
+
+test('usePresentation setCountdown does nothing until it is live', async ({ mount, page }) => {
+  const hub = await stubDeckHub(page, {
+    presentation: { state: presentationState(), holdJoin: true },
+  });
+  await mount(<PresentationHarness deckId={deckId} />);
+  await expect.poll(() => hub.presentationJoins.length).toBe(1);
+
+  await page.getByTestId('countdown-pause').click();
+  await settle(page, 300);
+
+  expect(hub.countdowns).toEqual([]);
+});
+
+for (const [message, shown] of [
+  ['Not presenting', /HubException: Not presenting$/],
+  ['not_in_control', ''],
+] as const) {
+  test(`usePresentation setCountdown on ${message} shows ${shown === '' ? 'no error' : 'the error'}`, async ({
+    mount,
+    page,
+  }) => {
+    const hub = await stubDeckHub(page, { presentation: { state: presentationState() } });
+    await mount(<PresentationHarness deckId={deckId} />);
+    await expect(status(page)).toHaveText('live');
+    hub.fail('SetCountdown', message);
+
+    await page.getByTestId('countdown-pause').click();
+
+    await expect.poll(() => hub.countdowns.length).toBe(1);
+    await settle(page, 300);
+    await expect(page.getByTestId('error')).toHaveText(shown);
+  });
+}
+
+test('usePresentation resumes a running countdown with what is left now, not when it arrived', async ({
+  mount,
+  page,
+}) => {
+  await page.clock.install();
+  const hub = await stubDeckHub(page, { presentation: { state: counting('Lab 1') } });
+  await mount(<PresentationHarness deckId={deckId} />);
+  await expect(status(page)).toHaveText('live');
+  await page.clock.runFor(30_000);
+
+  hub.drop();
+  await page.clock.runFor(1000);
+
+  await expect.poll(() => hub.presentationJoins.length).toBe(2);
+  const resume = hub.presentationJoins[1].resume as { countdown: Record<string, unknown> };
+  const left = resume.countdown.leftMs as number;
+  expect(left).toBeGreaterThan(40_000);
+  expect(left).toBeLessThanOrEqual(60_000);
+  expect(Number.isInteger(left)).toBe(true);
+  expect(resume.countdown).not.toHaveProperty('clock');
+  expect(resume.countdown).toMatchObject({ key: COUNTDOWN_KEY, state: 'running', setMs: 1500000 });
 });

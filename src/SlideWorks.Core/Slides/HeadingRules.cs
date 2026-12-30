@@ -21,6 +21,10 @@ namespace SlideWorks.Core.Slides;
 // KICKER_SIZE to keep one row, so the row is checked at KICKER_SIZE. Every letter is counted as a capital, as the client
 // uppercases it, and the spacing folds into the em (em + spacing, in em units) because SlideFit.Lines
 // has no letter-spacing parameter.
+//
+// Timer (SW-614 C5): the ring stands at the right of the heading, so the headline and kicker keep to BESIDE_TIMER_WIDTH,
+// except on the timer layout, whose clock is below them. The body rules don't change: the heading beside a timer takes
+// the 180 px that a kicker and two headline lines take, which SlideFit.BODY_HEIGHT already assumes.
 internal static class HeadingRules
 {
     public const double HEADLINE_START = 64;
@@ -32,23 +36,26 @@ internal static class HeadingRules
     private const double KICKER_SIZE = 20;
     private const double KICKER_SPACING = 0.18;
     private const double KICKER_WIDTH = 1680;
+    private const double BESIDE_TIMER_WIDTH = 1240;
 
     public static void Check(string layout, JsonElement slots, string path, SlotValidation validation)
     {
+        var besideTimer = validation.Timer is not null && layout != "timer";
         if (Text(slots, "kicker") is { } kicker)
         {
             var (size, spacing, width) = Kicker(layout, slots);
-            CheckKicker(kicker, path, width, size, spacing, validation);
+            CheckKicker(kicker, path, besideTimer ? Math.Min(width, BESIDE_TIMER_WIDTH) : width, size, spacing, validation, besideTimer);
         }
 
         if (Text(slots, "headline") is { } headline && layout is not ("quote" or "close") && !IsImageRight(layout, slots))
         {
-            CheckHeadline(headline, "headline", HEADLINE_LINES, path, validation);
+            var (width, beside) = besideTimer ? (BESIDE_TIMER_WIDTH, " beside the timer") : (HEADLINE_WIDTH, "");
+            CheckHeadline(headline, "headline", HEADLINE_LINES, path, validation, width, beside);
         }
 
         if (layout == "quiz" && Text(slots, "title") is { } title && title != validation.KeptTitle)
         {
-            CheckHeadline(title, "title", QUIZ_TITLE_LINES, path, validation);
+            CheckHeadline(title, "title", QUIZ_TITLE_LINES, path, validation, HEADLINE_WIDTH, "");
         }
     }
 
@@ -64,25 +71,26 @@ internal static class HeadingRules
     };
 
     // field is the slot the heading is in, and budget the most lines it may take at the floor.
-    private static void CheckHeadline(string text, string field, int budget, string path, SlotValidation validation)
+    private static void CheckHeadline(string text, string field, int budget, string path, SlotValidation validation, double width, string beside)
     {
-        var lines = SlideFit.Lines(text, HEADLINE_WIDTH, HEADLINE_FLOOR, validation.Widths.Head);
+        var lines = SlideFit.Lines(text, width, HEADLINE_FLOOR, validation.Widths.Head);
         if (lines > budget)
         {
-            validation.Fail($"{path}.{field}", $"{field}: too much text to fit in {budget} lines (it wraps to about {lines} even at the smallest size); shorten it");
+            validation.Fail($"{path}.{field}", $"{field}: too much text to fit in {budget} lines{beside} (it wraps to about {lines} even at the smallest size); shorten it");
         }
     }
 
-    public static void CheckKicker(string text, string path, double width, double size, double spacing, SlotValidation validation)
+    private static void CheckKicker(string text, string path, double width, double size, double spacing, SlotValidation validation, bool besideTimer)
     {
         var lines = SlideFit.Lines(text.ToUpperInvariant(), width, size, validation.Widths.Body + spacing);
         if (lines > 1)
         {
-            validation.Fail($"{path}.kicker", "kicker: too much text to fit on one line (it is drawn in capitals with wide letter-spacing); shorten it");
+            var why = besideTimer ? " beside the timer" : " (it is drawn in capitals with wide letter-spacing)";
+            validation.Fail($"{path}.kicker", $"kicker: too much text to fit on one line{why}; shorten it");
         }
     }
 
-    private static bool IsImageRight(string layout, JsonElement slots) =>
+    public static bool IsImageRight(string layout, JsonElement slots) =>
         layout == "image" && Text(slots, "position") == "right";
 
     private static string? Text(JsonElement slots, string name) =>

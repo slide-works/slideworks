@@ -151,6 +151,10 @@ public static class ScreenShapes
 
     public static readonly JsonShapeOptions PresentationState = new() { NullablePaths = ["talkMinutes"] };
 
+    // The countdown's shapes (countdown.json, SW-614 C2 to C4), one sample each: no nulls, a field with nothing to say is
+    // left off.
+    public static readonly JsonShapeOptions Countdown = new();
+
     // The preview page (page-preview.json, SW-1720 C7). Template is null only for a preview that has had no run.
     public static readonly JsonShapeOptions PagePreview = new()
     {
@@ -608,6 +612,7 @@ public static class ScreenShapes
         "decks-library.json" => DecksLibrary,
         "decks-trash.json" => DecksTrash,
         "deck-move.json" => DeckMove,
+        "countdown.json" => Countdown,
         "card.json" => BuiltInLookFile(),
         "page-preview.json" => PagePreview,
         "deck-print.json" => DeckPrint,

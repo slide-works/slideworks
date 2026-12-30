@@ -1,4 +1,6 @@
-import { useRef } from 'react';
+import { useContext, useRef } from 'react';
+import { SlideTimerContext } from '../../countdown/CountdownSource';
+import { CountdownRing } from '../../countdown/slides/CountdownRing';
 import { useFitText } from '../useFitText';
 import type { LayoutName } from '../slots';
 import type { Emphasis } from '../slots/blocks';
@@ -27,20 +29,32 @@ const HEADLINE_LINE_HEIGHT = 1.08;
 // The kicker and headline every content layout opens with. It renders two
 // siblings, not a wrapper, so they stay flow children of the layout's root
 // (.sw-layout) with the body (.sw-body) under them. Without emphasis the
-// headline is its bare text.
+// headline is its bare text. On a slide with a timer (SW-614 C5) they are in a
+// wrapper with the countdown's ring: narrower, to leave the ring room, and tall
+// enough that the body starts below it. It stays whatever the countdown does,
+// so nothing moves when one starts, ends or is cleared.
 export function SlideHeading({ layout, kicker, headline, emphasis, lines = 2 }: SlideHeadingProps) {
   const ref = useRef<HTMLHeadingElement>(null);
+  const timed = useContext(SlideTimerContext).timer !== undefined;
   useFitText(
     ref,
     { start: HEADLINE_START, floor: HEADLINE_FLOOR, lines, lineHeight: HEADLINE_LINE_HEIGHT },
-    headline,
+    // A timer given or taken while the slide is up draws a new h2, at another width, so it is fitted again.
+    `${timed ? 'timed:' : ''}${headline}`,
   );
-  return (
+  const heading = (
     <>
       <Kicker testId={`${layout}-kicker`} text={kicker} />
       <h2 ref={ref} data-testid={`${layout}-headline`} className={styles.headline}>
         <Emphasised text={headline} spans={emphasis} />
       </h2>
     </>
+  );
+  if (!timed) return heading;
+  return (
+    <div className={styles.timed}>
+      {heading}
+      <CountdownRing />
+    </div>
   );
 }

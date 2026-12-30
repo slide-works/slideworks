@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ApiError, api } from '../api/client';
 import { getPresenterView } from '../api/presenter';
@@ -11,6 +11,8 @@ import {
 } from '../presentation/navigate';
 import type { PresentationState, PresentationUpdate } from '../presentation/types';
 import { usePresentation, type Presentation } from '../presentation/usePresentation';
+import { CountdownStrip } from '../countdown/remote/CountdownStrip';
+import type { CountdownCommand } from '../countdown/types';
 import { useLiveSessionContext } from '../live/LiveSessionProvider';
 import { useDeckRealtime } from '../realtime/useDeckRealtime';
 import { JoinProvider } from '../slides/JoinContext';
@@ -368,6 +370,20 @@ function SpeakerMode({
       .catch(() => setError(SEND_FAILED));
   };
 
+  // The strip's presses go one after the other (useCountdownCommands); one that fails says so where the page does, and
+  // those waiting behind it are dropped. The line is cleared when a button is pressed, not when its call goes out: a
+  // press that waited its turn must not take away what has failed since.
+  const { setCountdown } = presentation;
+  const pressCountdown = useCallback(
+    (command: CountdownCommand, key: string) => {
+      return setCountdown(command, key).catch((error: unknown) => {
+        setError(SEND_FAILED);
+        throw error;
+      });
+    },
+    [setCountdown],
+  );
+
   const openSheet = () => {
     focusAfter.current = 'sheet';
     setSheetOpen(true);
@@ -460,14 +476,22 @@ function SpeakerMode({
               </div>
             )}
             {/* A foldable's cover screen is wide and short: a narrower slide leaves room for the notes. */}
-            <div className="relative mx-auto w-full pointer-coarse:[@media(orientation:portrait)_and_(min-width:440px)_and_(max-width:599px)_and_(max-height:700px)]:max-w-[calc(75dvh-90px)]">
+            {/* With a countdown between two other strips there is a second row of them: a short upright screen gives it
+                the room from the slide, as much as its height asks, so two lines of notes stay in view. */}
+            <div className="relative mx-auto w-full pointer-coarse:[@media(orientation:portrait)_and_(min-width:440px)_and_(max-width:599px)_and_(max-height:700px)]:max-w-[calc(75dvh-90px)] [@media(orientation:portrait)_and_(max-height:712px)]:[main:has(fieldset>section~.countdown-strip~section)_&]:max-w-[max(14rem,calc(178dvh-870px))]">
               <FoldSwitchBar
                 to="window"
                 changed={unfolded}
                 connected={live}
                 onLostFocus={() => (other ? focusTakeControl() : nextRef.current?.focus())}
               />
-              <NowSlide view={view} slide={state.slide} step={state.step} black={state.black} />
+              <NowSlide
+                view={view}
+                slide={state.slide}
+                step={state.step}
+                black={state.black}
+                countdown={state.countdown ?? null}
+              />
             </div>
             <NextRow
               view={view}
@@ -493,6 +517,14 @@ function SpeakerMode({
                 <PollStrip deckId={id} />
               </QuizShowProvider>
               <SpeakerOpenStrip deckId={id} />
+              <CountdownStrip
+                countdown={state.countdown}
+                slides={view.slides}
+                slide={state.slide}
+                connected={canDrive}
+                onPress={() => setError('')}
+                setCountdown={pressCountdown}
+              />
               <QaStrip deckId={id} />
             </StripRow>
             <div className="relative mt-3 min-h-32 shrink-0 grow pointer-coarse:[@media(max-height:600px)]:mt-1">

@@ -344,8 +344,18 @@ public class TemplateAssets(
     }
 
     // A headless draft page holding a Draft token for a version of the template reads that version's fonts, logos and art.
+    // Only the server's own browser is given one for the unpublished draft (check_layout).
     private async Task<bool> IsOnADraftAsync(string templateId, string assetId)
     {
+        if (renderSessions.AllowsDraftOf(templateId, TemplateVersion.DRAFT))
+        {
+            var manifestJson = await db.TemplateVersions.AsNoTracking()
+                .Where(v => v.TemplateId == templateId && v.Version == TemplateVersion.DRAFT)
+                .Select(v => v.ManifestJson).SingleOrDefaultAsync();
+            return manifestJson != null && ManifestJson.Parse(manifestJson).Manifest is { } manifest
+                && ManifestFiles.Refs(manifest).Any(file => file.Value == assetId);
+        }
+
         var versions = await db.TemplateVersions.AsNoTracking()
             .Where(v => v.TemplateId == templateId && v.Version > TemplateVersion.DRAFT)
             .Select(v => v.Version).ToListAsync();
