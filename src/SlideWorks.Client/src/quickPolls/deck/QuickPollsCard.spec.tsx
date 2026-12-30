@@ -6,6 +6,7 @@ import { AppRoutes } from '../../AppRoutes';
 import { deckPage, me } from '../../test-support/fixtures/screens';
 import { gate, settle } from '../../test-support/gate';
 import { stubApi } from '../../test-support/stubApi';
+import { stubDeckHub } from '../../test-support/stubDeckHub';
 import type { QuickPollItem, QuickPollList } from '../types';
 import { QuickPollsCard } from './QuickPollsCard';
 import { QUICK_DECK_TEST_IDS as IDS } from './testIds';
@@ -141,6 +142,7 @@ test('saving without a question asks for it, and keeps the text on an error', as
 
   const input = page.getByTestId(IDS.input);
   await expect(input).toBeFocused();
+  await expect(input).toHaveAttribute('placeholder', 'What did you ask?');
   await expect(page.getByTestId(IDS.blank)).toHaveCount(0);
   await input.fill('   ');
   await input.press('Enter');
@@ -297,6 +299,85 @@ test("a person who can't present gets no card, and the page asks for none", asyn
 
   expect(asked).toContain(deckPath);
   expect(asked.filter((path) => path.includes('quick-polls'))).toEqual([]);
+  await expect(page.getByTestId(IDS.card)).toHaveCount(0);
+});
+
+// The deck page open on a deck whose last talk had no quick polls, once it has joined the deck and read again.
+async function openDeck(page: Page, mount: () => Promise<unknown>) {
+  const hub = await stubDeckHub(page);
+  const deck = { view: deckPage, reads: 0 };
+  await stubApi(page, { '/api/me': { json: me } });
+  await page.route(`**${deckPath}`, (route) => {
+    deck.reads += 1;
+    return route.fulfill({ json: deck.view });
+  });
+  const server = await serve(page, []);
+  await mount();
+  await expect.poll(() => hub.joined).toEqual([deckPage.id]);
+  await expect.poll(() => deck.reads).toBe(2);
+  await expect.poll(() => server.reads).toBeGreaterThan(0);
+  await settle(page);
+  await expect(page.getByTestId(IDS.card)).toHaveCount(0);
+  return { hub, deck, server };
+}
+
+test('the deck page shows the card when a talk ends while it is open', async ({ mount, page }) => {
+  const { hub, server } = await openDeck(page, () => mount(<AppRoutes />, atDeck));
+  server.polls = list.polls;
+  hub.push({ type: 'liveChanged', deckId: deckPage.id });
+
+  await expect(page.getByTestId(IDS.row)).toHaveCount(3);
+});
+
+test('the deck page reads the list again for a changed deck', async ({ mount, page }) => {
+  const { hub, deck, server } = await openDeck(page, () => mount(<AppRoutes />, atDeck));
+  server.polls = list.polls;
+  deck.view = { ...deckPage, revision: deckPage.revision + 1 };
+  hub.push({ type: 'deckChanged', deckId: deckPage.id });
+
+  await expect(page.getByTestId(IDS.row)).toHaveCount(3);
+});
+
+test('the deck page reads the list again after a reconnect', async ({ mount, page }) => {
+  const { hub, server } = await openDeck(page, () => mount(<AppRoutes />, atDeck));
+  // The talk ends while the connection is down, so its liveChanged is never heard.
+  server.polls = list.polls;
+  hub.drop();
+
+  await expect.poll(() => hub.joined).toEqual([deckPage.id, deckPage.id]);
+  await expect(page.getByTestId(IDS.row)).toHaveCount(3);
+});
+
+test('a later read that fails keeps the list that is shown', async ({ mount, page }) => {
+  await serve(page, list.polls);
+  const root = await mount(card);
+  await expect(page.getByTestId(IDS.row)).toHaveCount(3);
+
+  await page.route(listPath, refuse(503, 'unavailable'));
+  const answered = page.waitForResponse(listPath);
+  await root.update(<QuickPollsCard deckId={deckPage.id} revision={2} onSaved={() => {}} />);
+  await (await answered).finished();
+  await settle(page);
+
+  await expect(page.getByTestId(IDS.row)).toHaveCount(3);
+  await expect(page.getByTestId(IDS.loadError)).toHaveCount(0);
+});
+
+test('a later read that fails on a talk with no quick polls shows nothing', async ({
+  mount,
+  page,
+}) => {
+  const server = await serve(page, []);
+  const root = await mount(card);
+  await expect.poll(() => server.reads).toBe(1);
+  await settle(page);
+
+  await page.route(listPath, refuse(503, 'unavailable'));
+  const answered = page.waitForResponse(listPath);
+  await root.update(<QuickPollsCard deckId={deckPage.id} revision={2} onSaved={() => {}} />);
+  await (await answered).finished();
+  await settle(page);
+
   await expect(page.getByTestId(IDS.card)).toHaveCount(0);
 });
 

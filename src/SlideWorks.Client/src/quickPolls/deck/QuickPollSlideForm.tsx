@@ -65,6 +65,7 @@ export function QuickPollSlideForm({
           data-testid={IDS.input}
           className="field w-full min-w-0 font-normal"
           maxLength={120}
+          placeholder="What did you ask?"
           required
           aria-invalid={blank || undefined}
           aria-describedby={message === null ? hintId : `${messageId} ${hintId}`}

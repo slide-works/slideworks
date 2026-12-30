@@ -139,13 +139,22 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
   }, [readFeedback]);
   const feedbackCounts = useMemo(() => openFeedbackCounts(feedbackSlides), [feedbackSlides]);
 
+  // Goes up when a talk may have ended, which changes no revision: on liveChanged, and on a join, since a reconnect
+  // may have missed one.
+  const [talkChanges, setTalkChanges] = useState(0);
+  const talkChanged = () => setTalkChanges((value) => value + 1);
+
   useDeckRealtime(
     id,
     (event) => {
       void read();
       if ((event as unknown as { type: string }).type === 'feedbackChanged') void readFeedback();
+      if (event.type === 'liveChanged') talkChanged();
     },
-    reReadOnJoin,
+    () => {
+      talkChanged();
+      reReadOnJoin();
+    },
   );
 
   const root = useRef<HTMLElement>(null);
@@ -292,6 +301,17 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
         {/* min-w-0 on each card: nothing in one may make the column wider than its track. */}
         <div className="grid grid-cols-1 gap-4 *:min-w-0">
           <ActivityFeed key={view.id} rows={view.activity} />
+          {/* A person who can edit the deck can present it; nobody else's page asks. */}
+          {view.canEdit && (
+            <QuickPollsCard
+              // Not view.id alone: ActivityFeed beside it has that key.
+              key={`quick-polls-${view.id}`}
+              deckId={view.id}
+              revision={view.revision}
+              talkChanges={talkChanges}
+              onSaved={() => void read()}
+            />
+          )}
           {view.canEdit && (
             <SideCard anchor="look" name="Look">
               <LookPanel deck={view} onSaved={showLook} />
@@ -312,17 +332,6 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
             <SideCard anchor="subtitle-corrections" name="Subtitle corrections">
               <SubtitleCorrections deckId={view.id} />
             </SideCard>
-          )}
-          {/* A person who can edit the deck can present it; nobody else's page asks. Last: it appears when its read
-              answers, so nothing above it moves. */}
-          {view.canEdit && (
-            <QuickPollsCard
-              // Not view.id alone: ActivityFeed beside it has that key.
-              key={`quick-polls-${view.id}`}
-              deckId={view.id}
-              revision={view.revision}
-              onSaved={() => void read()}
-            />
           )}
         </div>
       </div>

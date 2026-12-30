@@ -9,15 +9,19 @@ const NAME = 'Quick polls from your last talk';
 const LOAD_FAILED = "Couldn't load your quick polls.";
 
 // The deck page's card of the last talk's quick polls (SW-619 C9), for a person who can present the deck. It reads
-// GET /api/decks/{deckId}/quick-polls on mount, whenever `revision` changes and after a save, and draws nothing when the
-// last talk had none. Mount it keyed by deck.
+// GET /api/decks/{deckId}/quick-polls on mount, whenever `revision` or `talkChanges` changes and after a save, and draws
+// nothing when the last talk had none. Once a read has worked, a later one that fails keeps what is shown. Mount it keyed
+// by deck.
 export function QuickPollsCard({
   deckId,
   revision,
+  talkChanges = 0,
   onSaved,
 }: {
   deckId: string;
   revision: number;
+  // Goes up when a talk may have ended.
+  talkChanges?: number;
   // A save can add a slide to the deck.
   onSaved(): void;
 }) {
@@ -27,6 +31,7 @@ export function QuickPollsCard({
   // One counter numbers every read and save: only an answer newer than the last one applied is shown.
   const requests = useRef(0);
   const applied = useRef(0);
+  const worked = useRef(false);
   // Set by Try again, whose button goes when the read works.
   const retried = useRef(false);
   const [answered, setAnswered] = useState(false);
@@ -40,12 +45,13 @@ export function QuickPollsCard({
       (next) => {
         if (!current || number < applied.current) return;
         applied.current = number;
+        worked.current = true;
         setList(next);
         setFailed(false);
         if (retried.current) setAnswered(true);
       },
       () => {
-        if (!current || number < applied.current) return;
+        if (!current || number < applied.current || worked.current) return;
         applied.current = number;
         retried.current = false;
         setFailed(true);
@@ -54,7 +60,7 @@ export function QuickPollsCard({
     return () => {
       current = false;
     };
-  }, [deckId, revision, attempt]);
+  }, [deckId, revision, talkChanges, attempt]);
 
   useEffect(() => {
     if (!answered || !retried.current) return;
