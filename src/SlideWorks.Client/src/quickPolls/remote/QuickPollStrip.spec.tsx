@@ -201,6 +201,8 @@ test.describe('on a phone', () => {
     await field.fill('   ');
     await field.press('Enter');
     await expect(by(page, FORM.saveBlank)).toBeVisible();
+    // Long enough that only the form going can still be guarding the buttons.
+    await page.clock.runFor(600);
     await by(page, FORM.saveCancel).click();
     await expect(strip(page)).toBeFocused();
     // The second tap of a double tap on Cancel lands on the buttons that came back.
