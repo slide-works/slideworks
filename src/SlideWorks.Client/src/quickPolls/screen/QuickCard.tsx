@@ -1,4 +1,3 @@
-import { useRef } from 'react';
 import type { PollScreen } from '../../slides/PollContext';
 import { QuickBars } from './QuickBars';
 import { QuickNumber } from './QuickNumber';
@@ -45,8 +44,7 @@ export function QuickCard({
   const { preset, question } = quick;
   const open = screen.phase === 'open';
   const kind = preset === 'rating' || preset === 'number' ? KINDS[preset] : 'Pick one';
-  const card = useRef<HTMLElement>(null);
-  useFitCard(card);
+  const card = useFitCard();
   return (
     <>
       <div className={styles.scrim} />

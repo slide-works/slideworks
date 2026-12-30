@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, type RefObject } from 'react';
+import { useCallback, useLayoutEffect, useRef } from 'react';
 import { largestFit } from '../../slides/useFitText';
 
 // The question's size, in canvas px: up to 120 characters on two lines, never under the floor to get there.
@@ -13,7 +13,10 @@ const STEPS = [START, 34, 30, 26];
 // Fits the big card to its question and results. After every render, and again when the card's width changes (the
 // countdown's ring takes room from it) or a font arrives. It measures in layout px, so the slide's scale changes
 // nothing. The results overflow downwards only (safe center), so their scroll height tells.
-export function useFitCard(card: RefObject<HTMLElement | null>) {
+// Returns the card's ref.
+export function useFitCard() {
+  const card = useRef<HTMLElement>(null);
+
   const fit = useCallback(() => {
     const root = card.current;
     const results = root?.querySelector<HTMLElement>('[data-results]');
@@ -33,7 +36,7 @@ export function useFitCard(card: RefObject<HTMLElement | null>) {
       root.dataset.step = String(step);
       if (question !== null) question.style.fontSize = `${Math.min(size, STEPS[step])}px`;
     }
-  }, [card]);
+  }, []);
 
   useLayoutEffect(() => fit());
 
@@ -48,5 +51,7 @@ export function useFitCard(card: RefObject<HTMLElement | null>) {
       observer.disconnect();
       document.fonts.removeEventListener('loadingdone', fit);
     };
-  }, [card, fit]);
+  }, [fit]);
+
+  return card;
 }
