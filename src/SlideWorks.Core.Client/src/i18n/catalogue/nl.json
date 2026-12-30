@@ -39,7 +39,7 @@
   "Answer on your phone. Answers show here.": "Antwoord op je telefoon. Antwoorden verschijnen hier.",
   "Answer on your phone. Words show here.": "Antwoord op je telefoon. Woorden verschijnen hier.",
   "Answer sent": "Antwoord verstuurd",
-  "Answer the presenter’s question": "Beantwoord de vraag van de spreker",
+  "Answer the presenter’s question": "Beantwoord de vraag van de presentator",
   "Answered · {count}": "Beantwoord · {count}",
   "Answers": "Antwoorden",
   "Ask a question": "Stel een vraag",
@@ -75,7 +75,6 @@
   "Clear: {question}": "Wis: {question}",
   "Close": "Sluiten",
   "Close hint": "Tip sluiten",
-  "Closed_quick poll": "Gesloten",
   "Closed_state": "Gesloten",
   "Compact · on this phone": "Compact · op deze telefoon",
   "Complete": "Volledig",
@@ -212,7 +211,6 @@
   "Open question": "Open vraag",
   "Open the slides": "Open de dia’s",
   "Open the slides for {deck}": "Open de dia’s van {deck}",
-  "Open_quick poll": "Open",
   "Open_state": "Open",
   "Original · {language}": "Origineel · {language}",
   "Other device…": "Ander apparaat…",
@@ -611,6 +609,7 @@
   "{value, number, ::.0}": "{value, number, ::.0}",
   "{value, number, integer}": "{value, number, integer}",
   "{value, number, integer} of 100": "{value, number, integer} van 100",
+  "{value} of {max}_star": "{value} van {max}",
   "{voice} (Enhanced)": "{voice} (Uitgebreid)",
   "· {votes, plural, one {# vote} other {# votes}}": "· {votes, plural, one {# stem} other {# stemmen}}"
 }

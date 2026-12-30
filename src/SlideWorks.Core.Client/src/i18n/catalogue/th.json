@@ -75,7 +75,6 @@
   "Clear: {question}": "ล้าง: {question}",
   "Close": "ปิด",
   "Close hint": "ปิดคำแนะนำ",
-  "Closed_quick poll": "ปิดแล้ว",
   "Closed_state": "ปิดแล้ว",
   "Compact · on this phone": "แบบกะทัดรัด · ในโทรศัพท์เครื่องนี้",
   "Complete": "ครบแล้ว",
@@ -212,7 +211,6 @@
   "Open question": "คำถามปลายเปิด",
   "Open the slides": "เปิดสไลด์",
   "Open the slides for {deck}": "เปิดสไลด์ของ {deck}",
-  "Open_quick poll": "เปิดอยู่",
   "Open_state": "เปิดอยู่",
   "Original · {language}": "ต้นฉบับ · {language}",
   "Other device…": "อุปกรณ์อื่น…",
@@ -611,6 +609,7 @@
   "{value, number, ::.0}": "{value, number, ::.0}",
   "{value, number, integer}": "{value, number, integer}",
   "{value, number, integer} of 100": "{value, number, integer} จาก 100",
+  "{value} of {max}_star": "{value} จาก {max}",
   "{voice} (Enhanced)": "{voice} (ปรับปรุงแล้ว)",
   "· {votes, plural, one {# vote} other {# votes}}": "· {votes, plural, other {# คะแนน}}"
 }

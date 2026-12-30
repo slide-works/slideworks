@@ -75,7 +75,6 @@
   "Clear: {question}": "清除：{question}",
   "Close": "關閉",
   "Close hint": "關閉提示",
-  "Closed_quick poll": "已結束",
   "Closed_state": "已關閉",
   "Compact · on this phone": "精簡 · 本機已有",
   "Complete": "已全部翻譯",
@@ -212,7 +211,6 @@
   "Open question": "開放提問",
   "Open the slides": "打開投影片",
   "Open the slides for {deck}": "打開{deck}的投影片",
-  "Open_quick poll": "進行中",
   "Open_state": "進行中",
   "Original · {language}": "原文 · {language}",
   "Other device…": "其他裝置…",
@@ -611,6 +609,7 @@
   "{value, number, ::.0}": "{value, number, ::.0}",
   "{value, number, integer}": "{value, number, integer}",
   "{value, number, integer} of 100": "{value, number, integer}（0到100）",
+  "{value} of {max}_star": "{value}分（滿分{max}分）",
   "{voice} (Enhanced)": "{voice}（強化）",
   "· {votes, plural, one {# vote} other {# votes}}": "· {votes, plural, other {#票}}"
 }

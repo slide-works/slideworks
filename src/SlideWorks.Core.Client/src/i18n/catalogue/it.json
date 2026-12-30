@@ -75,7 +75,6 @@
   "Clear: {question}": "Cancella: {question}",
   "Close": "Chiudi",
   "Close hint": "Chiudi il suggerimento",
-  "Closed_quick poll": "Chiuso",
   "Closed_state": "Chiuso",
   "Compact · on this phone": "Compatta · su questo telefono",
   "Complete": "Completa",
@@ -212,7 +211,6 @@
   "Open question": "Domanda aperta",
   "Open the slides": "Apri le slide",
   "Open the slides for {deck}": "Apri le slide di {deck}",
-  "Open_quick poll": "Aperto",
   "Open_state": "Aperto",
   "Original · {language}": "Originale · {language}",
   "Other device…": "Altro dispositivo…",
@@ -611,6 +609,7 @@
   "{value, number, ::.0}": "{value, number, ::.0}",
   "{value, number, integer}": "{value, number, integer}",
   "{value, number, integer} of 100": "{value, number, integer} su 100",
+  "{value} of {max}_star": "{value} su {max}",
   "{voice} (Enhanced)": "{voice} (Migliorata)",
   "· {votes, plural, one {# vote} other {# votes}}": "· {votes, plural, one {# voto} many {# voti} other {# voti}}"
 }

@@ -75,7 +75,6 @@
   "Clear: {question}": "Bỏ: {question}",
   "Close": "Đóng",
   "Close hint": "Đóng gợi ý",
-  "Closed_quick poll": "Đã đóng",
   "Closed_state": "Đã đóng",
   "Compact · on this phone": "Gọn nhẹ · trên điện thoại này",
   "Complete": "Đầy đủ",
@@ -212,7 +211,6 @@
   "Open question": "Câu hỏi mở",
   "Open the slides": "Mở slide",
   "Open the slides for {deck}": "Mở slide của {deck}",
-  "Open_quick poll": "Đang mở",
   "Open_state": "Đang mở",
   "Original · {language}": "Bản gốc · {language}",
   "Other device…": "Thiết bị khác…",
@@ -611,6 +609,7 @@
   "{value, number, ::.0}": "{value, number, ::.0}",
   "{value, number, integer}": "{value, number, integer}",
   "{value, number, integer} of 100": "{value, number, integer} trên 100",
+  "{value} of {max}_star": "{value} trên {max}",
   "{voice} (Enhanced)": "{voice} (Nâng cao)",
   "· {votes, plural, one {# vote} other {# votes}}": "· {votes, plural, other {# phiếu}}"
 }

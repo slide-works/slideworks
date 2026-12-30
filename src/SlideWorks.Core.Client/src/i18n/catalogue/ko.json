@@ -75,7 +75,6 @@
   "Clear: {question}": "지우기: {question}",
   "Close": "닫기",
   "Close hint": "힌트 닫기",
-  "Closed_quick poll": "마감",
   "Closed_state": "마감",
   "Compact · on this phone": "컴팩트 · 이 휴대폰에 있음",
   "Complete": "번역 완료",
@@ -212,7 +211,6 @@
   "Open question": "자유 응답",
   "Open the slides": "슬라이드 열기",
   "Open the slides for {deck}": "{deck} 슬라이드 열기",
-  "Open_quick poll": "진행 중",
   "Open_state": "진행 중",
   "Original · {language}": "원문 · {language}",
   "Other device…": "다른 기기…",
@@ -611,6 +609,7 @@
   "{value, number, ::.0}": "{value, number, ::.0}",
   "{value, number, integer}": "{value, number, integer}",
   "{value, number, integer} of 100": "100 중 {value, number, integer}",
+  "{value} of {max}_star": "{max}점 중 {value}점",
   "{voice} (Enhanced)": "{voice} (향상됨)",
   "· {votes, plural, one {# vote} other {# votes}}": "· 추천 {votes, plural, other {#개}}"
 }

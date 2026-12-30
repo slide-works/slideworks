@@ -75,7 +75,6 @@
   "Clear: {question}": "Kosongkan: {question}",
   "Close": "Tutup",
   "Close hint": "Tutup petunjuk",
-  "Closed_quick poll": "Ditutup",
   "Closed_state": "Ditutup",
   "Compact · on this phone": "Padat · pada telefon ini",
   "Complete": "Lengkap",
@@ -212,7 +211,6 @@
   "Open question": "Soalan terbuka",
   "Open the slides": "Buka slaid",
   "Open the slides for {deck}": "Buka slaid untuk {deck}",
-  "Open_quick poll": "Dibuka",
   "Open_state": "Dibuka",
   "Original · {language}": "Asal · {language}",
   "Other device…": "Peranti lain…",
@@ -611,6 +609,7 @@
   "{value, number, ::.0}": "{value, number, ::.0}",
   "{value, number, integer}": "{value, number, integer}",
   "{value, number, integer} of 100": "{value, number, integer} daripada 100",
+  "{value} of {max}_star": "{value} daripada {max}",
   "{voice} (Enhanced)": "{voice} (Dipertingkat)",
   "· {votes, plural, one {# vote} other {# votes}}": "· {votes, plural, other {# undi}}"
 }

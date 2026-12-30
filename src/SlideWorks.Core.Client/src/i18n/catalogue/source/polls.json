@@ -14,7 +14,7 @@
     "Change my answer: {question}": "Accessible name of the Change my answer button; {question} is the poll's question. Not shown.",
     "Clear": "Poll conflict card, button that drops the kept pick. Half-width button, ~8 chars.",
     "Clear: {question}": "Accessible name of the Clear button; {question} is the poll's question. Not shown.",
-    "Closed_quick poll": "State at the foot of a quick poll’s card: it takes no more answers. One word.",
+    "Closed_state": "State at the foot of a quick poll’s card: it takes no more answers. One word.",
     "Correct": "Small mark under an option the presenter has shown as the right answer. ~10 chars.",
     "Disagree": "Fourth of five steps of the agreement scale.",
     "Each answer can be picked only once.": "Poll failure sentence (server refused a repeated pick).",
@@ -31,7 +31,7 @@
     "Not sure": "Third answer button of a Yes / No quick poll.",
     "Not this time. The answer was “{answer}”.": "Poll verdict in amber when the guest's pick was wrong; {answer} is the correct option's text, never translated.",
     "Open question": "Small uppercase tag on the open-text question card. ~16 chars.",
-    "Open_quick poll": "State at the foot of a quick poll’s card: it takes answers. One word.",
+    "Open_state": "State at the foot of a quick poll’s card: it takes answers. One word.",
     "Pick an answer first.": "Poll failure sentence (nothing picked).",
     "Pick just one answer.": "Poll failure sentence (more than one pick on a pick-one poll).",
     "Pick up to {max, plural, one {# answer} other {# answers}}.": "Poll failure sentence when the guest picked too many; {max} is the limit.",
@@ -110,6 +110,7 @@
     "{presenter} changed the poll. Send this pick again?": "Poll conflict card message; {presenter} is the speaker's name.",
     "{presenter} hasn’t opened this poll yet. It opens by itself, so keep this page open.": "Poll card note before the poll opens; {presenter} is the speaker's name.",
     "{question} (word {position} of {total})": "Accessible name of one word box; {question} is the cloud's question, position and total are numbers. Not shown.",
-    "{question} (your answer)": "Accessible name of the open-text box; {question} is the question. Not shown."
+    "{question} (your answer)": "Accessible name of the open-text box; {question} is the question. Not shown.",
+    "{value} of {max}_star": "Accessible name of one star of a quick poll’s rating, as in 4 of 5. Not shown."
   }
 }

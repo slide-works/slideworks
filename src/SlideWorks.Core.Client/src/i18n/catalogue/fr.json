@@ -39,7 +39,7 @@
   "Answer on your phone. Answers show here.": "Répondez sur votre téléphone. Les réponses s’affichent ici.",
   "Answer on your phone. Words show here.": "Répondez sur votre téléphone. Les mots s’affichent ici.",
   "Answer sent": "Réponse envoyée",
-  "Answer the presenter’s question": "Répondez à la question posée à l’oral",
+  "Answer the presenter’s question": "Répondez à la question de l’intervenant",
   "Answered · {count}": "Répondues · {count}",
   "Answers": "Réponses",
   "Ask a question": "Poser une question",
@@ -75,7 +75,6 @@
   "Clear: {question}": "Effacer : {question}",
   "Close": "Fermer",
   "Close hint": "Fermer l’astuce",
-  "Closed_quick poll": "Fermé",
   "Closed_state": "Fermé",
   "Compact · on this phone": "Compacte · sur ce téléphone",
   "Complete": "Complet",
@@ -212,7 +211,6 @@
   "Open question": "Question ouverte",
   "Open the slides": "Ouvrir les diapositives",
   "Open the slides for {deck}": "Ouvrir les diapositives de {deck}",
-  "Open_quick poll": "Ouvert",
   "Open_state": "Ouvert",
   "Original · {language}": "Original · {language}",
   "Other device…": "Autre appareil…",
@@ -611,6 +609,7 @@
   "{value, number, ::.0}": "{value, number, ::.0}",
   "{value, number, integer}": "{value, number, integer}",
   "{value, number, integer} of 100": "{value, number, integer} sur 100",
+  "{value} of {max}_star": "{value} sur {max}",
   "{voice} (Enhanced)": "{voice} (Améliorée)",
   "· {votes, plural, one {# vote} other {# votes}}": "· {votes, plural, one {# vote} many {# votes} other {# votes}}"
 }

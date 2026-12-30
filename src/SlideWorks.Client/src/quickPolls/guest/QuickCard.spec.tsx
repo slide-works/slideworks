@@ -117,6 +117,9 @@ test('the question session’s renderCard gets the props of its own card, which 
   await expect(page.getByTestId('given')).toHaveText(
     'onChange,onClear,onEdit,onSend,presenter,scroll,status,view',
   );
+  await expect(page.getByTestId('given-values')).toHaveText(
+    JSON.stringify({ presenter: 'Sam', status: 'live', scroll: 'page' }),
+  );
   await expect(page.getByTestId(QUESTION_CARD_TEST_IDS.card)).toHaveCount(0);
   await expect(page.getByTestId('given-state')).toHaveText('choosing');
   await page.getByRole('button', { name: 'Fill in 4' }).click();

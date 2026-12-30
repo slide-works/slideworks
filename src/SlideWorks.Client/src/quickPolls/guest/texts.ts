@@ -21,8 +21,11 @@ export const quickNumberRange = (t: TFunction, lowest: number, highest: number) 
 export const quickMiddle = (t: TFunction, middle: number) =>
   t('Middle answer: {middle, number, integer}', { middle });
 export const quickNoName = (t: TFunction) => t('No name is attached');
-export const quickOpen = (t: TFunction) => t('Open', { context: 'quick poll' });
-export const quickClosed = (t: TFunction) => t('Closed', { context: 'quick poll' });
+export const quickOpen = (t: TFunction) => t('Open', { context: 'state' });
+export const quickClosed = (t: TFunction) => t('Closed', { context: 'state' });
+// A star's name, such as "4 of 5".
+export const quickStar = (t: TFunction, value: number, max: number) =>
+  t('{value} of {max}', { value, max, context: 'star' });
 export const quickFinal = (t: TFunction, count: number) =>
   t('Final: {count, plural, one {# answer} other {# answers}}', { count });
 export const quickOffline = (t: TFunction) =>

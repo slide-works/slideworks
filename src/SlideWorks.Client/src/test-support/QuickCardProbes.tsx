@@ -38,6 +38,9 @@ function GivenQuestionCard({ card }: { card: QuestionCardProps }) {
   return (
     <>
       <pre data-testid="given">{Object.keys(card).sort().join()}</pre>
+      <pre data-testid="given-values">
+        {JSON.stringify({ presenter: card.presenter, status: card.status, scroll: card.scroll })}
+      </pre>
       <p data-testid="given-state">{card.view.state}</p>
       <button type="button" onClick={() => card.onChange([4])}>
         Fill in 4
@@ -58,6 +61,7 @@ export function QuestionRenderCardProbe({ activity }: { activity: PollActivity }
       status="live"
       polls={useAudiencePolls()!}
       presenter="Sam"
+      scroll="page"
       renderCard={(card) => <GivenQuestionCard card={card} />}
     />
   );

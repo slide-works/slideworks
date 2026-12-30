@@ -75,7 +75,6 @@
   "Clear: {question}": "クリア: {question}",
   "Close": "閉じる",
   "Close hint": "ヒントを閉じる",
-  "Closed_quick poll": "終了",
   "Closed_state": "終了",
   "Compact · on this phone": "コンパクト · この端末内",
   "Complete": "翻訳完了",
@@ -212,7 +211,6 @@
   "Open question": "自由回答",
   "Open the slides": "スライドを開く",
   "Open the slides for {deck}": "{deck}のスライドを開く",
-  "Open_quick poll": "受付中",
   "Open_state": "受付中",
   "Original · {language}": "原文 · {language}",
   "Other device…": "その他のデバイス…",
@@ -611,6 +609,7 @@
   "{value, number, ::.0}": "{value, number, ::.0}",
   "{value, number, integer}": "{value, number, integer}",
   "{value, number, integer} of 100": "100のうち{value, number, integer}",
+  "{value} of {max}_star": "{max}段階中{value}",
   "{voice} (Enhanced)": "{voice} (拡張)",
   "· {votes, plural, one {# vote} other {# votes}}": "· いいね{votes, plural, other {# 件}}"
 }
