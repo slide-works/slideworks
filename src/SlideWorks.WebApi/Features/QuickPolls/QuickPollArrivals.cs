@@ -43,6 +43,9 @@ public sealed class QuickPollArrivals(
 
     public static readonly IReadOnlyList<TimeSpan> Retries = QuizArrivals.Retries;
 
+    // The change log's name for a close that no request is behind, as a retry's: the app's, as Polls gives a deadline's.
+    private const string SYSTEM_ACTOR = "SlideWorks";
+
     private readonly Lock _gate = new();
 
     // What failed and is being tried again, by deck, and by session for an end of a talk.
@@ -67,13 +70,16 @@ public sealed class QuickPollArrivals(
     {
         var key = $"{deckId}/{sessionId}";
         var owed = new HashSet<Guid>();
-        Func<HashSet<Guid>, Task> again = ids => EndedAsync(deckId, sessionId, ids);
+        // Counted while the roster is still open: a retry may run after it has closed, and would count nobody.
+        int? joined = null;
+        Func<HashSet<Guid>, Task> again = ids => EndedAsync(deckId, sessionId, joined, ids);
         var live = false;
         try
         {
             await using var scope = scopes.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             live = await db.AudienceSessions.AnyAsync(s => s.Id == sessionId && s.EndedAt == null, CancellationToken.None);
+            joined = await scope.ServiceProvider.GetRequiredService<IAudienceRoster>().CountAsync(sessionId.ToString());
             await DismissAsync(scope.ServiceProvider, deckId, sessionId, stayingOn: null, owed);
         }
         catch (Exception e) when (!live)
@@ -142,22 +148,28 @@ public sealed class QuickPollArrivals(
 
     // A retry for the end of a talk. It closes only once the session has ended: an End that failed leaves the talk on, and
     // a quick poll of it is then the presenter's again.
-    private async Task EndedAsync(string deckId, Guid sessionId, HashSet<Guid> owed)
+    private async Task EndedAsync(string deckId, Guid sessionId, int? joined, HashSet<Guid> owed)
     {
         await using (var scope = scopes.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            if (await db.AudienceSessions.AnyAsync(s => s.Id == sessionId && s.EndedAt != null, CancellationToken.None))
+            var peak = await db.AudienceSessions
+                .Where(s => s.Id == sessionId && s.EndedAt != null)
+                .Select(s => (int?)s.PeakJoined)
+                .SingleOrDefaultAsync(CancellationToken.None);
+            if (peak != null)
             {
-                await DismissAsync(scope.ServiceProvider, deckId, sessionId, stayingOn: null, owed);
+                // The session's peak when the count itself failed.
+                await DismissAsync(scope.ServiceProvider, deckId, sessionId, stayingOn: null, owed, joined ?? peak);
             }
         }
         await AnnounceAsync(deckId, owed);
     }
 
     // Closes and dismisses the current quick poll of the ended session, or of the live one, unless the slide at stayingOn
-    // (1-based) is the one it was asked on. Its id goes into owed before the commit.
-    private async Task DismissAsync(IServiceProvider services, string deckId, Guid? ended, int? stayingOn, HashSet<Guid> owed)
+    // (1-based) is the one it was asked on. Its id goes into owed before the commit. joined, when given, is stored as the
+    // closed round's JoinedAtClose in place of the roster's count of the moment.
+    private async Task DismissAsync(IServiceProvider services, string deckId, Guid? ended, int? stayingOn, HashSet<Guid> owed, int? joined = null)
     {
         var db = services.GetRequiredService<AppDbContext>();
         var rows = services.GetRequiredService<QuickPollRows>();
@@ -177,15 +189,21 @@ public sealed class QuickPollArrivals(
             return;
         }
         owed.Add(quick.Id);
-        var closed = await rows.CloseOpenRoundAsync(quick);
+        var closed = await rows.CloseOpenRoundAsync(quick) ? (await rows.RoundsAsync(quick.Id))[^1] : null;
+        if (closed != null && joined != null)
+        {
+            closed.JoinedAtClose = joined;
+        }
         quick.Small = false;
         quick.DismissedAt = clock.GetUtcNow();
         await db.SaveChangesAsync(CancellationToken.None);
-        if (closed)
+        if (closed != null)
         {
-            var answered = (await rows.RoundsAsync(quick.Id))[^1].Final!.Answered;
-            var summary = QuickPollViews.ClosedSummary(await views.SlideNumberAsync(quick), answered);
-            await activity.RecordAsync(deckId, ActivityEntry.By(actor, tool: null, summary));
+            var summary = QuickPollViews.ClosedSummary(await views.SlideNumberAsync(quick), closed.Final!.Answered);
+            var entry = actor.IsSignedIn
+                ? ActivityEntry.By(actor, tool: null, summary)
+                : new ActivityEntry(SYSTEM_ACTOR, ActorKind.Person, ActorVia.Web, Tool: null, summary, ActorUserId: null);
+            await activity.RecordAsync(deckId, entry);
         }
         await transaction.CommitAsync(CancellationToken.None);
     }
@@ -266,14 +284,14 @@ public sealed class QuickPollArrivals(
         {
             if (_retries.TryGetValue(key, out var already))
             {
-                already.Failed(owed);
+                already.Failed(attempt, owed);
                 return;
             }
-            var retry = new Retry(owed);
+            var retry = new Retry(attempt, owed);
             _retries.Add(key, retry);
             // Armed here, so the pause counts from the failure.
             var pause = Pause(Retries[0]);
-            _ = Track(RetryAsync(key, deckId, attempt, retry, pause));
+            _ = Track(RetryAsync(key, deckId, retry, pause));
         }
     }
 
@@ -290,7 +308,7 @@ public sealed class QuickPollArrivals(
         }
     }
 
-    private async Task RetryAsync(string key, string deckId, Func<HashSet<Guid>, Task> attempt, Retry retry, Task pause)
+    private async Task RetryAsync(string key, string deckId, Retry retry, Task pause)
     {
         while (!_stopping.IsCancellationRequested)
         {
@@ -299,11 +317,12 @@ public sealed class QuickPollArrivals(
             {
                 return;
             }
+            Func<HashSet<Guid>, Task> attempt;
             HashSet<Guid> owed;
             int failures;
             lock (_gate)
             {
-                (owed, failures) = ([.. retry.Owed()], retry.Failures);
+                (attempt, owed, failures) = (retry.Attempt, [.. retry.Owed()], retry.Failures);
                 retry.Tries++;
                 // The next pause starts before this try, so the tries are no further apart than a slow one is long.
                 pause = Pause(Retries[Math.Min(retry.Tries, Retries.Count - 1)]);
@@ -332,8 +351,11 @@ public sealed class QuickPollArrivals(
         public IHostedService Build(IComponentResolver c) => c.Resolve<QuickPollArrivals>();
     }
 
-    private sealed class Retry(IReadOnlyCollection<Guid> owed)
+    private sealed class Retry(Func<HashSet<Guid>, Task> attempt, IReadOnlyCollection<Guid> owed)
     {
+        // The newest failure's, which knows the most.
+        public Func<HashSet<Guid>, Task> Attempt { get; private set; } = attempt;
+
         // The quick polls whose dismissal may not have been said yet.
         private readonly HashSet<Guid> _owed = [.. owed];
 
@@ -346,8 +368,9 @@ public sealed class QuickPollArrivals(
 
         public void Owe(IReadOnlyCollection<Guid> ids) => _owed.UnionWith(ids);
 
-        public void Failed(IReadOnlyCollection<Guid> ids)
+        public void Failed(Func<HashSet<Guid>, Task> newer, IReadOnlyCollection<Guid> ids)
         {
+            Attempt = newer;
             Owe(ids);
             Failures++;
             Tries = 0;

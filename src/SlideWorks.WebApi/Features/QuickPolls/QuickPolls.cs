@@ -118,11 +118,17 @@ public class QuickPolls(
         finally
         {
             // A repeat of a committed action is refused, so these go out also when the phones' refresh failed.
-            if (replaced != null)
+            try
             {
-                await views.PublishGoneAsync(deckId, replaced);
+                if (replaced != null)
+                {
+                    await views.PublishGoneAsync(deckId, replaced);
+                }
             }
-            await publisher.PublishAsync(deckId, start.Slide);
+            finally
+            {
+                await publisher.PublishAsync(deckId, start.Slide);
+            }
         }
         return await ViewAsync(quick);
     }

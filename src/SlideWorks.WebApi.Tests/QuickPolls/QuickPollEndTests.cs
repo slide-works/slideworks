@@ -8,6 +8,7 @@ using SlideWorks.WebApi.Features.Qa;
 using SlideWorks.WebApi.Features.Qa.Contracts;
 using SlideWorks.WebApi.Features.QuickPolls;
 using SlideWorks.WebApi.Features.QuickPolls.Contracts;
+using SlideWorks.WebApi.Realtime;
 using SlideWorks.WebApi.Tests.Decks;
 using SlideWorks.WebApi.Tests.Images.Drafts.Adopt;
 using SlideWorks.WebApi.Tests.Support;
@@ -170,6 +171,7 @@ public class QuickPollEndTests : QuickPollLeavingFixture
         var end = await EndHeldBetweenAsync(deck);
         var quickId = await StartedAsync(deck.DeckId);
         await AnswerAsync((await RoundsAsync(deck.DeckId)).ShouldHaveSingleItem().Id, 1);
+        await JoinAsync(deck, guests: 3);
         FailTheNextActivityEntry();
 
         _between.Release();
@@ -181,6 +183,9 @@ public class QuickPollEndTests : QuickPollLeavingFixture
         Clock.Advance(QuickPollArrivals.Retries[0]);
         await Told.WhenCalledAsync(deck.DeckId, 1);
         await ShouldBeClosedWithAsync(quick, 1);
+        // The roster is closed and the request over by now: who was there is still right, and the app is named.
+        (await RoundsAsync(deck.DeckId)).ShouldHaveSingleItem().JoinedAtClose.ShouldBe(3);
+        (await DeckSeed.ActivityAsync(Client, deck.DeckId))[0].GetProperty("actor").GetString().ShouldBe("SlideWorks");
     }
 
     [Test]
@@ -196,6 +201,15 @@ public class QuickPollEndTests : QuickPollLeavingFixture
         Clock.Advance(QuickPollArrivals.Retries[0]);
         await Told.WhenCalledAsync(deck.DeckId, 1);
         Gone.GoneFor(deck.DeckId).ShouldBe([(SLIDE, quick.Id)]);
+    }
+
+    private async Task JoinAsync(SeededPoll deck, int guests)
+    {
+        var roster = Factory.Services.GetRequiredService<IAudienceRoster>();
+        for (var i = 0; i < guests; i++)
+        {
+            await roster.JoinAsync(deck.DeckId, deck.SessionId.ToString(), $"guest-{i}", $"{deck.DeckId}-{i}");
+        }
     }
 
     // End, run up to the point after its first cleanup and before the session is stored as ended.
