@@ -241,14 +241,17 @@ export function GuestFollowing({
         onOpen={() => setSheetOpen(true)}
       />
     ) : null;
-  // A poll's card takes the screen on a phone: the slide only repeats its question (and in two panes stays).
+  // A poll's card takes the screen on a phone: the slide only repeats its question (and in two panes stays). A quick
+  // poll is asked over a slide it is often about, so that slide stays, as it does over a question.
   const activity = state.activity;
-  const choicePoll = activity?.type === 'poll' && activity.ask === undefined;
-  // A question's card scrolls with the page on one pane, and while it is open the slide above it is small, as it is
-  // over an open card of a word cloud or open question slide, which has its own card in the slot.
+  const choiceCard = activity?.type === 'poll' && activity.ask === undefined;
+  const quick = activity?.quick !== undefined;
+  const choicePoll = choiceCard && !quick;
+  // A question's card, and any quick poll's, scrolls with the page on one pane, and while it is open the slide above it
+  // is small, as it is over an open card of a word cloud or open question slide, which has its own card in the slot.
   const question =
     activity?.type === 'poll' &&
-    activity.ask !== undefined &&
+    (activity.ask !== undefined || quick) &&
     current?.layout !== 'word-cloud' &&
     current?.layout !== 'open-text';
   const quizPhase = activity?.quiz?.phase;
@@ -311,7 +314,8 @@ export function GuestFollowing({
   return (
     <main
       data-testid={GUEST_TEST_IDS.following}
-      data-poll={choicePoll || undefined}
+      // In two panes a quick choice is held to the screen as a poll is: its answers scroll in the card.
+      data-poll={choicePoll || (two && choiceCard) || undefined}
       style={
         two ? ({ '--sw-right-pane': `${GUEST_RIGHT_PANE_WIDTH}px` } as CSSProperties) : undefined
       }
@@ -359,6 +363,7 @@ export function GuestFollowing({
             <PortraitHint
               putOff={
                 state.activity?.ask != null ||
+                state.activity?.quick != null ||
                 // Every screen of a quiz's question: its card needs the room, closed and shown too.
                 state.activity?.quiz?.stage === 'question' ||
                 (choicePoll && state.activity?.phase === 'open') ||

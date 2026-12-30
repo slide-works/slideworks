@@ -4,6 +4,7 @@ import { createI18n } from '@slideworks/core/i18n/i18n';
 import { AppRoutes } from '../AppRoutes';
 import { audienceState, guestView } from '../test-support/fixtures/guestStates';
 import { pollActivity } from '../test-support/fixtures/pollStates';
+import { quickPollActivity } from '../test-support/fixtures/quickPollStates';
 import { questionActivity, questionGuestView } from '../test-support/fixtures/questionStates';
 import { decodeQr } from '../test-support/decodeQr';
 import { stubOpenResponses } from '../openResponses/stubOpenResponses';
@@ -17,6 +18,7 @@ import { GuestFollowingHarness } from '../test-support/listen/GuestFollowingHarn
 import { GuestFollowing } from './GuestFollowing';
 import { GuestScreens } from './GuestScreens';
 import { QA_SLIDE_TEST_IDS as QA } from '../qa/testIds';
+import { QUICK_CARD_TEST_IDS as QUICK } from '../quickPolls/guest/testIds';
 import { QUESTION_CARD_TEST_IDS as CARD } from '../questions/guest/testIds';
 import { GUEST_TEST_IDS } from './testIds';
 
@@ -585,6 +587,27 @@ test('gives a question’s card its whole height on a 360 × 740 phone, for the 
       ),
     )
     .toBeGreaterThan(0);
+});
+
+test('keeps the slide above a quick choice card, small while it is open', async ({
+  mount,
+  page,
+}) => {
+  const hub = await guestPageAt(page, mount);
+  const slide = page.getByTestId(GUEST_TEST_IDS.slide);
+  const full = (await slide.boundingBox())!.width;
+
+  hub.pushActivity(quickPollActivity('yesNo'));
+
+  await expect(page.getByTestId(QUICK.choice)).toBeVisible();
+  await expect(slide).toBeVisible();
+  await expect.poll(async () => (await slide.boundingBox())!.height).toBeLessThanOrEqual(96);
+  await expect(hintOf(page)).toBeHidden();
+
+  hub.pushActivity(quickPollActivity('yesNo', 'closed'));
+
+  await expect.poll(async () => (await slide.boundingBox())!.width).toBe(full);
+  await expect(hintOf(page)).toBeHidden();
 });
 
 test('puts the sideways hint off while a word cloud is open', async ({ mount, page }) => {
