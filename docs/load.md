@@ -247,6 +247,29 @@ dotnet src/SlideWorks.LoadTest/bin/Release/net10.0/SlideWorks.LoadTest.dll \
 `rating` and `number` are answered with random values (`--seed`) and refuse `--pick`. `--quick` can't go with `--close-at`,
 `--then` or `--last`.
 
+##### Results for quick polls
+
+The build is branch commit 17a2c3ac, with every quick poll task of release 1 in it. The machine: 16 threads of a Core Ultra
+X7 358H laptop under WSL with 23 GB, harness and app on it over loopback, SQLite, server GC. No build or test ran beside
+them, only a few background containers. Each run had a fresh host and the presenter's probes (`--owner-cookie`). `poll` is
+the load host's own poll slide, measured the same evening to compare with. The load average (1 min) is given at the start
+and end of each run.
+
+| Date (UTC) | Asked | Build | Voters | Window (s) | Joined in (s) | Write p50 (ms) | Write p95 (ms) | Write p99 (ms) | Results p95 (ms) | Errors | Load avg start / end | Gate |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 2026-12-30 15:34 | poll | 17a2c3ac | 1,000 | 30 | 2.8 | 4.7 | 8.1 | 64.9 | 479 | 0 of 1,000 (0 dropped) | 2.87 / 2.01 | pass |
+| 2026-12-30 15:34 | quick, yesNo | 17a2c3ac | 1,000 | 30 | 2.8 | 4.9 | 8.9 | 74.2 | 481 | 0 of 1,000 (0 dropped) | 2.01 / 1.77 | pass |
+| 2026-12-30 15:35 | quick, rating | 17a2c3ac | 1,000 | 30 | 3.5 | 5.0 | 8.9 | 114.4 | 483 | 0 of 1,000 (0 dropped) | 1.70 / 1.79 | pass |
+| 2026-12-30 15:36 | quick, number | 17a2c3ac | 1,000 | 30 | 3.2 | 5.1 | 12.8 | 139.9 | n/a | 0 of 1,000 (0 dropped) | 1.79 / 1.53 | pass |
+| 2026-12-30 15:37 | quick, yesNo | 17a2c3ac | 1,000 | 30 | 2.8 | 5.1 | 11.5 | 127.5 | 483 | 0 of 1,000 (0 dropped) | 1.53 / 1.68 | pass |
+| 2026-12-30 15:38 | poll | 17a2c3ac | 1,000 | 30 | 2.9 | 4.9 | 7.8 | 64.6 | 485 | 0 of 1,000 (0 dropped) | 1.68 / 2.29 | pass |
+
+Every run passes the poll's gate, and all 1,000 voters answered in each. In the runs that show results while the poll is
+open, all 1,000 received their tally. Write p95 was 8.9 to 12.8 ms for the quick polls against 7.8 and 8.1 ms for the poll
+slide. Write p99 was higher too, 74 to 140 ms against 65 ms, from one or two runs each. A results p95 near 480 ms is the
+publisher's tick (see [How to read results p95](#results)). `number` has no results time, because its results stay hidden
+until it closes. `yesNoNotSure`, `agree` and `abcd` weren't measured, and neither was a real network.
+
 #### The presenter's screens and actions
 
 A run like the one above has no screen that receives the presenter's full results (`pollControl`), and every phone reads
