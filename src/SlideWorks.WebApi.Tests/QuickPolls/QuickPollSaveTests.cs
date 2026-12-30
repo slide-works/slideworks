@@ -358,6 +358,27 @@ public class QuickPollSaveTests : QuickPollKeepingFixture
         (await DeckAsync(deck.DeckId)).ShouldBe(["quote", $"poll {QUESTION}", $"poll {PollSeed.QUESTION}"]);
     }
 
+    // The end's cleanup failed and is being retried: the poll has a new round still open and a save that was marked before
+    // it. The save is applied by its mark, and a save meanwhile is refused.
+    [Test]
+    public async Task End_WhenAMarkedPollIsStillOpen_ShouldStillAddItsSlide()
+    {
+        var deck = await LiveDeckAsync();
+        var marked = await AskedAsync(deck);
+        await ItemAsync(await SaveAsync(deck.DeckId, marked.Id));
+        _waiting.Arm(deck.SessionId.ToString());
+        var end = EndTalkAsync(deck.DeckId);
+        await _waiting.EnteredAsync();
+        await Quick.RoundAsync(marked.Id);
+
+        (await RefusalAsync(await SaveAsync(deck.DeckId, marked.Id))).ShouldBe((HttpStatusCode.Conflict, "wrong_phase"));
+        _waiting.Release();
+        await end;
+
+        (await DeckAsync(deck.DeckId)).ShouldBe(["quote", $"poll {QUESTION}", $"poll {PollSeed.QUESTION}"]);
+        (await RowAsync(marked.Id)).SaveRequestedAt.ShouldBeNull();
+    }
+
     // Both passed the first check: the second look, inside the slide's write, is what stops the second slide.
     [Test]
     public async Task Save_WhenTwoComeAtOnce_ShouldMakeOneSlide()
