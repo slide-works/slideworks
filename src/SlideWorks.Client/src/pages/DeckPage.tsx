@@ -295,7 +295,8 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
           {/* A person who can edit the deck can present it; nobody else's page asks. */}
           {view.canEdit && (
             <QuickPollsCard
-              key={view.id}
+              // Not view.id alone: ActivityFeed beside it has that key.
+              key={`quick-polls-${view.id}`}
               deckId={view.id}
               revision={view.revision}
               onSaved={() => void read()}

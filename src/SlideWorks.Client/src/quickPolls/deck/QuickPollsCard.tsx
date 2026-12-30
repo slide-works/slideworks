@@ -84,66 +84,63 @@ export function QuickPollsCard({
   };
 
   return (
-    // A card with only a failure to show goes to the foot of the column, so it moves nothing else.
-    <div className={polls.length === 0 ? 'order-last' : undefined}>
-      <SideCard anchor="quick-polls" name={NAME}>
-        <section
-          data-testid={IDS.card}
-          aria-label={NAME}
+    <SideCard anchor="quick-polls" name={NAME}>
+      <section
+        data-testid={IDS.card}
+        aria-label={NAME}
+        tabIndex={-1}
+        className="panel grid grid-cols-1 gap-3 p-4 text-meta focus-visible:outline-2 focus-visible:outline-accent"
+      >
+        <h2
+          ref={title}
           tabIndex={-1}
-          className="panel grid grid-cols-1 gap-3 p-4 text-meta focus-visible:outline-2 focus-visible:outline-accent"
+          className="rounded-sm text-base font-semibold text-ink focus-visible:outline-2 focus-visible:outline-accent"
         >
-          <h2
-            ref={title}
-            tabIndex={-1}
-            className="rounded-sm text-base font-semibold text-ink focus-visible:outline-2 focus-visible:outline-accent"
-          >
-            {NAME}
-          </h2>
-          {polls.length > 0 && (
-            <>
-              <p data-testid={IDS.played} className="text-ink-muted">
-                {list!.playedOn} · {list!.joined} joined
-              </p>
-              <ul className="grid grid-cols-1 gap-3">
-                {polls.map((poll) => (
-                  <QuickPollRow
-                    key={poll.id}
-                    deckId={deckId}
-                    poll={poll}
-                    onSaved={saved}
-                    onRefused={() => setAttempt((value) => value + 1)}
-                  />
-                ))}
-              </ul>
-            </>
-          )}
-          {!failed && polls.length === 0 && (
-            <p ref={none} data-testid={IDS.none} tabIndex={-1} className="text-ink-muted">
-              Your last talk had no quick polls.
+          {NAME}
+        </h2>
+        {polls.length > 0 && (
+          <>
+            <p data-testid={IDS.played} className="text-ink-muted">
+              {list!.playedOn} · {list!.joined} joined
             </p>
-          )}
-          {failed && (
-            <div className="grid justify-items-start gap-2">
-              <p data-testid={IDS.loadError} role="alert" className="text-bad">
-                {LOAD_FAILED}
-              </p>
-              <button
-                type="button"
-                data-testid={IDS.retry}
-                className="btn-ghost tap"
-                onClick={() => {
-                  retried.current = true;
-                  setAnswered(false);
-                  setAttempt((value) => value + 1);
-                }}
-              >
-                Try again
-              </button>
-            </div>
-          )}
-        </section>
-      </SideCard>
-    </div>
+            <ul className="grid grid-cols-1 gap-3">
+              {polls.map((poll) => (
+                <QuickPollRow
+                  key={poll.id}
+                  deckId={deckId}
+                  poll={poll}
+                  onSaved={saved}
+                  onRefused={() => setAttempt((value) => value + 1)}
+                />
+              ))}
+            </ul>
+          </>
+        )}
+        {!failed && polls.length === 0 && (
+          <p ref={none} data-testid={IDS.none} tabIndex={-1} className="text-ink-muted">
+            Your last talk had no quick polls.
+          </p>
+        )}
+        {failed && (
+          <div className="grid justify-items-start gap-2">
+            <p data-testid={IDS.loadError} role="alert" className="text-bad">
+              {LOAD_FAILED}
+            </p>
+            <button
+              type="button"
+              data-testid={IDS.retry}
+              className="btn-ghost tap"
+              onClick={() => {
+                retried.current = true;
+                setAnswered(false);
+                setAttempt((value) => value + 1);
+              }}
+            >
+              Try again
+            </button>
+          </div>
+        )}
+      </section>
+    </SideCard>
   );
 }
