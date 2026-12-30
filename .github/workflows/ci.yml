@@ -60,12 +60,14 @@ jobs:
               - src/SlideWorks.Mobile/modules/**
               - .github/actions/mobile-android-build/**
             guests:
+              - global.json
               - src/SlideWorks.WebApi/**
               - src/SlideWorks.WebApi.Tests/**
               - .github/workflows/ci.yml
             # The jobs that run the API on Postgres and Redis (SW-1169): anything the API, its tests or the acceptance
             # suite are built from.
             scaleout:
+              - global.json
               - src/SlideWorks.WebApi/**
               - src/SlideWorks.WebApi.Tests/**
               - src/SlideWorks.Core/**

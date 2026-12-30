@@ -41,7 +41,7 @@ To run your own server, follow the [quickstart](https://docs.slideworks.app/star
 
 ## Run it locally
 
-You need the .NET 10 SDK, Node.js 22 and pnpm.
+You need .NET SDK 10.0.405 or a later 10.0.4xx (`global.json` asks for it), Node.js 22 and pnpm.
 
 Start the server in one terminal. The two variables give you an account to sign in with, so you don't need to set up Google sign-in:
 
