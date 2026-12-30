@@ -49,7 +49,9 @@ public class PollResultsReader(AppDbContext db, PollReader reader, PollResultsRo
         {
             throw new BadRequestException(count == 0 ? "slide: the deck has no slides" : $"slide: must be between 1 and {count}");
         }
-        var slideId = await db.Slides.Where(s => s.DeckId == deckId && s.DeletedAt == null && s.Position == number - 1).Select(s => s.Id).SingleAsync();
+        // A delete since the count can leave nothing at that number.
+        var slideId = await db.Slides.Where(s => s.DeckId == deckId && s.DeletedAt == null && s.Position == number - 1).Select(s => (Guid?)s.Id).SingleOrDefaultAsync()
+            ?? throw new BadRequestException($"slide: slide {number} is not a poll");
         var asked = await quickPolls.ReadAsync(deckId, slideId);
         // Null leaves quickPolls off the answer.
         var onSlide = asked.Count == 0 ? null : asked;

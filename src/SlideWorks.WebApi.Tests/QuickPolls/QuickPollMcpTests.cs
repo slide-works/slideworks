@@ -4,6 +4,7 @@ using SlideWorks.Core.Polls.Quick;
 using SlideWorks.WebApi.Features.QuickPolls.Data;
 using SlideWorks.WebApi.Tests.Decks;
 using SlideWorks.WebApi.Tests.Mcp;
+using SlideWorks.WebApi.Tests.Sharing;
 using SlideWorks.WebApi.Tests.Slides;
 using SlideWorks.WebApi.Tests.Support;
 
@@ -204,6 +205,8 @@ public class QuickPollMcpTests : QuickPollKeepingFixture
     public async Task GetPollResults_WhenQuickPollsWereAnswered_ShouldNeverNameAGuest()
     {
         var deck = await LiveDeckAsync();
+        var rating = await AskedAsync(deck, QuickPreset.Rating, values: [3, 4]);
+        var number = await AskedAsync(deck, QuickPreset.Number, values: [10, 38, 90]);
         var quick = await Quick.QuickPollAsync(deck.DeckId, deck.SessionId, SLIDE);
         var closed = await Quick.RoundAsync(quick.Id);
         await Rows.AnswerAsync(closed.Id, "guest-aaaa1111", 0);
@@ -216,9 +219,27 @@ public class QuickPollMcpTests : QuickPollKeepingFixture
             var raw = McpWire.TextOf(await McpWire.CallToolAsync(Factory, agent.Tokens.AccessToken, "get_poll_results", JsonSerializer.Serialize(arguments)));
 
             raw.ShouldContain(quick.Id.ToString());
+            raw.ShouldContain(rating.Id.ToString());
+            raw.ShouldContain(number.Id.ToString());
+            raw.ShouldContain("average");
+            raw.ShouldContain("middle");
             raw.ShouldNotContain("guest");
             raw.ShouldNotContain("picks");
+            raw.ShouldNotContain("guesses");
+            raw.ShouldNotContain("values");
         }
+    }
+
+    [Test]
+    public async Task GetPollResults_WhenNoSlideIsGivenByOneWhoCannotEditTheDeck_ShouldRefuseAsNotFound()
+    {
+        var deck = await LiveDeckAsync();
+        var quick = await AskedAsync(deck);
+        Polls(await ResultsAsync(new { deck = deck.DeckId })).Select(Id).ShouldBe([quick.Id.ToString()]);
+        await SharingApi.PutOkAsync(Client, deck.DeckId, "link");
+        await using var alex = await McpTestClient.ConnectAsAsync(Factory, TestUser.Alex);
+
+        (await SlideCalls.ErrorAsync(alex, "get_poll_results", new { deck = deck.DeckId })).ShouldBe("Deck not found");
     }
 
     // The answers of the samples, over the raw MCP call: a slide left out and a null one are the same.
