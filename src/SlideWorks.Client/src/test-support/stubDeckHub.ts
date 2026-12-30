@@ -132,7 +132,7 @@ export async function stubDeckHub(
   const held: (() => void)[] = [];
   const presentationJoins: StubPresentationJoin[] = [];
   const heldPresentationJoins: (() => void)[] = [];
-  const heldUpdates: (() => void)[] = [];
+  const heldUpdates: ((failure?: string) => void)[] = [];
   const heldCountdowns: (() => void)[] = [];
   // WatchAudience answers held per deck id, by holdWatches().
   const heldWatchDecks = new Set<string>();
@@ -230,7 +230,8 @@ export async function stubDeckHub(
       record: (args) => updates.push(args[1] as PresentationUpdate),
       answer: (args, reply) => {
         const update = args[1] as PresentationUpdate;
-        const apply = () => {
+        const apply = (failure?: string) => {
+          if (failure !== undefined) return reply.error(failure);
           const left = presentation?.quizLeftAt;
           const entering = left?.slide === update.slide && current!.slide !== update.slide;
           const state = change({
@@ -711,9 +712,10 @@ export async function stubDeckHub(
     releasePresentationJoins() {
       for (const answer of heldPresentationJoins.splice(0)) answer();
     },
-    // Applies and answers every UpdatePresentation held so far, in the order they arrived.
-    releaseUpdates() {
-      for (const apply of heldUpdates.splice(0)) apply();
+    // Applies and answers every UpdatePresentation held so far, in the order they arrived. With `failure`, none is
+    // applied and each is answered with that error.
+    releaseUpdates(failure?: string) {
+      for (const apply of heldUpdates.splice(0)) apply(failure);
     },
     // Closes the newest connection the way a server going away does, letting
     // the client reconnect: SignalR's close message with allowReconnect.

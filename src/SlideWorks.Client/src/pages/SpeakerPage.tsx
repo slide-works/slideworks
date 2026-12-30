@@ -247,10 +247,11 @@ function SpeakerMode({
   const wasAsking = useRef(false);
   const [error, setError] = useState('');
   // A quick poll's call starting is a new action: what failed before it must not stand in front of why it is refused.
+  // Not one from the sheet, which shows its own refusal over the page: what failed behind it has not been seen yet.
   const [wasSending, setWasSending] = useState(false);
   if (wasSending !== quick.busy) {
     setWasSending(quick.busy);
-    if (quick.busy) setError('');
+    if (quick.busy && !asking) setError('');
   }
   const slidesRef = useRef<HTMLButtonElement>(null);
   const nextRef = useRef<HTMLButtonElement>(null);
@@ -596,7 +597,10 @@ function SpeakerMode({
             joinBar={audience.live ? { on: joinBarOn, onToggle: toggleJoinBar } : undefined}
             ask={{
               off: quick.off,
-              onOpen: ask.open,
+              onOpen: () => {
+                setError('');
+                ask.open();
+              },
               buttonRef: askRef,
             }}
             slidesRef={slidesRef}

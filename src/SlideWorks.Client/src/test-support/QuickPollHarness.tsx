@@ -41,6 +41,8 @@ export type QuickPollHarnessOptions = {
   slide?: number;
   // A quick poll that is already on, as quickPollControl gives it. Its `slide` says where it was asked.
   current?: PollControlView;
+  // Leaves each move unanswered until hub.releaseUpdates().
+  holdUpdates?: boolean;
   // Changes the presentation state the window joins with, such as a running countdown.
   state?: Partial<PresentationState>;
   // Changes the presenter view before it is served.
@@ -124,6 +126,7 @@ export async function quickPollHarness(
     current,
     state: overrides,
     view: change,
+    holdUpdates,
   }: QuickPollHarnessOptions,
 ) {
   const view = deckView(live);
@@ -148,7 +151,7 @@ export async function quickPollHarness(
     ...overrides,
   });
   const hub = await stubDeckHub(page, {
-    presentation: { state },
+    presentation: { state, holdUpdates },
     audience: { state: guestView('live').state },
   });
   await page.route(`**${view.look.logo!.url}`, (request) =>
