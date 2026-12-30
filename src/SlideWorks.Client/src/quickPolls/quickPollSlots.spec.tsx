@@ -56,7 +56,8 @@ test('P opens the menu on a plain slide, and the keys below it do nothing', asyn
   await expect(page.getByTestId(IDS.menu)).toBeAttached();
   await expect(askTool(page)).toHaveAttribute('aria-pressed', 'true');
 
-  for (const key of ['ArrowRight', '3', 'Enter', 'b', 'n']) await page.keyboard.press(key);
+  // 7 is a digit the menu takes no preset for (1 to 6 are its own).
+  for (const key of ['ArrowRight', '7', 'Enter', 'b', 'n']) await page.keyboard.press(key);
   await settle(page, 300);
   await expect(count(page)).toHaveText(`${PLAIN_SLIDE} / 16`);
   await expect(page.getByTestId('typed-slide')).toHaveCount(0);
