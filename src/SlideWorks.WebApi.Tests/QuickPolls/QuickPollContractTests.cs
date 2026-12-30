@@ -280,15 +280,8 @@ public class QuickPollContractTests : PollTestFixture
     [Test]
     public void Records_WhenTheResultsSamples_ShouldMatchPollResultsAndQuickPolls()
     {
-        foreach (var name in new[] { "results.slide", "results.slideWithoutPoll" })
-        {
-            var sample = Sample(name);
-            Same(Serialise(Read<DeckQuickPolls>(name)).GetProperty("quickPolls"), sample.GetProperty("quickPolls"));
-            var rest = JsonNode.Parse(sample.GetRawText())!.AsObject();
-            rest.Remove("quickPolls").ShouldBeTrue();
-            Same(Serialise(sample.Deserialize<PollResultsView>(JsonSerializerOptions.Web)!), JsonSerializer.SerializeToElement(rest));
-        }
-
+        RoundTrips<PollResultsView>("results.slide");
+        RoundTrips<PollResultsView>("results.slideWithoutPoll");
         RoundTrips<DeckQuickPolls>("results.deck");
 
         // A round's settings are written without a discriminator, so a question's round is built rather than read.

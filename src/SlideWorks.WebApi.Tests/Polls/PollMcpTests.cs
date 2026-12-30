@@ -632,8 +632,6 @@ public class PollMcpTests : PollTestFixture
     }
 
     [TestCase("""{ "slide": 2 }""", "deck: required")]
-    [TestCase("""{ "deck": "d" }""", "slide: required")]
-    [TestCase("""{ "deck": "d", "slide": null }""", "slide: required")]
     [TestCase("""{ "deck": "d", "slide": "2" }""", "slide: must be a whole number")]
     [TestCase("""{ "deck": "d", "slide": 2, "round": 1 }""", "round: unknown argument")]
     public async Task PollControlTools_WhenAnArgumentIsMissingNullMistypedOrUnknown_ShouldRefuseNamingIt(string argumentsJson, string expected)
@@ -646,6 +644,22 @@ public class PollMcpTests : PollTestFixture
 
             result.GetProperty("isError").GetBoolean().ShouldBeTrue(tool);
             McpWire.TextOf(result).ShouldBe(expected, tool);
+        }
+    }
+
+    // get_poll_results takes a missing or null slide as the whole deck (SW-619 C10).
+    [TestCase("""{ "deck": "d" }""")]
+    [TestCase("""{ "deck": "d", "slide": null }""")]
+    public async Task PollControlTools_WhenNoSlideIsGiven_ShouldRefuseAsRequired(string argumentsJson)
+    {
+        await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
+
+        foreach (var tool in new[] { "open_poll", "close_poll" })
+        {
+            var result = await McpWire.CallToolAsync(Factory, agent.Tokens.AccessToken, tool, argumentsJson);
+
+            result.GetProperty("isError").GetBoolean().ShouldBeTrue(tool);
+            McpWire.TextOf(result).ShouldBe("slide: required", tool);
         }
     }
 
