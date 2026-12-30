@@ -7,6 +7,7 @@ import type { FeedbackSlideThreads } from '../feedback/useFeedback';
 import { LookPanel } from '../look/LookPanel';
 import { QaControlLive } from '../qa/presenter/QaControlLive';
 import { QaSettingsCard } from '../qa/presenter/QaSettingsCard';
+import { QuickPollsCard } from '../quickPolls/deck/QuickPollsCard';
 import { JoinProvider } from '../slides/JoinContext';
 import { TranslationsCard } from '../translations/card/TranslationsCard';
 import { useDeckRealtime } from '../realtime/useDeckRealtime';
@@ -291,6 +292,15 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
         {/* min-w-0 on each card: nothing in one may make the column wider than its track. */}
         <div className="grid grid-cols-1 gap-4 *:min-w-0">
           <ActivityFeed key={view.id} rows={view.activity} />
+          {/* A person who can edit the deck can present it; nobody else's page asks. */}
+          {view.canEdit && (
+            <QuickPollsCard
+              key={view.id}
+              deckId={view.id}
+              revision={view.revision}
+              onSaved={() => void read()}
+            />
+          )}
           {view.canEdit && (
             <SideCard anchor="look" name="Look">
               <LookPanel deck={view} onSaved={showLook} />
