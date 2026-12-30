@@ -22,7 +22,14 @@ const SHEET = `fixed top-auto bottom-0 mx-auto my-0 w-[min(34rem,100%)] max-w-fu
 const isField = (target: EventTarget) =>
   target instanceof HTMLInputElement && target.type !== 'checkbox';
 
-const digits = (text: string) => text.replace(/\D/g, '');
+// What a range field keeps of what is typed or pasted. Thousands separators go. A point, a minus or an odd comma stays,
+// to be told about: dropping it would turn 3.5 into 35. Cut to length last, so a pasted 1,000,000,000 is whole.
+function rangeText(text: string): string {
+  const kept = text.replace(/[^\d.,-]/g, '');
+  const plain = /^\d{1,3}(,\d{3})+$/.test(kept) ? kept.replaceAll(',', '') : kept;
+  return plain.slice(0, isWhole(plain) ? 10 : 13);
+}
+const isWhole = (text: string) => /^\d*$/.test(text);
 const numberOf = (text: string) => (text === '' ? undefined : Number(text));
 
 // The presenter window's Ask the room menu (SW-619 C7), a sheet on a tablet. Mounted only while open. The page closes
@@ -53,11 +60,14 @@ export function AskMenu({
   // The server's words name the field a 400 is about.
   const about = /^(question|options|lowest|highest)\b/.exec(error ?? '')?.[1];
   const range = about === 'lowest' || about === 'highest';
+  const notWhole = !isWhole(lowest) || !isWhole(highest);
 
   // What failed before the menu opened is not about anything in it.
   useLayoutEffect(() => clearError(), [clearError]);
 
   const ask = async (preset: QuickPreset) => {
+    // The message by the fields is already there.
+    if (preset === 'number' && notWhole) return;
     const started = await start({
       preset,
       question: question.trim() || undefined,
@@ -127,6 +137,8 @@ export function AskMenu({
       presets.current!.focus();
       return;
     }
+    // A held Enter clicks a button again and again: one start for one press.
+    if (event.repeat && event.key === 'Enter') event.preventDefault();
     const picked = /^[1-6]$/.test(event.key) ? PRESETS[Number(event.key) - 1] : undefined;
     if (picked === undefined) return;
     event.preventDefault();
@@ -215,7 +227,7 @@ export function AskMenu({
               <span className="min-w-0 wrap-anywhere">
                 {name}
                 <span className="block text-xs font-normal text-[#a3aec2] empty:hidden">
-                  {preset === 'number' ? `${lowest} to ${highest}` : hint}
+                  {preset === 'number' ? `${lowest || '0'} to ${highest || '100'}` : hint}
                 </span>
               </span>
               <kbd
@@ -263,23 +275,36 @@ export function AskMenu({
               data-testid={IDS.lowest}
               className={FIELD}
               aria-label="Lowest"
-              aria-invalid={about === 'lowest' || undefined}
+              aria-invalid={about === 'lowest' || !isWhole(lowest) || undefined}
               inputMode="numeric"
-              maxLength={10}
+              placeholder="0"
               value={lowest}
-              onChange={(event) => setLowest(digits(event.target.value))}
+              onChange={(event) => setLowest(rangeText(event.target.value))}
+              // An emptied field shows what is sent.
+              onBlur={() => setLowest((text) => text || '0')}
             />
             <input
               data-testid={IDS.highest}
               className={FIELD}
               aria-label="Highest"
-              aria-invalid={about === 'highest' || undefined}
+              aria-invalid={about === 'highest' || !isWhole(highest) || undefined}
               inputMode="numeric"
-              maxLength={10}
+              placeholder="100"
               value={highest}
-              onChange={(event) => setHighest(digits(event.target.value))}
+              onChange={(event) => setHighest(rangeText(event.target.value))}
+              // An emptied field shows what is sent.
+              onBlur={() => setHighest((text) => text || '100')}
             />
           </div>
+          {notWhole && (
+            <p
+              data-testid={IDS.notWhole}
+              role="alert"
+              className="rounded-md bg-[#c0362c]/25 px-3 py-2 text-sm text-[#fca5a5]"
+            >
+              Use whole numbers, 0 or more.
+            </p>
+          )}
           {range && alert}
         </fieldset>
         <label className="flex min-h-8 items-center gap-2 text-sm pointer-coarse:min-h-11">

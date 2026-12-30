@@ -19,6 +19,9 @@ public sealed class QuickPollMenu(IPage page)
 
     public ILocator Error => Root.GetByTestId("quick-ask-error");
 
+    // A range field holds something that is not a whole number.
+    public ILocator NotWhole => Root.GetByTestId("quick-ask-not-whole");
+
     // On a tablet only.
     public ILocator Close => Root.GetByTestId("quick-ask-close");
 

@@ -44,4 +44,7 @@ public sealed class QuickPollPanel(IPage page)
     public ILocator SaveConfirm => Root.GetByTestId("quick-panel-save-confirm");
 
     public ILocator SaveCancel => Root.GetByTestId("quick-panel-save-cancel");
+
+    // A question of spaces only.
+    public ILocator SaveBlank => Root.GetByTestId("quick-panel-save-blank");
 }

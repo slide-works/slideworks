@@ -117,6 +117,84 @@ test('Number sends its range and no texts', async ({ mount, page }) => {
   ]);
 });
 
+test('a range keeps a point, takes a pasted thousand million and shows the 0 it sends', async ({
+  mount,
+  page,
+}) => {
+  const quick = await open(page, mount);
+  await openByKey(page);
+  const lowest = page.getByTestId(IDS.lowest);
+  const highest = page.getByTestId(IDS.highest);
+  await highest.fill('');
+  await highest.pressSequentially('3.5');
+  await expect(highest).toHaveValue('3.5');
+  await expect(page.getByTestId(IDS.notWhole)).toHaveText('Use whole numbers, 0 or more.');
+  await page.getByTestId(askPresetTestId('number')).click();
+  await settle(page, 200);
+  expect(starts(quick)).toEqual([]);
+
+  await highest.fill('1,000,000,000');
+  await expect(highest).toHaveValue('1000000000');
+  await expect(page.getByTestId(IDS.notWhole)).toHaveCount(0);
+  await lowest.fill('');
+  await highest.focus();
+  await expect(lowest).toHaveValue('0');
+  await page.getByTestId(askPresetTestId('number')).click();
+  await expect(panel(page)).toBeVisible();
+  expect(starts(quick)).toEqual([
+    { slide: PLAIN_SLIDE, preset: 'number', lowest: 0, highest: 1_000_000_000 },
+  ]);
+});
+
+test('a held Enter on a preset sends one start, refused or not', async ({ mount, page }) => {
+  const quick = await open(page, mount);
+  await openByKey(page);
+  quick.refuse('start', 'slide_moved');
+  await page.getByTestId(askPresetTestId('yesNo')).focus();
+  await page.keyboard.down('Enter');
+  await expect(page.getByTestId(IDS.error)).toBeVisible();
+  // Down again with no up between is a repeat.
+  await page.keyboard.down('Enter');
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  await settle(page, 200);
+  expect(starts(quick)).toHaveLength(1);
+});
+
+test('an Esc that ends an IME composition keeps the menu and the question', async ({
+  mount,
+  page,
+}) => {
+  await open(page, mount);
+  await openByKey(page);
+  await question(page).fill('準備');
+  await question(page).dispatchEvent('keydown', {
+    key: 'Escape',
+    isComposing: true,
+    bubbles: true,
+  });
+  await settle(page, 200);
+  await expect(question(page)).toHaveValue('準備');
+});
+
+test('Esc while a start is on its way leaves focus off the button that goes off', async ({
+  mount,
+  page,
+}) => {
+  const quick = await open(page, mount);
+  await openByKey(page);
+  const held = quick.hold('start');
+  await page.keyboard.press('1');
+  await expect.poll(() => starts(quick).length).toBe(1);
+  await page.keyboard.press('Escape');
+  await expect(askTool(page)).toBeFocused();
+  held.release();
+  await expect(panel(page)).toBeVisible();
+  await expect(page.getByTestId('presenter-page')).toBeFocused();
+  await page.keyboard.press(' ');
+  await expect.poll(() => quick.hub.updates.length).toBe(1);
+});
+
 test('a refused start keeps what was typed and shows the words of the refusal', async ({
   mount,
   page,

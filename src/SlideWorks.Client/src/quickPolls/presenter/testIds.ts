@@ -11,6 +11,8 @@ export const ASK_MENU_TEST_IDS = {
   // "Hide results until I close it"
   hide: 'quick-ask-hide',
   error: 'quick-ask-error',
+  // "Use whole numbers, 0 or more."
+  notWhole: 'quick-ask-not-whole',
   // On a tablet only: the sheet has no Esc to reach for
   close: 'quick-ask-close',
 } as const;
@@ -41,6 +43,8 @@ export const QUICK_PANEL_TEST_IDS = {
   newRound: 'quick-panel-new-round',
   save: 'quick-panel-save',
   saveQuestion: 'quick-panel-save-question',
+  // A question of spaces only
+  saveBlank: 'quick-panel-save-blank',
   saveConfirm: 'quick-panel-save-confirm',
   saveCancel: 'quick-panel-save-cancel',
 } as const;

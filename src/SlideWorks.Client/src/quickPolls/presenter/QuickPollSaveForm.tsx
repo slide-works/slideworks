@@ -15,17 +15,25 @@ export function QuickPollSaveForm({
   onCancel(): void;
 }) {
   const [question, setQuestion] = useState('');
+  const [blank, setBlank] = useState(false);
+  const form = useRef<HTMLFormElement>(null);
   const field = useRef<HTMLInputElement>(null);
-  useEffect(() => field.current!.focus(), []);
+  useEffect(() => {
+    field.current!.focus({ preventScroll: true });
+    // The buttons under the field too: it opens at the foot of the panel.
+    form.current!.scrollIntoView({ block: 'nearest' });
+  }, []);
   return (
     <form
+      ref={form}
       className="grid gap-2"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!busy && question.trim() !== '') onSave(question.trim());
+        if (question.trim() === '') setBlank(true);
+        else if (!busy) onSave(question.trim());
       }}
       onKeyDown={(event) => {
-        if (event.key !== 'Escape') return;
+        if (event.key !== 'Escape' || event.nativeEvent.isComposing) return;
         event.preventDefault();
         onCancel();
       }}
@@ -39,9 +47,17 @@ export function QuickPollSaveForm({
           maxLength={120}
           required
           value={question}
-          onChange={(event) => setQuestion(event.target.value)}
+          onChange={(event) => {
+            setQuestion(event.target.value);
+            setBlank(false);
+          }}
         />
       </label>
+      {blank && (
+        <p data-testid={IDS.saveBlank} role="alert" className="text-sm text-[#fca5a5]">
+          Type a question: spaces alone don't count.
+        </p>
+      )}
       <div className="flex flex-wrap gap-2">
         <button
           type="submit"

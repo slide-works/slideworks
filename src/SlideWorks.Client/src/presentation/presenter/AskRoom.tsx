@@ -59,15 +59,17 @@ export function AskRoom({
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !event.defaultPrevented) onAsk(false);
+      // An Esc that ends an IME composition is the input method's.
+      if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing) onAsk(false);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [open, onAsk]);
 
-  // Where focus goes once the menu or the quick poll's panel has gone with it inside. Dismissed or closed on this
-  // slide, it goes back to the button. Gone because the presenter moved on, it goes to the window, so Space moves the
-  // talk; so too when the move is only heard of after the button was given the focus.
+  // Where focus goes once the menu or the quick poll's panel has gone with it inside. A menu closed on this slide gives
+  // it back to the button. A panel that goes (Back to the slide, or a move) gives it to the window: the presenter is
+  // going on, so Space moves the talk, as with a slide's own poll. So too when a move is only heard of after the button
+  // was given the focus, and when a poll shows while the button holds it: the button is off by then.
   const was = useRef({ open, showing, slide });
   const givenBack = useRef(false);
   useEffect(() => {
@@ -79,16 +81,18 @@ export function AskRoom({
     const menuWent = before.open && !open && (lost || active === page.current);
     const panelWent = before.showing && !showing && lost;
     const button = opener.current;
-    if (before.slide !== slide) {
-      // The button that opened the menu is off on the new slide too.
-      const onButton = active === button && (givenBack.current || (before.open && !open));
-      if (menuWent || panelWent || onButton) page.current?.focus({ preventScroll: true });
-    } else if ((menuWent || panelWent) && button) {
+    // The button that opened the menu is off on the new slide too.
+    const movedOffButton =
+      before.slide !== slide && active === button && (givenBack.current || (before.open && !open));
+    const startedOnOffButton = !before.showing && showing && active === buttonRef.current;
+    if (panelWent || movedOffButton || startedOnOffButton || (menuWent && before.slide !== slide)) {
+      page.current?.focus({ preventScroll: true });
+    } else if (menuWent && button) {
       button.focus();
       givenBack.current = true;
       button.addEventListener('blur', () => (givenBack.current = false), { once: true });
     }
-  }, [open, showing, slide, opener, page]);
+  }, [open, showing, slide, opener, buttonRef, page]);
 
   const value = useMemo<AskButtonValue>(
     () => ({ open, off, showing, buttonRef, toggle: () => onAsk(!open) }),

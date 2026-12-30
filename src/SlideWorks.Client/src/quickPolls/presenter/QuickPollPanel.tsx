@@ -168,11 +168,12 @@ export function QuickPollPanel({ deckId }: { deckId: string }) {
         <p data-testid={IDS.room} role="status" className="text-xs text-[#94a3b8]">
           {roomOf(control)}
         </p>
-        {/* On a tablet the panel is low and scrolls: what runs the poll stays at its foot. */}
+        {/* On a tablet the panels' box scrolls, and what runs the poll stays at its foot: not on a short screen, where
+            the foot would lie over the answers and what the room sees before anything was scrolled. */}
         <div
           className={
             tablet
-              ? 'sticky bottom-0 -mx-4 border-t border-[#1f2937] bg-[#111827] px-4 py-2'
+              ? '-mx-4 border-t border-[#1f2937] bg-[#111827] px-4 py-2 [@media(min-height:50rem)]:sticky [@media(min-height:50rem)]:bottom-0'
               : 'contents'
           }
         >

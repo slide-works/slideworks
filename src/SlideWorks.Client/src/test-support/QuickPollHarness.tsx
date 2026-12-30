@@ -222,7 +222,6 @@ export async function quickPollHarness(
         results: emptied(quick.results),
         revealed: false,
         roomSeesCounts: quick.settings.results === 'live',
-        quick: { ...quick.quick!, saved: 'none' },
       });
       return view200(quick);
     }
@@ -240,14 +239,15 @@ export async function quickPollHarness(
       if (quick.roomSeesCounts) return refuse('already_visible');
       quick = stamp({ ...quick, revealed: true, roomSeesCounts: true });
     } else {
-      // With no answers, a closed poll is dismissed at once (C5).
+      // With no answers in any round, a closed poll is dismissed at once (C5).
       const round = { number: quick.number, answered: quick.answered, joined: quick.joined };
+      const answered = quick.answered > 0 || quick.rounds.some((other) => other.answered > 0);
       const closed = stamp({
         ...quick,
         phase: 'closed',
         roomSeesCounts: true,
         rounds: [...quick.rounds, round],
-        quick: { ...quick.quick!, small: false, dismissed: quick.answered === 0 },
+        quick: { ...quick.quick!, small: false, dismissed: !answered },
       });
       quick = closed.quick!.dismissed ? null : closed;
       return view200(closed);

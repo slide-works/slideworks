@@ -213,13 +213,21 @@ test('a running countdown and a quick poll both have their panel', async ({ moun
   await expect(page.getByTestId(COUNTDOWN_PANEL_TEST_IDS.panel)).toBeVisible();
 });
 
-test('a poll that goes takes no focus to the page', async ({ mount, page }) => {
+// The presenter is going on: Space moves the talk, as after a slide's own poll.
+test('a poll that goes with focus in its panel leaves it on the window', async ({
+  mount,
+  page,
+}) => {
   const quick = await open(page, mount, {
     current: quickPollControl('yesNo', 'closed', { slide: PLAIN_SLIDE }),
   });
   await page.getByTestId(IDS.panel).focus();
   quick.dismiss();
-  await expect(askTool(page)).toBeFocused();
+  await expect(page.getByTestId(IDS.panel)).toHaveCount(0);
+  await expect(page.getByTestId('presenter-page')).toBeFocused();
+  await page.keyboard.press(' ');
+  await expect.poll(() => quick.hub.updates.length).toBe(1);
+  await expect(page.getByTestId(IDS.menu)).toHaveCount(0);
 });
 
 // Focus that was in what a move takes away goes to the page, so Space moves the talk and presses nothing.
@@ -265,7 +273,7 @@ test('the answer to a start whose slide has changed stays off the new slide', as
   mount,
   page,
 }) => {
-  // The menu is a stub, so the start is made as the panel's New round is: an action whose answer names the old slide.
+  // An action whose answer names the old slide: P's close stands for any of them, the menu's start included.
   const quick = await open(page, mount, {
     current: quickPollControl('yesNo', 'open', { slide: PLAIN_SLIDE }),
   });

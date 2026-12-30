@@ -5,7 +5,9 @@ import {
   quickPollControl,
   quickPollControlState,
 } from '../../test-support/fixtures/quickPollStates';
+import { settle } from '../../test-support/gate';
 import { fontsLoaded } from '../../test-support/phone';
+import { TABLET_SIZES } from '../../test-support/tabletSizes';
 import {
   PLAIN_SLIDE,
   quickPollHarness,
@@ -32,7 +34,6 @@ async function open(page: Page, mount: unknown, options: Partial<QuickPollHarnes
 type Quick = Awaited<ReturnType<typeof quickPollHarness>>;
 
 const panel = (page: Page) => page.getByTestId(QUICK_POLL_TEST_IDS.panel);
-const askTool = (page: Page) => page.getByTestId(QUICK_POLL_TEST_IDS.presenterAsk);
 const by = (page: Page, id: string) => panel(page).getByTestId(id);
 const sent = (quick: Quick) =>
   quick.calls.filter((call) => call.action !== 'read' && call.action !== 'list');
@@ -126,14 +127,14 @@ test('each button sends its own call, and focus stays in the panel', async ({ mo
   expect(sent(quick).map((call) => call.action)).toEqual(['reveal', 'size', 'close', 'round']);
 });
 
-test('Back to the slide takes the panel and gives Ask the room the focus', async ({
-  mount,
-  page,
-}) => {
+test('after Back to the slide, Space moves the talk', async ({ mount, page }) => {
   const quick = await open(page, mount, { current: quickPollControl('yesNo', 'closed', here) });
   await by(page, IDS.back).click();
   await expect(panel(page)).toHaveCount(0);
-  await expect(askTool(page)).toBeFocused();
+  await expect(page.getByTestId('presenter-page')).toBeFocused();
+  await page.keyboard.press(' ');
+  await expect.poll(() => quick.hub.updates.length).toBe(1);
+  await expect(page.getByTestId(QUICK_POLL_TEST_IDS.menu)).toHaveCount(0);
   expect(sent(quick).map((call) => call.action)).toEqual(['back']);
 });
 
@@ -171,6 +172,27 @@ test('saving with no question asks for one', async ({ mount, page }) => {
   ]);
 });
 
+test('a question of spaces is not taken, and says why', async ({ mount, page }) => {
+  const quick = await open(page, mount, { current: bare() });
+  await by(page, IDS.save).click();
+  await expect(by(page, IDS.saveQuestion)).toBeFocused();
+  await page.keyboard.type('   ');
+  await page.keyboard.press('Enter');
+  await expect(by(page, IDS.saveBlank)).toHaveText("Type a question: spaces alone don't count.");
+  expect(sent(quick)).toEqual([]);
+  await page.keyboard.type('Ready?');
+  await expect(by(page, IDS.saveBlank)).toHaveCount(0);
+});
+
+test('an Esc that ends an IME composition keeps the question field', async ({ mount, page }) => {
+  await open(page, mount, { current: bare() });
+  await by(page, IDS.save).click();
+  await by(page, IDS.saveQuestion).fill('準備');
+  await by(page, IDS.saveQuestion).dispatchEvent('keydown', { key: 'Escape', isComposing: true });
+  await settle(page, 200);
+  await expect(by(page, IDS.saveQuestion)).toHaveValue('準備');
+});
+
 test('Cancel and Esc leave the question unasked', async ({ mount, page }) => {
   await open(page, mount, { current: bare() });
   for (const leave of [
@@ -198,7 +220,7 @@ test('the remote starts a new round while Save asks: the field goes, focus stays
   await expect(panel(page)).toBeFocused();
 });
 
-test('the remote closes the result while Save asks: focus returns to Ask the room', async ({
+test('the remote closes the result while Save asks: focus goes to the window', async ({
   mount,
   page,
 }) => {
@@ -207,7 +229,7 @@ test('the remote closes the result while Save asks: focus returns to Ask the roo
   await expect(by(page, IDS.saveQuestion)).toBeFocused();
   quick.dismiss();
   await expect(panel(page)).toHaveCount(0);
-  await expect(askTool(page)).toBeFocused();
+  await expect(page.getByTestId('presenter-page')).toBeFocused();
 });
 
 test('a move while Save asks leaves Space to the talk', async ({ mount, page }) => {
@@ -242,6 +264,13 @@ test.describe('on a laptop screen', () => {
     await expect(by(page, IDS.error)).toBeInViewport({ ratio: 0.9 });
   });
 
+  test('Save as slide opens with its buttons on screen', async ({ mount, page }) => {
+    await open(page, mount, { current: bare() });
+    await by(page, IDS.save).click();
+    await expect(by(page, IDS.saveCancel)).toBeInViewport({ ratio: 0.9 });
+    await expect(by(page, IDS.saveConfirm)).toBeInViewport({ ratio: 0.9 });
+  });
+
   const long = quickPollControl('abcd', 'open', {
     ...here,
     question:
@@ -266,3 +295,21 @@ test.describe('on a laptop screen', () => {
     });
   }
 });
+
+for (const name of ['duoSideways', 'ipad11Sideways'] as const) {
+  test.describe(`on a short tablet, ${name}`, () => {
+    test.use({ hasTouch: true, viewport: TABLET_SIZES[name] });
+
+    test('the buttons lie over neither the answers nor what the room sees', async ({
+      mount,
+      page,
+    }) => {
+      await open(page, mount, { current: quickPollControl('agree', 'hidden', here) });
+      await expect(by(page, IDS.room)).toHaveText('Hidden from the room until you close it.');
+      await fontsLoaded(page);
+      const room = (await by(page, IDS.room).boundingBox())!;
+      const close = (await by(page, IDS.close).boundingBox())!;
+      expect(close.y).toBeGreaterThanOrEqual(room.y + room.height);
+    });
+  });
+}
