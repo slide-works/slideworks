@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, type FC } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type FC } from 'react';
 import { PollConflict } from '../../polls/guest/PollConflict';
 import type { PollCardProps } from '../../polls/guest/PollAnswerLive';
 import { PollQueued } from '../../polls/guest/PollQueued';
@@ -43,6 +43,12 @@ export const QuickChoiceBody: FC<PollCardProps> = ({ activity, presenter }) => {
       foot.current!.scrollIntoView({ block: 'nearest' });
   }, [answer.state]);
 
+  const [tappedRound, setTappedRound] = useState<string | null>(null);
+  const toggle = (position: number) => {
+    setTappedRound(activity.round);
+    answer.toggle(position);
+  };
+
   // A button that sends or clears goes once it is pressed, so focus moves to the picked answer, or the first.
   const focusAnswer = () => {
     const root = list.current!;
@@ -82,6 +88,7 @@ export const QuickChoiceBody: FC<PollCardProps> = ({ activity, presenter }) => {
           activity={{ ...activity, question }}
           answer={answer}
           counted={counts !== null}
+          tapped={tappedRound === activity.round}
           onSendAgain={sendAndFocus}
         />
       </>
@@ -143,7 +150,7 @@ export const QuickChoiceBody: FC<PollCardProps> = ({ activity, presenter }) => {
                 you={mine?.includes(position) ?? false}
                 share={shareOf(position)}
                 disabled={answer.state === 'loading' || !open}
-                onToggle={answer.toggle}
+                onToggle={toggle}
               />
             ))}
           </div>

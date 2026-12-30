@@ -14,12 +14,20 @@ export type QuickChoiceFootProps = {
   answer: PollAnswer;
   // Percentages are on the card, so the count of answers so far goes with them.
   counted: boolean;
+  // This guest has tapped an answer in the round. Without that, a failure is a read's and nothing of theirs was lost.
+  tapped: boolean;
   onSendAgain(): void;
 };
 
 // Under the answers: what became of this guest's answer, how many the room has, whether it is open, and that a tap
 // changes it.
-export function QuickChoiceFoot({ activity, answer, counted, onSendAgain }: QuickChoiceFootProps) {
+export function QuickChoiceFoot({
+  activity,
+  answer,
+  counted,
+  tapped,
+  onSendAgain,
+}: QuickChoiceFootProps) {
   const t = useT();
   const { state, mine, picks, error, joinedLate } = answer;
   const loading = state === 'loading';
@@ -44,7 +52,7 @@ export function QuickChoiceFoot({ activity, answer, counted, onSendAgain }: Quic
           role="alert"
           className="grid gap-2 rounded-lg bg-(--sw-bad-soft) px-2.5 py-2 leading-snug text-(--sw-bad-ink)"
         >
-          <p className="font-semibold">{t('Your answer wasn’t sent.')}</p>
+          {tapped && <p className="font-semibold">{t('Your answer wasn’t sent.')}</p>}
           <p data-testid={QUICK_CARD_TEST_IDS.failed}>{error ?? t('Something went wrong.')}</p>
           {open && picks.length > 0 && (
             <button
@@ -77,7 +85,7 @@ export function QuickChoiceFoot({ activity, answer, counted, onSendAgain }: Quic
           {t('Answer sent')}
         </p>
       )}
-      {!open && state === 'idle' && mine === null && (
+      {!open && mine === null && (state === 'idle' || (state === 'failed' && joinedLate)) && (
         <p
           data-testid={joinedLate ? QUICK_CARD_TEST_IDS.joinedLate : QUICK_CARD_TEST_IDS.noAnswer}
           className="rounded-lg bg-(--sw-paper) px-2.5 py-2 leading-snug"

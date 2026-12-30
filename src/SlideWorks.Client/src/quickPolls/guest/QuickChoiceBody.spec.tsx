@@ -31,7 +31,11 @@ async function guest(
   page: Page,
   mount: Mount,
   activity: PollActivity,
-  { mine = null, counts = null }: { mine?: number[] | null; counts?: number[] | null } = {},
+  {
+    mine = null,
+    counts = null,
+    joinedLate = false,
+  }: { mine?: number[] | null; counts?: number[] | null; joinedLate?: boolean } = {},
   lang?: string,
 ) {
   const state = { ...view.state, activity };
@@ -42,7 +46,7 @@ async function guest(
     activity,
     mine: mine && { picks: mine, revision: 1 },
     tally: { type: 'pollTally', round: activity.round!, answered, counts },
-    joinedLate: false,
+    joinedLate,
   };
   const api = await stubPollApi(page, { view: poll, hub });
   await mount(<AppRoutes />, {
@@ -183,6 +187,36 @@ test('a poll that closes while the answer is on its way says it wasn’t sent', 
   await expect(option(page, 0)).not.toBeChecked();
   await expect(page.getByTestId(QUICK_CARD_TEST_IDS.sent)).toHaveCount(0);
   await expect(page.getByTestId(QUICK_CARD_TEST_IDS.noAnswer)).toHaveCount(0);
+  await expect(card(page)).toContainText(HEADLINE);
+});
+
+const HEADLINE = 'Your answer wasn’t sent.';
+
+test('a late joiner whose re-read fails is still told they joined late', async ({
+  mount,
+  page,
+}) => {
+  const closed = quickPollActivity('yesNo', 'closed');
+  const { api, hub } = await guest(page, mount, closed, { joinedLate: true });
+  await expect(page.getByTestId(QUICK_CARD_TEST_IDS.joinedLate)).toBeVisible();
+
+  api.queueGet({ status: 500 });
+  hub.pushActivity({ ...closed, roomSeesCounts: !closed.roomSeesCounts });
+
+  await expect(page.getByTestId(QUICK_CARD_TEST_IDS.failed)).toBeVisible();
+  await expect(page.getByTestId(QUICK_CARD_TEST_IDS.joinedLate)).toBeVisible();
+  await expect(card(page)).not.toContainText(HEADLINE);
+});
+
+test('a failed read never says an untapped answer wasn’t sent', async ({ mount, page }) => {
+  const open = quickPollActivity('yesNo');
+  const { api, hub } = await guest(page, mount, open);
+
+  api.queueGet({ status: 500 });
+  hub.pushActivity({ ...open, roomSeesCounts: !open.roomSeesCounts });
+
+  await expect(page.getByTestId(QUICK_CARD_TEST_IDS.failed)).toBeVisible();
+  await expect(card(page)).not.toContainText(HEADLINE);
 });
 
 test('a waiting answer never says that none was sent', async ({ mount, page }) => {
