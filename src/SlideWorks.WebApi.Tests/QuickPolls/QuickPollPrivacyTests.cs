@@ -3,13 +3,9 @@ using System.Text.Json;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.DependencyInjection;
-using SlideWorks.Core.Polls;
-using SlideWorks.Core.Polls.Questions;
 using SlideWorks.Core.Polls.Quick;
 using SlideWorks.WebApi.Features.Polls;
 using SlideWorks.WebApi.Features.Polls.Contracts;
-using SlideWorks.WebApi.Features.QuickPolls;
-using SlideWorks.WebApi.Features.QuickPolls.Contracts;
 using SlideWorks.WebApi.Features.QuickPolls.Data;
 using SlideWorks.WebApi.Realtime;
 using SlideWorks.WebApi.Tests.Realtime;
@@ -19,18 +15,12 @@ namespace SlideWorks.WebApi.Tests.QuickPolls;
 
 // "Hidden means hidden" for a quick poll (SW-619 C4, C6), on the wire: what a guest's connection receives when it joins,
 // from the audience feed and from the tally pump, the replies to its own answers, its reads and a new round. The rounds are
-// QuickPollSeed's and the answers go through the real route, writer, tallies, pump and publisher. Only the presenter's view
-// is stood in (IQuickPollControls), with the settings and round the test set.
+// QuickPollSeed's and the answers go through the real route, writer, tallies, pump, publisher and presenter's view.
 [TestFixture]
 [CancelAfter(60000)]
 public class QuickPollPrivacyTests : PollTestFixture
 {
     private QuickPollSeed Quick => new(Factory.Services);
-
-    private SettableControls Controls => Factory.Services.GetRequiredService<SettableControls>();
-
-    protected override void ConfigurePollServices(IServiceCollection services)
-        => services.AddSingleton<SettableControls>().AddSingleton<IQuickPollControls>(provider => provider.GetRequiredService<SettableControls>());
 
     [TestCase(QuickPreset.YesNo)]
     [TestCase(QuickPreset.Rating)]
@@ -84,7 +74,6 @@ public class QuickPollPrivacyTests : PollTestFixture
         await AnswerAsync(guest, room, room.Round, 0);
         await Quick.CloseAsync(Guid.Parse(room.Round));
         var second = (await Quick.RoundAsync(room.Quick.Id)).Id.ToString();
-        Controls.Show(room, second, number: 2);
         await RefreshAudienceAsync(room.Seeded.DeckId);
         await using var late = await GuestClient.ConnectAsync(Factory);
         var joined = await late.Connection.InvokeAsync<JsonElement>("JoinAudience", room.Seeded.Code);
@@ -125,8 +114,7 @@ public class QuickPollPrivacyTests : PollTestFixture
         Presentations.Set(SettablePresentations.At(seeded.DeckId, seeded.OtherSlide));
         var quick = await Quick.QuickPollAsync(seeded.DeckId, seeded.SessionId, seeded.OtherSlide, preset, hideResults: hideResults);
         var round = (await Quick.RoundAsync(quick.Id)).Id.ToString();
-        var room = new Room(seeded, quick, round, hideResults || preset == QuickPreset.Number ? PollResults.AfterClose : PollResults.Live);
-        Controls.Show(room, round, number: 1);
+        var room = new Room(seeded, quick, round);
         await RefreshAudienceAsync(seeded.DeckId);
         return room;
     }
@@ -231,36 +219,5 @@ public class QuickPollPrivacyTests : PollTestFixture
     private static async Task<JsonElement> BodyAsync(HttpResponseMessage response)
         => JsonSerializer.Deserialize<JsonElement>(await response.Content.ReadAsStringAsync());
 
-    private sealed record Room(SeededPoll Seeded, QuickPoll Quick, string Round, PollResults Results);
-
-    // The presenter's view of the quick poll's open round, for the publisher, which counts an open round itself.
-    private sealed class SettableControls : IQuickPollControls
-    {
-        private readonly Dictionary<(string Deck, int Slide), PollControlView> _views = [];
-
-        public void Show(Room room, string round, int number)
-        {
-            var quick = room.Quick;
-            var (question, texts) = PollReader.ContentOf(quick.Layout, quick.SlotsJson);
-            var type = QuestionTypes.Find(quick.Layout);
-            var view = new PollControlView(
-                1, room.Seeded.OtherSlide, round, number, PollPhase.Open, PollSettings.Default with { Results = room.Results },
-                question, texts, 0, 0, type is null ? new int[texts.Count] : [],
-                PollVisibility.RoomSees(room.Results, revealed: false, closed: false), false, false, [],
-                Ask: PollReader.AskOf(quick.Layout, quick.SlotsJson), QuestionType: type,
-                Quick: new QuickControl(quick.Id.ToString(), quick.Preset, quick.Typed, Small: false, Dismissed: false, QuickSaved.None));
-            lock (_views)
-            {
-                _views[(room.Seeded.DeckId, room.Seeded.OtherSlide)] = view;
-            }
-        }
-
-        public Task<PollControlView?> ControlAsync(string deckId, int slide)
-        {
-            lock (_views)
-            {
-                return Task.FromResult(_views.GetValueOrDefault((deckId, slide)));
-            }
-        }
-    }
+    private sealed record Room(SeededPoll Seeded, QuickPoll Quick, string Round);
 }
