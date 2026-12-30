@@ -80,7 +80,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 10.0.x
+          global-json-file: global.json
       # Acceptance tests drive a browser against the built SPA bundle; they have their own job below. This job builds the
       # whole solution with the analyzers on, warnings as errors. Every other .NET job compiles the same code with
       # -p:RunAnalyzers=false, which halves its compile time.
@@ -94,7 +94,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 10.0.x
+          global-json-file: global.json
       - uses: pnpm/action-setup@v4
         with:
           package_json_file: src/package.json
@@ -122,7 +122,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 10.0.x
+          global-json-file: global.json
       - run: dotnet test src/SlideWorks.WebApi.Tests --configuration Release -p:RunAnalyzers=false --blame-hang --blame-hang-timeout 5m --blame-hang-dump-type none
         env:
           SLIDEWORKS_TEST_DB: postgres
@@ -139,7 +139,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 10.0.x
+          global-json-file: global.json
       - run: >-
           dotnet test src/SlideWorks.WebApi.Tests --configuration Release -p:RunAnalyzers=false --blame-hang --blame-hang-timeout 5m --blame-hang-dump-type none
           --filter "FullyQualifiedName~Realtime|FullyQualifiedName~Live|FullyQualifiedName~Polls|FullyQualifiedName~Qa|FullyQualifiedName~Reactions|FullyQualifiedName~OpenResponses|FullyQualifiedName~Captions|FullyQualifiedName~Presenting|FullyQualifiedName~ScaleOut|FullyQualifiedName~Blobs|FullyQualifiedName~LiveState|FullyQualifiedName~.Clock."
@@ -157,7 +157,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 10.0.x
+          global-json-file: global.json
       - uses: pnpm/action-setup@v4
         with:
           package_json_file: src/package.json
@@ -363,7 +363,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 10.0.x
+          global-json-file: global.json
       - name: Guest tests in header mode
         run: |
           classes="

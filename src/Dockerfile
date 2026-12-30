@@ -21,7 +21,8 @@ RUN pnpm --dir SlideWorks.Client run build
 
 # Stage 2: publish the API with the SPA already inside wwwroot, so the
 # published output is the complete app — no copy step in the runtime stage.
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+# The same SDK as global.json (outside this build context): change the two together.
+FROM mcr.microsoft.com/dotnet/sdk:10.0.405 AS build
 # Stamped into AssemblyInformationalVersion ("1.0.0+<sha>") so /health names the
 # running build. docker-publish.yml passes the commit; a local build says "unknown".
 ARG SOURCE_COMMIT=unknown

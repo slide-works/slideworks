@@ -6,7 +6,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 usage="usage: tools/agent/preflight
 Prints one line per check: ok|warn|fail <check> <detail>. Exit 4 when any check failed.
-Checks: dotnet 10 SDK; node; pnpm at src/package.json's packageManager version; free disk on /
+Checks: the dotnet SDK global.json asks for; node; pnpm at src/package.json's packageManager version; free disk on /
 (warn < 20 GB, fail < 5 GB); available memory (warn < 2 GB); the test lock (holder pids, found in
 /proc/*/fd; a leftover MSBuild node holding it fails); leftover MSBuild nodes (warn); Playwright
 Chromium launches (PLAYWRIGHT_LD_LIBRARY_PATH applied); the cross-family reviewer: runs
@@ -56,16 +56,14 @@ report() {
   esac
 }
 
-# dotnet 10 SDK
+# dotnet: the SDK global.json asks for. dotnet --version picks it from the repo root and fails when none installed fits.
 if [[ $dotnet_ok -eq 0 ]]; then
   report fail dotnet "$dotnet_error"
+elif sdk="$(cd "$root" && dotnet --version 2>>"$AGENT_LOG")"; then
+  report ok dotnet "SDK $sdk at $DOTNET_ROOT"
 else
-  sdk="$(dotnet --list-sdks 2>>"$AGENT_LOG" | awk '$1 ~ /^10\./ {print $1}' | tail -1)"
-  if [[ -n "$sdk" ]]; then
-    report ok dotnet "SDK $sdk at $DOTNET_ROOT"
-  else
-    report fail dotnet "no 10.x SDK in $DOTNET_ROOT"
-  fi
+  want_sdk="$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$root/global.json")"
+  report fail dotnet "no installed SDK in $DOTNET_ROOT fits global.json (${want_sdk:-unreadable}); see the log"
 fi
 
 # node and pnpm

@@ -43,6 +43,11 @@ Also banned at build time: `DateTime.Now`, `UtcNow` and friends (`src/BannedSymb
 
 **Console and tool projects** (`SlideWorks.LoadTest` and any new one) get the same props, so these also fail there: S2245 (pseudo-random numbers in a security context), S2325 (a method that does not use instance data must be `static`), S3358 (nested ternary), S6966 and AG0020. A brief for a tool project lists them.
 
+- **An analyzer complains about a file you didn't change:** compare `dotnet --version` with `global.json` before you edit
+  anything. CI on `main` is green with that file as it is, so leave it alone and report the difference.
+- **The SDK is pinned in `global.json` and in `src/Dockerfile`'s `sdk:` tag.** Dependabot updates neither, so change
+  the two together.
+
 ## 2. Tests (.NET)
 
 - **NUnit, not xUnit.** Skip with `[Ignore("reason")]`, never `[Fact(Skip = ...)]`.
