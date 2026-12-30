@@ -1,13 +1,19 @@
 import type { PollScreen } from '../../slides/PollContext';
+import { QuickCard } from './QuickCard';
+import { QuickSmallCard } from './QuickSmallCard';
 
 // The quick poll over the slide, on the big screen and the Now previews (SW-619 C6). Drawn inside the slide's frame,
 // just under the join bar.
-// TODO: shows nothing yet; the overlay and its small corner card replace this.
 export function QuickOverlay({
+  screen,
   quick,
 }: {
   screen: PollScreen;
   quick: NonNullable<PollScreen['quick']>;
 }) {
-  return <span hidden data-preset={quick.preset} />;
+  return quick.small ? (
+    <QuickSmallCard screen={screen} quick={quick} />
+  ) : (
+    <QuickCard screen={screen} quick={quick} />
+  );
 }
