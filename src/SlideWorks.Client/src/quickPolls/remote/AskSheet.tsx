@@ -53,8 +53,10 @@ export function AskSheet({ deckId, onClose }: { deckId: string; onClose(): void 
   const ask = async (preset: QuickPreset) => {
     if (await start({ preset, question: question.trim() || undefined })) onClose();
   };
-  // Closed by the speaker: the failure they have read here is not said again on the page.
+  // Closed by the speaker: the failure they have read here is not said again on the page. Not while a start is on its
+  // way: the poll would open in front of the room all the same.
   const cancel = () => {
+    if (busy) return;
     clearError();
     onClose();
   };
@@ -71,6 +73,7 @@ export function AskSheet({ deckId, onClose }: { deckId: string; onClose(): void 
         if (event.key !== 'Escape') return;
         // Esc that ends an input method's composition is its own, and the page must not hear it.
         if (event.nativeEvent.isComposing) event.stopPropagation();
+        else if (busy) event.preventDefault();
         else clearError();
       }}
       onCancel={(event) => {
@@ -97,10 +100,11 @@ export function AskSheet({ deckId, onClose }: { deckId: string; onClose(): void 
             <button
               type="button"
               data-testid={IDS.cancel}
-              className={`min-h-11 min-w-11 rounded-lg bg-white/10 px-3 text-sm font-semibold forced-colors:border-2 ${FOCUS}`}
+              aria-disabled={busy || undefined}
+              className={`min-h-11 min-w-11 rounded-lg bg-white/10 px-3 text-sm font-semibold aria-disabled:opacity-60 forced-colors:border-2 ${FOCUS}`}
               onClick={cancel}
             >
-              Cancel
+              {busy ? 'Starting…' : 'Cancel'}
             </button>
           </div>
           {error !== null && (

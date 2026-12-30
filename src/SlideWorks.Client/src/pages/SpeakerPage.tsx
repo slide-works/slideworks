@@ -54,6 +54,10 @@ const SEND_FAILED = "That didn't reach the talk, so nothing changed. Try again."
 const REFRESH_FAILED = "Couldn't load the deck's latest changes.";
 const JOIN_BAR_FAILED = "Couldn't change the join code on the screen. Try again.";
 
+// How long the page takes no tap after a tile's poll has started: the second tap of a double tap would otherwise land
+// on whatever was under the sheet, Previous and Next among it.
+const AFTER_ASK_MS = 500;
+
 // Dark across the whole screen, with the content kept to a phone's width.
 const PAGE_CLASS =
   'flex h-dvh w-full flex-col bg-slate-950 px-[max(0px,calc(50%-14rem))] text-slate-100';
@@ -241,6 +245,21 @@ function SpeakerMode({
   const [askAsked, setAskAsked] = useState(false);
   if (askAsked && (quick.off !== null || !canDrive)) setAskAsked(false);
   const asking = askAsked && quick.off === null && canDrive;
+  // The sheet went because a poll is on: a cover over the page takes the taps for a moment. Set as the page draws, so
+  // no tap can land between the sheet and the cover.
+  const [drawnAsking, setDrawnAsking] = useState(false);
+  const [covered, setCovered] = useState(false);
+  if (drawnAsking !== asking) {
+    setDrawnAsking(asking);
+    if (!asking && quick.control !== null) setCovered(true);
+  }
+  useEffect(() => {
+    if (!covered) return;
+    const timer = setTimeout(() => setCovered(false), AFTER_ASK_MS);
+    return () => clearTimeout(timer);
+  }, [covered]);
+  // The strip's save form says why a save failed, beside its field.
+  const [saveForm, setSaveForm] = useState(false);
   const askRef = useRef<HTMLButtonElement>(null);
   const wasAsking = useRef(false);
   const [error, setError] = useState('');
@@ -393,8 +412,8 @@ function SpeakerMode({
       .catch(() => setError(JOIN_BAR_FAILED));
   };
 
-  // The open sheet draws a quick poll's failure itself.
-  const quickError = asking ? null : quick.error;
+  // The open sheet and the open save form draw a quick poll's failure themselves.
+  const quickError = asking || saveForm ? null : quick.error;
 
   const onTimerTap = () => {
     if (!canDrive) return;
@@ -543,7 +562,7 @@ function SpeakerMode({
                   every button inside it, the Q&A sheet's too. */}
             <StripRow disabled={other !== null}>
               {quick.control ? (
-                <QuickPollStrip deckId={id} />
+                <QuickPollStrip deckId={id} onSaveForm={setSaveForm} />
               ) : (
                 <QuizShowProvider
                   slides={view.slides}
@@ -601,6 +620,10 @@ function SpeakerMode({
         </div>
       </div>
       {asking && <AskSheet deckId={id} onClose={() => setAskAsked(false)} />}
+      {/* A tap on it moves no focus. */}
+      {covered && (
+        <div aria-hidden className="fixed inset-0 z-50" onMouseDown={(e) => e.preventDefault()} />
+      )}
     </main>
   );
 }

@@ -34,4 +34,7 @@ public sealed class QuickPollStrip(IPage page)
     public ILocator SaveCancel => Root.GetByTestId("quick-panel-save-cancel");
 
     public ILocator SaveBlank => Root.GetByTestId("quick-panel-save-blank");
+
+    // Why a save failed, by the form's field.
+    public ILocator SaveError => Root.GetByTestId("quick-strip-save-error");
 }

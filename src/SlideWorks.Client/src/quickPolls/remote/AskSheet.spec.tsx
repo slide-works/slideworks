@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/experimental-ct-react';
-import type { Page } from 'playwright/test';
+import type { Locator, Page } from 'playwright/test';
 import { AppRoutes } from '../../AppRoutes';
 import { presentationControl } from '../../test-support/fixtures/presenting';
 import { quickPollControl } from '../../test-support/fixtures/quickPollStates';
@@ -16,7 +16,7 @@ import { PLAIN_SLIDE, quickPollHarness } from '../../test-support/QuickPollHarne
 import { QUICK_POLL_REFUSAL_MESSAGES } from '../messages';
 import { QUICK_POLL_TEST_IDS } from '../testIds';
 import { PRESETS } from '../presenter/presets';
-import { ASK_SHEET_TEST_IDS as IDS, askTileTestId } from './testIds';
+import { ASK_SHEET_TEST_IDS as IDS, askTileTestId, QUICK_STRIP_TEST_IDS } from './testIds';
 
 // SW-619's Ask the room sheet on the phone remote (C7).
 
@@ -24,6 +24,10 @@ type Mount = (
   component: React.JSX.Element,
   options: { hooksConfig: { route: string } },
 ) => Promise<unknown>;
+
+// Stops the page's timers a moment from now, so they run only when told to.
+const pauseClock = async (page: Page) =>
+  page.clock.pauseAt((await page.evaluate(() => performance.now())) + 1_000);
 
 async function open(page: Page, mount: unknown) {
   const quick = await quickPollHarness(page, { screen: 'remote' });
@@ -37,6 +41,12 @@ async function open(page: Page, mount: unknown) {
 const sheet = (page: Page) => page.getByTestId(QUICK_POLL_TEST_IDS.sheet);
 const tile = (page: Page, preset: string) => page.getByTestId(askTileTestId(preset));
 const question = (page: Page) => page.getByTestId(IDS.question);
+// Whether a tap in the middle of it would reach it.
+const takesTaps = (locator: Locator) =>
+  locator.evaluate((el) => {
+    const { x, y, width, height } = el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+  });
 const starts = (quick: { calls: { action: string }[] }) =>
   quick.calls.filter((call) => call.action === 'start');
 
@@ -233,5 +243,91 @@ test.describe('with a quick poll on', () => {
     await button.click({ force: true });
     await expect(page.getByTestId(QUICK_POLL_TEST_IDS.strip)).toBeVisible();
     await expect(sheet(page)).toHaveCount(0);
+  });
+});
+
+// The second tap of a double tap, when the start is answered between the two: the sheet has gone, and the tap is on the
+// page. Number and A / B / C / D lie over Previous and Next.
+for (const viewport of [SMALL_PHONE.viewport, PHONE.viewport, { width: 390, height: 844 }]) {
+  test.describe(`at ${viewport.width}x${viewport.height}`, () => {
+    test.use({ hasTouch: true, viewport });
+
+    for (const preset of ['number', 'abcd'] as const)
+      test(`a double tap on ${preset} starts one poll and moves nothing`, async ({
+        mount,
+        page,
+      }) => {
+        await page.clock.install({ time: 0 });
+        const quick = await open(page, mount);
+        await fontsLoaded(page);
+        const box = (await tile(page, preset).boundingBox())!;
+        const tap = () => page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+        // From here the page's timers run only when told to.
+        await pauseClock(page);
+        const held = quick.hold('start');
+
+        await tap();
+        held.release();
+        await expect(sheet(page)).toHaveCount(0);
+        await expect(page.getByTestId(QUICK_POLL_TEST_IDS.strip)).toBeVisible();
+        await tap();
+
+        // Nothing under the sheet can be tapped yet.
+        for (const id of ['speaker-previous', 'speaker-next', 'speaker-slides', 'speaker-blackout'])
+          expect(await takesTaps(page.getByTestId(id)), id).toBe(false);
+        expect(await takesTaps(page.getByTestId(QUICK_STRIP_TEST_IDS.fold))).toBe(false);
+        expect(starts(quick)).toHaveLength(1);
+        expect(quick.calls.filter((call) => call.action === 'back')).toEqual([]);
+        expect(quick.current()?.phase).toBe('open');
+
+        // And a moment later the page takes taps again, so the list of moves can be trusted to be empty.
+        expect(quick.hub.updates).toEqual([]);
+        await page.clock.runFor(500);
+        await page.getByTestId('speaker-next').click();
+        await expect.poll(() => quick.hub.updates.length).toBe(1);
+      });
+  });
+}
+
+test.describe('while a start is on its way', () => {
+  test.use(PHONE);
+
+  test('Cancel is off and says so, and the sheet stays', async ({ mount, page }) => {
+    const quick = await open(page, mount);
+    const cancel = page.getByTestId(IDS.cancel);
+    const held = quick.hold('start');
+    await tile(page, 'yesNo').click();
+    await expect(cancel).toHaveText('Starting…');
+    await expect(cancel).toHaveAttribute('aria-disabled', 'true');
+
+    // Forced: Playwright holds a tap back from a button marked aria-disabled, and a thumb does not.
+    await cancel.click({ force: true });
+    await page.keyboard.press('Escape');
+    await page.mouse.click(10, 10);
+    await expect(sheet(page)).toBeVisible();
+
+    held.release();
+    await expect(sheet(page)).toHaveCount(0);
+    await expect(page.getByTestId(QUICK_POLL_TEST_IDS.strip)).toBeVisible();
+  });
+
+  test('a refused start gives Cancel back', async ({ mount, page }) => {
+    const quick = await open(page, mount);
+    quick.refuse('start', 'slide_moved');
+    await tile(page, 'yesNo').click();
+    await expect(page.getByTestId(IDS.error)).toBeVisible();
+    await expect(page.getByTestId(IDS.cancel)).toHaveText('Cancel');
+    await page.getByTestId(IDS.cancel).click();
+    await expect(sheet(page)).toHaveCount(0);
+  });
+
+  test('after Cancel the page takes a tap at once', async ({ mount, page }) => {
+    await page.clock.install({ time: 0 });
+    const quick = await open(page, mount);
+    await pauseClock(page);
+    await page.getByTestId(IDS.cancel).click();
+    await expect(sheet(page)).toHaveCount(0);
+    await page.getByTestId('speaker-next').click();
+    await expect.poll(() => quick.hub.updates.length).toBe(1);
   });
 });

@@ -24,4 +24,5 @@ export const QUICK_STRIP_TEST_IDS = {
   save: 'quick-strip-save',
   // "Saved for later", where Save as slide was
   saved: 'quick-strip-saved',
+  saveError: 'quick-strip-save-error',
 } as const;

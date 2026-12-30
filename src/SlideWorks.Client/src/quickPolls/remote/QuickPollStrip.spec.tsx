@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
 import { AppRoutes } from '../../AppRoutes';
+import { QA_STRIP_TEST_IDS } from '../../qa/testIds';
 import { COUNTDOWN_STRIP_TEST_IDS } from '../../countdown/remote/testIds';
 import { pausedWith } from '../../test-support/fixtures/countdown';
 import { presentationControl } from '../../test-support/fixtures/presenting';
@@ -23,6 +24,7 @@ import {
   type QuickPollHarnessOptions,
 } from '../../test-support/QuickPollHarness';
 import { notesInView } from '../../test-support/remoteInView';
+import { stubQaControlApi } from '../../test-support/stubQaControlApi';
 import { QUICK_POLL_REFUSAL_MESSAGES } from '../messages';
 import { QUICK_PANEL_TEST_IDS as FORM } from '../presenter/testIds';
 import { QUICK_POLL_TEST_IDS } from '../testIds';
@@ -39,8 +41,12 @@ const here = { slide: PLAIN_SLIDE };
 const LONG =
   'Which of these would you rather keep doing for the whole of next quarter, if you could keep only one of them going?';
 
+// Stops the page's timers a moment from now, so they run only when told to.
+const pauseClock = async (page: Page) =>
+  page.clock.pauseAt((await page.evaluate(() => performance.now())) + 1_000);
+
 async function open(page: Page, mount: unknown, options: Partial<QuickPollHarnessOptions> = {}) {
-  await page.clock.install();
+  await page.clock.install({ time: 0 });
   const quick = await quickPollHarness(page, {
     screen: 'remote',
     view: (view) => {
@@ -224,9 +230,7 @@ test.describe('on a phone', () => {
     await by(page, FORM.saveQuestion).fill('Who?');
     quick.refuse('save', 'no_answers');
     await by(page, FORM.saveConfirm).click();
-    await expect(page.getByTestId('speaker-error')).toHaveText(
-      QUICK_POLL_REFUSAL_MESSAGES.no_answers,
-    );
+    await expect(by(page, IDS.saveError)).toHaveText(QUICK_POLL_REFUSAL_MESSAGES.no_answers);
     await expect(by(page, FORM.saveQuestion)).toHaveValue('Who?');
   });
 
@@ -375,4 +379,164 @@ test.describe('screenshots', () => {
       await page.getByTestId('speaker-middle').evaluate((el) => (el.scrollTop = el.scrollHeight));
       await expect(page).toHaveScreenshot(`quick-strip-${phase}.png`);
     });
+});
+
+// A keyboard on the screen: the visual viewport loses its height, and the layout viewport keeps it.
+const openKeyboard = (page: Page, height: number) =>
+  page.evaluate((keyboard) => {
+    const viewport = window.visualViewport!;
+    Object.defineProperty(viewport, 'height', {
+      configurable: true,
+      get: () => window.innerHeight - keyboard,
+    });
+    viewport.dispatchEvent(new Event('resize'));
+  }, height);
+
+for (const { device, keyboard } of [
+  { device: SMALL_PHONE, keyboard: 253 },
+  { device: { hasTouch: true, viewport: { width: 360, height: 740 } }, keyboard: 300 },
+]) {
+  const { width, height } = device.viewport;
+  test.describe(`saving with the keyboard up at ${width}x${height}`, () => {
+    test.use(device);
+
+    for (const by_ of ['Enter', 'the button'] as const)
+      test(`a save refused after ${by_} says why above the keyboard`, async ({ mount, page }) => {
+        const quick = await open(page, mount, {
+          current: quickPollControl('yesNo', 'closed', { ...here, question: '' }),
+        });
+        await fontsLoaded(page);
+        if ((await by(page, IDS.fold).getAttribute('aria-expanded')) === 'false')
+          await by(page, IDS.fold).click();
+        await press(page, IDS.save);
+        const field = by(page, FORM.saveQuestion);
+        await openKeyboard(page, keyboard);
+        await field.fill('Who?');
+        quick.refuse('save', 'no_answers');
+        if (by_ === 'Enter') await field.press('Enter');
+        else await by(page, FORM.saveConfirm).click();
+
+        const error = by(page, IDS.saveError);
+        await expect(error).toHaveText(QUICK_POLL_REFUSAL_MESSAGES.no_answers);
+        await expect(field).toBeFocused();
+        await expect(field).toHaveValue('Who?');
+        // Said once, by the field.
+        await expect(page.locator('[role="alert"]')).toHaveCount(1);
+        await expect(page.getByTestId('speaker-error')).toHaveCount(0);
+        for (const shown of [error, field]) {
+          await expectUncovered(shown);
+          const box = (await shown.boundingBox())!;
+          expect(box.y + box.height).toBeLessThanOrEqual(height - keyboard);
+        }
+
+        // Read there, so closing the form doesn't say it again.
+        await by(page, FORM.saveCancel).click();
+        await expect(page.locator('[role="alert"]')).toHaveCount(0);
+      });
+  });
+}
+
+test.describe('beside another strip', () => {
+  test.use(PHONE);
+
+  const current = quickPollControl('yesNo', 'open', here);
+  const questions = (page: Page) => page.getByTestId(QA_STRIP_TEST_IDS.fold);
+
+  for (const late of [false, true])
+    test(`it starts folded${late ? ', also when the questions arrive after it' : ''}`, async ({
+      mount,
+      page,
+    }) => {
+      await page.clock.install();
+      const quick = await quickPollHarness(page, {
+        screen: 'remote',
+        current,
+        view: (view) => {
+          view.slides[PLAIN_SLIDE - 1].notes = 'Keep each slice under a week.\n\n'.repeat(12);
+        },
+      });
+      const qa = await stubQaControlApi(page, quick.deckId);
+      const held = late ? qa.hold('read') : null;
+      await (mount as unknown as Mount)(<AppRoutes />, quick.route);
+      await quick.ready();
+      if (held) {
+        await expect(by(page, IDS.fold)).toHaveAttribute('aria-expanded', 'true');
+        await expect(questions(page)).toHaveCount(0);
+        held.release();
+      }
+
+      await expect(questions(page)).toBeVisible();
+      await expect(by(page, IDS.fold)).toHaveAttribute('aria-expanded', 'false');
+      await fontsLoaded(page);
+      expect((await notesInView(page)).lines).toBeGreaterThanOrEqual(2);
+      // The speaker's own tap opens it, and it stays open.
+      await by(page, IDS.fold).click();
+      await expect(by(page, IDS.close)).toBeVisible();
+    });
+});
+
+test.describe('with the browser at twice the text size', () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+
+  test('a tall phone starts it folded', async ({ mount, page }) => {
+    const browser = await page.context().newCDPSession(page);
+    await browser.send('Page.enable');
+    const textSize = (standard: number) =>
+      browser.send('Page.setFontSizes', { fontSizes: { standard } });
+    await textSize(32);
+    try {
+      await open(page, mount, { current: quickPollControl('yesNo', 'open', here) });
+      await expect(by(page, IDS.fold)).toHaveAttribute('aria-expanded', 'false');
+    } finally {
+      // The page is kept for the next test.
+      await textSize(16);
+    }
+  });
+});
+
+test.describe('the tap guard', () => {
+  test.use(PHONE);
+
+  test('after a size change only the size button ignores a tap', async ({ mount, page }) => {
+    const quick = await open(page, mount, { current: quickPollControl('yesNo', 'hidden', here) });
+    await expect(by(page, IDS.size)).toBeVisible();
+    await pauseClock(page);
+    await page.clock.runFor(600);
+    await by(page, IDS.size).click();
+    await expect(by(page, IDS.size)).toHaveText('Show it big');
+    await by(page, IDS.size).click();
+    await by(page, IDS.reveal).click();
+    await expect(by(page, IDS.reveal)).toHaveCount(0);
+    expect(sent(quick).map((call) => call.action)).toEqual(['size', 'reveal']);
+  });
+
+  test('a phase that changes under the finger still takes no tap', async ({ mount, page }) => {
+    const quick = await open(page, mount, { current: quickPollControl('yesNo', 'open', here) });
+    await expect(by(page, IDS.size)).toBeVisible();
+    await pauseClock(page);
+    await page.clock.runFor(600);
+    await by(page, IDS.size).click();
+    await expect(by(page, IDS.size)).toHaveText('Show it big');
+    quick.push(quickPollControl('yesNo', 'closed', here));
+    await by(page, IDS.newRound).click();
+    await page.clock.runFor(600);
+    await by(page, IDS.back).click();
+    await expect(strip(page)).toHaveCount(0);
+    expect(sent(quick).map((call) => call.action)).toEqual(['size', 'back']);
+  });
+
+  test('a button looks pressed under the finger', async ({ mount, page }) => {
+    await open(page, mount, { current: quickPollControl('yesNo', 'open', here) });
+    for (const id of [IDS.close, IDS.size]) {
+      const look = () => by(page, id).evaluate((el) => getComputedStyle(el).backgroundColor);
+      await expect(by(page, id)).toBeVisible();
+      const before = await look();
+      await by(page, id).hover();
+      await page.mouse.down();
+      expect(await look()).not.toBe(before);
+      // Let go beside it, so nothing is pressed.
+      await page.mouse.move(1, 1);
+      await page.mouse.up();
+    }
+  });
 });

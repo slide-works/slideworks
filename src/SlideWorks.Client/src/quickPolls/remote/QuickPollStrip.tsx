@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useCalmAnnouncement } from '../../polls/guest/useCalmAnnouncement';
 import { OFF_LOOK, useStripFold } from '../../remote/speaker/StripFold';
 import { StripLine } from '../../remote/speaker/StripLine';
 import { presetName } from '../presenter/presets';
 import { QuickPollSaveForm } from '../presenter/QuickPollSaveForm';
+import { QUICK_PANEL_TEST_IDS as FORM } from '../presenter/testIds';
 import { QUICK_POLL_TEST_IDS } from '../testIds';
 import { useQuickPoll, type QuickPollControlView } from '../useQuickPoll';
 import { leadingResult } from './leadingResult';
@@ -12,29 +13,32 @@ import { QUICK_STRIP_TEST_IDS as IDS } from './testIds';
 const BUTTON =
   'grid min-h-12 min-w-11 place-items-center [@media(max-height:760px)]:min-h-11 rounded-[9px] border px-1 text-center text-xs leading-tight font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-300 aria-busy:opacity-60 forced-colors:border-2 ' +
   OFF_LOOK;
-const PLAIN = `${BUTTON} border-white/10 bg-white/10 text-slate-100`;
-const PRIMARY = `${BUTTON} border-transparent bg-[#3b5bdb] text-white`;
-const STOP = `${BUTTON} border-red-300/40 bg-red-600/25 text-red-200`;
+const PLAIN = `${BUTTON} border-white/10 bg-white/10 text-slate-100 active:bg-white/25`;
+const PRIMARY = `${BUTTON} border-transparent bg-[#3b5bdb] text-white active:bg-[#2c44ad]`;
+const STOP = `${BUTTON} border-red-300/40 bg-red-600/25 text-red-200 active:bg-red-600/50`;
 
 // How long taps are ignored after a tap, or after the poll appears or changes under the thumb, or the save form gives
-// way to the buttons: the second tap of a double tap must not press what has just been drawn there.
+// way to the buttons: the second tap of a double tap must not press what has just been drawn there. A change of size
+// moves nothing, so after it only the size button ignores them.
 const TAP_GUARD_MS = 500;
-// From this height the open strip and the notes both fit, so it starts open. On a shorter screen, or with the
-// countdown's strip taking a row of its own, it starts folded.
-const ROOM_FOR_OPEN = '(min-height: 700px)';
-const startsOpen = () =>
-  window.matchMedia(ROOM_FOR_OPEN).matches && document.querySelector('.countdown-strip') === null;
+// From this height the open strip and the notes both fit, so it starts open. In rem, so large text asks for more. On a
+// shorter screen, or beside another strip, it starts folded.
+const ROOM_FOR_OPEN = '(min-height: 43.75rem)';
+const startsOpen = () => window.matchMedia(ROOM_FOR_OPEN).matches;
 
 // The phone remote's quick poll strip (SW-619 C7), in the poll strip's place while useQuickPoll has a control. It sits
 // in the strips' row, which is disabled while another phone has control. A failed call's message is the page's, over
-// Next, where it is on screen however far the strips are scrolled.
-export function QuickPollStrip({ deckId }: { deckId: string }) {
+// Next, where it is on screen however far the strips are scrolled; while the save form is open it is the strip's, by the
+// field, and `onSaveForm` tells the page to leave it to the strip.
+export function QuickPollStrip({ deckId, onSaveForm }: StripProps) {
   const { control } = useQuickPoll(deckId);
   if (control === null) return null;
-  return <Strip deckId={deckId} control={control} />;
+  return <Strip deckId={deckId} onSaveForm={onSaveForm} control={control} />;
 }
 
-function Strip({ deckId, control }: { deckId: string; control: QuickPollControlView }) {
+type StripProps = { deckId: string; onSaveForm(open: boolean): void };
+
+function Strip({ deckId, onSaveForm, control }: StripProps & { control: QuickPollControlView }) {
   const quickPoll = useQuickPoll(deckId);
   const { busy } = quickPoll;
   const { phase, quick, question, answered } = control;
@@ -49,13 +53,48 @@ function Strip({ deckId, control }: { deckId: string; control: QuickPollControlV
   const saveable = phase === 'closed' && quick.saved === 'none';
   const asking = saveable && askingFor === round;
 
-  // A time, not a clock: a timer ends it.
-  const guarded = useRef(false);
+  // Another strip, there already or arriving before this one is used, folds it: the notes keep their lines.
+  const used = useRef(false);
+  const fold = useRef({ open, toggle });
+  useLayoutEffect(() => {
+    fold.current = { open, toggle };
+  });
+  useLayoutEffect(() => {
+    const row = root.current!.parentElement!;
+    const makeRoom = () => {
+      const crowded = row.querySelector(':scope > .strip-fold ~ .strip-fold') !== null;
+      if (crowded && !used.current && fold.current.open) fold.current.toggle();
+    };
+    makeRoom();
+    const watch = new MutationObserver(makeRoom);
+    watch.observe(row, { childList: true });
+    return () => watch.disconnect();
+  }, []);
+
+  const formOpen = open && asking;
+  useLayoutEffect(() => {
+    onSaveForm(formOpen);
+    return () => onSaveForm(false);
+  }, [formOpen, onSaveForm]);
+  // Why a save failed comes to the top of what can be seen, with the field under it, which keeps the focus: the keyboard
+  // is over the foot of the screen.
+  const formError = formOpen ? quickPoll.error : null;
+  const message = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (formError === null) return;
+    root
+      .current!.querySelector<HTMLElement>(`[data-testid="${FORM.saveQuestion}"]`)!
+      .focus({ preventScroll: true });
+    message.current!.scrollIntoView({ block: 'start' });
+  }, [formError]);
+
+  // The buttons that ignore taps: all of them, or one by its id. A time, not a clock: a timer ends it.
+  const guarded = useRef<string | null>(null);
   const guardTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const guard = () => {
-    guarded.current = true;
+  const guard = (only = 'all') => {
+    guarded.current = only;
     clearTimeout(guardTimer.current);
-    guardTimer.current = setTimeout(() => (guarded.current = false), TAP_GUARD_MS);
+    guardTimer.current = setTimeout(() => (guarded.current = null), TAP_GUARD_MS);
   };
   useEffect(() => {
     guard();
@@ -81,8 +120,8 @@ function Strip({ deckId, control }: { deckId: string; control: QuickPollControlV
       aria-busy={busy || undefined}
       className={look}
       onClick={() => {
-        if (busy || guarded.current) return;
-        guard();
+        if (busy || guarded.current === 'all' || guarded.current === testId) return;
+        guard(testId === IDS.size ? testId : undefined);
         void act();
       }}
     >
@@ -108,6 +147,9 @@ function Strip({ deckId, control }: { deckId: string; control: QuickPollControlV
           )
         )
           focusInside.current = false;
+      }}
+      onClickCapture={() => {
+        used.current = true;
       }}
       // A held Enter presses once.
       onKeyDown={(event) => {
@@ -136,11 +178,27 @@ function Strip({ deckId, control }: { deckId: string; control: QuickPollControlV
             )}
           </p>
           {asking ? (
-            <QuickPollSaveForm
-              busy={busy}
-              onSave={(text) => void quickPoll.save(text)}
-              onCancel={() => setAskingFor(null)}
-            />
+            <div className="grid gap-2">
+              {formError !== null && (
+                <p
+                  ref={message}
+                  data-testid={IDS.saveError}
+                  role="alert"
+                  className="rounded-lg border border-red-300/40 bg-red-950 px-3 py-2 text-sm text-red-200"
+                >
+                  {formError}
+                </p>
+              )}
+              <QuickPollSaveForm
+                busy={busy}
+                onSave={(text) => void quickPoll.save(text)}
+                // Read there, so closing doesn't say it again.
+                onCancel={() => {
+                  quickPoll.clearError();
+                  setAskingFor(null);
+                }}
+              />
+            </div>
           ) : (
             // Three columns, as drawn; where the words don't fit them (large text) the buttons flow instead.
             <div className="grid grid-cols-3 gap-1.5 @max-[14rem]:flex @max-[14rem]:flex-wrap @max-[14rem]:*:flex-auto">
@@ -157,9 +215,12 @@ function Strip({ deckId, control }: { deckId: string; control: QuickPollControlV
                   {button(IDS.back, 'Back to the slide', PRIMARY, quickPoll.back)}
                   {button(IDS.newRound, 'New round', PLAIN, quickPoll.round)}
                   {saveable ? (
-                    button(IDS.save, 'Save as slide', PLAIN, () =>
-                      question === '' ? setAskingFor(round) : quickPoll.save(),
-                    )
+                    button(IDS.save, 'Save as slide', PLAIN, () => {
+                      if (question !== '') return quickPoll.save();
+                      // What failed before the form opened is not about anything in it.
+                      quickPoll.clearError();
+                      setAskingFor(round);
+                    })
                   ) : (
                     <span
                       data-testid={IDS.saved}
