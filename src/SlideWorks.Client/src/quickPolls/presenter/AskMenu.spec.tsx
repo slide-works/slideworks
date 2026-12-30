@@ -188,6 +188,22 @@ test('a press beside the menu closes it, and the button still toggles it', async
   await expect(menu(page)).toHaveCount(0);
 });
 
+test('a menu opened again shows no old failure, after Esc then P too', async ({ mount, page }) => {
+  const quick = await open(page, mount);
+  await openByKey(page);
+  quick.refuse('start', 'slide_moved');
+  await page.keyboard.press('1');
+  await expect(page.getByTestId(IDS.error)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(menu(page)).toHaveCount(0);
+  await expect(page.getByTestId('presenter-error')).toBeVisible();
+
+  await openByKey(page);
+  await expect(menu(page)).toBeVisible();
+  await expect(page.getByTestId(IDS.error)).toHaveCount(0);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
 test('a poll started elsewhere takes the menu away, and Space then moves the talk', async ({
   mount,
   page,
@@ -241,6 +257,23 @@ test.describe('on a laptop screen', () => {
     await open(page, mount, { state: { countdown: runningWith(90_000) } });
     await openByKey(page);
     await expect(menu(page)).toBeInViewport({ ratio: 1 });
+  });
+
+  test('Next beside the menu sends one move, and nothing jumps', async ({ mount, page }) => {
+    const quick = await open(page, mount, { state: { countdown: runningWith(90_000) } });
+    await openByKey(page);
+    const next = page.getByRole('button', { name: /^Next: slide / });
+    const before = await next.boundingBox();
+    // The mouse goes where the button is seen to be: a locator's click would scroll after it.
+    await page.mouse.move(before!.x + before!.width / 2, before!.y + before!.height / 2);
+    await page.mouse.down();
+    expect(await next.boundingBox()).toEqual(before);
+    await page.mouse.up();
+    await expect(menu(page)).toHaveCount(0);
+    await expect.poll(() => quick.hub.updates.length).toBe(1);
+    await settle(page, 200);
+    expect(quick.hub.updates).toHaveLength(1);
+    expect(await next.boundingBox()).toEqual(before);
   });
 
   test('screenshot: ask the room menu', async ({ mount, page }) => {

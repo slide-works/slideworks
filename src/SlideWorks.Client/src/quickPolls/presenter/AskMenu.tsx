@@ -38,7 +38,7 @@ export function AskMenu({
   tablet: boolean;
   onClose(): void;
 }) {
-  const { start, busy, error } = useQuickPoll(deckId);
+  const { start, busy, error, clearError } = useQuickPoll(deckId);
   const [question, setQuestion] = useState('');
   const [options, setOptions] = useState(['', '', '', '']);
   const [lowest, setLowest] = useState('0');
@@ -53,6 +53,9 @@ export function AskMenu({
   // The server's words name the field a 400 is about.
   const about = /^(question|options|lowest|highest)\b/.exec(error ?? '')?.[1];
   const range = about === 'lowest' || about === 'highest';
+
+  // What failed before the menu opened is not about anything in it.
+  useLayoutEffect(() => clearError(), [clearError]);
 
   const ask = async (preset: QuickPreset) => {
     const started = await start({
@@ -92,17 +95,28 @@ export function AskMenu({
     box.scrollIntoView({ block: 'nearest' });
   }, [tablet]);
 
-  // A press beside the popover closes it; the button that opened it closes it itself. The sheet has its backdrop.
+  // Whether the last press began in the popover: a drag out of a field ends beside it and closes nothing.
+  const pressedInside = useRef(false);
+  // A click beside the popover closes it; the button that opened it closes it itself. The sheet has its backdrop. On the
+  // click, the last thing a press sends: closing sooner moves focus and can scroll the button pressed out from under
+  // the pointer.
   useEffect(() => {
     if (tablet) return;
     const onPointerDown = (event: PointerEvent) => {
+      pressedInside.current = root.current!.contains(event.target as Node);
+    };
+    const onClick = (event: MouseEvent) => {
       const target = event.target as Element;
-      if (root.current!.contains(target)) return;
+      if (pressedInside.current || root.current!.contains(target)) return;
       if (target.closest(`[data-testid="${QUICK_POLL_TEST_IDS.presenterAsk}"]`)) return;
       onClose();
     };
-    document.addEventListener('pointerdown', onPointerDown);
-    return () => document.removeEventListener('pointerdown', onPointerDown);
+    document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('click', onClick);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('click', onClick);
+    };
   }, [tablet, onClose]);
 
   const onKeyDown = (event: KeyboardEvent) => {

@@ -31,6 +31,8 @@ export const QUICK_PANEL_TEST_IDS = {
   // "Average 3.7 of 5" or "Middle answer 38", in place of the bars
   value: 'quick-panel-value',
   room: 'quick-panel-room',
+  // A failed call's message
+  error: 'quick-panel-error',
   close: 'quick-panel-close',
   reveal: 'quick-panel-reveal',
   // "Make it small" or "Show it big"

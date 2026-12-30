@@ -137,15 +137,6 @@ test('Back to the slide takes the panel and gives Ask the room the focus', async
   expect(sent(quick).map((call) => call.action)).toEqual(['back']);
 });
 
-test('a refused call is told once, by the page', async ({ mount, page }) => {
-  const quick = await open(page, mount, { current: quickPollControl('yesNo', 'open', here) });
-  quick.refuse('close', 'wrong_phase');
-  await by(page, IDS.close).click();
-  await expect(page.getByTestId('presenter-error')).toHaveText(
-    QUICK_POLL_REFUSAL_MESSAGES.wrong_phase,
-  );
-});
-
 test('saving a poll that has a question saves at once and says when', async ({ mount, page }) => {
   const quick = await open(page, mount, { current: quickPollControl('yesNo', 'closed', here) });
   await by(page, IDS.save).click();
@@ -231,6 +222,25 @@ test('a move while Save asks leaves Space to the talk', async ({ mount, page }) 
 
 test.describe('on a laptop screen', () => {
   test.use({ viewport: { width: 1280, height: 720 } });
+
+  test('a refused action is told once, by the buttons and on screen', async ({ mount, page }) => {
+    const quick = await open(page, mount, { current: quickPollControl('agree', 'open', here) });
+    quick.refuse('close', 'wrong_phase');
+    await by(page, IDS.close).click();
+    await expect(by(page, IDS.error)).toHaveText(QUICK_POLL_REFUSAL_MESSAGES.wrong_phase);
+    await expect(by(page, IDS.error)).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('alert')).toHaveCount(1);
+  });
+
+  test('P’s close is refused: the message scrolls into view', async ({ mount, page }) => {
+    const quick = await open(page, mount, { current: quickPollControl('agree', 'open', here) });
+    await expect(by(page, IDS.close)).toBeAttached();
+    await expect(by(page, IDS.close)).not.toBeInViewport();
+    quick.refuse('close', 'wrong_phase');
+    await page.keyboard.press('p');
+    // Not 1: the scroll stops on a fraction of a pixel.
+    await expect(by(page, IDS.error)).toBeInViewport({ ratio: 0.9 });
+  });
 
   const long = quickPollControl('abcd', 'open', {
     ...here,

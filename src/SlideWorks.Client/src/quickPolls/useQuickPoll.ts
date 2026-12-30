@@ -1,4 +1,4 @@
-import { createContext, useContext, useRef, useState, useEffect } from 'react';
+import { createContext, useCallback, useContext, useRef, useState, useEffect } from 'react';
 import { useLiveSessionContext } from '../live/LiveSessionProvider';
 import type { PollControlSend } from '../polls/presenter/usePollControl';
 import type { PollControlView } from '../polls/types';
@@ -75,6 +75,8 @@ export type QuickPollValue = {
   // The message for the last failed call, or for a quick poll that can't be followed. The page draws it; only an open
   // Ask the room menu or sheet draws it instead.
   error: string | null;
+  // Forgets the last call's message. An Ask the room menu or sheet calls it as it opens.
+  clearError(): void;
   // Each sends its route once and takes the answer. None rejects: a failure sets error and resolves false (save: null).
   start(poll: QuickPollStart): Promise<boolean>;
   close(): Promise<boolean>;
@@ -136,6 +138,8 @@ export function useQuickPollSource({
     latestSlide.current = slide;
   }, [slide]);
 
+  const clearError = useCallback(() => setError(null), []);
+
   const quick = quickPollOf(control);
   const off =
     layout !== undefined && OWN_QUESTION_LAYOUTS.has(layout)
@@ -187,6 +191,7 @@ export function useQuickPollSource({
       off,
       busy,
       error: error?.message ?? (quick === null ? null : readError),
+      clearError,
       start: (poll) => act(() => api.startQuickPoll(deckId, { ...poll, slide })),
       close: () => onCurrent((id) => api.closeQuickPoll(deckId, id)),
       reveal: () => onCurrent((id) => api.revealQuickPoll(deckId, id)),

@@ -24,6 +24,9 @@ public sealed class QuickPollPanel(IPage page)
 
     public ILocator Room => Root.GetByTestId("quick-panel-room");
 
+    // A failed call's message; absent when nothing failed.
+    public ILocator Error => Root.GetByTestId("quick-panel-error");
+
     public ILocator Close => Root.GetByTestId("quick-panel-close");
 
     public ILocator Reveal => Root.GetByTestId("quick-panel-reveal");

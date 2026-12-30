@@ -295,8 +295,9 @@ test('two screens press Close: the loser is told once and sees the newer view', 
   quick.set({ ...quick.current()!, phase: 'closed' });
 
   await page.keyboard.press('p');
-  await expect(page.getByTestId('presenter-error')).toHaveText('That changed on another screen.');
-  await expect(page.getByTestId('presenter-error')).toHaveCount(1);
+  // The panel tells it, and the page's line leaves it out.
+  await expect(page.getByRole('alert')).toHaveText('That changed on another screen.');
+  await expect(page.getByTestId('presenter-error')).toHaveCount(0);
   // The view was read again: P has nothing left to close.
   await expect(reason(page)).toHaveText('A quick poll is showing');
   await page.keyboard.press('p');

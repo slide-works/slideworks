@@ -529,11 +529,12 @@ function PresenterPollPlace({ deckId, overlayOpen }: { deckId: string; overlayOp
   );
 }
 
-// The page's message line. A quick poll's failure shows here too, unless the open Ask the room menu draws it.
+// The page's message line. A quick poll's failure shows here too, unless the open Ask the room menu or the quick
+// poll's panel draws it.
 function PresenterError({ deckId, message }: { deckId: string; message: string }) {
-  const { error } = useQuickPoll(deckId);
+  const { control, error } = useQuickPoll(deckId);
   const ask = useAsk();
-  const shown = message || (ask?.open ? null : error);
+  const shown = message || (ask?.open || control ? null : error);
   if (!shown) return null;
   return (
     <p

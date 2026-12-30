@@ -242,6 +242,17 @@ describe('useQuickPoll', () => {
     expect(value.error).toBeNull();
   });
 
+  it('forgets a refusal when an Ask the room menu or sheet clears it', async () => {
+    await render();
+    vi.mocked(api.startQuickPoll).mockRejectedValue(new ApiError('not_live', 409));
+    await act(async () => void (await value.start({ preset: 'yesNo' })));
+    expect(value.error).not.toBeNull();
+
+    await act(async () => value.clearError());
+
+    expect(value.error).toBeNull();
+  });
+
   it('shows a read failure only while there is a quick poll', async () => {
     await render({ control: open, readError: 'Live updates are not arriving.' });
     expect(value.error).toBe('Live updates are not arriving.');

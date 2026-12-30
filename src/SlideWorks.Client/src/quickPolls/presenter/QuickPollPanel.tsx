@@ -48,10 +48,11 @@ function roomOf({ phase, roomSeesCounts, quick, slide }: QuickPollControlView): 
 }
 
 // The presenter window's quick poll panel (SW-619 C7), in the poll panel's place while useQuickPoll has a control:
-// the poll, its answers, what the room sees and the actions C5 allows. The page draws a failed call's message.
+// the poll, its answers, what the room sees, the actions C5 allows and, by them, a failed call's message.
 export function QuickPollPanel({ deckId }: { deckId: string }) {
   const quickPoll = useQuickPoll(deckId);
-  const { control, busy } = quickPoll;
+  const { control, busy, error } = quickPoll;
+  const alert = useRef<HTMLParagraphElement>(null);
   const tablet = usePresenterTablet() !== null;
   const root = useRef<HTMLElement>(null);
   // Whether focus was last inside the panel, to tell a button that went away from focus put elsewhere.
@@ -69,6 +70,11 @@ export function QuickPollPanel({ deckId }: { deckId: string }) {
   useEffect(() => {
     if (focusInside.current && document.activeElement === document.body) root.current?.focus();
   });
+
+  // A press of P, or a button at the foot of the screen, can leave the message out of sight.
+  useEffect(() => {
+    alert.current?.scrollIntoView({ block: 'nearest' });
+  }, [error]);
 
   if (control === null) return null;
   const { phase, quick, question } = control;
@@ -198,6 +204,16 @@ export function QuickPollPanel({ deckId }: { deckId: string }) {
                 </>
               )}
             </div>
+          )}
+          {error !== null && (
+            <p
+              ref={alert}
+              data-testid={IDS.error}
+              role="alert"
+              className="mt-2 rounded-md bg-[#c0362c]/25 px-3 py-2 text-sm text-[#fca5a5]"
+            >
+              {error}
+            </p>
           )}
         </div>
       </div>
