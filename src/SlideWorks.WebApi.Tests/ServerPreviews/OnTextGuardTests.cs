@@ -30,6 +30,8 @@ public class OnTextGuardTests : PreviewsOnFixture
 
     [TestCase("Run npx playwright.")]
     [TestCase("Install a browser.")]
+    [TestCase("Run NPX to draw it.")]
+    [TestCase("First (npm) then open it.")]
     [TestCase("Draw it on YOUR OWN computer.")]
     [TestCase("Don't install a browser, run node preview.")]
     public void ShouldNotAppearIn_WhenTheTextSendsForABrowser_ShouldFail(string text)
@@ -41,6 +43,13 @@ public class OnTextGuardTests : PreviewsOnFixture
     public void ShouldNotAppearIn_WhenTheTextOnlySaysNotToInstall_ShouldPass()
     {
         Should.NotThrow(() => BrowserWords.ShouldNotAppearIn("Tell the person, and don't install a browser."));
+    }
+
+    [TestCase("The deck is at /d/aNPx9.")]
+    [TestCase("The deck is at /d/x-npm-y.")]
+    public void ShouldNotAppearIn_WhenACommandIsOnlyPartOfAnId_ShouldPass(string text)
+    {
+        Should.NotThrow(() => BrowserWords.ShouldNotAppearIn(text));
     }
 
     private static readonly JsonSerializerOptions READABLE = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };

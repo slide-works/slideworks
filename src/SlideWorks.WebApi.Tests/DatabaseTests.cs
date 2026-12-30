@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.WebApi.Data;
+using SlideWorks.WebApi.Tests.Guards;
 using SlideWorks.WebApi.Tests.Support.Storage;
 
 namespace SlideWorks.WebApi.Tests;
@@ -27,20 +28,6 @@ public class DatabaseTests : ApiTestFixture
         (await db.Database.GetPendingMigrationsAsync()).ShouldBeEmpty();
     }
 
-    // Postgres has its own migration set (Migrations/Postgres); a new migration for both contexts goes at the end of both lists.
-    private static readonly string[] KNOWN_POSTGRES_MIGRATIONS = ["_PostgresInitial", "_Sw1261OpenRouterModels", "_CaptionDebug", "_AddPlaybooks", "_AddPages", "_Sw944QuestionLanguages", "_Sw1462TranslationLog", "_AddDeckDeletion", "_Sw1600PageFiles", "_Sw1614TeamDirectory", "_Sw1720ServerPreviews", "_Sw1751QuestionAnswers", "_Sw1781GuessAnswer", "_Sw1830TopBarOn", "_Sw1866RoundClock", "_Sw1922DeckGroups", "_Sw1882Quiz", "_Sw614SlideTimer", "_AddFeedbackComments"];
-
-    // A new migration is added to the end of KNOWN_MIGRATIONS, the one list to update.
-    private static readonly string[] KNOWN_MIGRATIONS =
-    [
-        "_Initial", "_Sw1Foundation", "_Sw54SignUpApproval", "_Sw2Look", "_Sw4TalkLength", "_Sw5AudienceJoin", "_Sw6Polls", "_Sw9PollKinds",
-        "_Sw9Qa", "_Sw50Templates", "_Sw556PaletteTokens", "_Sw568OpenAnswers", "_Sw8OpenResponses", "_Sw8OpenResponseSlideKey",
-        "_ProfileAndSharing", "_Sw672OpenEntryFirstSent", "_ActivityActorUserId", "_SlideTranslations", "_DeviceSessions", "_TranslationEngine", "_LiveSpeech",
-        "_OptionalGoogleSubject", "_LineCleanup", "_Sw1261OpenRouterModels", "_CaptionDebug", "_AddPlaybooks", "_AddPages", "_Sw944QuestionLanguages", "_Sw1462TranslationLog", "_AddDeckDeletion", "_Sw1600PageFiles", "_Sw1614TeamDirectory",
-        "_Sw1751QuestionAnswers", "_Sw1781GuessAnswer", "_Sw1830TopBarOn", "_Sw1866RoundClock", "_Sw1922DeckGroups", "_Sw1882Quiz", "_Sw614SlideTimer",
-        "_AddFeedbackComments",
-    ];
-
     [Test]
     public async Task Startup_WhenFreshDatabase_ShouldApplyEveryMigration()
     {
@@ -48,15 +35,10 @@ public class DatabaseTests : ApiTestFixture
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
         var applied = (await db.Database.GetAppliedMigrationsAsync()).ToList();
-        var known = TestDb.IsPostgres ? KNOWN_POSTGRES_MIGRATIONS : KNOWN_MIGRATIONS;
 
-        var message = "Applied migrations differ from KNOWN_MIGRATIONS (KNOWN_POSTGRES_MIGRATIONS on Postgres) in DatabaseTests.cs: add the new migration's name suffix to the end of that list. "
-            + $"Applied: [{string.Join(", ", applied)}].";
-        applied.Count.ShouldBe(known.Length, message);
-        for (var i = 0; i < known.Length; i++)
-        {
-            applied[i].EndsWith(known[i], StringComparison.Ordinal).ShouldBeTrue(message);
-        }
+        var files = MigrationFiles();
+        files.ShouldNotBeEmpty();
+        applied.ShouldBe(files, "every migration file must be applied: check that it has its [Migration] attribute and its [DbContext]");
     }
 
     [Test]
@@ -75,5 +57,16 @@ public class DatabaseTests : ApiTestFixture
             tables.ShouldContain(table);
         }
         tables.ShouldNotContain("Notes");
+    }
+
+    // The migrations of the tier's context, by file name: a migration's id is the name of its file.
+    private static List<string> MigrationFiles()
+    {
+        var folder = Path.Combine(ProductionSource.WebApiDirectory(), "Migrations", TestDb.IsPostgres ? "Postgres" : string.Empty);
+        return Directory.EnumerateFiles(folder, "*.cs")
+            .Select(file => Path.GetFileNameWithoutExtension(file))
+            .Where(name => char.IsAsciiDigit(name[0]) && !name.EndsWith(".Designer", StringComparison.Ordinal))
+            .Order(StringComparer.Ordinal)
+            .ToList();
     }
 }

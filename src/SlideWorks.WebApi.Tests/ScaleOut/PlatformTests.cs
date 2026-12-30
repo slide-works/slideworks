@@ -2,6 +2,9 @@ using System.Net;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
@@ -280,6 +283,29 @@ public class PlatformTests : ApiTestFixture
 
         sqlite.Database.HasPendingModelChanges().ShouldBeFalse("add a SQLite migration (Migrations/) for the model change");
         postgres.Database.HasPendingModelChanges().ShouldBeFalse("add a Postgres migration (Migrations/Postgres/) for the model change");
+    }
+
+    // HasPendingModelChanges reads only the snapshot. A merge can leave the newest migration's .Designer.cs file without the
+    // model changes of a migration that now sorts before it.
+    [Test]
+    public async Task Model_WhenComparedWithTheLastDesignerFile_ShouldMatch()
+    {
+        await using var sqlite = new SqliteAppDbContext(new DbContextOptionsBuilder<SqliteAppDbContext>().UseSqlite("Data Source=:memory:").Options);
+        await using var postgres = new PostgresAppDbContext(new DbContextOptionsBuilder<PostgresAppDbContext>().UseNpgsql("Host=unused").Options);
+        const string FIX = "is out of date: if main brought in another migration, remove yours, merge main, then add it again for both contexts";
+
+        LastDesignerFileIsStale(sqlite).ShouldBeFalse($"The last .Designer.cs file in Migrations/ {FIX}");
+        LastDesignerFileIsStale(postgres).ShouldBeFalse($"The last .Designer.cs file in Migrations/Postgres/ {FIX}");
+    }
+
+    private static bool LastDesignerFileIsStale(DbContext db)
+    {
+        var migrations = db.GetService<IMigrationsAssembly>();
+        var last = migrations.CreateMigration(migrations.Migrations.Last().Value, db.Database.ProviderName!);
+        var target = last.TargetModel is IMutableModel mutable ? mutable.FinalizeModel() : last.TargetModel;
+        var described = db.GetService<IModelRuntimeInitializer>().Initialize(target);
+        var current = db.GetService<IDesignTimeModel>().Model;
+        return db.GetService<IMigrationsModelDiffer>().HasDifferences(described.GetRelationalModel(), current.GetRelationalModel());
     }
 
     // A deck event published on A is sent by A's relay to the deck's group; the backplane carries it to the connection on B.
