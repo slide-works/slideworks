@@ -1,6 +1,6 @@
 # Presenting
 
-This page is for the person giving the talk: the presenter window on the laptop, the audience window on the projector, the phone remote, the keys, deep dives, the talk length and what happens when the Wi-Fi drops.
+This page is for the person giving the talk: the presenter window on the laptop, the audience window on the projector, the phone remote, the keys, quick polls, deep dives, the talk length and what happens when the Wi-Fi drops.
 
 ## Starting a talk
 
@@ -30,7 +30,7 @@ On a touch screen that is bigger than a phone, the window is one screen that nev
 - The top bar has the slide number, the timer, the live status, the subtitles chip and the live code.
 - The middle shows **Now**, **Next**, the notes and any open panel.
 - The bottom bar has a large **Next**, with Previous, Overview, Skip deep dives, Blackout and Questions.
-- **More** holds the rest, such as the time of day, resetting the timer, the talk length, the live controls, hiding the notes, the phone remote and the audience window. **End** is there too, and asks before it ends the talk.
+- **More** holds the rest, such as [Ask the room](#ask-the-room), the time of day, resetting the timer, the talk length, the live controls, hiding the notes, the phone remote and the audience window. **End** is there too, and asks before it ends the talk.
 
 **Presenter view** opens this window only. To open an audience window too, use **More**; it opens in a new tab. If a projector mirrors the tablet, the room sees your notes too.
 
@@ -57,7 +57,7 @@ On a foldable held **half open** on a table, with the fold across the screen, th
 | Esc | Close the overview or the open dialog |
 | ? | The list of keys |
 
-The presenter window also has P, R, A and H for polls, word clouds and open answers, and ? lists every key.
+The presenter window also has P, R, A and H for polls, word clouds and open answers (P also opens [Ask the room](#ask-the-room)), and ? lists every key.
 
 ### Keys in the player and the audience window
 
@@ -74,6 +74,35 @@ The presenter window also has P, R, A and H for polls, word clouds and open answ
 | ? | The list of keys |
 
 No key works while you are typing in a field or a dialog is open. You can drive from the audience window's own screen if you have to. If the screen is black and no presenter window or phone is connected any more (closed, reloaded or crashed), the window says so: press B to bring the slide back. A crash is noticed after about half a minute.
+
+## Ask the room
+
+A quick poll asks the room something on their phones without a poll slide. Press **Ask the room** in the presenter window (in **More** on a tablet) or on the phone remote, type a question if you want one (up to 120 characters), and pick the answers:
+
+| Key | Answers |
+|---|---|
+| 1 | Yes / No |
+| 2 | Yes / No / Not sure |
+| 3 | Agree to disagree, 5 steps |
+| 4 | Rating, 1 to 5 stars |
+| 5 | A / B / C / D, or your own four words of up to 60 characters |
+| 6 | A number, from 0 to 100 unless you change the range |
+
+The result lies over the slide on the big screen, and the slide itself doesn't change. A number stays hidden until you close the poll. The others show answers as they arrive, unless you tick **Hide results until I close it**.
+
+In the presenter window, **P** opens the menu and 1 to 6 start a poll. Esc closes the menu. While the poll is open, P closes it. While a result is showing, P does nothing.
+
+**Ask the room** is off on a slide with its own question (a poll, a question type, a quiz, a word cloud or an open question), while the deck isn't live, and while a quick poll or its result is showing.
+
+While the poll is open you can **Close poll**, **Reveal results** if they are hidden, or **Make it small** (**Show it big** brings it back). After you close it, the final result stays up and you can go **Back to the slide**, ask it again with **New round**, or **Save as slide**. Earlier rounds are kept.
+
+Moving to another slide closes a quick poll and keeps its answers. So does ending the talk. Coming back to the slide doesn't reopen it. Revealing the slide's next step, blacking out the screen and the countdown don't count as moving. A poll that closes with no answers in any round is dropped.
+
+### Saving a quick poll as a slide
+
+A closed poll with answers can become a `poll`, `scales` or `guess` slide with the same texts, placed after the slide you asked it on. It opens when you reach it. A poll you asked without a question needs one now. A save during the talk waits until the talk ends, so the new slide never turns up in front of the room. The answers stay with the talk they came from.
+
+After the talk, the deck page has a **Quick polls from your last talk** card under Activity, for people who can present the deck. It shows the last talk's kept polls (those somebody answered) and can save them. It is absent if that talk had none. Older talks' polls are not on the page; an agent that can edit the deck reads them all with `get_poll_results`.
 
 ## Deep dives
 
@@ -102,6 +131,7 @@ Open the phone remote from the Present menu's **Control from your phone** item, 
 - **Pick the talk**: `/remote` lists your live talks. A talk that is live opens straight to its speaker mode when you arrive from its QR code.
 - **Speaker mode** (`/remote/{id}`): the current slide, then its notes underneath, then Next and Previous. **Slides** opens a list of every slide to jump to; a tap jumps there and closes the list. Blackout and Skip deep dives are on the same screen. While the deck is live for an audience, **Join code** is there too: it turns the join bar (the QR code and the code on every slide) on and off on the room's screen, the same switch as the live chip's Join bar on the laptop.
 - An open poll, open answers, questions and a quiz each fold to one line, so the notes stay on screen. Tap a line to open it.
+- **Ask the room** starts a [quick poll](#ask-the-room), and its strip runs it from the phone.
 - On a touch screen at least 600 px wide and held sideways, and on a phone held sideways, the notes are beside the slide.
 - The phone shows a status line: **Live**, **Connecting** or **Reconnecting**. Tapping the timer starts, pauses or resumes it.
 - The screen stays awake while the page is open where the phone browser supports it; otherwise it may dim.
