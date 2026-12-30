@@ -79,3 +79,32 @@ served from this app's own origin through `@fontsource/jetbrains-mono`; no font 
 The two Shiki themes are bundled in `@shikijs/themes`, which is MIT licensed. SlideWorks does not change the themes'
 colours in the package; where a colour is under 4.5:1 contrast on the code window, `src/contracts/code-theme.json`
 names a replacement that is applied when the code is drawn.
+
+## Agent skills
+
+`.claude/skills/humanizer/` is the humanizer skill, a set of writing instructions for coding agents, copied unmodified.
+It ships with the source only, not with the app. Its licence is kept beside it and here:
+
+```
+MIT License
+
+Copyright (c) 2025 Siqi Chen
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

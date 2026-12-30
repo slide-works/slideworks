@@ -32,9 +32,9 @@ migration overrides `StartsOnMigratedDatabase`, so its app starts with no SQLite
 - `TwoInstances` starts hosts A and B as two pods: one database, one Redis prefix and one blob database, each with its own
   data folder. It always runs on Postgres and Redis, whatever tier the run is on. `HubReceiver.StartAsync(pods.B.Factory, user)`
   connects to B's hub. Create data on A and read it on B through public routes.
-- Run your area on every tier it touches before you report. CI runs the SQLite tier (`backend`), the whole API suite on
-  Postgres (`backend-postgres`), the live areas on Postgres plus Redis (`backend-redis`) and the two-pod journeys
-  (`acceptance-scaleout`).
+- Run your own tests on SQLite. Run the Postgres or Redis tier yourself only when the change is specific to it. CI runs
+  all three: the SQLite tier (`backend`), the whole API suite on Postgres (`backend-postgres`), the live areas on Postgres
+  plus Redis (`backend-redis`), and the two-pod journeys (`acceptance-scaleout`).
 
 ## The interleaving checklist
 

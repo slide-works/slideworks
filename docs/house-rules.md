@@ -4,7 +4,7 @@ What fails the build, what the tests expect and which traps cost earlier runs ti
 
 ## 1. Analyzers that fail the build
 
-`TreatWarningsAsErrors` is on in `src/Directory.Build.props`, which applies to every project under `src/`, and it adds SonarAnalyzer.CSharp 10.35.0.4138, Agoda.Analyzers 1.1.203 and the banned-API analyzer. Every rule below is enabled by default at warning level or higher in those packages (checked by loading the analyzers and reading each rule's default), so each one is a build error unless `.editorconfig` turns it off. `.editorconfig` changes only these:
+`TreatWarningsAsErrors` is on in `src/Directory.Build.props`, which applies to every project under `src/`, and it adds SonarAnalyzer.CSharp 10.35.0.4138, Agoda.Analyzers and the banned-API analyzer. Every rule below is enabled by default at warning level or higher in those packages (checked by loading the analyzers and reading each rule's default), so each one is a build error unless `.editorconfig` turns it off. `.editorconfig` changes only these:
 
 - `S1135` (a `TODO:` comment) is a suggestion.
 - `AG0010` (a fixture inherits a base class) is off in `SlideWorks.WebApi.Tests` and `SlideWorks.AcceptanceTests`.
@@ -85,6 +85,8 @@ Also banned at build time: `DateTime.Now`, `UtcNow` and friends (`src/BannedSymb
 - **`satisfies` on a JSON import** uses `JsonView` or `Widen` from `test-support/fixtures/widen.ts`: `const sampleDeck = sampleDeckJson satisfies JsonView<DeckPlayView>;` (`contracts/sampleDeck.test.ts`).
 - **A11y and error baseline for every client brief:** focus moves to the right place after each action; every button's accessible name includes its row's subject; every failed call shows a message; an auth redirect uses `replace: true`.
 - Run `tsc --noEmit` before CT: Playwright CT never type-checks (`tools/agent/test-ct` does it for you).
+- **Reset state during render, not in an effect** (`react-hooks/set-state-in-effect` rejects the effect):
+  `if (feedbackOpen && roomLive) setFeedbackOpen(false);` in `player/Player.tsx`.
 
 ## 4. DI (Agoda.IoC)
 
@@ -118,6 +120,9 @@ Also banned at build time: `DateTime.Now`, `UtcNow` and friends (`src/BannedSymb
 - **A generated `new Guid("0000...")` default breaks S4581**, and then `migrations remove` cannot build either. Recover by hand: delete the new migration files (the `.cs` and the `.Designer.cs`), restore `AppDbContextModelSnapshot.cs` from git, then fix the default and add again.
 - **A migration that re-keys a SQLite table:** run `dotnet ef migrations script <previous migration>` and check two things before you apply it. Each backfill `UPDATE` comes before every `CREATE UNIQUE INDEX` on the new columns. Every foreign key in an `ef_temp_` table points at a column that is already unique in the old table.
 - **Two contexts, two migration sets (SW-1169).** `SqliteAppDbContext` owns `Migrations/` and `PostgresAppDbContext` owns `Migrations/Postgres/`; both derive from `AppDbContext`, the type features inject. A model change gets a migration for each, in the same commit: `dotnet ef migrations add <Name> --context SqliteAppDbContext --project src/SlideWorks.WebApi` (with `SLIDEWORKS_DB_PATH` set) and `SLIDEWORKS_DB_CONNECTION="Host=localhost;Database=x" dotnet ef migrations add <Name> --context PostgresAppDbContext --output-dir Migrations/Postgres --project src/SlideWorks.WebApi` (it does not connect). `PlatformTests.Model_WhenBuiltForEitherProvider_ShouldHaveNoPendingChanges` fails when one is missing. SQL text in a filter or check that differs by provider (a boolean is `1` on SQLite and `TRUE` on Postgres) goes through `BoolSql` in the context, not a literal.
+- **A list ordered by a time also orders by id:** `.OrderBy(a => a.CreatedAt).ThenBy(a => a.Id)`, as in
+  `Features/Templates/TemplateDrafts.cs`. Two rows can share a timestamp, and Postgres then returns them in any order.
+  Test it with a clock that doesn't move between the two writes.
 
 ## 6. MCP tools
 

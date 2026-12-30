@@ -1,5 +1,7 @@
 # Feature designs
 
+New Features aren't added here: their mock-ups and decisions are on the Feature in ShipLean.
+
 Mockups and design decisions, with one folder per Feature, and the brand kit and YouTube channel art in `brand/`. The product's look and its colour rules are in [`README.md`](README.md).
 
 | Folder | Feature | Status |

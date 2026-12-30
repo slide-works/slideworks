@@ -84,4 +84,4 @@ Answer these in the brief, and draw each answer in a `screenshot:` test:
 | [`docs/looks.md`](../docs/looks.md) | How a deck's template and palette work |
 | [`brand/`](brand/) | The logo, app icon, favicon and social cards |
 | `src/SlideWorks.Client/src/**/*.spec.tsx-snapshots/` | Screenshots of the built screens, which the component tests compare against |
-| [`features.md`](features.md) | Mockups and decisions for each Feature |
+| [`features.md`](features.md) | Mockups and decisions for older Features. Newer ones are on the Feature in ShipLean. |

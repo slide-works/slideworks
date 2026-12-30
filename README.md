@@ -81,7 +81,7 @@ pnpm --dir src/SlideWorks.Client test                                          #
 pnpm --dir src/SlideWorks.Core.Client run check                                # the code the web and phone apps share
 ```
 
-[AGENTS.md](AGENTS.md) has the project layout and the coding rules, for people as well as coding agents. The [docs](docs) folder explains how each feature works, and [design](design) holds the [brand kit](design/brand/README.md) and the mock-ups.
+[AGENTS.md](AGENTS.md) has the project layout and the coding rules, for people as well as coding agents. The [docs](docs) folder explains how each feature works, and [design](design) holds the design system, the [brand kit](design/brand/README.md) and mock-ups of older features.
 
 ### Tests that need extra setup
 

@@ -15,7 +15,7 @@ ASP.NET Core (.NET 10) API with a React SPA (Vite + TypeScript) served from the 
 
 ## Where the plan lives
 
-The ShipLean project **SW** (Slide Works). Each Feature is an SW key: SW-1 is the foundation (decks, player, building blocks, MCP), SW-2 to SW-15 are increments in backlog order, SW-16 set up this repo. Designs are in `design/`, one folder per Feature, and their decisions are in `design/features.md`.
+The ShipLean project **SW** (Slide Works). Each Feature is an SW key: SW-1 is the foundation (decks, player, building blocks, MCP), SW-2 to SW-15 are increments in backlog order, SW-16 set up this repo. Mock-ups and their decisions are on the Feature in ShipLean: call `design_mockups` with its key. The folders in `design/` are from older Features, and new ones don't go there.
 
 UI work: read `design/README.md` first. It has the look, the colour rules, the contrast tables and the text sizes.
 
@@ -122,6 +122,8 @@ The 17 kinds are fixed, so this is for finishing one or, rarely, adding one. A f
 
 ## Important notes
 
+- **Adding or changing who may do something with a deck: read [docs/access.md](docs/access.md).**
+- **Text people read (page copy, pull request bodies, docs): run the humanizer skill** (`.claude/skills/humanizer/`).
 - **House rules:** [docs/house-rules.md](docs/house-rules.md) lists the analyzers that fail the build (each with its allowed alternative) and the test, client, DI, migration and MCP traps; [docs/testing.md](docs/testing.md) covers races and time in tests. Read both before you write code or tests.
 - **Tests are black-box, in this order of preference**: acceptance tests (`SlideWorks.AcceptanceTests`, Playwright against the real BFF and built bundle), then `WebApplicationFactory` through the HTTP surface (`SlideWorks.WebApi.Tests`, on three tiers: a temp SQLite file by default, `SLIDEWORKS_TEST_DB=postgres` for Postgres, and `SLIDEWORKS_TEST_REDIS=on` on top for Postgres plus Redis; `[SqliteOnly("reason")]` and `[NeedsRedis]` mark tests that belong to one tier, `TwoInstances` runs two hosts on one database; see `docs/testing.md`); `SlideWorks.UnitTest` only for pure helpers in `SlideWorks.Core`, used sparingly. Acceptance selectors are `data-testid` attributes (`GetByTestId`, enforced by Agoda AG0046), reached through page objects. Fixtures inherit `ApiTestFixture`. Naming: `Method_When_Should`. Never weaken or delete existing tests — see `.claude/skills/preserve-existing-tests/`.
 - **DI via Agoda.IoC attributes** (`[RegisterSingleton]`/`[RegisterPerRequest]`/`[RegisterTransient]`) on the class — no `services.Add*` registration in `Program.cs` for our own types.
