@@ -1,0 +1,237 @@
+import { act, createElement, useEffect } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '../api/client';
+import type { PollControlSend } from '../polls/presenter/usePollControl';
+import type { PollControlView } from '../polls/types';
+import type { LayoutName } from '../slides/slots';
+import { pollControlView } from '../test-support/fixtures/pollStates';
+import {
+  quickPollControl,
+  quickPollControlState,
+  quickPollItem,
+} from '../test-support/fixtures/quickPollStates';
+import * as api from './api';
+import { QUICK_POLL_FAILED } from './messages';
+import { ASK_OFF, holdPollView, useQuickPollSource, type QuickPollValue } from './useQuickPoll';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+vi.mock('./api');
+let live = true;
+vi.mock('../live/LiveSessionProvider', () => ({
+  useLiveSessionContext: () => ({ liveView: live ? {} : null, live }),
+}));
+
+const held = (...views: PollControlView[]) => new Map(views.map((view) => [view.slide, view]));
+
+describe('holdPollView', () => {
+  const shown = quickPollControl('yesNo', 'open', { slide: 8, seq: 10 });
+  const gone = { ...quickPollControlState('dismissed'), slide: 8 };
+
+  it('removes a dismissed poll whatever its seq, and takes no later view of it', () => {
+    const dismissed = new Set<string>();
+    const after = holdPollView(held(shown), { ...gone, seq: 5 }, dismissed);
+    expect(after.get(8)).toBeNull();
+
+    expect(holdPollView(after, shown, dismissed).get(8)).toBeNull();
+    expect(holdPollView(after, { ...shown, seq: 99 }, dismissed).get(8)).toBeNull();
+  });
+
+  it('removes it from the slide it is held under, not the one the dismissal names', () => {
+    const after = holdPollView(held(shown), { ...gone, slide: 9, seq: 11 }, new Set());
+    expect(after.get(8)).toBeNull();
+  });
+
+  it("leaves the slide's own poll in place on a late dismissal", () => {
+    const own = pollControlView('open', { slide: 8, seq: 3 });
+    expect(holdPollView(held(own), { ...gone, seq: 99 }, new Set()).get(8)).toBe(own);
+  });
+
+  it('drops a view no newer than the one held for its slide', () => {
+    const views = held(shown);
+    expect(holdPollView(views, { ...shown, seq: 10 }, new Set())).toBe(views);
+  });
+});
+
+let root: Root;
+let value: QuickPollValue;
+const sent: { slide: number; view: PollControlView }[] = [];
+const reread = vi.fn();
+const saved = vi.fn();
+const report = (next: QuickPollValue) => {
+  value = next;
+};
+
+const send: PollControlSend = async (slide, call, failed) => {
+  try {
+    sent.push({ slide, view: await call() });
+    return true;
+  } catch (failure) {
+    failed(failure);
+    return false;
+  }
+};
+
+type Props = {
+  slide?: number;
+  layout?: LayoutName;
+  control?: PollControlView | null;
+  readError?: string | null;
+};
+
+function Reader({ slide = 8, layout, control = null, readError = null }: Props) {
+  const source = useQuickPollSource({
+    deckId: 'deck-1',
+    slide,
+    layout,
+    control,
+    readError,
+    send,
+    reread,
+    saved,
+  });
+  useEffect(() => report(source.value));
+  return null;
+}
+
+const render = (props: Props = {}) => act(async () => root.render(createElement(Reader, props)));
+
+beforeEach(() => {
+  live = true;
+  sent.length = 0;
+  vi.resetAllMocks();
+  root = createRoot(document.createElement('div'));
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+});
+
+describe('useQuickPoll', () => {
+  const open = quickPollControl('yesNo', 'open', { slide: 8 });
+  const id = open.quick!.id;
+
+  it('gives the quick poll on the slide, and no dismissed one', async () => {
+    await render({ control: open });
+    expect(value.control).toBe(open);
+
+    await render({ control: quickPollControlState('dismissed') });
+    expect(value.control).toBeNull();
+    await render({ control: pollControlView('open') });
+    expect(value.control).toBeNull();
+  });
+
+  it('says why Ask the room is off', async () => {
+    await render({ layout: 'bullets' });
+    expect(value.off).toBeNull();
+    await render({ layout: 'poll' });
+    expect(value.off).toBe(ASK_OFF.ownQuestion);
+    await render({ layout: 'word-cloud' });
+    expect(value.off).toBe(ASK_OFF.ownQuestion);
+    await render({ layout: 'bullets', control: open });
+    expect(value.off).toBe(ASK_OFF.showing);
+    live = false;
+    await render({ layout: 'bullets' });
+    expect(value.off).toBe(ASK_OFF.notLive);
+  });
+
+  it('sends one call at a time, for the slide it was pressed on', async () => {
+    let answer!: (view: { poll: PollControlView }) => void;
+    vi.mocked(api.startQuickPoll).mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    await render();
+
+    let first!: Promise<boolean>;
+    let second!: Promise<boolean>;
+    await act(async () => {
+      first = value.start({ preset: 'yesNo' });
+      second = value.start({ preset: 'agree' });
+    });
+    expect(await second).toBe(false);
+    expect(value.busy).toBe(true);
+    expect(api.startQuickPoll).toHaveBeenCalledTimes(1);
+    expect(api.startQuickPoll).toHaveBeenCalledWith('deck-1', { preset: 'yesNo', slide: 8 });
+
+    // The presenter moves on before the answer: it still names the slide it was asked on.
+    await render({ slide: 9 });
+    await act(async () => answer({ poll: open }));
+    expect(await first).toBe(true);
+    expect(sent).toEqual([{ slide: 8, view: expect.objectContaining({ slide: 8 }) }]);
+    expect(value.busy).toBe(false);
+  });
+
+  it('sends each action its own route for the quick poll on the slide', async () => {
+    const answers = { poll: open };
+    for (const call of [
+      api.closeQuickPoll,
+      api.revealQuickPoll,
+      api.dismissQuickPoll,
+      api.startQuickPollRound,
+      api.sizeQuickPoll,
+    ])
+      vi.mocked(call).mockResolvedValue(answers);
+    await render({ control: open });
+
+    await act(async () => void (await value.close()));
+    await act(async () => void (await value.reveal()));
+    await act(async () => void (await value.back()));
+    await act(async () => void (await value.round()));
+    await act(async () => void (await value.size(true)));
+
+    for (const call of [
+      api.closeQuickPoll,
+      api.revealQuickPoll,
+      api.dismissQuickPoll,
+      api.startQuickPollRound,
+    ])
+      expect(call).toHaveBeenCalledWith('deck-1', id);
+    expect(api.sizeQuickPoll).toHaveBeenCalledWith('deck-1', id, true);
+    expect(sent).toHaveLength(5);
+  });
+
+  it('does nothing without a quick poll', async () => {
+    await render();
+    expect(await value.close()).toBe(false);
+    expect(await value.save()).toBeNull();
+    expect(api.closeQuickPoll).not.toHaveBeenCalled();
+    expect(api.saveQuickPoll).not.toHaveBeenCalled();
+  });
+
+  it('words a refusal, and forgets it on the next call and the next slide', async () => {
+    vi.mocked(api.closeQuickPoll).mockRejectedValueOnce(new ApiError('wrong_phase', 409));
+    await render({ control: open });
+    await act(async () => void (await value.close()));
+    expect(value.error).toBe('That changed on another screen.');
+
+    vi.mocked(api.closeQuickPoll).mockResolvedValueOnce({ poll: open });
+    await act(async () => void (await value.close()));
+    expect(value.error).toBeNull();
+
+    vi.mocked(api.closeQuickPoll).mockRejectedValueOnce(new Error('offline'));
+    await act(async () => void (await value.close()));
+    expect(value.error).toBe(QUICK_POLL_FAILED);
+    await render({ slide: 9 });
+    expect(value.error).toBeNull();
+  });
+
+  it('shows a read failure only while there is a quick poll', async () => {
+    await render({ control: open, readError: 'Live updates are not arriving.' });
+    expect(value.error).toBe('Live updates are not arriving.');
+    await render({ readError: 'Live updates are not arriving.' });
+    expect(value.error).toBeNull();
+  });
+
+  it('gives Save the item and hands it on; a failed one reads the slide again', async () => {
+    const item = quickPollItem('waiting');
+    vi.mocked(api.saveQuickPoll).mockResolvedValueOnce(item);
+    await render({ control: quickPollControl('yesNo', 'closed', { slide: 8 }) });
+    await act(async () => expect(await value.save('Which day?')).toBe(item));
+    expect(api.saveQuickPoll).toHaveBeenCalledWith('deck-1', id, 'Which day?');
+    expect(saved).toHaveBeenCalledWith(item);
+
+    vi.mocked(api.saveQuickPoll).mockRejectedValueOnce(new ApiError('no_answers', 409));
+    await act(async () => expect(await value.save()).toBeNull());
+    expect(value.error).toBe('Nobody answered this poll.');
+    expect(reread).toHaveBeenCalledWith(8);
+  });
+});
