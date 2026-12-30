@@ -1,11 +1,11 @@
-import { createContext, useContext, useRef, useState } from 'react';
+import { createContext, useContext, useRef, useState, useEffect } from 'react';
 import { useLiveSessionContext } from '../live/LiveSessionProvider';
 import type { PollControlSend } from '../polls/presenter/usePollControl';
 import type { PollControlView } from '../polls/types';
 import type { LayoutName } from '../slides/slots';
 import { receivedClock } from '../time/received';
 import * as api from './api';
-import { quickPollFailed } from './messages';
+import { QUICK_POLL_REFUSAL_MESSAGES, quickPollFailed } from './messages';
 import type { QuickControl, QuickPollItem, QuickPollView, StartQuickPoll } from './types';
 
 // The presenter's quick poll (SW-619 C3 and C7) in the presenter window and on the phone remote.
@@ -122,13 +122,19 @@ export function useQuickPollSource({
   const session = useLiveSessionContext();
   const sending = useRef(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  // A message stays until the next call, or until the presenter moves on from the slide it showed on.
+  const [error, setError] = useState<{ message: string; aboutTheMove: boolean } | null>(null);
+  // A message stays until the next call, or until the presenter moves on from the slide it showed on. A slide_moved
+  // refusal can be heard before the new slide is, and is about that move, so it stays across it.
   const [shownAt, setShownAt] = useState(`${deckId}:${slide}`);
   if (shownAt !== `${deckId}:${slide}`) {
     setShownAt(`${deckId}:${slide}`);
-    setError(null);
+    setError((shown) => (shown?.aboutTheMove ? { ...shown, aboutTheMove: false } : null));
   }
+  // The slide now, for an answer that comes after the call's render.
+  const latestSlide = useRef(slide);
+  useEffect(() => {
+    latestSlide.current = slide;
+  }, [slide]);
 
   const quick = quickPollOf(control);
   const off =
@@ -140,7 +146,12 @@ export function useQuickPollSource({
           ? ASK_OFF.showing
           : null;
 
-  const failed = (failure: unknown) => setError(quickPollFailed(failure));
+  const failed = (failure: unknown) => {
+    const message = quickPollFailed(failure);
+    const moved = message === QUICK_POLL_REFUSAL_MESSAGES.slide_moved;
+    // Heard after the move, it shows on the new slide and goes with the next move like any other.
+    setError({ message, aboutTheMove: moved && latestSlide.current === slide });
+  };
   const once = async <T>(call: () => Promise<T>, otherwise: T): Promise<T> => {
     if (sending.current) return otherwise;
     sending.current = true;
@@ -175,7 +186,7 @@ export function useQuickPollSource({
       control: quick,
       off,
       busy,
-      error: error ?? (quick === null ? null : readError),
+      error: error?.message ?? (quick === null ? null : readError),
       start: (poll) => act(() => api.startQuickPoll(deckId, { ...poll, slide })),
       close: () => onCurrent((id) => api.closeQuickPoll(deckId, id)),
       reveal: () => onCurrent((id) => api.revealQuickPoll(deckId, id)),

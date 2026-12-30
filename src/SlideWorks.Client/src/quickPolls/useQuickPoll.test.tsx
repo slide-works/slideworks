@@ -12,7 +12,7 @@ import {
   quickPollItem,
 } from '../test-support/fixtures/quickPollStates';
 import * as api from './api';
-import { QUICK_POLL_FAILED } from './messages';
+import { QUICK_POLL_FAILED, QUICK_POLL_REFUSAL_MESSAGES } from './messages';
 import { ASK_OFF, holdPollView, useQuickPollSource, type QuickPollValue } from './useQuickPoll';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -211,6 +211,34 @@ describe('useQuickPoll', () => {
     await act(async () => void (await value.close()));
     expect(value.error).toBe(QUICK_POLL_FAILED);
     await render({ slide: 9 });
+    expect(value.error).toBeNull();
+  });
+
+  it('keeps a slide_moved refusal across the move it was heard before, and no further', async () => {
+    vi.mocked(api.startQuickPoll).mockRejectedValueOnce(new ApiError('slide_moved', 409));
+    await render();
+    await act(async () => void (await value.start({ preset: 'yesNo' })));
+
+    await render({ slide: 9 });
+    expect(value.error).toBe(QUICK_POLL_REFUSAL_MESSAGES.slide_moved);
+    await render({ slide: 10 });
+    expect(value.error).toBeNull();
+  });
+
+  it('forgets a slide_moved refusal heard after the move at the next one', async () => {
+    let refuse!: (failure: Error) => void;
+    vi.mocked(api.startQuickPoll).mockReturnValueOnce(new Promise((_, no) => (refuse = no)));
+    await render();
+    let started!: Promise<boolean>;
+    await act(async () => void (started = value.start({ preset: 'yesNo' })));
+    await render({ slide: 9 });
+    await act(async () => {
+      refuse(new ApiError('slide_moved', 409));
+      await started;
+    });
+    expect(value.error).toBe(QUICK_POLL_REFUSAL_MESSAGES.slide_moved);
+
+    await render({ slide: 10 });
     expect(value.error).toBeNull();
   });
 
