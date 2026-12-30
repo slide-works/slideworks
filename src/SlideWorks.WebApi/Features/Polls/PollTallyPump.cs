@@ -16,6 +16,8 @@ namespace SlideWorks.WebApi.Features.Polls;
 // clock. On stop it
 // drops its subscription and timers and waits for publishes already running.
 //
+// A quick poll's rounds (SW-619) are pumped as a slide's are, under the number the slide it was asked on has now.
+//
 // A quiz's rounds are pumped too (SW-11 C10): the publisher sends only the presenter's view of one. IQuizChanges marks the
 // same windows through Mark. One instance is PollTallyPump and the hosted service, through the seam.
 [RegisterSingleton(Concrete = true)]
@@ -80,7 +82,7 @@ public sealed class PollTallyPump(
     // A Q&A round's change is not a poll's: SW-9's own pump publishes it, so it is left alone here.
     private Task OnChangedAsync(PollRoundRef round)
     {
-        if (round.Kind is PollKind.Slide or PollKind.Quiz)
+        if (round.Kind is PollKind.Slide or PollKind.Quiz or PollKind.Quick)
         {
             Mark(round.DeckId, round.Slide!.Value);
         }
