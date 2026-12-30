@@ -388,7 +388,8 @@ public class QuickPollSaveTests : QuickPollKeepingFixture
         await EndTalkAsync(deck.DeckId);
         // Held where a save has checked and is about to write the slide.
         _settings.Arm(deck.DeckId);
-        _commands.Before = sql => sql.StartsWith("SELECT \"p\".\"Results\"", StringComparison.Ordinal)
+        // The read of the poll's results setting. SQLite quotes the alias and Postgres doesn't.
+        _commands.Before = sql => sql.Replace("\"p\"", "p", StringComparison.Ordinal).StartsWith("SELECT p.\"Results\"", StringComparison.Ordinal)
             ? _settings.PassAsync(deck.DeckId)
             : Task.CompletedTask;
         var held = SaveAsync(deck.DeckId, quick.Id);
