@@ -17,7 +17,6 @@ const DRAWN_ELSEWHERE: Record<string, string> = {
   'admin/speech': 'no picture when this test was added',
   'admin/translations/log/talk': 'no picture when this test was added',
   'countdown/player': 'no picture when this test was added',
-  live: 'no picture when this test was added',
   'openResponses/presenter': 'no picture when this test was added',
   'pages/deviceSignIn': 'no picture when this test was added',
   'pages/signIn': 'no picture when this test was added',
@@ -33,17 +32,25 @@ const files = fs
   .map((file) => file.replaceAll('\\', '/'));
 const read = (file: string) => fs.readFileSync(new URL(file, srcDir), 'utf8');
 
+const surfaces = files
+  .filter((file) => file.endsWith('/testIds.ts'))
+  .map((file) => file.slice(0, -'/testIds.ts'.length));
+const drawn = files.filter(
+  (file) => file.endsWith('.spec.tsx') && read(file).includes('toHaveScreenshot'),
+);
+const hasPicture = (surface: string) => drawn.some((file) => file.startsWith(`${surface}/`));
+
 it('has a screenshot test for every folder with a testIds.ts', () => {
-  const surfaces = files
-    .filter((file) => file.endsWith('/testIds.ts'))
-    .map((file) => file.slice(0, -'/testIds.ts'.length));
-  const drawn = files.filter(
-    (file) => file.endsWith('.spec.tsx') && read(file).includes('screenshot:'),
-  );
   const missing = surfaces.filter(
-    (surface) =>
-      !(surface in DRAWN_ELSEWHERE) && !drawn.some((file) => file.startsWith(`${surface}/`)),
+    (surface) => !(surface in DRAWN_ELSEWHERE) && !hasPicture(surface),
   );
   expect(surfaces).toContain('feedback');
   expect(missing).toEqual([]);
+});
+
+it('lists only surfaces with no picture of their own', () => {
+  const stale = Object.keys(DRAWN_ELSEWHERE).filter(
+    (surface) => !surfaces.includes(surface) || hasPicture(surface),
+  );
+  expect(stale).toEqual([]);
 });
