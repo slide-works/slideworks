@@ -7,20 +7,35 @@ import { ASK_SHEET_TEST_IDS as IDS, askTileTestId } from './testIds';
 
 // Under this much of the screen, as with the keyboard open on a small phone, the tiles close up to stay in view.
 const CRAMPED_PX = 340;
+// How long a start holds the sheet open. No call has a time limit, so after this the presenter can leave: a poll that
+// opens later shows in the strip, and a late failure in the page's line.
+const HELD_MS = 3_000;
 
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-indigo-300';
 const TILE = `grid min-w-0 content-center justify-items-center gap-1 rounded-[14px] border border-slate-700 bg-[#1b2537] px-1.5 py-1.5 text-center text-[15px] leading-tight font-semibold wrap-anywhere active:bg-[#26334d] aria-disabled:opacity-60 forced-colors:border-2 ${FOCUS}`;
 
 // The phone remote's Ask the room sheet (SW-619 C7): a tile starts its poll, with the question typed under them.
 // Mounted only while open. The page closes it on Esc, once it can't start a poll and when another phone takes control,
-// and puts focus back on the button. It draws useQuickPoll's error while open; the page does otherwise.
-export function AskSheet({ deckId, onClose }: { deckId: string; onClose(): void }) {
+// and puts focus back on the button. It draws useQuickPoll's error while open; the page does otherwise. `onClose` is the
+// presenter leaving it, `onStarted` its poll having started.
+export function AskSheet({
+  deckId,
+  onClose,
+  onStarted,
+}: {
+  deckId: string;
+  onClose(): void;
+  onStarted(): void;
+}) {
   const { start, busy, error, clearError } = useQuickPoll(deckId);
   const [question, setQuestion] = useState('');
   const [cramped, setCramped] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const tiles = useRef<HTMLDivElement>(null);
   const pressedBeside = useRef(false);
+  // A start this sheet made less than HELD_MS ago.
+  const [fresh, setFresh] = useState(false);
+  const held = busy && fresh;
 
   // What failed before the sheet opened is not about anything in it.
   useLayoutEffect(() => clearError(), [clearError]);
@@ -51,12 +66,18 @@ export function AskSheet({ deckId, onClose }: { deckId: string; onClose(): void 
   }, []);
 
   const ask = async (preset: QuickPreset) => {
-    if (await start({ preset, question: question.trim() || undefined })) onClose();
-  };
-  // Closed by the speaker: the failure they have read here is not said again on the page. Not while a start is on its
-  // way: the poll would open in front of the room all the same.
-  const cancel = () => {
     if (busy) return;
+    setFresh(true);
+    const timer = setTimeout(() => setFresh(false), HELD_MS);
+    const started = await start({ preset, question: question.trim() || undefined });
+    clearTimeout(timer);
+    setFresh(false);
+    if (started) onStarted();
+  };
+  // Closed by the speaker: the failure they have read here is not said again on the page. Not just after a start: the
+  // poll is most likely about to open in front of the room.
+  const cancel = () => {
+    if (held) return;
     clearError();
     onClose();
   };
@@ -73,7 +94,7 @@ export function AskSheet({ deckId, onClose }: { deckId: string; onClose(): void 
         if (event.key !== 'Escape') return;
         // Esc that ends an input method's composition is its own, and the page must not hear it.
         if (event.nativeEvent.isComposing) event.stopPropagation();
-        else if (busy) event.preventDefault();
+        else if (held) event.preventDefault();
         else clearError();
       }}
       onCancel={(event) => {
@@ -93,18 +114,22 @@ export function AskSheet({ deckId, onClose }: { deckId: string; onClose(): void 
         <div
           className={`sticky top-0 z-10 -mx-3.5 grid gap-2 bg-[#111827] px-3.5 ${cramped ? 'pt-1' : 'pt-3'}`}
         >
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-x-3">
             <h2 id="quick-ask-title" className="text-lg leading-tight font-bold">
               Ask the room
             </h2>
+            {/* There before it has words, so they are read when they arrive. */}
+            <span role="status" className="ml-auto text-sm text-slate-400">
+              {busy && !held ? 'Still starting…' : ''}
+            </span>
             <button
               type="button"
               data-testid={IDS.cancel}
-              aria-disabled={busy || undefined}
+              aria-disabled={held || undefined}
               className={`min-h-11 min-w-11 rounded-lg bg-white/10 px-3 text-sm font-semibold aria-disabled:opacity-60 forced-colors:border-2 ${FOCUS}`}
               onClick={cancel}
             >
-              {busy ? 'Starting…' : 'Cancel'}
+              {held ? 'Starting…' : 'Cancel'}
             </button>
           </div>
           {error !== null && (

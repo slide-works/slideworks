@@ -473,6 +473,24 @@ test.describe('beside another strip', () => {
       await by(page, IDS.fold).click();
       await expect(by(page, IDS.close)).toBeVisible();
     });
+
+  test('the questions arriving under a finger do not fold it', async ({ mount, page }) => {
+    await page.clock.install();
+    const quick = await quickPollHarness(page, { screen: 'remote', current });
+    const qa = await stubQaControlApi(page, quick.deckId);
+    const held = qa.hold('read');
+    await (mount as unknown as Mount)(<AppRoutes />, quick.route);
+    await quick.ready();
+    await expect(by(page, IDS.close)).toBeVisible();
+    await page.clock.runFor(600);
+
+    await by(page, IDS.close).hover();
+    await page.mouse.down();
+    held.release();
+    await expect(questions(page)).toBeVisible();
+    await page.mouse.up();
+    await expect.poll(() => sent(quick).map((call) => call.action)).toEqual(['close']);
+  });
 });
 
 test.describe('with the browser at twice the text size', () => {

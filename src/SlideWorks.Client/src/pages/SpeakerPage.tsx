@@ -26,6 +26,7 @@ import { QaControlLive } from '../qa/presenter/QaControlLive';
 import { QaStrip } from '../qa/presenter/QaStrip';
 import { AskSheet } from '../quickPolls/remote/AskSheet';
 import { QuickPollStrip } from '../quickPolls/remote/QuickPollStrip';
+import { useAskSheet } from '../quickPolls/remote/useAskSheet';
 import { useQuickPoll } from '../quickPolls/useQuickPoll';
 import { ActionRow } from '../remote/speaker/ActionRow';
 import { deviceLabel } from '../presentation/deviceLabel';
@@ -53,10 +54,6 @@ const TAKE_FAILED = "Couldn't take control. Try again.";
 const SEND_FAILED = "That didn't reach the talk, so nothing changed. Try again.";
 const REFRESH_FAILED = "Couldn't load the deck's latest changes.";
 const JOIN_BAR_FAILED = "Couldn't change the join code on the screen. Try again.";
-
-// How long the page takes no tap after a tile's poll has started: the second tap of a double tap would otherwise land
-// on whatever was under the sheet, Previous and Next among it.
-const AFTER_ASK_MS = 500;
 
 // Dark across the whole screen, with the content kept to a phone's width.
 const PAGE_CLASS =
@@ -240,24 +237,10 @@ function SpeakerMode({
   const other = holder?.clientId != null && holder.clientId !== clientId() ? holder : null;
   const canDrive = live && other === null;
   const [sheetOpen, setSheetOpen] = useState(false);
-  // Ask the room (SW-619 C7): the sheet closes once it can't start a poll, so a started one closes it.
+  // Ask the room (SW-619 C7): the sheet goes once it can't start a poll, so a started one takes it away.
   const quick = useQuickPoll(id);
-  const [askAsked, setAskAsked] = useState(false);
-  if (askAsked && (quick.off !== null || !canDrive)) setAskAsked(false);
-  const asking = askAsked && quick.off === null && canDrive;
-  // The sheet went because a poll is on: a cover over the page takes the taps for a moment. Set as the page draws, so
-  // no tap can land between the sheet and the cover.
-  const [drawnAsking, setDrawnAsking] = useState(false);
-  const [covered, setCovered] = useState(false);
-  if (drawnAsking !== asking) {
-    setDrawnAsking(asking);
-    if (!asking && quick.control !== null) setCovered(true);
-  }
-  useEffect(() => {
-    if (!covered) return;
-    const timer = setTimeout(() => setCovered(false), AFTER_ASK_MS);
-    return () => clearTimeout(timer);
-  }, [covered]);
+  const ask = useAskSheet(quick.off === null && canDrive);
+  const { asking } = ask;
   // The strip's save form says why a save failed, beside its field.
   const [saveForm, setSaveForm] = useState(false);
   const askRef = useRef<HTMLButtonElement>(null);
@@ -352,15 +335,6 @@ function SpeakerMode({
       askRef.current?.focus();
     wasAsking.current = asking;
   }, [asking, canDrive]);
-  useEffect(() => {
-    if (!asking) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !event.defaultPrevented) setAskAsked(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [asking]);
-
   // When the focused control goes away or is disabled under the speaker (the end or start of the deck, a drop to
   // reconnecting, the sheet hiding or coming back with the connection), focus moves to what they can use now instead
   // of dropping to the page: into the sheet, to the reconnecting notice, or to whichever of Next and Previous works.
@@ -620,14 +594,18 @@ function SpeakerMode({
             onSkip={() => send({ skipDeepDives: !skip })}
             onBlack={() => send({ black: !state.black })}
             joinBar={audience.live ? { on: joinBarOn, onToggle: toggleJoinBar } : undefined}
-            ask={{ off: quick.off, onOpen: () => setAskAsked(true), buttonRef: askRef }}
+            ask={{
+              off: quick.off,
+              onOpen: ask.open,
+              buttonRef: askRef,
+            }}
             slidesRef={slidesRef}
           />
         </div>
       </div>
-      {asking && <AskSheet deckId={id} onClose={() => setAskAsked(false)} />}
+      {asking && <AskSheet deckId={id} onClose={ask.close} onStarted={ask.started} />}
       {/* A tap on it moves no focus. */}
-      {covered && (
+      {ask.covered && (
         <div aria-hidden className="fixed inset-0 z-50" onMouseDown={(e) => e.preventDefault()} />
       )}
     </main>

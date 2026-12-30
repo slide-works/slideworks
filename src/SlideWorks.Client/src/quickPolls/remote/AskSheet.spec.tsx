@@ -12,7 +12,7 @@ import {
   SIDEWAYS,
   SMALL_PHONE,
 } from '../../test-support/phone';
-import { PLAIN_SLIDE, quickPollHarness } from '../../test-support/QuickPollHarness';
+import { OWN_POLL_SLIDE, PLAIN_SLIDE, quickPollHarness } from '../../test-support/QuickPollHarness';
 import { QUICK_POLL_REFUSAL_MESSAGES } from '../messages';
 import { QUICK_POLL_TEST_IDS } from '../testIds';
 import { PRESETS } from '../presenter/presets';
@@ -314,6 +314,85 @@ test.describe('while a start is on its way', () => {
     held.release();
     await expect(sheet(page)).toHaveCount(0);
     await expect(page.getByTestId(QUICK_POLL_TEST_IDS.strip)).toBeVisible();
+  });
+
+  // A start the server hasn't answered, with the page's timers stopped: they run only when told to.
+  const hang = async (page: Page, mount: unknown, refusal?: string) => {
+    await page.clock.install({ time: 0 });
+    const quick = await open(page, mount);
+    await pauseClock(page);
+    if (refusal) quick.refuse('start', refusal);
+    const held = quick.hold('start');
+    await tile(page, 'yesNo').click();
+    await expect(page.getByTestId(IDS.cancel)).toHaveText('Starting…');
+    return { quick, held };
+  };
+
+  test('a start that hangs gives Cancel back after 3 s, and Next then moves', async ({
+    mount,
+    page,
+  }) => {
+    const { quick } = await hang(page, mount);
+    const cancel = page.getByTestId(IDS.cancel);
+    await page.clock.runFor(2_900);
+    await expect(cancel).toHaveText('Starting…');
+    await page.clock.runFor(100);
+    await expect(cancel).toHaveText('Cancel');
+    await expect(cancel).not.toHaveAttribute('aria-disabled');
+    await expect(sheet(page).getByRole('status')).toHaveText('Still starting…');
+
+    await cancel.click();
+    await expect(sheet(page)).toHaveCount(0);
+    await page.getByTestId('speaker-next').click();
+    await expect.poll(() => quick.hub.updates.length).toBe(1);
+  });
+
+  for (const [way, leave] of [
+    ['Esc', (page: Page) => page.keyboard.press('Escape')],
+    ['a tap beside', (page: Page) => page.mouse.click(10, 10)],
+  ] as const)
+    test(`a start that hangs lets ${way} close the sheet after 3 s`, async ({ mount, page }) => {
+      await hang(page, mount);
+      await page.clock.runFor(3_000);
+      await leave(page);
+      await expect(sheet(page)).toHaveCount(0);
+    });
+
+  test('a poll that opens after Cancel shows in the strip', async ({ mount, page }) => {
+    const { held } = await hang(page, mount);
+    await page.clock.runFor(3_000);
+    await page.getByTestId(IDS.cancel).click();
+    await expect(sheet(page)).toHaveCount(0);
+    await expect(page.getByTestId(QUICK_POLL_TEST_IDS.strip)).toHaveCount(0);
+    held.release();
+    await expect(page.getByTestId(QUICK_POLL_TEST_IDS.strip)).toBeVisible();
+  });
+
+  test('a start refused after Cancel says why on the page', async ({ mount, page }) => {
+    const { held } = await hang(page, mount, 'slide_moved');
+    await page.clock.runFor(3_000);
+    await page.getByTestId(IDS.cancel).click();
+    await expect(sheet(page)).toHaveCount(0);
+    await expect(page.getByTestId('speaker-error')).toHaveCount(0);
+    held.release();
+    await expect(page.getByTestId('speaker-error')).toHaveText(
+      QUICK_POLL_REFUSAL_MESSAGES.slide_moved,
+    );
+  });
+
+  test('a slide with its own question takes the sheet and covers the page a moment', async ({
+    mount,
+    page,
+  }) => {
+    await page.clock.install({ time: 0 });
+    const quick = await open(page, mount);
+    await pauseClock(page);
+    quick.moveTo(OWN_POLL_SLIDE);
+    await expect(sheet(page)).toHaveCount(0);
+    const next = page.getByTestId('speaker-next');
+    expect(await takesTaps(next)).toBe(false);
+    await page.clock.runFor(500);
+    await expect.poll(() => takesTaps(next)).toBe(true);
   });
 
   test('a refused start gives Cancel back', async ({ mount, page }) => {

@@ -148,6 +148,10 @@ function Strip({ deckId, onSaveForm, control }: StripProps & { control: QuickPol
         )
           focusInside.current = false;
       }}
+      // From the finger going down, so another strip arriving can't fold this one under it. A key only clicks.
+      onPointerDownCapture={() => {
+        used.current = true;
+      }}
       onClickCapture={() => {
         used.current = true;
       }}
