@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type ComponentProps,
+  type ReactElement,
+  type ReactNode,
+} from 'react';
 import { ApiError } from '../../api/client';
 import { NO_SESSION, TOO_MANY_ATTEMPTS } from '../../guest/guestView';
 import { useT } from '../../i18n/useT';
@@ -11,6 +19,7 @@ import {
   type AudienceStatus,
 } from '../../guest/useAudience';
 import type { GuestPollView, MyAnswer, PollActivity, PollTally } from '../types';
+import type { PollCard } from './PollCard';
 import { getGuestPoll, putPollAnswer } from './pollApi';
 import { pollErrorText, type PollFailure } from './pollErrorText';
 import { retryWait } from './retryWaits';
@@ -18,7 +27,9 @@ import { PollAnswerContext, type PollAnswer } from './usePollAnswer';
 
 export type PollBarsSeen = { round: string; counts: number[]; answered: number };
 
-export type PollAnswerLiveProps = {
+export type PollCardProps = ComponentProps<typeof PollCard>;
+
+type LiveProps = {
   // The join code: GET /api/join/{code}/poll and PUT /api/join/{code}/poll/answer (pollApi.ts).
   code: string;
   // Told the counts this guest may see, or null.
@@ -33,8 +44,17 @@ export type PollAnswerLiveProps = {
   // connection (polls.watchPoll), to call once the guest has answered an afterAnswer poll and again each time status
   // comes back to 'live' after a reconnect. A tally with null counts never clears counts already held for the round.
   polls: AudiencePolls;
-  children: ReactNode;
 };
+
+export type PollAnswerLiveProps = LiveProps &
+  (
+    | { children: ReactNode; renderCard?: undefined }
+    // renderCard draws instead of the child card, from the child's own props.
+    | {
+        children: ReactElement<PollCardProps>;
+        renderCard(card: PollCardProps): ReactNode;
+      }
+  );
 
 // The hub's own refusal (not_answered or any other code), as opposed to the connection's failure.
 const isHubException = (error: unknown) =>
@@ -579,7 +599,7 @@ export function PollAnswerLive({
   polls,
   onBars,
   onPicked,
-  children,
+  ...card
 }: PollAnswerLiveProps) {
   const [session, setSession] = useState(() => new AnswerSession(code, polls, activity, status));
   if (session.code !== code || session.polls !== polls)
@@ -620,5 +640,9 @@ export function PollAnswerLive({
       clear: session.clear,
     };
   }, [held, session, t]);
-  return <PollAnswerContext value={answer}>{children}</PollAnswerContext>;
+  return (
+    <PollAnswerContext value={answer}>
+      {card.renderCard ? card.renderCard(card.children.props) : card.children}
+    </PollAnswerContext>
+  );
 }
