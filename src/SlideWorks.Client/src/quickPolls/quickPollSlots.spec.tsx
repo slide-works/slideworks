@@ -2,11 +2,14 @@ import { test, expect } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
 import type { DeckPlaySlide } from '../api/types';
 import { AppRoutes } from '../AppRoutes';
+import { COUNTDOWN_PANEL_TEST_IDS } from '../countdown/presenter/testIds';
+import { COUNTDOWN_STRIP_TEST_IDS } from '../countdown/remote/testIds';
 import { POLL_PANEL_TEST_IDS, POLL_STRIP_TEST_IDS } from '../polls/testIds';
 import { JoinProvider } from '../slides/JoinContext';
 import { PollScreenLive } from '../slides/PollScreenLive';
 import { SlideRenderer } from '../slides/SlideRenderer';
 import type { SlideDeck } from '../slides/slots';
+import { runningWith } from '../test-support/fixtures/countdown';
 import { lookViewOf } from '../test-support/fixtures/lookViewOf';
 import { presentationControl, presentationState } from '../test-support/fixtures/presenting';
 import { quickPollControl } from '../test-support/fixtures/quickPollStates';
@@ -200,6 +203,15 @@ test('the slots mount in the presenter window: menu, panel and overlay', async (
   await expect(page.getByTestId(POLL_PANEL_TEST_IDS.panel)).toHaveCount(0);
 });
 
+test('a running countdown and a quick poll both have their panel', async ({ mount, page }) => {
+  await open(page, mount, {
+    current: quickPollControl('yesNo', 'open', { slide: PLAIN_SLIDE }),
+    state: { countdown: runningWith(90_000) },
+  });
+  await expect(page.getByTestId(IDS.panel)).toBeAttached();
+  await expect(page.getByTestId(COUNTDOWN_PANEL_TEST_IDS.panel)).toBeVisible();
+});
+
 test('a poll that goes takes no focus to the page', async ({ mount, page }) => {
   const quick = await open(page, mount, {
     current: quickPollControl('yesNo', 'closed', { slide: PLAIN_SLIDE }),
@@ -292,6 +304,16 @@ test.describe('on the remote', () => {
     quick.push(quickPollControl('yesNo', 'open', { slide: PLAIN_SLIDE }));
     await expect(page.getByTestId(IDS.strip)).toBeAttached();
     await expect(page.getByTestId(POLL_STRIP_TEST_IDS.strip)).toHaveCount(0);
+  });
+
+  test('a running countdown and a quick poll both have their strip', async ({ mount, page }) => {
+    await open(page, mount, {
+      screen: 'remote',
+      current: quickPollControl('yesNo', 'open', { slide: PLAIN_SLIDE }),
+      state: { countdown: runningWith(90_000) },
+    });
+    await expect(page.getByTestId(IDS.strip)).toBeAttached();
+    await expect(page.getByTestId(COUNTDOWN_STRIP_TEST_IDS.strip)).toBeVisible();
   });
 
   test('the sheet closes once a poll shows and when another phone takes control', async ({
