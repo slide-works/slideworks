@@ -109,11 +109,12 @@ test('a waiting save reads that it is added when the talk ends', async ({ mount,
 test('a double click saves once', async ({ mount, page }) => {
   const held = gate();
   let saves = 0;
-  await page.route(listPath, (route) => route.fulfill({ json: { ...list, polls: [ratingPoll] } }));
+  const server = await serve(page, [ratingPoll]);
+  // Held here, then answered by `serve`, whose next read has the save.
   await page.route(savePath, async (route) => {
     saves += 1;
     await held.opened;
-    await route.fulfill({ json: asSlide(ratingPoll) });
+    await route.fallback();
   });
   await mount(card);
   const save = page.getByTestId(IDS.save);
@@ -125,6 +126,8 @@ test('a double click saves once', async ({ mount, page }) => {
   expect(saves).toBe(1);
 
   held.release();
+  await expect.poll(() => server.reads).toBe(2);
+  await settle(page);
   await expect(page.getByTestId(IDS.saved)).toBeVisible();
   expect(saves).toBe(1);
 });

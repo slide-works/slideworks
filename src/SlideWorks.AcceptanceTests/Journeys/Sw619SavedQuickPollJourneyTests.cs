@@ -73,8 +73,11 @@ public class Sw619SavedQuickPollJourneyTests : AcceptanceTest
         await presenter.GotoAsync(deck);
         await presenter.IsLiveAsync();
         var nextJoinUrl = await GoLiveAsync(deck);
+        // The presentation still stands on slide 2, where the last talk left it, and the audience window has to open on slide 1.
+        await Expect(presenter.Count).ToHaveTextAsync("2 / 5");
+        await presenter.JumpToAsync(1);
+        await Expect(presenter.Count).ToHaveTextAsync("1 / 5");
         var audience = await Talks.OpenAudienceAsync(Page, await Page.Context.NewPageAsync(), presenter, deck);
-        // A jump, since the window may still stand where the last talk left it.
         await presenter.JumpToAsync(3);
         await Expect(presenter.Count).ToHaveTextAsync("3 / 5");
         await Expect(audience.Layer(3)).ToHaveAttributeAsync("data-active", "true");
