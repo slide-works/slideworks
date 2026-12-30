@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -6,6 +7,7 @@ using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Qa;
 using SlideWorks.WebApi.Features.Qa.Contracts;
 using SlideWorks.WebApi.Features.QuickPolls;
+using SlideWorks.WebApi.Features.QuickPolls.Contracts;
 using SlideWorks.WebApi.Tests.Decks;
 using SlideWorks.WebApi.Tests.Images.Drafts.Adopt;
 using SlideWorks.WebApi.Tests.Support;
@@ -25,9 +27,15 @@ public class QuickPollEndTests : QuickPollLeavingFixture
     // Holds End between its two cleanups, at the reactions it writes there.
     private Gate _between = new();
 
+    private readonly RecordedSaves _saves = new();
+
+    private FakeQuizRounds Quiz => Factory.Services.GetRequiredService<FakeQuizRounds>();
+
     protected override void ConfigurePollServices(IServiceCollection services)
     {
         base.ConfigurePollServices(services);
+        FakeQuizRounds.AddTo(services);
+        services.AddSingleton<IQuickPollSaves>(_saves);
         services.ConfigureAppDbContext(options => options.AddInterceptors(_commands));
         services.Decorate<IReactions>((_, inner) => new GatedReactions(inner, () => _between));
     }
@@ -39,7 +47,26 @@ public class QuickPollEndTests : QuickPollLeavingFixture
     public void LetGo()
     {
         _commands.Before = null;
+        Quiz.OnEndSession = null;
         _between.Release();
+    }
+
+    // Pressing End again does nothing once the session is ended, so what comes after a cleanup that throws is lost.
+    [Test]
+    public async Task End_WhenTheQuizsSecondCleanupFails_ShouldStillCloseTheQuickPollAndApplyTheSaves()
+    {
+        var deck = await LiveDeckAsync();
+        var end = await EndHeldBetweenAsync(deck);
+        var quickId = await StartedAsync(deck.DeckId);
+        await AnswerAsync((await RoundsAsync(deck.DeckId)).ShouldHaveSingleItem().Id, 1);
+        Quiz.OnEndSession = _ => throw new InvalidOperationException("The quiz's cleanup failed.");
+
+        _between.Release();
+        (await end).ShouldBe(HttpStatusCode.InternalServerError);
+
+        (await IsLiveAsync(deck.SessionId)).ShouldBeFalse();
+        await ShouldBeClosedWithAsync(await RowAsync(quickId), 1);
+        _saves.Applied.ShouldContain((deck.DeckId, deck.SessionId));
     }
 
     [Test]
@@ -200,6 +227,23 @@ public class QuickPollEndTests : QuickPollLeavingFixture
     {
         await using var scope = Factory.Services.CreateAsyncScope();
         return await scope.ServiceProvider.GetRequiredService<AppDbContext>().AudienceSessions.AnyAsync(s => s.Id == sessionId && s.EndedAt == null);
+    }
+
+    private sealed class RecordedSaves : IQuickPollSaves
+    {
+        private readonly ConcurrentQueue<(string DeckId, Guid SessionId)> _applied = new();
+
+        public IReadOnlyList<(string DeckId, Guid SessionId)> Applied => [.. _applied];
+
+        public Task<QuickPollItem> SaveAsync(string deckId, Guid quickId, SaveQuickPoll save) => throw new NotSupportedException();
+
+        public Task<QuickPollList> ListAsync(string deckId) => throw new NotSupportedException();
+
+        public Task ApplyWaitingAsync(string deckId, Guid sessionId)
+        {
+            _applied.Enqueue((deckId, sessionId));
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class GatedReactions(IReactions inner, Func<Gate> gate) : IReactions

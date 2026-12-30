@@ -105,11 +105,12 @@ public class LiveCommands(
         await db.SaveChangesAsync();
         // Again, now that the session has ended and before its roster closes: a move or a due opening that was under the
         // deck's lock when the first call ran saw a live session, and this takes the lock after it. Whatever takes it later
-        // sees the session ended.
-        await quizRounds.EndSessionAsync(deckId, session.Id);
+        // sees the session ended. The quick poll's come first: pressing End again does nothing by now, and neither of them
+        // fails the end, so nothing the quiz's throws can skip them.
         await quickArrivals.EndSessionAsync(deckId, session.Id);
         // The talk has ended, so the quick polls saved during it become slides (SW-619 C9).
         await quickSaves.ApplyWaitingAsync(deckId, session.Id);
+        await quizRounds.EndSessionAsync(deckId, session.Id);
         await roster.ClosedAsync(deckId, session.Id.ToString());
         readingIn.Changed(deckId);
         await relay.EndedAsync(deckId);

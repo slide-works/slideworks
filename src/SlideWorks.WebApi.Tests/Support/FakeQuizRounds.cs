@@ -123,7 +123,15 @@ public sealed class FakeQuizRounds : IQuizRounds
 
     public Task AnnounceAsync(Guid roundId) => RecordDue("Announce", roundId);
 
-    public Task EndSessionAsync(string deckId, Guid sessionId) => Record(deckId, "EndSession");
+    // Runs after each EndSession is recorded, with its deck: a test throws from it to fail a cleanup.
+    public Action<string>? OnEndSession { get; set; }
+
+    public Task EndSessionAsync(string deckId, Guid sessionId)
+    {
+        var recorded = Record(deckId, "EndSession");
+        OnEndSession?.Invoke(deckId);
+        return recorded;
+    }
 
     private Task Record(string deckId, string call)
     {
