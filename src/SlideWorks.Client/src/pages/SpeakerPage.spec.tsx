@@ -11,6 +11,11 @@ import { stubDeckHub, type StubPresentationOptions } from '../test-support/stubD
 import { stubPollControlApi } from '../test-support/stubPollControlApi';
 import { stubQaControlApi } from '../test-support/stubQaControlApi';
 import { QA_STRIP_TEST_IDS } from '../qa/testIds';
+import { QUICK_POLL_REFUSAL_MESSAGES } from '../quickPolls/messages';
+import { QUICK_STRIP_TEST_IDS } from '../quickPolls/remote/testIds';
+import { quickPollControl } from '../test-support/fixtures/quickPollStates';
+import { PHONE } from '../test-support/phone';
+import { PLAIN_SLIDE, quickPollHarness } from '../test-support/QuickPollHarness';
 
 const view = presenterView();
 const deckId = view.id;
@@ -715,4 +720,30 @@ test('screenshot: speaker mode on a phone held sideways', async ({ mount, page }
   await live(page);
   await page.evaluate(() => document.fonts.ready);
   await expect(page.getByTestId('speaker-page')).toHaveScreenshot('speaker-mode-sideways.png');
+});
+
+test('a move that failed does not hide why a quick poll action was refused', async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize(PHONE.viewport);
+  await page.clock.install();
+  const quick = await quickPollHarness(page, { screen: 'remote' });
+  await mount(<AppRoutes />, quick.route);
+  await quick.ready();
+  quick.hub.fail('UpdatePresentation', 'boom');
+  await page.getByTestId('speaker-next').click();
+  const error = page.getByTestId('speaker-error');
+  await expect(error).toHaveText("That didn't reach the talk, so nothing changed. Try again.");
+
+  // Asked from the laptop, then closed here and refused.
+  quick.push(quickPollControl('yesNo', 'open', { slide: PLAIN_SLIDE }));
+  quick.refuse('close', 'wrong_phase');
+  const close = page.getByTestId(QUICK_STRIP_TEST_IDS.close);
+  // Past the time the strip ignores taps for as it appears.
+  await expect(close).toBeVisible();
+  await page.clock.runFor(600);
+  await close.click();
+
+  await expect(error).toHaveText(QUICK_POLL_REFUSAL_MESSAGES.wrong_phase);
 });

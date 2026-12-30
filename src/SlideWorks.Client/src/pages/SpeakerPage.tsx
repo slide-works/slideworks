@@ -263,6 +263,12 @@ function SpeakerMode({
   const askRef = useRef<HTMLButtonElement>(null);
   const wasAsking = useRef(false);
   const [error, setError] = useState('');
+  // A quick poll's call starting is a new action: what failed before it must not stand in front of why it is refused.
+  const [wasSending, setWasSending] = useState(false);
+  if (wasSending !== quick.busy) {
+    setWasSending(quick.busy);
+    if (quick.busy) setError('');
+  }
   const slidesRef = useRef<HTMLButtonElement>(null);
   const nextRef = useRef<HTMLButtonElement>(null);
   const previousRef = useRef<HTMLButtonElement>(null);
