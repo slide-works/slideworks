@@ -400,8 +400,8 @@ public class QuickPollSaveTests : QuickPollKeepingFixture
         (await DeckAsync(deck.DeckId)).ShouldBe(["quote", $"poll {QUESTION}", $"poll {PollSeed.QUESTION}"]);
     }
 
-    // The end is stored and the waiting saves are not collected yet: the save adds the slide itself, and one already
-    // marked is refused, so the end adds it.
+    // The end is stored and the waiting saves are not collected yet: the save adds the slide itself, marked or not, and
+    // the end then finds nothing waiting.
     [TestCase(false)]
     [TestCase(true)]
     public async Task Save_WhenTheWaitingSavesAreNotCollectedYet_ShouldMakeOneSlide(bool marked)
@@ -420,7 +420,7 @@ public class QuickPollSaveTests : QuickPollKeepingFixture
         _waiting.Release();
         await end;
 
-        save.StatusCode.ShouldBe(marked ? HttpStatusCode.Conflict : HttpStatusCode.OK);
+        save.StatusCode.ShouldBe(HttpStatusCode.OK);
         (await DeckAsync(deck.DeckId)).ShouldBe(["quote", $"poll {QUESTION}", $"poll {PollSeed.QUESTION}"]);
     }
 
@@ -445,13 +445,37 @@ public class QuickPollSaveTests : QuickPollKeepingFixture
         (await RowAsync(marked.Id)).SaveRequestedAt.ShouldBeNull();
     }
 
-    // Both passed the first check: the second look, inside the slide's write, is what stops the second slide.
+    // As when the instance stops between the end being stored and the slide being added: the mark is left on an ended talk.
     [Test]
-    public async Task Save_WhenTwoComeAtOnce_ShouldMakeOneSlide()
+    public async Task Save_WhenAMarkIsLeftOnAnEndedTalk_ShouldAddTheSlide()
     {
         var deck = await LiveDeckAsync();
         var quick = await AskedAsync(deck);
         await EndTalkAsync(deck.DeckId);
+        await Quick.RequestSaveAsync(quick.Id, "Marked?");
+        (await ListAsync(deck.DeckId)).GetProperty("polls")[0].GetProperty("saved").GetString().ShouldBe("none");
+
+        var item = await ItemAsync(await SaveAsync(deck.DeckId, quick.Id));
+
+        item.GetProperty("saved").GetString().ShouldBe("slide");
+        (await DeckAsync(deck.DeckId)).ShouldBe(["quote", "poll Marked?", $"poll {PollSeed.QUESTION}"]);
+        var row = await RowAsync(quick.Id);
+        (row.SaveRequestedAt, row.SaveQuestion).ShouldBe((null, null));
+    }
+
+    // Both passed the first check: the second look, inside the slide's write, is what stops the second slide.
+    // Also with a mark left on the ended talk, which refuses neither of them at the first check.
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task Save_WhenTwoComeAtOnce_ShouldMakeOneSlide(bool marked)
+    {
+        var deck = await LiveDeckAsync();
+        var quick = await AskedAsync(deck);
+        await EndTalkAsync(deck.DeckId);
+        if (marked)
+        {
+            await Quick.RequestSaveAsync(quick.Id, "Marked?");
+        }
         // Held where a save has checked and is about to write the slide.
         _settings.Arm(deck.DeckId);
         // The read of the poll's results setting. SQLite quotes the alias and Postgres doesn't.

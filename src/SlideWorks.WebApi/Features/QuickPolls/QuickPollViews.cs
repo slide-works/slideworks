@@ -53,13 +53,16 @@ public class QuickPollViews(AppDbContext db, PollRows polls, PollRoundViews view
         };
     }
 
-    // From the row: a slide only while the saved one exists.
+    // From the row: a slide only while the saved one exists. A save waits only while its talk is live: a mark left on an
+    // ended one, by an instance that stopped before adding the slide, leaves the poll to be saved again.
     public async Task<QuickSaved> SavedAsync(QuickPoll quick)
     {
         if (quick.SavedSlideId is { } saved && await db.Slides.AnyAsync(s => s.Id == saved && s.DeletedAt == null))
         {
             return QuickSaved.Slide;
         }
-        return quick.SaveRequestedAt != null ? QuickSaved.Waiting : QuickSaved.None;
+        return quick.SaveRequestedAt != null && await db.AudienceSessions.AnyAsync(s => s.Id == quick.SessionId && s.EndedAt == null)
+            ? QuickSaved.Waiting
+            : QuickSaved.None;
     }
 }

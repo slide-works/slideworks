@@ -102,7 +102,8 @@ public class QuickPollSaves(
         }
     }
 
-    // What a save is refused for (C2), else the question of its slide: the body's, else the poll's.
+    // What a save is refused for (C2), else the question of its slide: the body's, else the one of a save that was marked and
+    // never added, else the poll's.
     private async Task<string> CheckAsync(QuickPoll quick, string? typed)
     {
         if ((await rows.RoundsAsync(quick.Id)).Any(r => r.ClosedAt == null))
@@ -117,7 +118,7 @@ public class QuickPollSaves(
         {
             throw new ConflictException(QuickPollRefusals.ALREADY_SAVED);
         }
-        var question = typed ?? PollReader.ContentOf(quick.Layout, quick.SlotsJson).Question;
+        var question = typed ?? quick.SaveQuestion ?? PollReader.ContentOf(quick.Layout, quick.SlotsJson).Question;
         return question.Length > 0 ? question : throw new BadRequestException("question: type the question this slide asks");
     }
 
