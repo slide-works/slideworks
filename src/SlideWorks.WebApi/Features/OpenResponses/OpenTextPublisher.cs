@@ -2,6 +2,7 @@ using Agoda.IoC.Core;
 using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.Core.Polls;
 using SlideWorks.WebApi.Features.QuickPolls;
+using SlideWorks.WebApi.Features.QuickPolls.Contracts;
 using SlideWorks.WebApi.Realtime;
 
 namespace SlideWorks.WebApi.Features.OpenResponses;
@@ -25,7 +26,13 @@ public sealed class OpenTextPublisher(IServiceScopeFactory scopes, IAudienceEven
         if (presenter.Round is { } round
             && await scope.ServiceProvider.GetRequiredService<QuickPollViews>().OpenOfRoundAsync(Guid.Parse(round)) is { } open)
         {
-            audience = audience with { Quick = open.Quick, Question = open.Question };
+            // Dismissed between the two reads: publish nothing, the gone event follows.
+            if (open.Quick.Dismissed)
+            {
+                return;
+            }
+            // The room's copy never carries the presenter's settings.
+            audience = audience with { Quick = open.Quick with { Small = false, Saved = QuickSaved.None }, Question = open.Question };
             presenter = presenter with { Quick = open.Quick, Question = open.Question };
         }
         await events.PublishAsync(audience with { Clock = RoundClocks.Restamp(audience.Clock, clock.GetUtcNow()) });

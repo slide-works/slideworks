@@ -16,6 +16,8 @@ using SlideWorks.WebApi.Features.QuickPolls.Contracts;
 using SlideWorks.WebApi.Features.QuickPolls.Data;
 using SlideWorks.WebApi.Realtime;
 using SlideWorks.WebApi.Tests.Support;
+using SlideWorks.WebApi.Tests.Support.Storage;
+using SlideWorks.WebApi.Tests.Support.Timing;
 
 namespace SlideWorks.WebApi.Tests.QuickPolls;
 
@@ -30,7 +32,48 @@ public class QuickOpenContractTests : PollTestFixture
     private const string WORD_CLOUD_SLOTS = """{"question":"One word?"}""";
     private const string OPEN_TEXT_SLOTS = """{"question":"Anything else?"}""";
 
+    // Runs before the publishers' read of the round's quick poll, the one read of OpenRounds that joins QuickPolls.
+    private readonly BeforeReadAction _beforeQuickRead = new("OpenRounds", "\"QuickPolls\"");
+
     private QuickPollSeed Quick => new(Factory.Services);
+
+    protected override void ConfigurePollServices(IServiceCollection services)
+        => services.ConfigureAppDbContext(options => options.AddInterceptors(_beforeQuickRead));
+
+    [TearDown]
+    public void DisarmTheRead() => _beforeQuickRead.Disarm();
+
+    [TestCase("cloud")]
+    [TestCase("text")]
+    public async Task Publish_WhenThePollIsSmallAndWaitingToBeSaved_ShouldTellOnlyThePresenter(string preset)
+    {
+        var asked = await AskAsync(preset, Sample($"{preset}.views.closed.open"));
+        await ChangeAsync(async db => (await db.QuickPolls.SingleAsync(q => q.Id == asked.Quick.Id)).Small = true);
+        await Quick.RequestSaveAsync(asked.Quick.Id);
+
+        var events = await PublishedAsync(asked.DeckId, () => PublishAsync(preset, asked.DeckId, asked.Slide));
+
+        SettingsOf(events, OpenResponseTarget.Presenter).ShouldBe((true, "waiting"));
+        SettingsOf(events, OpenResponseTarget.Audience).ShouldBe((false, "none"));
+    }
+
+    [TestCase("cloud")]
+    [TestCase("text")]
+    public async Task Publish_WhenThePollIsDismissedBetweenTheReads_ShouldPublishNothing(string preset)
+    {
+        var asked = await AskAsync(preset, Sample($"{preset}.views.open.open"));
+        var dismissed = false;
+        _beforeQuickRead.Arm(async () =>
+        {
+            await Quick.DismissAsync(asked.Quick.Id);
+            dismissed = true;
+        });
+
+        var events = await PublishedAsync(asked.DeckId, () => PublishAsync(preset, asked.DeckId, asked.Slide));
+
+        dismissed.ShouldBeTrue();
+        events.ShouldBeEmpty();
+    }
 
     [TestCase("cloud", "open")]
     [TestCase("cloud", "hidden")]
@@ -249,6 +292,12 @@ public class QuickOpenContractTests : PollTestFixture
 
     private static AudienceEvent EventFor(IReadOnlyList<AudienceEvent> events, OpenResponseTarget target)
         => events.Single(e => (e as WordCloudTally)?.Target == target || (e as OpenTextTally)?.Target == target);
+
+    private static (bool Small, string Saved) SettingsOf(IReadOnlyList<AudienceEvent> events, OpenResponseTarget target)
+    {
+        var quick = Serialise(EventFor(events, target))["quick"]!;
+        return (quick["small"]!.GetValue<bool>(), quick["saved"]!.GetValue<string>());
+    }
 
     private static JsonObject Serialise(AudienceEvent sent) => JsonSerializer.SerializeToNode(sent, JsonSerializerOptions.Web)!.AsObject();
 
