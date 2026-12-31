@@ -14,7 +14,7 @@ import { receivedClock } from '../../time/received';
 import { englishT } from '@slideworks/core/i18n';
 import { openResponseErrorSentence } from '../errors';
 import { newerRound } from '../useOpenResponse';
-import { QUICK_POLL_REFUSAL_MESSAGES } from '../../quickPolls/messages';
+import { ENTRY_GONE, QUICK_POLL_REFUSAL_MESSAGES } from '../../quickPolls/messages';
 import type { QuickControl, QuickSaved } from '../../quickPolls/types';
 import type { EntryChangeRequest, OpenResponseControlView } from '../types';
 
@@ -90,6 +90,14 @@ function sentenceFor(failure: unknown): string {
     failure instanceof ApiError ? failure.code : undefined,
     englishT,
   );
+}
+
+// What a refused hide or restore says where the general sentence would be wrong: a 409 is for a round that is no longer
+// the current one, as another screen has moved it on, and no_entry for an entry that has gone.
+function entryRefused(failure: unknown): string | null {
+  if (!(failure instanceof ApiError)) return null;
+  if (failure.status === 409) return QUICK_POLL_REFUSAL_MESSAGES.wrong_phase;
+  return failure.code === 'no_entry' ? ENTRY_GONE : null;
 }
 
 // The presenter's open-response controls for one deck. From the moment it is used it watches the deck's audience
@@ -299,14 +307,10 @@ export function useOpenResponseSource(
       } catch (failure) {
         // Refused once the round has closed or its time is up, which the server can know before this window does.
         const late = suffix === '/time' && failure instanceof ApiError && failure.status === 409;
-        // Hide or restore for a round that is no longer the current one: another screen has moved it on.
-        const moved =
-          suffix.startsWith('/entries/') && failure instanceof ApiError && failure.status === 409;
         const message = late
           ? ADD_TIME_REFUSED
-          : moved
-            ? QUICK_POLL_REFUSAL_MESSAGES.wrong_phase
-            : sentenceFor(failure);
+          : ((suffix.startsWith('/entries/') ? entryRefused(failure) : null) ??
+            sentenceFor(failure));
         setError({ slide: at, message, from: 'action' });
         await read(at, () => latestSlide.current !== at);
       }

@@ -490,3 +490,34 @@ test('H hides the focused entry, and only that', async ({ mount, page }) => {
 
   expect(words.changes.map((change) => change.action)).toEqual(['hide']);
 });
+
+test('words that differ only in a final sigma keep their own rows', async ({ mount, page }) => {
+  const view = quickOpenControl('cloud');
+  const entries = ['ΦΩΣ', 'φως'].map((text, at) => ({
+    number: at + 1,
+    text,
+    count: 2 - at,
+    hidden: false,
+  }));
+  const { words } = await openWords(page, mount, { ...view, entries });
+  // Exact: a role's name otherwise matches whatever the case.
+  await page.getByRole('button', { name: 'Hide ΦΩΣ', exact: true }).hover();
+  await expect(page.getByTestId(IDS.entry)).toHaveText([/ΦΩΣ/, /φως/]);
+
+  await page.mouse.down();
+  await page.mouse.up();
+
+  await expect(page.getByRole('button', { name: 'Restore ΦΩΣ', exact: true })).toBeVisible();
+  expect(words.changes.map((change) => change.number)).toEqual([1]);
+});
+
+test('a hide of an entry that has gone says so', async ({ mount, page }) => {
+  await openWords(page, mount, quickOpenControl('cloud'));
+  await page.route(/\/response\/entries\/\d+\/hide$/, (route) =>
+    route.fulfill({ status: 404, json: { error: 'no_entry' } }),
+  );
+
+  await entry(page, 'Excited').getByTestId(IDS.entryToggle).click();
+
+  await expect(page.getByTestId(IDS.error)).toHaveText('That entry is no longer there.');
+});

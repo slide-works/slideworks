@@ -38,7 +38,7 @@ export async function stubOpenEntries(page: Page, kind: OpenResponseKind, entrie
   // Each hide or restore: the number in its path and what its body said.
   const changes: { number: number; action: string; body: unknown }[] = [];
   let reads = 0;
-  let refused = false;
+  let refused: { status: number; error: string } | null = null;
   const hub = await stubDeckHub(page, { audience: { state: guestView('live').state } });
   await page.route('**/api/decks/*/slides/*/response', (route) => {
     reads += 1;
@@ -48,8 +48,9 @@ export async function stubOpenEntries(page: Page, kind: OpenResponseKind, entrie
     const [, number, action] = /entries\/(\d+)\/(hide|restore)$/.exec(route.request().url())!;
     changes.push({ number: Number(number), action, body: route.request().postDataJSON() });
     if (refused) {
-      refused = false;
-      return route.fulfill({ status: 409, json: { error: 'wrong_phase' } });
+      const { status, error } = refused;
+      refused = null;
+      return route.fulfill({ status, json: { error } });
     }
     const { text } = (route.request().postDataJSON() ?? {}) as { text?: string };
     held = {
@@ -70,18 +71,27 @@ export async function stubOpenEntries(page: Page, kind: OpenResponseKind, entrie
       return reads;
     },
     // The next hide or restore is refused and writes nothing.
-    refuseChange() {
-      refused = true;
+    refuseChange(status = 409, error = 'wrong_phase') {
+      refused = { status, error };
     },
     // What the server holds after guests sent more, with the event that says so.
-    set(next: ControlEntry[]) {
-      held = { ...held, revision: held.revision + 1, guests: next.length, entries: next };
+    // With `round`, the entries are those of that later round.
+    set(next: ControlEntry[], round = 1) {
+      held = {
+        ...held,
+        phase: 'open',
+        round: `round_${round}`,
+        number: round,
+        revision: held.revision + 1,
+        guests: next.length,
+        entries: next,
+      };
       hub.pushAudienceEvent({
         type: kind === 'word-cloud' ? 'wordCloud' : 'openText',
         slide: ENTRIES_SLIDE,
         phase: 'open',
-        round: 'round_1',
-        number: 1,
+        round: `round_${round}`,
+        number: round,
         revision: held.revision,
         revealed: true,
         guests: next.length,

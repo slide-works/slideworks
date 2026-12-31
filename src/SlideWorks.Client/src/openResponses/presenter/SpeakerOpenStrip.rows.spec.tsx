@@ -117,8 +117,81 @@ test('a hide refused for an old round says so and reads the list again', async (
   await expect(hide(page, 'apple')).toBeVisible();
 });
 
+test('words that differ only in a final sigma keep their own rows', async ({ mount, page }) => {
+  const stub = await mountStrip(page, mount, 'word-cloud', rankedWords('ΦΩΣ', 'φως'));
+  // Exact: a role's name otherwise matches whatever the case.
+  const toggle = page.getByRole('button', { name: 'Hide ΦΩΣ', exact: true });
+  await toggle.hover();
+  await expect(rows(page)).toHaveText([/ΦΩΣ/, /φως/]);
+
+  await page.mouse.down();
+  await page.mouse.up();
+
+  await expect(page.getByRole('button', { name: 'Restore ΦΩΣ', exact: true })).toBeVisible();
+  expect(stub.changes.map((change) => change.body)).toEqual([{ round: 'round_1', text: 'ΦΩΣ' }]);
+});
+
+test('Tab into the list holds the rows, and Enter on Hide keeps them held', async ({
+  mount,
+  page,
+}) => {
+  const stub = await mountStrip(page, mount, 'word-cloud', before());
+  await page.getByTestId(IDS.fold).focus();
+  await page.keyboard.press('Tab');
+  await expect(hide(page, 'apple')).toBeFocused();
+
+  stub.set(rankedWords('banana', 'apple', 'cherry'));
+  await expect(page.getByTestId(IDS.guests)).toContainText('3');
+  await expect(rows(page)).toHaveText([/apple/, /banana/]);
+  await page.keyboard.press('Enter');
+
+  await expect(page.getByRole('button', { name: 'Restore apple' })).toBeFocused();
+  await expect(rows(page)).toHaveText([/apple/, /banana/]);
+});
+
+test('a round that changes while the list is held shows only its own words', async ({
+  mount,
+  page,
+}) => {
+  const stub = await mountStrip(page, mount, 'word-cloud', before());
+  await hide(page, 'apple').hover();
+
+  stub.set(rankedWords('cherry', 'damson'), 2);
+
+  await expect(rows(page)).toHaveText([/cherry/, /damson/]);
+});
+
+test('a hide of an entry that has gone says so', async ({ mount, page }) => {
+  const stub = await mountStrip(page, mount, 'word-cloud', before());
+  stub.refuseChange(404, 'no_entry');
+
+  await hide(page, 'apple').click();
+
+  await expect(page.getByTestId(IDS.error)).toHaveText('That entry is no longer there.');
+});
+
+// Safari doesn't focus a button that is tapped. Stopping the mouse's default does the same here.
+const likeSafari = (page: Page) =>
+  page.evaluate(() => document.addEventListener('mousedown', (e) => e.preventDefault(), true));
+
 test.describe('a finger on the list', () => {
   test.use({ hasTouch: true });
+
+  test('new entries still arrive after a Hide that left no focus, as in Safari', async ({
+    mount,
+    page,
+  }) => {
+    const stub = await mountStrip(page, mount, 'word-cloud', before());
+    await likeSafari(page);
+    await hide(page, 'apple').tap();
+    // Focus is put on the button once the reply is in.
+    await expect(page.getByRole('button', { name: 'Restore apple' })).toBeFocused();
+    await page.mouse.move(0, 0);
+
+    stub.set(rankedWords('apple', 'banana', 'cherry'));
+
+    await expect(rows(page)).toHaveCount(3);
+  });
 
   test('a tap on a row that just moved sends nothing, and the next tap works', async ({
     mount,

@@ -9,6 +9,8 @@ export type ShownRow<T> = { key: string; item: T; gone: boolean };
 
 // Keeps a list's rows where they are while it is in use: a mouse or pen over it, a finger down on it, or keyboard focus
 // inside it. The focus a click or tap leaves on a button doesn't count, or the list would wait for the next click elsewhere.
+// Nor does focus a script puts there after one: Safari leaves a tapped button unfocused, and focusing it then looks like
+// the keyboard's.
 // Rows already shown keep their places and take their newest content, one that is no longer there stays as `gone`, and new
 // rows and the new order come in when the list is left. `movedUnderFinger` is true for a press that follows a touch on a
 // row that moved or appeared a moment ago: nothing hovers there, so the order could not be held before the finger landed.
@@ -18,6 +20,8 @@ export function useHeldRows<T>(items: T[], keyOf: (item: T) => string) {
   const uses = useRef({ hover: false, touch: false, focus: false });
   const release = useRef(0);
   const touched = useRef(false);
+  // Whether the last input anywhere on the page was a mouse, pen or finger rather than a key.
+  const pointed = useRef(false);
   const places = useRef<Map<string, { top: number; movedAt: number }> | null>(null);
 
   const live = new Map(items.map((item) => [keyOf(item), item]));
@@ -49,6 +53,21 @@ export function useHeldRows<T>(items: T[], keyOf: (item: T) => string) {
   });
 
   useEffect(() => () => window.clearTimeout(release.current), []);
+
+  useEffect(() => {
+    const onPointer = () => {
+      pointed.current = true;
+    };
+    const onKey = () => {
+      pointed.current = false;
+    };
+    document.addEventListener('pointerdown', onPointer, true);
+    document.addEventListener('keydown', onKey, true);
+    return () => {
+      document.removeEventListener('pointerdown', onPointer, true);
+      document.removeEventListener('keydown', onKey, true);
+    };
+  }, []);
 
   const mark = (what: keyof typeof uses.current, on: boolean) => {
     uses.current[what] = on;
@@ -84,7 +103,7 @@ export function useHeldRows<T>(items: T[], keyOf: (item: T) => string) {
         touched.current = false;
       },
       onFocus: (event: FocusEvent) => {
-        if (event.target.matches(':focus-visible')) mark('focus', true);
+        if (!pointed.current && event.target.matches(':focus-visible')) mark('focus', true);
       },
       onBlur: (event: FocusEvent) => {
         if (!event.currentTarget.contains(event.relatedTarget)) mark('focus', false);
