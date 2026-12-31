@@ -68,6 +68,30 @@ function isPresentationState(value: unknown): value is PresentationState {
   );
 }
 
+// The presenter's slide, 1-based, from SW-4's presentation state, or null until one arrives. It outlives a live session
+// ending or starting (the presentation goes on and sends nothing new), but not the deck.
+export function usePresenterSlide(deckId: string, listening: boolean): number | null {
+  const connection = useDeckConnection();
+  const [presenterSlide, setPresenterSlide] = useState<number | null>(null);
+  const [shownDeck, setShownDeck] = useState(deckId);
+  if (shownDeck !== deckId) {
+    setShownDeck(deckId);
+    setPresenterSlide(null);
+  }
+  const lastState = useRef<PresentationState | null>(null);
+  useEffect(() => {
+    if (!listening) return;
+    lastState.current = null;
+    return connection.on(PRESENTATION_STATE_METHOD, (state: unknown) => {
+      if (!isPresentationState(state) || state.deckId !== deckId) return;
+      if (!newerState(state, lastState.current)) return;
+      lastState.current = state;
+      setPresenterSlide(state.slide);
+    });
+  }, [listening, connection, deckId]);
+  return presenterSlide;
+}
+
 // The poll slide's live screen in the player and the audience window (SW-6 V7), inside JoinProvider. For a person who
 // can present the deck (the owner flag, which the play view computes from the same can-present rule as GET /live and the
 // poll routes), it follows the presenter's slide from SW-4's presentation state from the moment it mounts, so a state
@@ -89,7 +113,7 @@ export function PollScreenLive({ deckId, owner, children }: PollScreenLiveProps)
   const session = useLiveSessionContext();
   const active = listening && session.liveView !== null && session.live;
   const connection = useDeckConnection();
-  const [presenterSlide, setPresenterSlide] = useState<number | null>(null);
+  const presenterSlide = usePresenterSlide(deckId, listening);
   const [views, setViews] = useState<ReadonlyMap<number, PollControlView | null>>(new Map());
   const dismissed = useRef(new Set<string>());
   // The watch whose read of the presenter's slide has been answered.
@@ -104,14 +128,8 @@ export function PollScreenLive({ deckId, owner, children }: PollScreenLiveProps)
     setViews((held) => holdPollView(held, view, dismissed.current));
   }, []);
 
-  // A new deck starts from nothing. The presenter's slide outlives a live session ending or starting (the presentation
-  // goes on and sends nothing new), but the views and the watch don't: no view of an earlier session shows, and no
+  // A new deck, or a live session ending or starting, starts from nothing: no view of an earlier session shows, and no
   // read comes before the next watch.
-  const [shownDeck, setShownDeck] = useState(deckId);
-  if (shownDeck !== deckId) {
-    setShownDeck(deckId);
-    setPresenterSlide(null);
-  }
   const scope = `${deckId}:${active}`;
   const [shownScope, setShownScope] = useState(scope);
   if (shownScope !== scope) {
@@ -119,18 +137,6 @@ export function PollScreenLive({ deckId, owner, children }: PollScreenLiveProps)
     setViews(new Map());
     setWatched(0);
   }
-
-  const lastState = useRef<PresentationState | null>(null);
-  useEffect(() => {
-    if (!listening) return;
-    lastState.current = null;
-    return connection.on(PRESENTATION_STATE_METHOD, (state: unknown) => {
-      if (!isPresentationState(state) || state.deckId !== deckId) return;
-      if (!newerState(state, lastState.current)) return;
-      lastState.current = state;
-      setPresenterSlide(state.slide);
-    });
-  }, [listening, connection, deckId]);
 
   useEffect(() => {
     if (!active) return;

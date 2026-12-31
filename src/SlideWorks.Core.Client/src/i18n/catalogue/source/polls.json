@@ -40,6 +40,8 @@
     "Poll · Pick up to {max}": "Small uppercase tag on a pick-several poll card; {max} is a number. ~20 chars.",
     "Private: {presenter} can’t see who sent what": "Privacy line under the word-cloud and open-text card.",
     "Private: {presenter} sees totals only": "Note under the poll card; {presenter} is the speaker's name, never translated.",
+    "Quick poll · In your own words": "Small uppercase tag on a quick poll’s short text card: the guest types a sentence. ~30 chars.",
+    "Quick poll · One word or a few": "Small uppercase tag on a quick poll’s word cloud card: the guest types up to three words. ~30 chars.",
     "Quick poll · Pick one": "Small uppercase tag on a quick poll’s phone card with answers to tap; a quick poll is one the presenter starts mid-talk. ~24 chars.",
     "Quick poll · Rate it": "Small uppercase tag on a quick poll’s phone card with stars. ~24 chars.",
     "Quick poll · Your number": "Small uppercase tag on a quick poll’s phone card that asks for a number. ~26 chars.",

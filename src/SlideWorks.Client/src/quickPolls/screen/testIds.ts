@@ -13,6 +13,11 @@ export const QUICK_SCREEN_TEST_IDS = {
   middle: 'quick-screen-middle',
   bin: 'quick-screen-bin',
   axis: 'quick-screen-axis',
+  // A word cloud's words and a short text's answers, and each one
+  words: 'quick-screen-words',
+  word: 'quick-screen-word',
+  answers: 'quick-screen-answers',
+  answer: 'quick-screen-answer',
 } as const;
 
 export const quickScreenRowTestId = (position: number) => `quick-screen-row-${position}`;

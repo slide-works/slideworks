@@ -14,6 +14,7 @@ import { receivedClock } from '../../time/received';
 import { englishT } from '@slideworks/core/i18n';
 import { openResponseErrorSentence } from '../errors';
 import { newerRound } from '../useOpenResponse';
+import type { QuickControl, QuickSaved } from '../../quickPolls/types';
 import type { OpenResponseControlView } from '../types';
 
 // What the presenter panel and the phone strip read. There is no reveal: results stay live (D14).
@@ -37,6 +38,35 @@ type SlideError = { slide: number; message: string; from: 'read' | 'action' };
 type Views = ReadonlyMap<number, OpenResponseControlView | null>;
 
 type Source = { deckId: string; value: OpenResponseControlValue };
+
+// The presenter's view of a quick word cloud or short text (SW-619 C11).
+export type QuickOpenControlView = OpenResponseControlView & { quick: QuickControl };
+
+// What quick polls need of this hook: the view held for the presenter's slide when it is a quick one, which the slide's
+// own panel and strip never see, and how an answered view of theirs is taken in.
+export type OpenResponseQuickSide = {
+  control: QuickOpenControlView | null;
+  // The message for a failed read or a watch that isn't arriving.
+  error: string | null;
+  // Takes a view an action answered. A dismissed one removes the view held with its id, and no later view of it is taken.
+  arrive(slide: number, view: OpenResponseControlView): void;
+  reread(slide: number): void;
+  // POST .../response/entries/{number}/hide or /restore for this round.
+  entry(
+    slide: number,
+    number: number,
+    action: 'hide' | 'restore',
+    round: string | undefined,
+  ): Promise<OpenResponseControlView>;
+  // Save answers with the list's item, not a view: the held view's `saved` follows it.
+  saved(id: string, saved: QuickSaved): void;
+};
+
+// The held views without the quick ones `drop` picks: their slides are read again.
+const withoutQuick = (held: Views, drop: (quick: QuickControl) => boolean): Views => {
+  const kept = [...held].filter(([, view]) => !view?.quick || !drop(view.quick));
+  return kept.length === held.size ? held : new Map(kept);
+};
 
 export const OpenResponseControlContext = createContext<Source | null>(null);
 
@@ -63,7 +93,16 @@ function sentenceFor(failure: unknown): string {
 // useOpenResponse. A 404 means the slide is not a word cloud or open text. Any other failed read keeps the view already
 // held and shows the sentence for the error code. Open, close, new round, hide and restore POST their routes and never
 // reject.
+//
+// A quick word cloud's or short text's view is held too, but `control` is null for it: it is useQuickPoll's (SW-619).
 export function useOpenResponseControl(deckId: string, slide: number): OpenResponseControlValue {
+  return useOpenResponseSource(deckId, slide).value;
+}
+
+export function useOpenResponseSource(
+  deckId: string,
+  slide: number,
+): { value: OpenResponseControlValue; quick: OpenResponseQuickSide } {
   const connection = useDeckConnection();
   const [views, setViews] = useState<Views>(new Map());
   const [error, setError] = useState<SlideError | null>(null);
@@ -73,6 +112,8 @@ export function useOpenResponseControl(deckId: string, slide: number): OpenRespo
   const failedWatch = useRef(false);
   const retryWatch = useRef<() => void>(() => undefined);
   const tick = useRef(0);
+  // The quick polls dismissed while this window has followed the deck.
+  const dismissed = useRef(new Set<string>());
   const arrivals = useRef(new Map<number, number>());
   // Reads are numbered as they are sent, with the number of the last one answered for each slide.
   const readsSent = useRef(0);
@@ -98,14 +139,25 @@ export function useOpenResponseControl(deckId: string, slide: number): OpenRespo
 
   // Replies can answer in any order. Views of the same round are ordered by what they say. A view of another round is
   // not taken when it is overtaken: an event or an action brought a view after its read was sent.
-  const take = useCallback((at: number, view: OpenResponseControlView, overtaken = false) => {
-    setViews((held) => {
-      const shown = held.get(at);
-      const sameRound = !!shown?.round && shown.round === view.round;
-      const drop = sameRound ? !newerRound(view, shown) : overtaken;
-      return drop ? held : new Map(held).set(at, view);
-    });
+  const dismiss = useCallback((id: string) => {
+    dismissed.current.add(id);
+    setViews((held) => withoutQuick(held, (quick) => quick.id === id));
   }, []);
+
+  const take = useCallback(
+    (at: number, view: OpenResponseControlView, overtaken = false) => {
+      // Dismissal is for good, by id, however late a view of it lands (C3).
+      if (view.quick?.dismissed) return dismiss(view.quick.id);
+      if (view.quick && dismissed.current.has(view.quick.id)) return;
+      setViews((held) => {
+        const shown = held.get(at);
+        const sameRound = !!shown?.round && shown.round === view.round;
+        const drop = sameRound ? !newerRound(view, shown) : overtaken;
+        return drop ? held : new Map(held).set(at, view);
+      });
+    },
+    [dismiss],
+  );
 
   const arrive = useCallback(
     (at: number, view: OpenResponseControlView) => {
@@ -124,9 +176,12 @@ export function useOpenResponseControl(deckId: string, slide: number): OpenRespo
     failedWatch.current = false;
     arrivals.current = new Map();
     answered.current = new Map();
+    dismissed.current = new Set();
     const stopEvents = connection.on(AUDIENCE_EVENT_METHOD, (event: unknown) => {
-      if (!watchTried.current || !isAudienceEvent(event)) return;
+      if (!isAudienceEvent(event)) return;
       if (event.type !== 'wordCloud' && event.type !== 'openText') return;
+      if (event.quick?.dismissed) dismiss(event.quick.id);
+      if (!watchTried.current) return;
       if (event.slide !== latestSlide.current) return;
       setReads((count) => count + 1);
     });
@@ -159,6 +214,8 @@ export function useOpenResponseControl(deckId: string, slide: number): OpenRespo
       if (failedWatch.current) watch();
     };
     const stopUp = connection.onUp(() => {
+      // A quick poll may have been dismissed while the connection was down.
+      setViews((held) => withoutQuick(held, () => true));
       retries = 0;
       watch();
     });
@@ -169,7 +226,7 @@ export function useOpenResponseControl(deckId: string, slide: number): OpenRespo
       stopEvents();
       stopUp();
     };
-  }, [connection, deckId]);
+  }, [connection, deckId, dismiss]);
 
   const watchedSlide = useRef(slide);
   useEffect(() => {
@@ -241,11 +298,13 @@ export function useOpenResponseControl(deckId: string, slide: number): OpenRespo
     [deckId, arrive, read],
   );
 
-  const control = views.get(slide) ?? null;
+  const held = views.get(slide) ?? null;
+  const quick = held?.quick ? (held as QuickOpenControlView) : null;
+  const control = quick === null ? held : null;
 
   // performance.now() can stop while a phone remote sleeps, so a page that shows again with a clock running reads once
   // more (C1). A failed read is tried again, as a watch is.
-  const clockRuns = control?.clock !== undefined;
+  const clockRuns = held?.clock !== undefined;
   useEffect(() => {
     if (!clockRuns) return;
     let gone = false;
@@ -277,10 +336,34 @@ export function useOpenResponseControl(deckId: string, slide: number): OpenRespo
     };
   }, [clockRuns, slide, read]);
   const message =
-    error?.slide === slide ? error.message : watchFailed && control !== null ? WATCH_FAILED : null;
+    error?.slide === slide ? error.message : watchFailed && held !== null ? WATCH_FAILED : null;
   const messageFrom = error?.slide === slide ? error.from : message === null ? null : 'watch';
 
-  return useMemo<OpenResponseControlValue>(
+  const reread = useCallback(
+    (at: number) => void read(at, () => latestSlide.current !== at),
+    [read],
+  );
+  const entry = useCallback<OpenResponseQuickSide['entry']>(
+    (at, number, action, round) =>
+      api.post<OpenResponseControlView>(`${responsePath(deckId, at)}/entries/${number}/${action}`, {
+        round,
+      }),
+    [deckId],
+  );
+  const saved = useCallback((id: string, to: QuickSaved) => {
+    setViews((views) => {
+      const next = new Map(views);
+      for (const [at, view] of views)
+        if (view?.quick?.id === id) next.set(at, { ...view, quick: { ...view.quick, saved: to } });
+      return next;
+    });
+  }, []);
+  const side = useMemo<OpenResponseQuickSide>(
+    () => ({ control: quick, error: message, arrive, reread, entry, saved }),
+    [quick, message, arrive, reread, entry, saved],
+  );
+
+  const value = useMemo<OpenResponseControlValue>(
     () => ({
       control,
       open: () => post('/open')(),
@@ -294,6 +377,7 @@ export function useOpenResponseControl(deckId: string, slide: number): OpenRespo
     }),
     [control, message, messageFrom, post],
   );
+  return { value, quick: side };
 }
 
 // The panel and the strip read the provider for deckId. Anywhere else is a wiring mistake.

@@ -4,8 +4,10 @@ import { PollCard } from '../../polls/guest/PollCard';
 import type { PollActivity } from '../../polls/types';
 import { QuestionAnswerLive } from '../../questions/guest/QuestionAnswerLive';
 import type { QuestionCardProps } from '../../questions/guest/QuestionCard';
+import { isOpenPreset } from '../presets';
 import { QuickChoiceBody } from './QuickChoiceBody';
 import { QuickNumberBody } from './QuickNumberBody';
+import { QuickOpenCard } from './QuickOpenCard';
 import { QuickRatingBody } from './QuickRatingBody';
 
 export type QuickCardProps = {
@@ -35,6 +37,23 @@ export function QuickCard({
   onPicked,
 }: QuickCardProps) {
   const { preset } = activity.quick!;
+  if (isOpenPreset(preset)) {
+    if (slide === undefined) throw new Error('A word cloud card needs the slide it is on.');
+    // Keyed by the round: another quick poll on the same slide starts at round 1 again, and nothing held or typed for
+    // the last one may stay.
+    return (
+      <QuickOpenCard
+        key={activity.round}
+        code={code}
+        activity={activity}
+        slide={slide}
+        status={status}
+        presenter={presenter}
+        scroll={scroll}
+        onPicked={onPicked}
+      />
+    );
+  }
   if (preset === 'rating' || preset === 'number') {
     if (slide === undefined) throw new Error('A question card needs the slide it is on.');
     const body = (card: QuestionCardProps) =>

@@ -542,7 +542,7 @@ function SpeakerMode({
             {/* While another phone holds control, nothing here may change the talk: a disabled fieldset disables
                   every button inside it, the Q&A sheet's too. */}
             <StripRow disabled={other !== null}>
-              {quick.control ? (
+              {quick.control || quick.open ? (
                 <QuickPollStrip deckId={id} onSaveForm={setSaveForm} />
               ) : (
                 <QuizShowProvider

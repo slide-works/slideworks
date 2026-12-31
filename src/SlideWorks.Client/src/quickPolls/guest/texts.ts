@@ -6,6 +6,8 @@ import type { QuickPreset } from '../types';
 export function quickKind(t: TFunction, preset: QuickPreset) {
   if (preset === 'rating') return t('Quick poll · Rate it');
   if (preset === 'number') return t('Quick poll · Your number');
+  if (preset === 'cloud') return t('Quick poll · One word or a few');
+  if (preset === 'text') return t('Quick poll · In your own words');
   return t('Quick poll · Pick one');
 }
 

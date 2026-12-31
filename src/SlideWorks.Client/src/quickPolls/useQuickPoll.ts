@@ -1,10 +1,15 @@
 import { createContext, useCallback, useContext, useRef, useState, useEffect } from 'react';
 import { useLiveSessionContext } from '../live/LiveSessionProvider';
 import type { PollControlSend } from '../polls/presenter/usePollControl';
+import type {
+  OpenResponseQuickSide,
+  QuickOpenControlView,
+} from '../openResponses/presenter/useOpenResponseControl';
 import type { PollControlView } from '../polls/types';
 import type { LayoutName } from '../slides/slots';
 import { receivedClock } from '../time/received';
 import * as api from './api';
+import { isOpenPreset } from './presets';
 import { QUICK_POLL_REFUSAL_MESSAGES, quickPollFailed } from './messages';
 import type { QuickControl, QuickPollItem, QuickPollView, StartQuickPoll } from './types';
 
@@ -66,8 +71,10 @@ export function holdPollView(
 export type QuickPollStart = Omit<StartQuickPoll, 'slide'>;
 
 export type QuickPollValue = {
-  // The current quick poll, when it was asked on the presenter's slide; else null.
+  // The current quick poll, when it was asked on the presenter's slide: `control` for the six presets that run a poll's
+  // rounds, `open` for a word cloud or short text. At most one of the two is there.
   control: QuickPollControlView | null;
+  open: QuickOpenControlView | null;
   // Why Ask the room is off (ASK_OFF), or null when it can start one.
   off: string | null;
   // A call is in flight: another one now does nothing.
@@ -78,6 +85,7 @@ export type QuickPollValue = {
   // Forgets the last call's message. An Ask the room menu or sheet calls it as it opens.
   clearError(): void;
   // Each sends its route once and takes the answer. None rejects: a failure sets error and resolves false (save: null).
+  // All but start and reveal act on the current one, `control` or `open`; reveal is a poll's alone.
   start(poll: QuickPollStart): Promise<boolean>;
   close(): Promise<boolean>;
   reveal(): Promise<boolean>;
@@ -85,9 +93,23 @@ export type QuickPollValue = {
   round(): Promise<boolean>;
   size(small: boolean): Promise<boolean>;
   save(question?: string): Promise<QuickPollItem | null>;
+  // Hides or restores an entry of `open` by its number, for the round `open` shows. These two don't wait for another
+  // call, so several entries can be hidden in a row.
+  hide(number: number): Promise<boolean>;
+  restore(number: number): Promise<boolean>;
 };
 
-export type QuickPollSource = { deckId: string; value: QuickPollValue };
+export type QuickPollSource = {
+  deckId: string;
+  value: QuickPollValue;
+  // What the calls of an open one share with the poll's: one call at a time, and one error line.
+  core: {
+    slide: number;
+    once<T>(call: () => Promise<T>, otherwise: T): Promise<T>;
+    clearError(): void;
+    failed(failure: unknown): void;
+  };
+};
 
 export const QuickPollContext = createContext<QuickPollSource | null>(null);
 
@@ -174,10 +196,11 @@ export function useQuickPollSource({
         send(
           slide,
           () =>
-            call().then((answer) =>
-              // A word cloud's or short text's answer (`open`) is not handled here yet.
-              receivedClock(answer.poll!),
-            ),
+            call().then((answer) => {
+              if (answer.poll === undefined)
+                throw new Error('A quick word cloud or short text needs OpenResponseControlLive');
+              return receivedClock(answer.poll);
+            }),
           (failure) => {
             failed(failure);
             return null;
@@ -190,8 +213,12 @@ export function useQuickPollSource({
 
   return {
     deckId,
+    core: { slide, once, clearError, failed },
     value: {
       control: quick,
+      open: null,
+      hide: () => Promise.resolve(false),
+      restore: () => Promise.resolve(false),
       off,
       busy,
       error: error?.message ?? (quick === null ? null : readError),
@@ -218,4 +245,88 @@ export function useQuickPollSource({
             }, null),
     },
   };
+}
+
+// The value OpenResponseControlLive gives under PollControlLive: the poll's, with a quick word cloud or short text as
+// the current one when the presenter's slide has one. Null outside a PollControlLive.
+export function useQuickOpenSource(
+  outer: QuickPollSource | null,
+  side: OpenResponseQuickSide,
+): QuickPollSource | null {
+  if (outer === null) return null;
+  const { deckId, core, value } = outer;
+  const { slide } = core;
+  const open = side.control;
+
+  // One call of an open one: its answer is taken in, and a failure says why and reads the slide again.
+  const run = async <T>(call: () => Promise<T>, take: (answer: T) => void) => {
+    try {
+      take(await call());
+      return true;
+    } catch (failure) {
+      core.failed(failure);
+      side.reread(slide);
+      return false;
+    }
+  };
+  const taken = (view: QuickPollView['open']) => {
+    if (view === undefined) throw new Error('The answer is not a word cloud or short text');
+    side.arrive(slide, receivedClock(view));
+  };
+  const act = (call: () => Promise<QuickPollView>) =>
+    core.once(() => run(call, (answer) => taken(answer.open)), false);
+  const onCurrent = (
+    call: (id: string) => Promise<QuickPollView>,
+    otherwise: () => Promise<boolean>,
+  ) => (open === null ? otherwise() : act(() => call(open.quick.id)));
+  const change = (number: number, action: 'hide' | 'restore') => {
+    if (open === null) return Promise.resolve(false);
+    core.clearError();
+    return run(() => side.entry(slide, number, action, open.round), taken);
+  };
+
+  return {
+    deckId,
+    core,
+    value: {
+      ...value,
+      open,
+      off: value.off ?? (open === null ? null : ASK_OFF.showing),
+      error: value.error ?? (open === null ? null : side.error),
+      start: (poll) =>
+        isOpenPreset(poll.preset)
+          ? act(() => api.startQuickPoll(deckId, { ...poll, slide }))
+          : value.start(poll),
+      close: () => onCurrent((id) => api.closeQuickPoll(deckId, id), value.close),
+      back: () => onCurrent((id) => api.dismissQuickPoll(deckId, id), value.back),
+      round: () => onCurrent((id) => api.startQuickPollRound(deckId, id), value.round),
+      size: (small) =>
+        onCurrent(
+          (id) => api.sizeQuickPoll(deckId, id, small),
+          () => value.size(small),
+        ),
+      save: (question) =>
+        open === null
+          ? value.save(question)
+          : core.once<QuickPollItem | null>(async () => {
+              let item: QuickPollItem | null = null;
+              await run(
+                () => api.saveQuickPoll(deckId, open.quick.id, question),
+                (answer) => {
+                  item = answer;
+                  side.saved(answer.id, answer.saved);
+                },
+              );
+              return item;
+            }, null),
+      hide: (number) => change(number, 'hide'),
+      restore: (number) => change(number, 'restore'),
+    },
+  };
+}
+
+// The current quick word cloud or short text, for what draws beside the providers (the Now preview, the window's
+// layout). Null outside them too.
+export function useQuickOpen(): QuickOpenControlView | null {
+  return useContext(QuickPollContext)?.value.open ?? null;
 }

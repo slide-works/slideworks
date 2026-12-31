@@ -5,6 +5,7 @@ import { usePollControl } from '../../polls/presenter/usePollControl';
 import { POLL_PANEL_TEST_IDS } from '../../polls/testIds';
 import { QA_PANEL_TEST_IDS } from '../../qa/testIds';
 import { QUIZ_PANEL_TEST_IDS } from '../../quiz/presenter/testIds';
+import { useQuickOpen } from '../../quickPolls/useQuickPoll';
 import { QUICK_POLL_TEST_IDS } from '../../quickPolls/testIds';
 import { PANEL_OPEN, presenterGridClasses, type PresenterTablet } from './presenterLayout';
 
@@ -34,11 +35,13 @@ export function PresenterGrid({
 }) {
   const poll = usePollControl(deckId);
   const open = useOpenResponsePanel(deckId);
+  const quickOpen = useQuickOpen();
   // A tablet's panels need their place for a failed read's message too: nothing else there has room for it.
   const panelOpen =
     questionsOpen ||
     poll.control !== null ||
     open.control !== null ||
+    quickOpen !== null ||
     Boolean(countdown) ||
     (tablet !== null && (poll.error !== null || open.error !== null));
   const classes = presenterGridClasses(tablet, { notes: Boolean(notes), panel: panelOpen });
@@ -46,17 +49,19 @@ export function PresenterGrid({
   useShowOpenedQuestions(panelsBox, questionsOpen, tablet !== null);
   // The open poll or answers on the slide, whose panel is the first in the box; else a running countdown.
   const running =
-    poll.control?.phase === 'open'
-      ? poll.control.quick !== undefined
-        ? { name: 'Quick poll open', testId: QUICK_POLL_TEST_IDS.panel }
-        : poll.control.quiz === undefined
-          ? { name: 'Poll open', testId: POLL_PANEL_TEST_IDS.panel }
-          : { name: 'Quiz open', testId: QUIZ_PANEL_TEST_IDS.panel }
-      : open.control?.phase === 'open'
-        ? { name: 'Answers open', testId: OPEN_PRESENTER_IDS.panel }
-        : countdown?.running
-          ? { name: 'Countdown running', testId: countdown.testId }
-          : null;
+    quickOpen?.phase === 'open'
+      ? { name: 'Quick poll open', testId: QUICK_POLL_TEST_IDS.panel }
+      : poll.control?.phase === 'open'
+        ? poll.control.quick !== undefined
+          ? { name: 'Quick poll open', testId: QUICK_POLL_TEST_IDS.panel }
+          : poll.control.quiz === undefined
+            ? { name: 'Poll open', testId: POLL_PANEL_TEST_IDS.panel }
+            : { name: 'Quiz open', testId: QUIZ_PANEL_TEST_IDS.panel }
+        : open.control?.phase === 'open'
+          ? { name: 'Answers open', testId: OPEN_PRESENTER_IDS.panel }
+          : countdown?.running
+            ? { name: 'Countdown running', testId: countdown.testId }
+            : null;
   const scrolledPast = usePanelsWatch(panelsBox, tablet !== null, running?.testId ?? null);
   // Every part keeps one parent and only changes its place: drawn anew, the notes would scroll back to the top.
   return (
