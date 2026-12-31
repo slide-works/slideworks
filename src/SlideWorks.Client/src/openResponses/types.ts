@@ -67,7 +67,8 @@ export type StoredText = { text: string };
 
 // The body of POST .../response/entries/{number}/hide and /restore, which may be left out. `round` is the round the
 // screen shows; quick poll screens always send it (SW-619 C11).
-export type EntryChangeRequest = { round?: string };
+// `text` is a word cloud's word as the screen showed it: given, the word is found by it rather than by its number.
+export type EntryChangeRequest = { round?: string; text?: string };
 
 // One entry on the presenter's control view. count is a word's and is left out for an answer.
 export type ControlEntry = { number: number; text: string; count?: number; hidden: boolean };

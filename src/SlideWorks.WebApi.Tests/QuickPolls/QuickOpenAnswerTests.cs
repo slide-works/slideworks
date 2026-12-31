@@ -332,6 +332,88 @@ public class QuickOpenAnswerTests : QuickOpenFixture
         }
     }
 
+    // A word's number is its rank by count, so by the time Hide arrives it can name another word.
+    [TestCase("hide")]
+    [TestCase("restore")]
+    public async Task Hide_WhenTheWordsHaveChangedPlaces_ShouldFindTheWordByItsText(string action)
+    {
+        var deck = await LiveDeckAsync();
+        var asked = await AskAsync(deck, "cloud");
+        await SendsAsync(asked, "Curious", "Curious", "Unsure");
+        var seen = await WordsAsync(asked);
+        seen.ShouldBe([("Curious", 1, false), ("Unsure", 2, false)]);
+        if (action == "restore")
+        {
+            (await ChangeWordAsync(asked, "hide", number: 1, "Curious")).EnsureSuccessStatusCode();
+        }
+        await SendsAsync(asked, "Unsure", "Unsure");
+
+        (await ChangeWordAsync(asked, action, number: 1, "Curious")).EnsureSuccessStatusCode();
+
+        (await EntriesAsync(asked.Id)).Where(e => e.HiddenAt != null).Select(e => e.Text)
+            .ShouldBe(action == "hide" ? ["Curious", "Curious"] : []);
+    }
+
+    // Near spellings are counted as one word, shown as the first of them was sent. The second guest's "color" is stored
+    // under that word's key.
+    [TestCase("Colour")]
+    [TestCase(" COLOUR ")]
+    public async Task Hide_WhenTheWordHasAnotherSpelling_ShouldHideThemAll(string text)
+    {
+        var deck = await LiveDeckAsync();
+        var asked = await AskAsync(deck, "cloud");
+        await SendsAsync(asked, "Colour", "color", "Shape", "Shape", "Shape");
+
+        (await WordsAsync(asked)).ShouldBe([("Shape", 1, false), ("Colour", 2, false)]);
+        // Number 1 is the other word.
+        (await ChangeWordAsync(asked, "hide", number: 1, text)).EnsureSuccessStatusCode();
+
+        (await EntriesAsync(asked.Id)).Where(e => e.HiddenAt != null).Select(e => e.Text).ShouldBe(["Colour", "Colour"]);
+    }
+
+    [Test]
+    public async Task Hide_WhenTheWordIsNoLongerThere_ShouldBeRefusedAndHideNothing()
+    {
+        var deck = await LiveDeckAsync();
+        var asked = await AskAsync(deck, "cloud");
+        await SendsAsync(asked, "Curious");
+
+        var refusal = await RefusalAsync(await ChangeWordAsync(asked, "hide", number: 1, "Unsure"));
+
+        refusal.ShouldBe((HttpStatusCode.NotFound, "no_entry"));
+        (await EntriesAsync(asked.Id)).ShouldHaveSingleItem().HiddenAt.ShouldBeNull();
+    }
+
+    // A short text's number is its guest's, so it is not looked for by text.
+    [Test]
+    public async Task Hide_WhenAShortTextIsNamedWithText_ShouldGoByItsNumber()
+    {
+        var deck = await LiveDeckAsync();
+        var asked = await AskAsync(deck, "text");
+        await SendsAsync(asked, "First", "Second");
+
+        (await ChangeWordAsync(asked, "hide", number: 2, "First")).EnsureSuccessStatusCode();
+
+        (await EntriesAsync(asked.Id)).Where(e => e.HiddenAt != null).Select(e => e.Text).ShouldBe(["Second"]);
+    }
+
+    // One new guest for each text, in this order.
+    private async Task SendsAsync(Asked asked, params string[] texts)
+    {
+        foreach (var text in texts)
+        {
+            (await SendAsync(asked, await JoinedGuestAsync(asked.Deck), asked.Round, text)).EnsureSuccessStatusCode();
+            Clock.Advance(TimeSpan.FromSeconds(1));
+        }
+    }
+
+    private async Task<IReadOnlyList<(string?, int, bool)>> WordsAsync(Asked asked)
+        => [.. (await ShownAsync(asked)).GetProperty("entries").EnumerateArray()
+            .Select(e => (e.GetProperty("text").GetString(), e.GetProperty("number").GetInt32(), e.GetProperty("hidden").GetBoolean()))];
+
+    private Task<HttpResponseMessage> ChangeWordAsync(Asked asked, string action, int number, string text)
+        => Client.PostAsJsonAsync($"/api/decks/{asked.Deck.DeckId}/slides/{SLIDE}/response/entries/{number}/{action}", new { round = asked.Round, text });
+
     private async Task<string> SendsAndShowsAsync(string preset, string mine)
     {
         var deck = await LiveDeckAsync();

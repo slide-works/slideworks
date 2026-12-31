@@ -32,9 +32,9 @@ public class OpenResponseController(OpenResponseControls controls, OpenResponseM
 
     [HttpPost("entries/{number:int}/hide")]
     public Task<OpenResponseControlView> Hide(string id, int slide, int number, [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] EntryChangeRequest? request)
-        => moderation.HideAsync(id, slide, number, request?.Round);
+        => moderation.HideAsync(id, slide, number, request?.Round, request?.Text);
 
     [HttpPost("entries/{number:int}/restore")]
     public Task<OpenResponseControlView> Restore(string id, int slide, int number, [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] EntryChangeRequest? request)
-        => moderation.RestoreAsync(id, slide, number, request?.Round);
+        => moderation.RestoreAsync(id, slide, number, request?.Round, request?.Text);
 }

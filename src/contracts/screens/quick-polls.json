@@ -2149,7 +2149,7 @@
     "requests": {
       "cloud": { "slide": 8, "preset": "cloud", "question": "One word for how you feel about it?" },
       "text": { "slide": 8, "preset": "text" },
-      "hide": { "round": "a7c4f2d9-1e58-4b3a-8c60-2f9d7b5e1001" }
+      "hide": { "round": "a7c4f2d9-1e58-4b3a-8c60-2f9d7b5e1001", "text": "Curious" }
     },
     "cloud": {
       "views": {
