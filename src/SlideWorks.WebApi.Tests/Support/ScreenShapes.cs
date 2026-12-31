@@ -604,6 +604,7 @@ public static class ScreenShapes
                 .. activities.SelectMany(activity => activityNulls.Select(path => activity + path)),
                 .. openActivities.SelectMany(activity => new[] { activity + "max", activity + "correct" }),
                 "items.none.savedSlide", "items.waiting.savedSlide", "items.slide.savedSlide", "list.polls[].savedSlide", "emptyList.playedOn",
+                "quickOpen.items.cloud.savedSlide", "quickOpen.items.text.savedSlide",
             ],
         };
     }

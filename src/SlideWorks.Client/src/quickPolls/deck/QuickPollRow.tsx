@@ -2,9 +2,13 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { saveQuickPoll } from '../api';
 import { quickPollFailed } from '../messages';
 import { presetName } from '../presenter/presets';
-import type { QuickPollItem } from '../types';
+import type { QuickPollItem, QuickPreset } from '../types';
 import { QuickPollSlideForm } from './QuickPollSlideForm';
 import { QUICK_DECK_TEST_IDS as IDS } from './testIds';
+
+// The two open presets are not among the presenter window's, which `presetName` reads.
+const nameOf = (preset: QuickPreset) =>
+  preset === 'cloud' ? 'Word cloud' : preset === 'text' ? 'Short text' : presetName(preset);
 
 // One quick poll of the last talk: what was asked, how it came out, and Save as slide or where that stands.
 export function QuickPollRow({
@@ -78,8 +82,11 @@ export function QuickPollRow({
         {poll.question === '' ? 'No question typed' : poll.question}
       </p>
       <p data-testid={IDS.details} className="text-ink-muted wrap-anywhere">
-        {presetName(poll.preset)} · asked on slide {poll.askedOn} · {poll.answered}{' '}
-        {poll.answered === 1 ? 'answer' : 'answers'} · {poll.summary}
+        {nameOf(poll.preset)} · asked on slide {poll.askedOn} ·{' '}
+        {/* A short text's summary is its number of answers, so it isn't said twice. */}
+        {poll.preset !== 'text' &&
+          `${poll.answered} ${poll.answered === 1 ? 'answer' : 'answers'} · `}
+        {poll.summary}
       </p>
       {poll.saved !== 'none' ? (
         <p

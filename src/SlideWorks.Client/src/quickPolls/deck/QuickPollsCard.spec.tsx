@@ -63,6 +63,18 @@ test('the card lists the polls', async ({ mount, page }) => {
   await expect(page.getByTestId(IDS.save)).toHaveCount(1);
 });
 
+test('the card draws a word cloud and a short text', async ({ mount, page }) => {
+  const { cloud, text } = samples.quickOpen.items;
+  await serve(page, [cloud, text] as QuickPollItem[]);
+  await mount(card);
+
+  await expect(page.getByTestId(IDS.details)).toHaveText([
+    'Word cloud · asked on slide 8 · 3 answers · 2 words',
+    'Short text · asked on slide 8 · 2 answers',
+  ]);
+  await expect(page.getByTestId(IDS.save)).toHaveCount(2);
+});
+
 test('the card is absent when there were none', async ({ mount, page }) => {
   let reads = 0;
   await page.route(listPath, (route) => {

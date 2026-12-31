@@ -2716,6 +2716,76 @@
           "quick": { "preset": "text", "typed": false }
         }
       }
+    },
+    "items": {
+      "cloud": {
+        "id": "5b2d9e41-7c83-4a16-9f0b-3d6e8a1c4001",
+        "preset": "cloud",
+        "question": "Who has tried this?",
+        "askedOn": 8,
+        "answered": 3,
+        "summary": "2 words",
+        "saved": "none",
+        "savedSlide": null
+      },
+      "text": {
+        "id": "5b2d9e41-7c83-4a16-9f0b-3d6e8a1c4002",
+        "preset": "text",
+        "question": "Who has tried this?",
+        "askedOn": 8,
+        "answered": 2,
+        "summary": "2 answers",
+        "saved": "none",
+        "savedSlide": null
+      }
+    },
+    "results": {
+      "cloud": {
+        "quickPolls": [
+          {
+            "id": "5b2d9e41-7c83-4a16-9f0b-3d6e8a1c4001",
+            "preset": "cloud",
+            "question": "Who has tried this?",
+            "options": [],
+            "askedOn": 8,
+            "startedAt": "2026-12-26T14:05:00+00:00",
+            "rounds": [
+              {
+                "number": 1,
+                "open": false,
+                "answered": 3,
+                "joined": 3,
+                "words": [
+                  { "text": "Curious", "count": 2 },
+                  { "text": "Unsure", "count": 1 }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "text": {
+        "quickPolls": [
+          {
+            "id": "5b2d9e41-7c83-4a16-9f0b-3d6e8a1c4002",
+            "preset": "text",
+            "question": "Who has tried this?",
+            "options": [],
+            "askedOn": 8,
+            "startedAt": "2026-12-26T14:05:00+00:00",
+            "rounds": [
+              {
+                "number": 1,
+                "open": false,
+                "answered": 2,
+                "joined": 2,
+                "answers": ["The setup time", "Nothing at all"],
+                "total": 2
+              }
+            ]
+          }
+        ]
+      }
     }
   }
 }
