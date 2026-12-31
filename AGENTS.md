@@ -118,6 +118,12 @@ The 17 kinds are fixed, so this is for finishing one or, rarely, adding one. A f
 - `<kind>.test.ts` (the `check` rules and the guide's sample) and `<kind>.spec.tsx` (a component test; screenshots are named `screenshot: ...`, and their baselines are drawn by CI or with `tools/agent/ct-redraw`).
 - A new name also goes into `PictureKinds.Names` (server), `PICTURE_KIND_NAMES` in `pictures/types.ts`, `kinds/index.ts`, and the table in `src/contracts/image-guide.md`, which a test checks against the 17.
 
+## Pull requests
+
+- Keep it in draft while you're still working on it. Mark it ready only when it's finished and ready to review.
+- If the UI changes, put before and after screenshots in the description. The screenshot test baselines from `main` and from your branch will do.
+- If no screenshot test shows the UI you're changing, add one. A page-level screenshot is fine; it doesn't have to be of the component itself.
+
 ## External resources
 
 - [Agoda.IoC](https://github.com/Agoda-com/Agoda.IoC) — attribute-based DI used here
