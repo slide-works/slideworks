@@ -445,9 +445,10 @@ test.describe('at 320 px with 200 % text', () => {
     expect(await sheet.evaluate((box) => box.scrollWidth - box.clientWidth)).toBe(0);
   });
 
-  test('screenshot: ask the room sheet at 320 px', async ({ mount, page }) => {
+  test('screenshot: ask the room sheet in large text', async ({ mount, page }) => {
     await open(page, mount);
+    await page.addStyleTag({ content: 'html { font-size: 200% }' });
     await fontsLoaded(page);
-    await expect(page).toHaveScreenshot('ask-room-sheet-320.png');
+    await expect(page).toHaveScreenshot('ask-room-sheet-large-text.png');
   });
 });
