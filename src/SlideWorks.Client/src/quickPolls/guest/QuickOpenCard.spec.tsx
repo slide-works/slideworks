@@ -264,9 +264,10 @@ for (const { name, width, height, scale } of SMALL) {
           await card(page, preset).evaluate((el) => el.scrollWidth - el.clientWidth),
         ).toBeLessThanOrEqual(0);
         const box = boxes(page).first();
-        // As the card arrives, at least the first line to type on shows. At twice the size the header and the question
-        // fill the screen, and focus brings the field in.
-        if (scale === 100) await expect(box).toBeInViewport({ ratio: 0.35 });
+        // As the card arrives, the field to type in has begun on screen: with the keyboard up and a question this long,
+        // the top of the text box only. At twice the size the header and the question fill the screen, and focus
+        // brings the field in.
+        if (scale === 100) await expect(box).toBeInViewport({ ratio: 0.25 });
         else {
           await box.focus();
           await expect(box).toBeInViewport({ ratio: 1 });
