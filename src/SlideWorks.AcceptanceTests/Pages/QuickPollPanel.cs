@@ -29,6 +29,11 @@ public sealed class QuickPollPanel(IPage page)
 
     public ILocator EntryToggle => Root.GetByTestId("quick-panel-entry-toggle");
 
+    // The entry that reads so, and its Hide or Restore.
+    public ILocator EntryWith(string text) => Entry.Filter(new() { HasText = text });
+
+    public ILocator ToggleOf(string text) => EntryWith(text).GetByTestId("quick-panel-entry-toggle");
+
     public ILocator NoEntries => Root.GetByTestId("quick-panel-no-entries");
 
     public ILocator Room => Root.GetByTestId("quick-panel-room");
