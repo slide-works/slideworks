@@ -58,10 +58,11 @@ public class OpenResponsePumpTests : QuickOpenFixture
         var before = _watch.CallsFor(room.DeckId);
         await SentAsync(room, guests[0]);
         await PublishedAsync(room, before + 1);
-        await ArmedAsync(room, 1);
 
+        // The clock stands still, so none of these sends can be published until it is stepped.
         await Task.WhenAll(guests.Skip(1).Select(guest => SentAsync(room, guest)));
-        var inside = _watch.CallsFor(room.DeckId) - before;
+        (_watch.CallsFor(room.DeckId) - before).ShouldBe(1);
+        await ArmedAsync(room, 1);
         Clock.Advance(OpenResponsePump.Interval);
         await PublishedAsync(room, before + 2);
         await ArmedAsync(room, 2);
@@ -69,7 +70,6 @@ public class OpenResponsePumpTests : QuickOpenFixture
         var all = _watch.CallsFor(room.DeckId) - before;
         var last = (await heard.EventsAsync()).TakeLast(2).ToList();
 
-        inside.ShouldBe(1);
         all.ShouldBe(2);
         last.Select(seen => seen.Guests).ShouldBe([ROOM + 1, ROOM + 1]);
         last.ShouldAllBe(seen => seen.Answers == ROOM + 1);
