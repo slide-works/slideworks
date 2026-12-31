@@ -46,6 +46,40 @@ public partial class QuickPollMeasureTests : QuickPollKeepingFixture
         row.ShouldBe(new Measure(Talks: 4, WithQuickPoll: 2, Share: 0.5, PollsPerTalk: 0.75));
     }
 
+    // A word cloud or short text has no poll rounds: it is kept by a stored entry, hidden or not, in a closed round.
+    [Test]
+    public async Task Measure_WhenTalksAskedForWords_ShouldCountThePollsWithAStoredEntry()
+    {
+        var from = NextWindow();
+        var words = await LiveDeckAsync();
+        await WrittenAsync(words, QuickPreset.Cloud, hidden: false, "Coffee", "Tea");
+        await WrittenAsync(words, QuickPreset.Text, hidden: true, "Pair more");
+        await WrittenAsync(words, QuickPreset.Text, hidden: false);
+        await EndTalkAsync(words.DeckId);
+        var nothing = await LiveDeckAsync();
+        await WrittenAsync(nothing, QuickPreset.Cloud, hidden: false);
+        await EndTalkAsync(nothing.DeckId);
+        Clock.Advance(TimeSpan.FromMinutes(1));
+
+        var row = await RunAsync(from, Clock.GetUtcNow());
+
+        row.ShouldBe(new Measure(Talks: 2, WithQuickPoll: 1, Share: 0.5, PollsPerTalk: 1));
+    }
+
+    // A closed quick word cloud or short text, dismissed as after Back, with one guest's entry for each text.
+    private async Task WrittenAsync(SeededPoll deck, QuickPreset preset, bool hidden, params string[] texts)
+    {
+        var quick = await Quick.QuickPollAsync(deck.DeckId, deck.SessionId, SLIDE, preset, QUESTION);
+        var round = await Quick.OpenRoundAsync(quick.Id);
+        for (var i = 0; i < texts.Length; i++)
+        {
+            await Quick.EntryAsync(round.Id, $"guest-{i}", texts[i], hidden);
+        }
+        await Quick.CloseOpenRoundAsync(round.Id);
+        await Quick.DismissAsync(quick.Id);
+        Clock.Advance(TimeSpan.FromSeconds(1));
+    }
+
     [Test]
     public async Task Measure_WhenNoTalkEndedInTheWindow_ShouldGiveNullAndNotFail()
     {

@@ -316,11 +316,14 @@ ORDER BY kind;
 ## Quick polls (SW-619)
 
 **What it counts:** the share of ended talks with at least one kept quick poll, and the kept quick polls per talk. A quick
-poll is kept when at least one of its closed rounds has an answer. A high share means presenters do ask the room without
+poll is kept when at least one of its closed rounds has an answer. For a word cloud or short text that means a stored
+word or text, hidden or not. A high share means presenters do ask the room without
 building a slide first.
 
 **Where it reads from:** `AudienceSessions` has one row per talk, with `EndedAt` set once it has ended. `QuickPolls` has one
-row per quick poll, with its talk in `SessionId` and its rounds in `PollRounds` under its `PollId`.
+row per quick poll, with its talk in `SessionId`. The rounds of a choice, rating or number poll are in `PollRounds` under
+its `PollId`. A word cloud or short text has no `PollId`: its rounds are in `OpenRounds`, under the `OpenResponses` row that
+names it in `QuickPollId`, and what guests sent is in `OpenEntries`.
 
 **Parameters:** `@from` (inclusive) and `@to` (exclusive), as UTC date-times. A talk is in the window when it ended in it.
 
@@ -337,9 +340,13 @@ WITH bounds AS (
 talks AS (
   SELECT (SELECT COUNT(*) FROM "QuickPolls" q
           WHERE q."SessionId" = s."Id"
-            AND EXISTS (SELECT 1 FROM "PollRounds" r
-                        WHERE r."PollId" = q."PollId" AND r."ClosedAt" IS NOT NULL
-                          AND json_extract(r."Final", '$.answered') > 0)) AS kept
+            AND (EXISTS (SELECT 1 FROM "PollRounds" r
+                         WHERE r."PollId" = q."PollId" AND r."ClosedAt" IS NOT NULL
+                           AND json_extract(r."Final", '$.answered') > 0)
+              OR EXISTS (SELECT 1 FROM "OpenResponses" o
+                         JOIN "OpenRounds" r ON r."OpenResponseId" = o."Id"
+                         JOIN "OpenEntries" e ON e."RoundId" = r."Id"
+                         WHERE o."QuickPollId" = q."Id" AND r."ClosedAt" IS NOT NULL))) AS kept
   FROM "AudienceSessions" s, bounds b
   WHERE s."EndedAt" >= b.lo AND s."EndedAt" < b.hi
 )
@@ -360,9 +367,13 @@ WITH bounds AS (
 talks AS (
   SELECT (SELECT COUNT(*) FROM "QuickPolls" q
           WHERE q."SessionId" = s."Id"
-            AND EXISTS (SELECT 1 FROM "PollRounds" r
-                        WHERE r."PollId" = q."PollId" AND r."ClosedAt" IS NOT NULL
-                          AND CAST(CAST(r."Final" AS json) ->> 'answered' AS integer) > 0)) AS kept
+            AND (EXISTS (SELECT 1 FROM "PollRounds" r
+                         WHERE r."PollId" = q."PollId" AND r."ClosedAt" IS NOT NULL
+                           AND CAST(CAST(r."Final" AS json) ->> 'answered' AS integer) > 0)
+              OR EXISTS (SELECT 1 FROM "OpenResponses" o
+                         JOIN "OpenRounds" r ON r."OpenResponseId" = o."Id"
+                         JOIN "OpenEntries" e ON e."RoundId" = r."Id"
+                         WHERE o."QuickPollId" = q."Id" AND r."ClosedAt" IS NOT NULL))) AS kept
   FROM "AudienceSessions" s, bounds b
   WHERE s."EndedAt" >= b.lo AND s."EndedAt" < b.hi
 )
@@ -373,8 +384,9 @@ SELECT COUNT(*) AS talks,
 FROM talks;
 ```
 
-**Keep in step:** the queries read `Id` and `EndedAt` from `AudienceSessions`, `SessionId` and `PollId` from `QuickPolls`, and
-`PollId`, `ClosedAt` and `Final` (JSON with an `answered` key) from `PollRounds`. `QuickPollMeasureTests` runs them as
+**Keep in step:** the queries read `Id` and `EndedAt` from `AudienceSessions`; `Id`, `SessionId` and `PollId` from
+`QuickPolls`; `PollId`, `ClosedAt` and `Final` (JSON with an `answered` key) from `PollRounds`; `Id` and `QuickPollId` from
+`OpenResponses`; `Id`, `OpenResponseId` and `ClosedAt` from `OpenRounds`; and `RoundId` from `OpenEntries`. `QuickPollMeasureTests` runs them as
 written and fails when they drift.
 
 ## Q&A and reactions (SW-9)
