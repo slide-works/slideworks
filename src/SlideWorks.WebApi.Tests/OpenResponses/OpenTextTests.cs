@@ -161,7 +161,7 @@ public class OpenTextTests : ApiTestFixture
     }
 
     [Test]
-    public async Task Answer_WhenTheRevisionIsStale_ShouldRefuse()
+    public async Task Answer_WhenTheRevisionIsOld_ShouldStoreIt()
     {
         var room = await OpenRoomAsync();
         var guest = GuestCookie.NewId();
@@ -170,10 +170,9 @@ public class OpenTextTests : ApiTestFixture
 
         using var response = await PutAsync(room, guest, 0, "Replaced");
 
-        response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
-        (await response.Content.ReadAsStringAsync()).ShouldBe("""{"error":"stale"}""");
-        (await StoredAsync(room.RoundId)).Select(row => row.Text).ShouldBe(["Kept"]);
-        (await RevisionAsync(room.RoundId)).ShouldBe(1);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        (await StoredAsync(room.RoundId)).Select(row => row.Text).ShouldBe(["Replaced"]);
+        (await RevisionAsync(room.RoundId)).ShouldBe(2);
     }
 
     private async Task<Room> OpenRoomAsync()

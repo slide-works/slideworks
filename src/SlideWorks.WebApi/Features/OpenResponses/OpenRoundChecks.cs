@@ -9,9 +9,9 @@ using SlideWorks.WebApi.Realtime;
 
 namespace SlideWorks.WebApi.Features.OpenResponses;
 
-// The checks a guest's submit passes before anything is written: the round it was typed against is the open one and, on a
-// round without a limit, the phone saw its latest revision, and the text keeps OpenTextRules. Every refusal here is 409 with its error code; only a
-// body that is not JSON is the framework's 400.
+// The checks a guest's submit passes before anything is written: the round it was typed against is the open one, and the
+// text keeps OpenTextRules. Every refusal here is 409 with its error code; only a body that is not JSON is the
+// framework's 400.
 public static class OpenRoundChecks
 {
     public const string STALE = "stale";
@@ -110,16 +110,16 @@ public static class OpenRoundChecks
             select (bool?)(quick.DismissedAt != null)).SingleOrDefaultAsync(cancellationToken);
     }
 
-    // With a limit the revision isn't compared: every stored answer raises it, so of two phones answering in the last second
-    // one would be refused and be too late when it sent again. A quick poll's round counts as limited (SW-619 C11), since a phone
-    // doesn't send again by itself. The round's id still ties the answer to its round.
-    public static void RequireCurrent(GuestResponseView view, string round, int revision, bool limited)
+    // The round's id is what ties an answer to its round. The round's revision isn't compared: every stored answer and every
+    // hide raises it, so of the phones answering at the same moment only one would be stored, and a phone doesn't send again
+    // by itself.
+    public static void RequireCurrent(GuestResponseView view, string round)
     {
         if (view.Phase != OpenResponsePhase.Open)
         {
             throw new ConflictException(WRONG_PHASE);
         }
-        if (view.Round != round || (!limited && view.Revision != revision))
+        if (view.Round != round)
         {
             throw new ConflictException(STALE);
         }

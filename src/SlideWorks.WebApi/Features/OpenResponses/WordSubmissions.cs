@@ -52,7 +52,7 @@ public class WordSubmissions(AppDbContext db, OpenQuestions questions, IAudience
         var ranOut = await OpenRoundChecks.NamedRoundTimedOutAsync(db, await questions.OnSlideAsync(live.DeckId, slide, cancellationToken), OpenResponseKind.WordCloud, live.SessionId, request.Round, arrived, cancellationToken);
         if (!ranOut)
         {
-            OpenRoundChecks.RequireCurrent(view, request.Round, request.Revision, limited: quick || view.Clock != null);
+            OpenRoundChecks.RequireCurrent(view, request.Round);
         }
         OpenRoundChecks.RequireValid(OpenTextRules.Check(request.Words));
 
@@ -61,7 +61,7 @@ public class WordSubmissions(AppDbContext db, OpenQuestions questions, IAudience
             throw new ConflictException(OpenRoundChecks.WRONG_PHASE);
         }
 
-        var held = await ReplaceAsync(live.DeckId, live.SessionId, Guid.Parse(roundKey), guestId, OpenTextRules.WordsOf(request.Words), quick ? null : request.Revision, arrived, cancellationToken);
+        var held = await ReplaceAsync(live.DeckId, live.SessionId, Guid.Parse(roundKey), guestId, OpenTextRules.WordsOf(request.Words), arrived, cancellationToken);
         await publisher.PublishAsync(live.DeckId, slide, cancellationToken);
         return new StoredWords(held);
     }
@@ -139,7 +139,6 @@ public class WordSubmissions(AppDbContext db, OpenQuestions questions, IAudience
         Guid roundId,
         string guestId,
         IReadOnlyList<string> words,
-        int? revision,
         DateTimeOffset arrived,
         CancellationToken cancellationToken)
     {
@@ -152,11 +151,6 @@ public class WordSubmissions(AppDbContext db, OpenQuestions questions, IAudience
         }
         await OpenRoundChecks.RequireStorableAsync(sessions, deckId, round, arrived);
 
-        // No revision for a quick poll's round, as with a limit: the round's id is what ties the words to it.
-        if (revision != null && round.ClosesAt == null && round.Revision != revision)
-        {
-            throw new ConflictException(OpenRoundChecks.STALE);
-        }
 
         var saved = await db.OpenEntries.AsNoTracking()
             .Where(e => e.RoundId == roundId)
