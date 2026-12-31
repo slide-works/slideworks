@@ -836,10 +836,16 @@ test('screenshot: quick word cloud', async ({ mount, page }) => {
     'late',
     'steady',
   ].map((text, at) => ({ number: at + 1, text, count: 14 - at, hidden: false }));
-  await mount(scene({ control: null, words: words('cloud', { entries }) }));
-  await expect(page.getByTestId(IDS.words)).toHaveAttribute('data-packed', 'true');
-  await expect(page.getByTestId(IDS.word)).toHaveCount(entries.length);
+  // The words come once the card has its fonts and its size. A cloud packs again when its box changes, from where the
+  // last pack put each word, so words that are there while the card settles can end up in either of two places.
+  const component = await mount(
+    scene({ control: null, words: words('cloud', { entries: [], guests: 0 }) }),
+  );
+  await expect(page.getByTestId(IDS.words)).toBeVisible();
   await fontsLoaded(page);
+  await component.update(scene({ control: null, words: words('cloud', { entries }) }));
+  await expect(page.getByTestId(IDS.word)).toHaveCount(entries.length);
+  await expect(page.getByTestId(IDS.words)).toHaveAttribute('data-packed', 'true');
   await expect(page).toHaveScreenshot('quick-cloud.png');
 });
 
