@@ -5,6 +5,7 @@ import { AppRoutes } from '../AppRoutes';
 import { JoinProvider } from '../slides/JoinContext';
 import { OpenResponseScreenLive } from '../openResponses/OpenResponseScreenLive';
 import type { OpenResponseControlView } from '../openResponses/types';
+import { OPEN_PRESENTER_IDS } from '../openResponses/presenter/testIds';
 import { PollScreenLive } from '../slides/PollScreenLive';
 import { SlideRenderer } from '../slides/SlideRenderer';
 import type { SlideDeck } from '../slides/slots';
@@ -81,12 +82,14 @@ async function stubScreen(page: Page, held: { view: OpenResponseControlView | nu
   return { hub, reads };
 }
 
-function player(slide: DeckPlaySlide = PLAIN) {
+function player(...slides: DeckPlaySlide[]) {
   return (
     <JoinProvider deckId={deckId} join={liveJoin} owner>
       <PollScreenLive deckId={deckId} owner>
         <OpenResponseScreenLive deckId={deckId} owner>
-          <SlideRenderer slide={slide} deck={deck} total={6} step={0} />
+          {(slides.length === 0 ? [PLAIN] : slides).map((slide) => (
+            <SlideRenderer key={slide.number} slide={slide} deck={deck} total={6} step={0} />
+          ))}
         </OpenResponseScreenLive>
       </PollScreenLive>
     </JoinProvider>
@@ -235,3 +238,52 @@ test("a guest's quick word cloud and short text mount their card", async ({ moun
     await card.unmount();
   }
 });
+
+test('after a 404 the big screen does not read again as the presenter moves', async ({
+  mount,
+  page,
+}) => {
+  const { hub, reads } = await stubScreen(page, { view: null });
+  await mount(player());
+  await expect.poll(() => hub.watches.length).toBe(3);
+  hub.pushState(onSlide(1));
+  await expect.poll(() => reads).toEqual([1]);
+
+  for (const [at, slide] of [3, 4, 5].entries()) {
+    hub.pushState(presentationState({ deckId, seq: 901 + at, slide, step: 0 }));
+    await settle(page, 200);
+  }
+  expect(reads).toEqual([1]);
+});
+
+for (const screen of ['presenter', 'remote'] as const) {
+  test(`a failed read of a quick word cloud draws no open response part on the ${screen}`, async ({
+    mount,
+    page,
+  }) => {
+    if (screen === 'remote') await page.setViewportSize({ width: 390, height: 844 });
+    const quick = await quickPollHarness(page, { screen });
+    let fails = false;
+    let failed = 0;
+    await page.route(new RegExp(`/slides/${PLAIN_SLIDE}/response$`), (route) => {
+      if (!fails) return route.fulfill({ json: cloud() });
+      failed += 1;
+      return route.fulfill({ status: 500, json: {} });
+    });
+    await mount(<AppRoutes />, quick.route);
+    await quick.ready();
+    const card = page.getByTestId(SCREEN.card);
+    await expect(card).toBeVisible();
+
+    fails = true;
+    quick.hub.pushAudienceEvent({ ...event('presenter'), slide: PLAIN_SLIDE });
+    await expect.poll(() => failed).toBeGreaterThan(0);
+    await settle(page, 300);
+    await expect(card).toBeVisible();
+    await expect(
+      page.getByTestId(
+        screen === 'presenter' ? OPEN_PRESENTER_IDS.panel : OPEN_PRESENTER_IDS.strip,
+      ),
+    ).toHaveCount(0);
+  });
+}

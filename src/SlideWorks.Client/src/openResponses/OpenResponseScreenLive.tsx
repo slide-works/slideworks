@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { api } from '../api/client';
+import { ApiError, api } from '../api/client';
 import { AUDIENCE_EVENT_METHOD, isAudienceEvent } from '../guest/audienceEvents';
 import { useLiveSessionContext } from '../live/LiveSessionProvider';
 import { useDeckConnection } from '../realtime/useDeckConnection';
@@ -18,7 +18,7 @@ import {
   usePollScreenSource,
   type PollScreenSource,
 } from '../slides/PollContext';
-import { usePresenterSlide } from '../slides/PollScreenLive';
+import { RETRY_DELAYS_MS, usePresenterSlide } from '../slides/PollScreenLive';
 import { useSlideNumber } from '../slides/slideNumber';
 import { receivedClock } from '../time/received';
 import type { OpenResponseControlView } from './types';
@@ -239,21 +239,35 @@ export function OpenResponseScreenLive({ deckId, owner, children }: OpenResponse
       return;
     }
     let gone = false;
-    api
-      .get<OpenResponseControlView>(
-        `/api/decks/${encodeURIComponent(deckId)}/slides/${presenterSlide}/response`,
-      )
-      .then(
-        (view) => {
-          if (gone) return;
-          readForWatch.current = watched;
-          apply(screenOfControl(presenterSlide, receivedClock(view)));
-        },
-        // Most often a 404: the slide has nothing to read.
-        () => undefined,
-      );
+    let retries = 0;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    const read = () => {
+      api
+        .get<OpenResponseControlView>(
+          `/api/decks/${encodeURIComponent(deckId)}/slides/${presenterSlide}/response`,
+        )
+        .then(
+          (view) => {
+            if (gone) return;
+            readForWatch.current = watched;
+            apply(screenOfControl(presenterSlide, receivedClock(view)));
+          },
+          (failure: unknown) => {
+            if (gone) return;
+            // A 404 says the slide has nothing to read.
+            if (failure instanceof ApiError && failure.status === 404) {
+              readForWatch.current = watched;
+              return;
+            }
+            if (retries < RETRY_DELAYS_MS.length)
+              retryTimer = setTimeout(read, RETRY_DELAYS_MS[retries++]);
+          },
+        );
+    };
+    read();
     return () => {
       gone = true;
+      clearTimeout(retryTimer);
     };
   }, [active, deckId, presenterSlide, isMarked, watched, apply]);
 

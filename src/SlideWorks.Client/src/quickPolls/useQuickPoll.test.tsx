@@ -350,7 +350,8 @@ describe('useQuickPoll with a quick word cloud or short text', () => {
     expect(sent).toHaveLength(0);
   });
 
-  it('hides and restores an entry for the round it shows, one not waiting for the other', async () => {
+  it('hides and restores an entry for the round it shows, then reads the slide again', async () => {
+    // An answer built before a change of size would put the old size back, so it is not taken in.
     side.entry.mockResolvedValue(quickOpenControl('cloud', 'hidden'));
     await renderBoth();
 
@@ -360,8 +361,24 @@ describe('useQuickPoll with a quick word cloud or short text', () => {
       [8, 2, 'hide', open.round],
       [8, 3, 'restore', open.round],
     ]);
-    expect(side.arrive).toHaveBeenCalledTimes(2);
+    expect(side.reread.mock.calls).toEqual([[8], [8]]);
+    expect(side.arrive).not.toHaveBeenCalled();
   });
+
+  it.each(['cloud', 'yesNo'] as const)(
+    'reads both routes after a refused start of %s',
+    async (preset) => {
+      side.control = null;
+      vi.mocked(api.startQuickPoll).mockRejectedValueOnce(new ApiError('quick_poll_open', 409));
+      await renderBoth();
+
+      await act(async () => expect(await value.start({ preset })).toBe(false));
+
+      expect(side.reread).toHaveBeenCalledWith(8);
+      // The poll's: `send` reads it after a failed action, and this file's fake does not.
+      if (preset === 'cloud') expect(reread).toHaveBeenCalledWith(8);
+    },
+  );
 
   it('says why a hide failed, and reads the slide again', async () => {
     side.entry.mockRejectedValue(new ApiError('wrong_phase', 409));

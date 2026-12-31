@@ -35,7 +35,7 @@ const PRESENTATION_STATE_METHOD = 'presentationState';
 
 // After a watch or a read that failed: wait this long before each retry, as PollControlLive does, then stop until the
 // slide changes or the connection comes back. A timer, never a clock.
-const RETRY_DELAYS_MS: readonly number[] = [2000, 5000, 15000];
+export const RETRY_DELAYS_MS: readonly number[] = [2000, 5000, 15000];
 
 // Tells the provider which slides under it are poll slides, so it reads a poll only for a slide that has one.
 type MarkPollSlide = (slide: number) => () => void;

@@ -108,6 +108,10 @@ export type QuickPollSource = {
     once<T>(call: () => Promise<T>, otherwise: T): Promise<T>;
     clearError(): void;
     failed(failure: unknown): void;
+    // Reads the slide's poll route again.
+    reread(slide: number): void;
+    // `start` of a preset with a poll's rounds, which also calls `refused` when it fails.
+    start(poll: QuickPollStart, refused: () => void): Promise<boolean>;
   };
 };
 
@@ -190,7 +194,7 @@ export function useQuickPollSource({
       setBusy(false);
     }
   };
-  const act = (call: () => Promise<QuickPollView>) =>
+  const act = (call: () => Promise<QuickPollView>, refused?: () => void) =>
     once(
       () =>
         send(
@@ -203,6 +207,7 @@ export function useQuickPollSource({
             }),
           (failure) => {
             failed(failure);
+            refused?.();
             return null;
           },
         ),
@@ -211,9 +216,12 @@ export function useQuickPollSource({
   const onCurrent = (call: (id: string) => Promise<QuickPollView>) =>
     quick === null ? Promise.resolve(false) : act(() => call(quick.quick.id));
 
+  const start = (poll: QuickPollStart, refused?: () => void) =>
+    act(() => api.startQuickPoll(deckId, { ...poll, slide }), refused);
+
   return {
     deckId,
-    core: { slide, once, clearError, failed },
+    core: { slide, once, clearError, failed, reread, start },
     value: {
       control: quick,
       open: null,
@@ -223,7 +231,7 @@ export function useQuickPollSource({
       busy,
       error: error?.message ?? (quick === null ? null : readError),
       clearError,
-      start: (poll) => act(() => api.startQuickPoll(deckId, { ...poll, slide })),
+      start: (poll) => start(poll),
       close: () => onCurrent((id) => api.closeQuickPoll(deckId, id)),
       reveal: () => onCurrent((id) => api.revealQuickPoll(deckId, id)),
       back: () => onCurrent((id) => api.dismissQuickPoll(deckId, id)),
@@ -282,7 +290,13 @@ export function useQuickOpenSource(
   const change = (number: number, action: 'hide' | 'restore') => {
     if (open === null) return Promise.resolve(false);
     core.clearError();
-    return run(() => side.entry(slide, number, action, open.round), taken);
+    return run(
+      () => side.entry(slide, number, action, open.round),
+      () => undefined,
+    ).then(async (done) => {
+      if (done) await side.reread(slide);
+      return done;
+    });
   };
 
   return {
@@ -293,10 +307,18 @@ export function useQuickOpenSource(
       open,
       off: value.off ?? (open === null ? null : ASK_OFF.showing),
       error: value.error ?? (open === null ? null : side.error),
-      start: (poll) =>
-        isOpenPreset(poll.preset)
-          ? act(() => api.startQuickPoll(deckId, { ...poll, slide }))
-          : value.start(poll),
+      // A refused start reads both routes: the one that is open may be of the other kind, its event missed.
+      start: (poll) => {
+        if (!isOpenPreset(poll.preset)) return core.start(poll, () => void side.reread(slide));
+        return core.once(async () => {
+          const done = await run(
+            () => api.startQuickPoll(deckId, { ...poll, slide }),
+            (answer) => taken(answer.open),
+          );
+          if (!done) core.reread(slide);
+          return done;
+        }, false);
+      },
       close: () => onCurrent((id) => api.closeQuickPoll(deckId, id), value.close),
       back: () => onCurrent((id) => api.dismissQuickPoll(deckId, id), value.back),
       round: () => onCurrent((id) => api.startQuickPollRound(deckId, id), value.round),

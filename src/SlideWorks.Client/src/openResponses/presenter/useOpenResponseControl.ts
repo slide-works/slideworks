@@ -50,14 +50,15 @@ export type OpenResponseQuickSide = {
   error: string | null;
   // Takes a view an action answered. A dismissed one removes the view held with its id, and no later view of it is taken.
   arrive(slide: number, view: OpenResponseControlView): void;
-  reread(slide: number): void;
-  // POST .../response/entries/{number}/hide or /restore for this round.
+  reread(slide: number): Promise<unknown>;
+  // POST .../response/entries/{number}/hide or /restore for this round. The slide is read again rather than the answer
+  // taken: it may be older than a change of size, which raises no revision.
   entry(
     slide: number,
     number: number,
     action: 'hide' | 'restore',
     round: string | undefined,
-  ): Promise<OpenResponseControlView>;
+  ): Promise<unknown>;
   // Save answers with the list's item, not a view: the held view's `saved` follows it.
   saved(id: string, saved: QuickSaved): void;
 };
@@ -151,8 +152,12 @@ export function useOpenResponseSource(
       if (view.quick && dismissed.current.has(view.quick.id)) return;
       setViews((held) => {
         const shown = held.get(at);
-        const sameRound = !!shown?.round && shown.round === view.round;
-        const drop = sameRound ? !newerRound(view, shown) : overtaken;
+        // A quick one's views are ordered across its rounds too: an action's late answer never brings an earlier round back.
+        const ordered =
+          !!shown &&
+          ((view.quick !== undefined && shown.quick?.id === view.quick.id) ||
+            (!!shown.round && shown.round === view.round));
+        const drop = ordered ? !newerRound(view, shown) : overtaken;
         return drop ? held : new Map(held).set(at, view);
       });
     },
@@ -161,7 +166,8 @@ export function useOpenResponseSource(
 
   const arrive = useCallback(
     (at: number, view: OpenResponseControlView) => {
-      arrivals.current.set(at, ++tick.current);
+      // A dismissal says nothing of what its slide holds now, so a read on its way still counts.
+      if (!view.quick?.dismissed) arrivals.current.set(at, ++tick.current);
       take(at, view);
     },
     [take],
@@ -339,13 +345,10 @@ export function useOpenResponseSource(
     error?.slide === slide ? error.message : watchFailed && held !== null ? WATCH_FAILED : null;
   const messageFrom = error?.slide === slide ? error.from : message === null ? null : 'watch';
 
-  const reread = useCallback(
-    (at: number) => void read(at, () => latestSlide.current !== at),
-    [read],
-  );
+  const reread = useCallback((at: number) => read(at, () => latestSlide.current !== at), [read]);
   const entry = useCallback<OpenResponseQuickSide['entry']>(
     (at, number, action, round) =>
-      api.post<OpenResponseControlView>(`${responsePath(deckId, at)}/entries/${number}/${action}`, {
+      api.post(`${responsePath(deckId, at)}/entries/${number}/${action}`, {
         round,
       }),
     [deckId],
@@ -363,6 +366,9 @@ export function useOpenResponseSource(
     [quick, message, arrive, reread, entry, saved],
   );
 
+  // A quick one's failure is useQuickPoll's to say: the slide's own panel and strip draw on any error.
+  const ownError = quick === null ? message : null;
+  const ownErrorFrom = quick === null ? messageFrom : null;
   const value = useMemo<OpenResponseControlValue>(
     () => ({
       control,
@@ -372,10 +378,10 @@ export function useOpenResponseSource(
       addTime: () => post('/time', { seconds: 10 })(),
       hide: (number) => post(`/entries/${number}/hide`)(),
       restore: (number) => post(`/entries/${number}/restore`)(),
-      error: message,
-      errorFrom: messageFrom,
+      error: ownError,
+      errorFrom: ownErrorFrom,
     }),
-    [control, message, messageFrom, post],
+    [control, ownError, ownErrorFrom, post],
   );
   return { value, quick: side };
 }
