@@ -98,7 +98,7 @@ public class QuickPollContractTests : PollTestFixture
         }
     }
 
-    [TestCase("""{"slide":1,"preset":"cloud"}""")]
+    [TestCase("""{"slide":1,"preset":"poll"}""")]
     [TestCase("""{"slide":1,"preset":1}""")]
     [TestCase("""{"slide":1}""")]
     [TestCase("""{"preset":"yesNo"}""")]
