@@ -435,10 +435,10 @@ test('an answer that arrives while the mouse aims does not move the row under it
 
   await expect(entry(page, 'answer2')).toContainText('Hidden');
   expect(words.changes.map((change) => change.number)).toEqual([2]);
-  // Left, with the mouse and then with the focus the press gave it.
+  // Once the mouse has left, the new answer comes in, though the press left its focus on the button.
   await page.mouse.move(0, 0);
-  await page.getByTestId(IDS.close).focus();
   await expect(rows).toHaveText([/answer4/, /answer3/, /answer2/, /answer1/]);
+  await expect(aimed).toBeFocused();
 });
 
 test('a word that goes while the list is held keeps its place and sends nothing', async ({

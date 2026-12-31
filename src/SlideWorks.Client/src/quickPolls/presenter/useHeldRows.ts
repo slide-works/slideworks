@@ -7,7 +7,8 @@ const SETTLE_MS = 500;
 
 export type ShownRow<T> = { key: string; item: T; gone: boolean };
 
-// Keeps a list's rows where they are while it is in use: a mouse or pen over it, a finger down on it, or focus inside it.
+// Keeps a list's rows where they are while it is in use: a mouse or pen over it, a finger down on it, or keyboard focus
+// inside it. The focus a click or tap leaves on a button doesn't count, or the list would wait for the next click elsewhere.
 // Rows already shown keep their places and take their newest content, one that is no longer there stays as `gone`, and new
 // rows and the new order come in when the list is left. `movedUnderFinger` is true for a press that follows a touch on a
 // row that moved or appeared a moment ago: nothing hovers there, so the order could not be held before the finger landed.
@@ -28,16 +29,17 @@ export function useHeldRows<T>(items: T[], keyOf: (item: T) => string) {
           return { key, item: now ?? item, gone: now === undefined };
         });
 
-  // Where each row is in the page, which the list's own scroll does not change.
+  // Where each row is in the list, which no scroll changes: a page scrolled under the list has not moved its rows.
   useLayoutEffect(() => {
     const element = list.current;
     if (element === null) return;
     const before = places.current;
     const now = performance.now();
+    const start = element.getBoundingClientRect().top - element.scrollTop;
     places.current = new Map(
       [...element.querySelectorAll<HTMLElement>(':scope > [data-row]')].map((row) => {
         const key = row.dataset.row!;
-        const top = Math.round(row.getBoundingClientRect().top + element.scrollTop);
+        const top = Math.round(row.getBoundingClientRect().top - start);
         const was = before?.get(key);
         // The rows the list opens with have not moved.
         const movedAt = before === null ? -Infinity : was?.top === top ? was.movedAt : now;
@@ -81,7 +83,9 @@ export function useHeldRows<T>(items: T[], keyOf: (item: T) => string) {
       onKeyDown: () => {
         touched.current = false;
       },
-      onFocus: () => mark('focus', true),
+      onFocus: (event: FocusEvent) => {
+        if (event.target.matches(':focus-visible')) mark('focus', true);
+      },
       onBlur: (event: FocusEvent) => {
         if (!event.currentTarget.contains(event.relatedTarget)) mark('focus', false);
       },

@@ -635,6 +635,8 @@ test.describe('a finger on the list', () => {
       guests: 2,
       entries: openEntries(2, 'text'),
     });
+    // The click that opened the strip left the mouse where the list is now, and a phone has none.
+    await page.mouse.move(0, 0);
     const rows = by(page, IDS.entry);
     await expect(rows).toHaveText([/answer2/, /answer1/]);
     await page.clock.runFor(600);
@@ -657,6 +659,10 @@ test.describe('a finger on the list', () => {
     await aimed.tap();
     await expect(aimed).toHaveText('Restore');
     expect(words.changes.map((change) => change.number)).toEqual([2]);
+
+    // The tap leaves its focus on the button, which holds nothing back.
+    words.set({ guests: 4, entries: openEntries(4, 'text') });
+    await expect(rows).toHaveCount(4);
   });
 });
 
