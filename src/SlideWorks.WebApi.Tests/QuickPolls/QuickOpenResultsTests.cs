@@ -279,8 +279,14 @@ public class QuickOpenResultsTests : QuickPollKeepingFixture
     }
 
     // Joins as a guest's connection does, so the roster counts them and the join is stored.
-    private Task JoinAsync(SeededPoll deck, string guestId)
-        => Factory.Services.GetRequiredService<IAudienceRoster>().JoinAsync(deck.DeckId, deck.SessionId.ToString(), guestId, $"connection-{guestId}");
+    // The seat has no socket behind it, so it is placed in its language group here: a publish that tried to would wait on
+    // the Redis backplane for a connection nobody has.
+    private async Task JoinAsync(SeededPoll deck, string guestId)
+    {
+        var roster = Factory.Services.GetRequiredService<IAudienceRoster>();
+        await roster.JoinAsync(deck.DeckId, deck.SessionId.ToString(), guestId, $"connection-{guestId}");
+        await roster.PlaceAsync($"connection-{guestId}", "en", deck.DeckId);
+    }
 
     private Task LeaveAsync(string guestId)
         => Factory.Services.GetRequiredService<IAudienceRoster>().LeaveAsync($"connection-{guestId}");
