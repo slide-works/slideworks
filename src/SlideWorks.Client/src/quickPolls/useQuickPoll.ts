@@ -79,6 +79,9 @@ export type QuickPollValue = {
   off: string | null;
   // A call is in flight: another one now does nothing.
   busy: boolean;
+  // How many calls have started, hides and restores too, which `busy` leaves out. A page watches it to drop an older
+  // message of its own.
+  started: number;
   // The message for the last failed call, or for a quick poll that can't be followed. The page draws it; only an open
   // Ask the room menu or sheet draws it instead.
   error: string | null;
@@ -106,6 +109,8 @@ export type QuickPollSource = {
   core: {
     slide: number;
     once<T>(call: () => Promise<T>, otherwise: T): Promise<T>;
+    // Counts a call that `once` doesn't send.
+    began(): void;
     clearError(): void;
     failed(failure: unknown): void;
     // Reads the slide's poll route again.
@@ -150,6 +155,7 @@ export function useQuickPollSource({
   const session = useLiveSessionContext();
   const sending = useRef(false);
   const [busy, setBusy] = useState(false);
+  const [started, setStarted] = useState(0);
   const [error, setError] = useState<{ message: string; aboutTheMove: boolean } | null>(null);
   // A message stays until the next call, or until the presenter moves on from the slide it showed on. A slide_moved
   // refusal can be heard before the new slide is, and is about that move, so it stays across it.
@@ -182,10 +188,12 @@ export function useQuickPollSource({
     // Heard after the move, it shows on the new slide and goes with the next move like any other.
     setError({ message, aboutTheMove: moved && latestSlide.current === slide });
   };
+  const began = () => setStarted((count) => count + 1);
   const once = async <T>(call: () => Promise<T>, otherwise: T): Promise<T> => {
     if (sending.current) return otherwise;
     sending.current = true;
     setBusy(true);
+    began();
     setError(null);
     try {
       return await call();
@@ -221,7 +229,7 @@ export function useQuickPollSource({
 
   return {
     deckId,
-    core: { slide, once, clearError, failed, reread, start },
+    core: { slide, once, began, clearError, failed, reread, start },
     value: {
       control: quick,
       open: null,
@@ -229,6 +237,7 @@ export function useQuickPollSource({
       restore: () => Promise.resolve(false),
       off,
       busy,
+      started,
       error: error?.message ?? (quick === null ? null : readError),
       clearError,
       start: (poll) => start(poll),
@@ -289,9 +298,15 @@ export function useQuickOpenSource(
   ) => (open === null ? otherwise() : act(() => call(open.quick.id)));
   const change = (number: number, action: 'hide' | 'restore') => {
     if (open === null) return Promise.resolve(false);
+    core.began();
     core.clearError();
+    // A word's number is its rank, which may have changed by the time the call arrives: its text says which is meant.
+    const text =
+      open.kind === 'word-cloud'
+        ? open.entries.find((entry) => entry.number === number)?.text
+        : undefined;
     return run(
-      () => side.entry(slide, number, action, open.round),
+      () => side.entry(slide, number, action, open.round, text),
       () => undefined,
     ).then(async (done) => {
       if (done) await side.reread(slide);

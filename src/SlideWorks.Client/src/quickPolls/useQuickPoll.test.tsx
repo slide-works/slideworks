@@ -358,8 +358,8 @@ describe('useQuickPoll with a quick word cloud or short text', () => {
     await act(async () => void (await Promise.all([value.hide(2), value.restore(3)])));
 
     expect(side.entry.mock.calls).toEqual([
-      [8, 2, 'hide', open.round],
-      [8, 3, 'restore', open.round],
+      [8, 2, 'hide', open.round, 'Excited'],
+      [8, 3, 'restore', open.round, 'Unsure'],
     ]);
     expect(side.reread.mock.calls).toEqual([[8], [8]]);
     expect(side.arrive).not.toHaveBeenCalled();

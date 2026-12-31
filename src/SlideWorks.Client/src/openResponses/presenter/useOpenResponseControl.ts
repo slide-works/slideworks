@@ -58,6 +58,8 @@ export type OpenResponseQuickSide = {
     number: number,
     action: 'hide' | 'restore',
     round: string | undefined,
+    // A word cloud's word as shown.
+    text: string | undefined,
   ): Promise<unknown>;
   // Save answers with the list's item, not a view: the held view's `saved` follows it.
   saved(id: string, saved: QuickSaved): void;
@@ -347,9 +349,10 @@ export function useOpenResponseSource(
 
   const reread = useCallback((at: number) => read(at, () => latestSlide.current !== at), [read]);
   const entry = useCallback<OpenResponseQuickSide['entry']>(
-    (at, number, action, round) =>
+    (at, number, action, round, text) =>
       api.post(`${responsePath(deckId, at)}/entries/${number}/${action}`, {
         round,
+        text,
       }),
     [deckId],
   );
