@@ -151,7 +151,6 @@ public class WordSubmissions(AppDbContext db, OpenQuestions questions, IAudience
         }
         await OpenRoundChecks.RequireStorableAsync(sessions, deckId, round, arrived);
 
-
         var saved = await db.OpenEntries.AsNoTracking()
             .Where(e => e.RoundId == roundId)
             .OrderBy(e => e.Arrival)

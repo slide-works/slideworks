@@ -1,7 +1,8 @@
 namespace SlideWorks.WebApi.Features.OpenResponses.Data;
 
 // One round of an open-response slide in one live session. Number is 1-based per slide and session, and New round adds the
-// next one. Revision goes up on every change a guest or the presenter makes, so a submit from an older view is stale.
+// next one. Revision goes up on every change a guest or the presenter makes, and orders the views and events a screen gets.
+// A guest's send is tied to its round by the id alone.
 public class OpenRound
 {
     public Guid Id { get; set; }

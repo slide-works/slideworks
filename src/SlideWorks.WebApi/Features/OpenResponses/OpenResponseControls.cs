@@ -114,8 +114,8 @@ public class OpenResponseControls(
     }
 
     // Invariant: every read-then-write of an open-response round of the deck (its Revision, the first round of a slide that
-    // has none yet, closing the other slides' rounds on arrival, closing all of them at session end, entries beside a
-    // revision check) is serialised per deck. Per deck, not per round, because arrival and session end write other slides'
+    // has none yet, closing the other slides' rounds on arrival, closing all of them at session end, a guest's entries
+    // beside the check that the round takes them) is serialised per deck. Per deck, not per round, because arrival and session end write other slides'
     // rounds. Take it first, inside the transaction. SQLite's BEGIN IMMEDIATE does this on its own.
     public static string RoundLock(string deckId) => $"open-round:{deckId}";
 
