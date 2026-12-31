@@ -621,3 +621,61 @@ test.describe('a word cloud on a small phone', () => {
     await expect(page.getByRole('button', { name: /^Next/ })).toBeInViewport({ ratio: 1 });
   });
 });
+
+test.describe('a finger on the list', () => {
+  test.use({ ...SMALL_PHONE, hasTouch: true });
+
+  test('a tap where an arriving answer has moved the rows hides nothing else', async ({
+    mount,
+    page,
+  }) => {
+    const view = quickOpenControl('text');
+    const { words } = await openWords(page, mount, {
+      ...view,
+      guests: 2,
+      entries: openEntries(2, 'text'),
+    });
+    const rows = by(page, IDS.entry);
+    await expect(rows).toHaveText([/answer2/, /answer1/]);
+    await page.clock.runFor(600);
+    await pauseClock(page);
+    const aimed = rows.filter({ hasText: 'answer2' }).getByTestId(IDS.entryToggle);
+    // The first row, which is in view: a list this short clips the ones further down.
+    await expect(aimed).toBeInViewport({ ratio: 0.9 });
+    const box = (await aimed.boundingBox())!;
+
+    words.set({ guests: 3, entries: openEntries(3, 'text') });
+    await expect(rows).toHaveCount(3);
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    await page.clock.runFor(100);
+    expect(words.changes).toEqual([]);
+
+    // Once the rows have settled a tap counts, and it names the row it lands on. The row aimed at is a place lower now,
+    // far enough from the first tap that the browser doesn't count the two as a double one.
+    await page.clock.runFor(1_100);
+    await page.clock.resume();
+    await aimed.tap();
+    await expect(aimed).toHaveText('Restore');
+    expect(words.changes.map((change) => change.number)).toEqual([2]);
+  });
+});
+
+test('a refused hide is said in place of an older message of the page', async ({ mount, page }) => {
+  await page.clock.install({ time: 0 });
+  const quick = await quickPollHarness(page, { screen: 'remote' });
+  const words = await stubQuickOpen(page, quick, quickOpenControl('cloud'));
+  await page.route(`**/api/decks/${quick.deckId}/live/look`, (route) =>
+    route.fulfill({ status: 500, json: { error: 'no' } }),
+  );
+  await (mount as Mount)(<AppRoutes />, quick.route);
+  await quick.ready();
+  await page.getByTestId('speaker-join-bar').click();
+  await expect(page.getByTestId('speaker-error')).toContainText("Couldn't change the join code");
+  if ((await by(page, IDS.entry).count()) === 0) await by(page, IDS.fold).click();
+  await page.clock.runFor(600);
+
+  words.refuseChange();
+  await by(page, IDS.entry).first().getByTestId(IDS.entryToggle).click();
+
+  await expect(page.getByTestId('speaker-error')).toHaveText('That changed on another screen.');
+});

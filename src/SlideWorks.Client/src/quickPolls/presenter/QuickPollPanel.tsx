@@ -1,6 +1,8 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { PollPanelBars } from '../../polls/presenter/PollPanelBars';
+import { focusedEntry } from '../../openResponses/presenter/focusedEntry';
 import { usePresenterTablet } from '../../presentation/presenter/presenterLayout';
+import { usePresenterOpenKeys } from '../../presentation/presenter/usePresenterKeys';
 import { grouped } from '../../questions/presenter/questionWords';
 import { QUICK_POLL_TEST_IDS } from '../testIds';
 import { QuickPollContext, useQuickPoll, type QuickPollControlView } from '../useQuickPoll';
@@ -61,7 +63,14 @@ function roomOf({
 
 // The presenter window's quick poll panel (SW-619 C7), in the poll panel's place while useQuickPoll has a control or an open one:
 // the poll, its answers, what the room sees, the actions C5 allows and, by them, a failed call's message.
-export function QuickPollPanel({ deckId }: { deckId: string }) {
+export function QuickPollPanel({
+  deckId,
+  overlayOpen,
+}: {
+  deckId: string;
+  // While something covers the window, H does nothing.
+  overlayOpen: boolean;
+}) {
   const quickPoll = useQuickPoll(deckId);
   const { control, open, busy, error } = quickPoll;
   // A word cloud's or short text's view has no slide: it was asked on the presenter's.
@@ -90,6 +99,14 @@ export function QuickPollPanel({ deckId }: { deckId: string }) {
     alert.current?.scrollIntoView({ block: 'nearest' });
   }, [error]);
 
+  // H hides the focused entry, as in the slide's own panel. P is AskRoom's.
+  const hideFocused = () => {
+    const number = focusedEntry(root.current);
+    if (open?.entries.find((entry) => entry.number === number)?.hidden === false)
+      void quickPoll.hide(number!);
+  };
+  usePresenterOpenKeys(open === null ? null : { hide: hideFocused }, overlayOpen);
+
   const current = control ?? open;
   if (current === null) return null;
   const { phase, quick, number } = current;
@@ -105,6 +122,7 @@ export function QuickPollPanel({ deckId }: { deckId: string }) {
   // foot of their box, so there it is above them.
   const entries = open !== null && (
     <QuickEntries
+      key={round}
       entries={open.entries}
       kind={open.kind}
       testIds={IDS}

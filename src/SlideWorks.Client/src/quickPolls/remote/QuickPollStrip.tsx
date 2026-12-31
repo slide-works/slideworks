@@ -247,6 +247,7 @@ function Strip({ deckId, onSaveForm, current }: StripProps & { current: Current 
           {/* Under the buttons, so that a long list never pushes Close out of sight. */}
           {words !== null && (
             <QuickEntries
+              key={round}
               entries={words.entries}
               kind={words.kind}
               testIds={IDS}

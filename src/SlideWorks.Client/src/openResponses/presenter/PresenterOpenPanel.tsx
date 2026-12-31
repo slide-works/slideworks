@@ -1,3 +1,4 @@
+import { focusedEntry } from './focusedEntry';
 import { usePresenterOpenKeys } from '../../presentation/presenter/usePresenterKeys';
 import type { OpenResponseControlView, OpenResponsePhase } from '../types';
 import { TimeLeft } from '../../time/presenter/TimeLeft';
@@ -37,15 +38,6 @@ const BUTTON =
 
 function kindOf(kind: OpenResponseControlView['kind']): string {
   return kind === 'word-cloud' ? 'Word cloud' : 'Open text';
-}
-
-function focusedEntry(root: HTMLElement | null): number | null {
-  const active = document.activeElement;
-  if (!(active instanceof HTMLElement) || root === null || !root.contains(active)) return null;
-  const row = active.closest('[data-entry-number]');
-  if (!(row instanceof HTMLElement)) return null;
-  const number = Number(row.dataset.entryNumber);
-  return Number.isInteger(number) && number > 0 ? number : null;
 }
 
 // The open-response panel beside the poll panel. P opens a draft or closes an open round. H hides the focused entry.

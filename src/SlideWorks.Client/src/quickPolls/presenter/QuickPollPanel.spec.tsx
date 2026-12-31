@@ -404,3 +404,89 @@ test('a refused hide says why in the panel', async ({ mount, page }) => {
   await expect(page.getByTestId(IDS.error)).toHaveText('That changed on another screen.');
   await expect(entry(page, 'Excited').getByTestId(IDS.entryToggle)).toHaveText('Hide');
 });
+
+// The rows stay put while the list is in use, so a press reaches the entry aimed at.
+const firstAnswers = () => ({
+  ...quickOpenControl('text'),
+  guests: 3,
+  entries: openEntries(3, 'text'),
+});
+const fourAnswers = { guests: 4, entries: openEntries(4, 'text') };
+
+test('an answer that arrives while the mouse aims does not move the row under it', async ({
+  mount,
+  page,
+}) => {
+  const { words } = await openWords(page, mount, firstAnswers());
+  const rows = page.getByTestId(IDS.entry);
+  await expect(rows).toHaveText([/answer3/, /answer2/, /answer1/]);
+  const aimed = entry(page, 'answer2').getByTestId(IDS.entryToggle);
+  await aimed.scrollIntoViewIfNeeded();
+  await expect(aimed).toBeInViewport({ ratio: 1 });
+  const box = (await aimed.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+
+  words.set(fourAnswers);
+  // Held back from the list, and counted above it.
+  await expect(page.getByTestId(IDS.answered)).toHaveText('4 answers');
+  await expect(rows).toHaveText([/answer3/, /answer2/, /answer1/]);
+  await page.mouse.down();
+  await page.mouse.up();
+
+  await expect(entry(page, 'answer2')).toContainText('Hidden');
+  expect(words.changes.map((change) => change.number)).toEqual([2]);
+  // Left, with the mouse and then with the focus the press gave it.
+  await page.mouse.move(0, 0);
+  await page.getByTestId(IDS.close).focus();
+  await expect(rows).toHaveText([/answer4/, /answer3/, /answer2/, /answer1/]);
+});
+
+test('a word that goes while the list is held keeps its place and sends nothing', async ({
+  mount,
+  page,
+}) => {
+  const view = quickOpenControl('cloud');
+  const { words } = await openWords(page, mount, { ...view, entries: openEntries(2) });
+  const toggle = entry(page, 'word2').getByTestId(IDS.entryToggle);
+  await toggle.hover();
+
+  words.set({ entries: openEntries(1) });
+
+  await expect(toggle).toHaveAttribute('aria-disabled', 'true');
+  await toggle.click({ force: true });
+  await settle(page);
+  expect(words.changes).toEqual([]);
+});
+
+test('after a press by keyboard focus stays, and leaving brings the new rows in', async ({
+  mount,
+  page,
+}) => {
+  const { words } = await openWords(page, mount, firstAnswers());
+  const rows = page.getByTestId(IDS.entry);
+  const toggle = entry(page, 'answer2').getByTestId(IDS.entryToggle);
+  await toggle.press('Enter');
+  await expect(toggle).toHaveText('Restore');
+  await expect(toggle).toBeFocused();
+
+  words.set(fourAnswers);
+  await expect(page.getByTestId(IDS.answered)).toHaveText('4 answers');
+  await expect(rows).toHaveCount(3);
+  await page.getByTestId(IDS.close).focus();
+
+  await expect(rows).toHaveCount(4);
+});
+
+test('H hides the focused entry, and only that', async ({ mount, page }) => {
+  const { words } = await openWords(page, mount, quickOpenControl('cloud'));
+  const toggle = entry(page, 'Excited').getByTestId(IDS.entryToggle);
+  await toggle.focus();
+
+  await page.keyboard.press('h');
+  await expect(toggle).toHaveText('Restore');
+  // A hidden one stays hidden.
+  await page.keyboard.press('h');
+  await settle(page);
+
+  expect(words.changes.map((change) => change.action)).toEqual(['hide']);
+});

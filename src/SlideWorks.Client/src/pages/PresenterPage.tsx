@@ -524,7 +524,7 @@ function PresenterControls({
 function PresenterPollPlace({ deckId, overlayOpen }: { deckId: string; overlayOpen: boolean }) {
   const quick = useQuickPoll(deckId);
   return quick.control || quick.open ? (
-    <QuickPollPanel deckId={deckId} />
+    <QuickPollPanel deckId={deckId} overlayOpen={overlayOpen} />
   ) : (
     <PollPanel deckId={deckId} overlayOpen={overlayOpen} />
   );
