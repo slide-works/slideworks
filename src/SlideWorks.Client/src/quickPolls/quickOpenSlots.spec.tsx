@@ -234,7 +234,7 @@ test("a guest's quick word cloud and short text mount their card", async ({ moun
         slide={1}
       />,
     );
-    await expect(card.and(card.page().getByTestId(id))).toBeVisible();
+    await expect(card.getByTestId(id)).toBeVisible();
     await card.unmount();
   }
 });
