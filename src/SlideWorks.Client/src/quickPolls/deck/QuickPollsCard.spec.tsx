@@ -75,6 +75,20 @@ test('the card draws a word cloud and a short text', async ({ mount, page }) => 
   await expect(page.getByTestId(IDS.save)).toHaveCount(2);
 });
 
+for (const [preset, name] of [
+  ['cloud', 'Save as a word cloud slide'],
+  ['text', 'Save as a short text slide'],
+  ['abcd', 'Save as a poll slide'],
+] as const) {
+  test(`the form for a ${preset} poll is named for its slide`, async ({ mount, page }) => {
+    await serve(page, [{ ...unasked, preset }]);
+    await mount(card);
+    await page.getByTestId(IDS.save).click();
+
+    await expect(page.getByTestId(IDS.form)).toHaveAccessibleName(name);
+  });
+}
+
 test('the card is absent when there were none', async ({ mount, page }) => {
   let reads = 0;
   await page.route(listPath, (route) => {

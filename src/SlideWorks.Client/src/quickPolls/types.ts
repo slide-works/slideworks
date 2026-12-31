@@ -70,8 +70,19 @@ export type QuickPollResult = {
   options: string[];
   askedOn: number;
   startedAt: string;
-  rounds: PollResultsRound[];
+  // A word cloud's rounds give its words, a short text's its answers, and every other preset's are a poll's.
+  rounds: (PollResultsRound | QuickCloudResultsRound | QuickTextResultsRound)[];
 };
+
+type QuickOpenRound = { number: number; open: boolean; answered: number; joined: number };
+
+// Hidden words are left out; most first.
+export type QuickCloudResultsRound = QuickOpenRound & {
+  words: { text: string; count: number }[];
+};
+
+// The first 200 answers in arrival order, and how many there are. Hidden ones are left out.
+export type QuickTextResultsRound = QuickOpenRound & { answers: string[]; total: number };
 
 export type DeckQuickPolls = { quickPolls: QuickPollResult[] };
 
