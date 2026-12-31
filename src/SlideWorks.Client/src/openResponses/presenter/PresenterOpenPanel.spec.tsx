@@ -202,6 +202,29 @@ test.describe('a finger on the list', () => {
     await expect(rows(page)).toHaveCount(3);
   });
 
+  test('new entries still arrive after Cmd+Tab away and back from a clicked Hide', async ({
+    mount,
+    page,
+  }) => {
+    const stub = await mountPanel(page, mount, 'word-cloud', before());
+    await likeSafari(page);
+    await hide(page, 'apple').click();
+    const used = page.getByRole('button', { name: 'Restore apple' });
+    await expect(used).toBeFocused();
+    await page.mouse.move(0, 0);
+
+    // The window gives focus back to the button it left.
+    await page.keyboard.press('Meta');
+    await used.evaluate((button: HTMLElement) => {
+      button.blur();
+      button.focus();
+    });
+    expect(await used.evaluate((button) => button.matches(':focus-visible'))).toBe(true);
+    stub.set(rankedWords('apple', 'banana', 'cherry'));
+
+    await expect(rows(page)).toHaveCount(3);
+  });
+
   test('a tap on a row that just moved sends nothing, and the next tap works', async ({
     mount,
     page,

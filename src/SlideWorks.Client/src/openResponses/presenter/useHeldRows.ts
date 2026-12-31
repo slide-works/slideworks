@@ -58,8 +58,9 @@ export function useHeldRows<T>(items: T[], keyOf: (item: T) => string) {
     const onPointer = () => {
       pointed.current = true;
     };
-    const onKey = () => {
-      pointed.current = false;
+    // A modifier alone moves no focus: Cmd+Tab only leaves the window and comes back.
+    const onKey = (event: KeyboardEvent) => {
+      if (!['Alt', 'Control', 'Meta', 'Shift'].includes(event.key)) pointed.current = false;
     };
     document.addEventListener('pointerdown', onPointer, true);
     document.addEventListener('keydown', onKey, true);

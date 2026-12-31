@@ -16,11 +16,16 @@ import { OPEN_PRESENTER_IDS as IDS } from './testIds';
 
 const DECK = 'deck-strip-rows';
 
+// Safari doesn't focus a button that is tapped. Stopping the mouse's default does the same here.
+const likeSafari = (page: Page) =>
+  page.evaluate(() => document.addEventListener('mousedown', (e) => e.preventDefault(), true));
+
 async function mountStrip(
   page: Page,
   mount: Parameters<Parameters<typeof test>[2]>[0]['mount'],
   kind: OpenResponseKind,
   entries: ControlEntry[],
+  safari = false,
 ) {
   const stub = await stubOpenEntries(page, kind, entries);
   await mount(
@@ -30,6 +35,8 @@ async function mountStrip(
       </OpenResponseControlLive>
     </div>,
   );
+  // Before the first tap, so that nothing on the page has had focus.
+  if (safari) await likeSafari(page);
   await page.getByTestId(IDS.fold).click();
   await expect(rows(page)).toHaveCount(entries.length);
   // The tap that opened the strip left the mouse where the list is now, and a phone has none.
@@ -170,10 +177,6 @@ test('a hide of an entry that has gone says so', async ({ mount, page }) => {
   await expect(page.getByTestId(IDS.error)).toHaveText('That entry is no longer there.');
 });
 
-// Safari doesn't focus a button that is tapped. Stopping the mouse's default does the same here.
-const likeSafari = (page: Page) =>
-  page.evaluate(() => document.addEventListener('mousedown', (e) => e.preventDefault(), true));
-
 test.describe('a finger on the list', () => {
   test.use({ hasTouch: true });
 
@@ -181,8 +184,8 @@ test.describe('a finger on the list', () => {
     mount,
     page,
   }) => {
-    const stub = await mountStrip(page, mount, 'word-cloud', before());
-    await likeSafari(page);
+    const stub = await mountStrip(page, mount, 'word-cloud', before(), true);
+    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
     await hide(page, 'apple').tap();
     // Focus is put on the button once the reply is in.
     await expect(page.getByRole('button', { name: 'Restore apple' })).toBeFocused();
