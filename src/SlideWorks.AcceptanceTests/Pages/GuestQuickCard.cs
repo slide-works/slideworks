@@ -23,7 +23,6 @@ public sealed class GuestQuickCard(IPage page)
 
     public ILocator OpenSubmit => Cloud.Or(Text).GetByTestId("open-response-submit");
 
-
     public ILocator OpenMine => Cloud.Or(Text).GetByTestId("open-response-mine");
 
     public ILocator Kind => page.GetByTestId("quick-card-kind");
