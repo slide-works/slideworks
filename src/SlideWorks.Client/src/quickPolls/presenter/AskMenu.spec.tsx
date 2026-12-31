@@ -424,10 +424,13 @@ for (const [key, preset] of [
     await quick.ready();
     await openByKey(page);
     await expect(page.getByTestId(IDS.hideOff)).toHaveText(
-      'Off for Word cloud and Short text: they show as they arrive.',
+      'Hide results is off for Word cloud and Short text: they show as they arrive.',
+    );
+    await expect(page.getByTestId(IDS.hide)).toHaveAccessibleDescription(
+      /^Hide results is off for Word cloud and Short text/,
     );
     await expect(page.getByTestId(askPresetTestId(preset))).toHaveAccessibleDescription(
-      /^Off for Word cloud and Short text/,
+      /^Hide results is off for Word cloud and Short text/,
     );
     await page.getByTestId(IDS.hide).check();
     await page.getByTestId(IDS.presets).focus();

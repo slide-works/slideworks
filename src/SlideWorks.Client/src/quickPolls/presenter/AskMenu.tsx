@@ -317,13 +317,14 @@ export function AskMenu({
               type="checkbox"
               data-testid={IDS.hide}
               className="size-4 accent-[#6d8cff]"
+              aria-describedby={hideOffId}
               checked={hide}
               onChange={(event) => setHide(event.target.checked)}
             />
             Hide results until I close it
           </label>
           <p id={hideOffId} data-testid={IDS.hideOff} className="text-xs text-[#a3aec2]">
-            Off for Word cloud and Short text: they show as they arrive.
+            Hide results is off for Word cloud and Short text: they show as they arrive.
           </p>
         </div>
       </div>
