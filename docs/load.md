@@ -225,7 +225,8 @@ text either, which save each answer on its own.
 
 `--quick <preset>` has the tool start a quick poll before the run and close it when the run ends, also
 after a failed or cancelled one. The voters answer it as they answer a slide's poll. The presets are `yesNo`,
-`yesNoNotSure`, `agree`, `abcd`, `rating` and `number`. It needs `--owner-cookie`, `--deck` and `--slide`, and the slide
+`yesNoNotSure`, `agree`, `abcd`, `rating`, `number`, `cloud` and `text`. The last two need `--no-results` and
+take no `--pick`. `--quick` needs `--owner-cookie`, `--deck` and `--slide`, and the slide
 must have no question of its own: on the load host that is slide 1, not the `SLIDE` in `seed.env`, which is the poll.
 
 A choice preset (`yesNo`, `yesNoNotSure`, `agree`, `abcd`):

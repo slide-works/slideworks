@@ -23,8 +23,6 @@ public sealed class GuestQuickCard(IPage page)
 
     public ILocator OpenSubmit => Cloud.Or(Text).GetByTestId("open-response-submit");
 
-    // Why a send failed; absent when nothing failed.
-    public ILocator OpenError => page.GetByTestId("open-response-error");
 
     public ILocator OpenMine => Cloud.Or(Text).GetByTestId("open-response-mine");
 

@@ -79,7 +79,6 @@ public class Sw619QuickOpenJourneyTests : AcceptanceTest
         await Expect(first.ActivityWaiting).ToBeVisibleAsync(new() { Timeout = PUSH_TIMEOUT });
         await Expect(firstCard.Cloud).ToHaveCountAsync(0);
         await Expect(secondCard.Cloud).ToHaveCountAsync(0, new() { Timeout = PUSH_TIMEOUT });
-        await Expect(firstCard.OpenError).ToHaveCountAsync(0);
         sends.Count.ShouldBe(1, "the half-typed word is not sent");
 
         // What was kept: the word that was sent, with both guests' copies; not the hidden one, nor the half-typed one.

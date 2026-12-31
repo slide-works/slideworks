@@ -98,7 +98,7 @@ In the presenter window, **P** opens the menu and 1 to 8 start a poll. Esc close
 
 While the poll is open you can **Close poll**, **Reveal results** if they are hidden, or **Make it small** (**Show it big** brings it back). After you close it, the final result stays up and you can go **Back to the slide**, ask it again with **New round**, or **Save as slide**. Earlier rounds are kept.
 
-For a word cloud or short text, the presenter window's panel and the phone remote's strip also list what the room sent. **Hide** takes an entry off the screen and **Restore** puts it back, and **H** hides the focused entry. While your pointer or finger is on the list, its order stays as it is.
+For a word cloud or short text, the presenter window's panel and the phone remote's strip also list what the room sent. **Hide** takes an entry off the screen and **Restore** puts it back, and **H** hides the focused entry. A hidden word comes back if someone sends it again. While your pointer or finger is on the list, its order stays as it is.
 
 Moving to another slide closes a quick poll and keeps its answers. So does ending the talk. Coming back to the slide doesn't reopen it. Revealing the slide's next step, blacking out the screen and the countdown don't count as moving. A poll that closes with no answers in any round is dropped.
 

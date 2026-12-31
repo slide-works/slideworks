@@ -219,7 +219,7 @@ get to it, or the poll wasn't worth answering.
 **Where it reads from:**
 
 - `PollRounds` has one row for each round of a poll or question slide in one audience session, one for each of the session's Q&A
-  rounds (SW-9), one for each round of a quiz question (SW-11), and one for each round of a quick poll (SW-619). `Kind` tells
+  rounds (SW-9), one for each round of a quiz question (SW-11), and one for each round of a choice, rating or number quick poll (SW-619). `Kind` tells
   them apart: it is stored as the enum's name, `Slide`, `Qa`, `Quiz` or `Quick`. This measure is about poll and question slides, so the query keeps `Kind = 'Slide'` only; a Q&A
   round's `Final` counts upvotes, not answers, and a quiz has its own rounds. Quick polls are not counted here; they have [their own measure](#quick-polls-sw-619). A round is closed when `ClosedAt` is set and `OpenedAt` is set. In the same transaction, closing
   writes `JoinedAtClose`, the number of guests in the session's roster at that moment, and `Final`, a JSON snapshot of
