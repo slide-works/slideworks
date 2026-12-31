@@ -14,8 +14,9 @@ import { receivedClock } from '../../time/received';
 import { englishT } from '@slideworks/core/i18n';
 import { openResponseErrorSentence } from '../errors';
 import { newerRound } from '../useOpenResponse';
+import { QUICK_POLL_REFUSAL_MESSAGES } from '../../quickPolls/messages';
 import type { QuickControl, QuickSaved } from '../../quickPolls/types';
-import type { OpenResponseControlView } from '../types';
+import type { EntryChangeRequest, OpenResponseControlView } from '../types';
 
 // What the presenter panel and the phone strip read. There is no reveal: results stay live (D14).
 export type OpenResponseControlValue = {
@@ -289,7 +290,7 @@ export function useOpenResponseSource(
   }, [reads, slide, read]);
 
   const post = useCallback(
-    (suffix: string, body?: { seconds: 10 }) => async () => {
+    (suffix: string, body?: { seconds: 10 } | EntryChangeRequest) => async () => {
       const at = latestSlide.current;
       setError(null);
       try {
@@ -298,7 +299,14 @@ export function useOpenResponseSource(
       } catch (failure) {
         // Refused once the round has closed or its time is up, which the server can know before this window does.
         const late = suffix === '/time' && failure instanceof ApiError && failure.status === 409;
-        const message = late ? ADD_TIME_REFUSED : sentenceFor(failure);
+        // Hide or restore for a round that is no longer the current one: another screen has moved it on.
+        const moved =
+          suffix.startsWith('/entries/') && failure instanceof ApiError && failure.status === 409;
+        const message = late
+          ? ADD_TIME_REFUSED
+          : moved
+            ? QUICK_POLL_REFUSAL_MESSAGES.wrong_phase
+            : sentenceFor(failure);
         setError({ slide: at, message, from: 'action' });
         await read(at, () => latestSlide.current !== at);
       }
@@ -372,20 +380,29 @@ export function useOpenResponseSource(
   // A quick one's failure is useQuickPoll's to say: the slide's own panel and strip draw on any error.
   const ownError = quick === null ? message : null;
   const ownErrorFrom = quick === null ? messageFrom : null;
-  const value = useMemo<OpenResponseControlValue>(
-    () => ({
+  const value = useMemo<OpenResponseControlValue>(() => {
+    // Says which round is shown and, for a word cloud, which word: a word's number is its rank, which may have changed
+    // by the time the call arrives.
+    const change = (number: number, action: 'hide' | 'restore') =>
+      post(`/entries/${number}/${action}`, {
+        round: control?.round,
+        text:
+          control?.kind === 'word-cloud'
+            ? control.entries.find((entry) => entry.number === number)?.text
+            : undefined,
+      })();
+    return {
       control,
       open: () => post('/open')(),
       close: () => post('/close')(),
       newRound: () => post('/new-round')(),
       addTime: () => post('/time', { seconds: 10 })(),
-      hide: (number) => post(`/entries/${number}/hide`)(),
-      restore: (number) => post(`/entries/${number}/restore`)(),
+      hide: (number) => change(number, 'hide'),
+      restore: (number) => change(number, 'restore'),
       error: ownError,
       errorFrom: ownErrorFrom,
-    }),
-    [control, ownError, ownErrorFrom, post],
-  );
+    };
+  }, [control, ownError, ownErrorFrom, post]);
   return { value, quick: side };
 }
 

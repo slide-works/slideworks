@@ -4,6 +4,7 @@ import type { OpenResponseControlView, OpenResponsePhase } from '../types';
 import { TimeLeft } from '../../time/presenter/TimeLeft';
 import { usePresenterTablet } from '../../presentation/presenter/presenterLayout';
 import { PRESENTER_CLOCK_TEST_IDS } from '../../time/testIds';
+import { PresenterOpenEntries } from './PresenterOpenEntries';
 import { OPEN_PRESENTER_IDS as IDS } from './testIds';
 import { useKeptFocus } from './useKeptFocus';
 import { useOpenResponsePanel } from './useOpenResponseControl';
@@ -116,40 +117,19 @@ export function PresenterOpenPanel({ deckId, overlayOpen = false }: Props) {
               <span className="text-2xl font-bold tabular-nums">{control.guests}</span>{' '}
               {control.guests === 1 ? 'guest submitted' : 'guests submitted'}
             </p>
-            <ul aria-label="Entries" className="grid grid-cols-1 gap-1">
-              {control.entries.map((entry) => (
-                <li
-                  key={entry.number}
-                  data-testid={IDS.entry(entry.number)}
-                  data-entry-number={entry.number}
-                  className="flex items-center gap-2 rounded-md bg-white/5 px-2 py-1"
-                >
-                  <span className="min-w-0 flex-1 wrap-anywhere">
-                    {entry.text}
-                    {entry.hidden ? ' · Hidden' : ''}
-                  </span>
-                  {entry.count !== undefined && (
-                    <span className="font-mono text-xs text-[#94a3b8]">{entry.count}</span>
-                  )}
-                  <button
-                    type="button"
-                    data-testid={entry.hidden ? IDS.restore(entry.number) : IDS.hide(entry.number)}
-                    aria-label={entry.hidden ? `Restore ${entry.text}` : `Hide ${entry.text}`}
-                    aria-disabled={busy || undefined}
-                    className={`${BUTTON} bg-white/10 text-[#e2e8f0] pointer-coarse:scroll-mb-20`}
-                    onClick={(event) =>
-                      void run(
-                        () =>
-                          entry.hidden ? value.restore(entry.number) : value.hide(entry.number),
-                        event.currentTarget,
-                      )
-                    }
-                  >
-                    {entry.hidden ? 'Restore' : 'Hide'}
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <PresenterOpenEntries
+              key={control.round}
+              entries={control.entries}
+              kind={control.kind}
+              busy={busy}
+              buttonClass={`${BUTTON} bg-white/10 text-[#e2e8f0] pointer-coarse:scroll-mb-20`}
+              onToggle={(entry, used) =>
+                void run(
+                  () => (entry.hidden ? value.restore(entry.number) : value.hide(entry.number)),
+                  used,
+                )
+              }
+            />
           </>
         )}
         {/* On a tablet the panel is low and scrolls: what runs the round stays at its foot. With a mouse the wrapper

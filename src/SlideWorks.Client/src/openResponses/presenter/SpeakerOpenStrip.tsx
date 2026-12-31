@@ -3,6 +3,7 @@ import type { OpenResponsePhase } from '../types';
 import { StripLine } from '../../remote/speaker/StripLine';
 import { OFF_LOOK, useStripFold } from '../../remote/speaker/StripFold';
 import { PRESENTER_CLOCK_TEST_IDS } from '../../time/testIds';
+import { SpeakerOpenEntries } from './SpeakerOpenEntries';
 import { OPEN_PRESENTER_IDS as IDS } from './testIds';
 import { useKeptFocus } from './useKeptFocus';
 import { useOpenResponsePanel } from './useOpenResponseControl';
@@ -73,31 +74,19 @@ export function SpeakerOpenStrip({ deckId }: { deckId: string }) {
               {control.guests === 1 ? '1 guest submitted' : `${control.guests} guests submitted`}
             </span>
           </p>
-          <ul aria-label="Entries" className="grid grid-cols-1 gap-1">
-            {control.entries.map((entry) => (
-              <li key={entry.number} data-entry-number={entry.number} className="flex gap-2">
-                <span className="min-w-0 flex-1 text-sm wrap-anywhere">
-                  {entry.text}
-                  {entry.hidden ? ' · Hidden' : ''}
-                </span>
-                <button
-                  type="button"
-                  data-testid={entry.hidden ? IDS.restore(entry.number) : IDS.hide(entry.number)}
-                  aria-label={entry.hidden ? `Restore ${entry.text}` : `Hide ${entry.text}`}
-                  aria-disabled={busy || undefined}
-                  className={`${BUTTON} border-white/10 bg-white/10 text-slate-100`}
-                  onClick={(event) =>
-                    act(
-                      () => (entry.hidden ? value.restore(entry.number) : value.hide(entry.number)),
-                      event.currentTarget,
-                    )
-                  }
-                >
-                  {entry.hidden ? 'Restore' : 'Hide'}
-                </button>
-              </li>
-            ))}
-          </ul>
+          <SpeakerOpenEntries
+            key={control.round}
+            entries={control.entries}
+            kind={control.kind}
+            busy={busy}
+            buttonClass={`${BUTTON} border-white/10 bg-white/10 text-slate-100`}
+            onToggle={(entry, used) =>
+              act(
+                () => (entry.hidden ? value.restore(entry.number) : value.hide(entry.number)),
+                used,
+              )
+            }
+          />
           <div className="flex flex-wrap gap-2">
             {control.phase === 'draft' && (
               <button

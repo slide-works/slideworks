@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import type { ControlEntry, OpenResponseKind } from '../../openResponses/types';
-import { useHeldRows } from './useHeldRows';
+import { useHeldEntries } from '../../openResponses/presenter/useHeldEntries';
 
 type Props = {
   entries: ControlEntry[];
@@ -17,7 +17,7 @@ type Props = {
 
 // A quick word cloud's words or short text's answers in the presenter's panel and strip (SW-619 C7), the hidden ones
 // marked so they can be restored. Words are most first, as the server sends them; answers are newest first. The order is
-// held while the list is in use (useHeldRows), so a press reaches the row aimed at. A caller keys this by the round.
+// held while the list is in use (useHeldEntries), so a press reaches the row aimed at. A caller keys this by the round.
 export function QuickEntries({
   entries,
   kind,
@@ -31,15 +31,11 @@ export function QuickEntries({
 }: Props) {
   // The rows with a call on its way: a second press would send it again.
   const pending = useRef(new Set<string>());
-  // A word's number is its place in the count, so the row follows the word, whatever its casing; an answer's number is
-  // its guest's.
-  const keyOf = (entry: ControlEntry) =>
-    kind === 'word-cloud' ? entry.text.toLowerCase() : String(entry.number);
   const sorted =
     kind === 'word-cloud'
       ? entries
       : [...entries].sort((left, right) => right.number - left.number);
-  const { rows, listProps, movedUnderFinger } = useHeldRows(sorted, keyOf);
+  const { rows, listProps, takesPress } = useHeldEntries(sorted, kind);
 
   if (rows.length === 0)
     return (
@@ -49,7 +45,7 @@ export function QuickEntries({
     );
 
   const toggle = async (key: string, entry: ControlEntry) => {
-    if (pending.current.has(key) || ignore?.() || movedUnderFinger(key)) return;
+    if (pending.current.has(key) || ignore?.()) return;
     pending.current.add(key);
     await (entry.hidden ? restore : hide)(entry.number);
     pending.current.delete(key);
@@ -62,36 +58,39 @@ export function QuickEntries({
       aria-label="Entries"
       className={`grid grid-cols-1 ${listClass}`}
     >
-      {rows.map(({ key, item: entry, gone }) => (
-        <li
-          key={key}
-          data-row={key}
-          data-entry-number={gone ? undefined : entry.number}
-          data-testid={testIds.entry}
-          className={`flex items-center gap-2 ${rowClass}`}
-        >
-          <span className="min-w-0 flex-1 wrap-anywhere">
-            <span dir="auto">{entry.text}</span>
-            {entry.hidden ? ' · Hidden' : ''}
-          </span>
-          {entry.count !== undefined && (
-            <span className="font-mono text-xs text-[#94a3b8]">{entry.count}</span>
-          )}
-          <button
-            type="button"
-            data-testid={testIds.entryToggle}
-            aria-label={`${entry.hidden ? 'Restore' : 'Hide'} ${entry.text}`}
-            // Its word has gone while the list was held: there is nothing to send.
-            aria-disabled={gone || undefined}
-            className={`${buttonClass} aria-disabled:opacity-60`}
-            onClick={(event) => {
-              if (!gone && event.detail <= 1) void toggle(key, entry);
-            }}
+      {rows.map((row) => {
+        const { key, item: entry, gone } = row;
+        return (
+          <li
+            key={key}
+            data-row={key}
+            data-entry-number={gone ? undefined : entry.number}
+            data-testid={testIds.entry}
+            className={`flex items-center gap-2 ${rowClass}`}
           >
-            {entry.hidden ? 'Restore' : 'Hide'}
-          </button>
-        </li>
-      ))}
+            <span className="min-w-0 flex-1 wrap-anywhere">
+              <span dir="auto">{entry.text}</span>
+              {entry.hidden ? ' · Hidden' : ''}
+            </span>
+            {entry.count !== undefined && (
+              <span className="font-mono text-xs text-[#94a3b8]">{entry.count}</span>
+            )}
+            <button
+              type="button"
+              data-testid={testIds.entryToggle}
+              aria-label={`${entry.hidden ? 'Restore' : 'Hide'} ${entry.text}`}
+              // Its word has gone while the list was held: there is nothing to send.
+              aria-disabled={gone || undefined}
+              className={`${buttonClass} aria-disabled:opacity-60`}
+              onClick={(event) => {
+                if (takesPress(event, row)) void toggle(key, entry);
+              }}
+            >
+              {entry.hidden ? 'Restore' : 'Hide'}
+            </button>
+          </li>
+        );
+      })}
     </ul>
   );
 }
