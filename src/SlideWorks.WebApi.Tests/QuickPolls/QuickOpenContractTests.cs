@@ -189,6 +189,20 @@ public class QuickOpenContractTests : PollTestFixture
         view["quick"]!["id"]!.GetValue<string>().ShouldBe(asked.Quick.Id.ToString());
     }
 
+    // The presenter's screen shows that the save waits; the phones are not told.
+    [TestCase("cloud")]
+    [TestCase("text")]
+    public async Task Save_WhenAClosedOneIsStillShowing_ShouldTellOnlyThePresenterItWaits(string preset)
+    {
+        var asked = await AskAsync(preset, Sample($"{preset}.views.closed.open"));
+
+        var events = await PublishedAsync(asked.DeckId, async () =>
+            (await Client.PostAsJsonAsync($"/api/decks/{asked.DeckId}/quick-polls/{asked.Quick.Id}/save", new { })).EnsureSuccessStatusCode());
+
+        SettingsOf(events, OpenResponseTarget.Presenter).Saved.ShouldBe("waiting");
+        SettingsOf(events, OpenResponseTarget.Audience).Saved.ShouldBe("none");
+    }
+
     [TestCase("cloud")]
     [TestCase("text")]
     public void Records_WhenAViewOrActivitySample_ShouldRoundTrip(string preset)
