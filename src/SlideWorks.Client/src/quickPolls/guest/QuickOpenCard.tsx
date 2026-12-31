@@ -1,5 +1,8 @@
+import { useLayoutEffect, useRef } from 'react';
 import type { AudienceStatus } from '../../guest/useAudience';
 import { useT } from '../../i18n/useT';
+import { OpenAnswerCard } from '../../openResponses/guest/OpenAnswerCard';
+import { WordCard } from '../../openResponses/guest/WordCard';
 import type { PollActivity } from '../../polls/types';
 import { QUICK_CARD_TEST_IDS as IDS } from './testIds';
 import { quickKind, quickQuestion } from './texts';
@@ -18,14 +21,46 @@ export type QuickOpenCardProps = {
   onPicked?(picked: boolean): void;
 };
 
-// TODO: a stub. The boxes to type in, what this phone sent and what the room has replace it.
-export function QuickOpenCard({ activity }: QuickOpenCardProps) {
+// A quick word cloud or short text on a guest's phone (C11): the card its slide has, asking the quick poll's question.
+export function QuickOpenCard({
+  code,
+  activity,
+  slide,
+  status,
+  presenter,
+  scroll = 'own',
+  onPicked,
+}: QuickOpenCardProps) {
   const t = useT();
   const { preset } = activity.quick!;
+  const page = scroll === 'page';
+  const Card = preset === 'cloud' ? WordCard : OpenAnswerCard;
+
+  // A new round is a new card (QuickCard keys it), which starts at its top.
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (page && box.current!.getBoundingClientRect().top < 0) box.current!.scrollIntoView();
+  }, [page]);
+
   return (
-    <section data-testid={preset === 'cloud' ? IDS.cloud : IDS.text}>
-      <p data-testid={IDS.kind}>{quickKind(t, preset)}</p>
-      <h2 data-testid={IDS.question}>{quickQuestion(t, activity.question)}</h2>
-    </section>
+    <div
+      ref={box}
+      data-testid={preset === 'cloud' ? IDS.cloud : IDS.text}
+      className={page ? 'flex flex-1 scroll-mt-16 flex-col' : 'relative min-h-60 flex-1'}
+    >
+      {/* What is focused scrolls clear of the pinned reactions. */}
+      <div
+        className={`flex flex-col [overflow-wrap:anywhere] [&_button]:scroll-mb-36 [&_input]:scroll-mb-36 [&_textarea]:scroll-mb-36 ${page ? '' : 'absolute inset-0 overflow-y-auto'}`}
+      >
+        <Card
+          code={code}
+          slide={slide}
+          status={status}
+          presenter={presenter}
+          asked={{ kind: quickKind(t, preset), question: quickQuestion(t, activity.question) }}
+          onStored={onPicked}
+        />
+      </div>
+    </div>
   );
 }

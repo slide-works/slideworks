@@ -14,6 +14,8 @@ import { ClosedLines } from './ClosedLines';
 import { PrivacyLine } from './PrivacyLine';
 import { SendRow } from './SendRow';
 import { useClosedFocus } from './useClosedFocus';
+import { useStored } from './useStored';
+import type { AskedAs } from './askedAs';
 
 const SLOTS = [0, 1, 2] as const;
 const MAX_WORD_LENGTH = 25;
@@ -26,6 +28,8 @@ export function WordCard({
   status,
   presenter,
   onOpen,
+  asked,
+  onStored,
 }: {
   code: string;
   slide: number;
@@ -34,6 +38,10 @@ export function WordCard({
   presenter?: string;
   // Told whether the round is open, and false once the card leaves the screen.
   onOpen?(open: boolean): void;
+  // The label and question of a card that isn't on a slide of this kind (a quick poll), in place of the view's.
+  asked?: AskedAs;
+  // Told whether this phone has an entry stored in the round, and false once the card leaves the screen.
+  onStored?(stored: boolean): void;
 }) {
   const t = useT();
   const response = useOpenResponse(code, slide, status);
@@ -70,6 +78,7 @@ export function WordCard({
     tell.current?.(open);
   }, [open]);
   useEffect(() => () => tell.current?.(false), []);
+  useStored(!!view && view.mineWords.length > 0, onStored);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -87,7 +96,8 @@ export function WordCard({
     first.current?.focus();
   };
 
-  const kind = <p className={KIND}>{t('Word cloud')}</p>;
+  const kind = <p className={KIND}>{asked?.kind ?? t('Word cloud')}</p>;
+  const question = asked?.question ?? view?.question ?? '';
 
   return (
     <section data-testid={IDS.wordCard} className={view ? CARD : 'flex flex-col gap-3 text-sm'}>
@@ -106,8 +116,10 @@ export function WordCard({
             {...focus.heading}
             data-testid={IDS.question}
             className="font-head text-base font-bold"
+            // The presenter typed it mid-talk, in any language.
+            dir={asked && 'auto'}
           >
-            {view.question}
+            {question}
           </h2>
           {closed ? (
             <ClosedLines
@@ -132,7 +144,7 @@ export function WordCard({
                   ref={slot === 0 ? first : undefined}
                   data-testid={IDS.input}
                   aria-label={t('{question} (word {position} of {total})', {
-                    question: view.question,
+                    question,
                     position: slot + 1,
                     total: SLOTS.length,
                   })}

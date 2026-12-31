@@ -5,14 +5,9 @@ export const QUICK_CARD_TEST_IDS = {
   choice: 'quick-card-choice',
   rating: 'quick-card-rating',
   number: 'quick-card-number',
-  // Or a word cloud's or short text's root
+  // Or a word cloud's or short text's root, around that slide's card (openResponses/testIds.ts has its ids)
   cloud: 'quick-card-cloud',
   text: 'quick-card-text',
-  // What this phone has stored and what the room has, and each word or answer in them
-  mine: 'quick-card-mine',
-  mineEntry: 'quick-card-mine-entry',
-  room: 'quick-card-room',
-  roomEntry: 'quick-card-room-entry',
 
   // "Quick poll · Pick one"
   kind: 'quick-card-kind',

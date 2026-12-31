@@ -15,14 +15,6 @@ public sealed class GuestQuickCard(IPage page)
 
     public ILocator Text => page.GetByTestId("quick-card-text");
 
-    public ILocator Mine => page.GetByTestId("quick-card-mine");
-
-    public ILocator MineEntry => page.GetByTestId("quick-card-mine-entry");
-
-    public ILocator Room => page.GetByTestId("quick-card-room");
-
-    public ILocator RoomEntry => page.GetByTestId("quick-card-room-entry");
-
     public ILocator Kind => page.GetByTestId("quick-card-kind");
 
     public ILocator Round => page.GetByTestId("quick-card-round");

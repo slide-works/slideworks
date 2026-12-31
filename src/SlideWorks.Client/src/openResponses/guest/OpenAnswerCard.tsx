@@ -14,6 +14,8 @@ import { ClosedLines } from './ClosedLines';
 import { PrivacyLine } from './PrivacyLine';
 import { SendRow } from './SendRow';
 import { useClosedFocus } from './useClosedFocus';
+import { useStored } from './useStored';
+import type { AskedAs } from './askedAs';
 
 const MAX_TEXT_LENGTH = 200;
 
@@ -25,6 +27,8 @@ export function OpenAnswerCard({
   status,
   presenter,
   onOpen,
+  asked,
+  onStored,
 }: {
   code: string;
   slide: number;
@@ -33,6 +37,10 @@ export function OpenAnswerCard({
   presenter?: string;
   // Told whether the round is open, and false once the card leaves the screen.
   onOpen?(open: boolean): void;
+  // The label and question of a card that isn't on a slide of this kind (a quick poll), in place of the view's.
+  asked?: AskedAs;
+  // Told whether this phone has an entry stored in the round, and false once the card leaves the screen.
+  onStored?(stored: boolean): void;
 }) {
   const t = useT();
   const response = useOpenResponse(code, slide, status);
@@ -65,6 +73,7 @@ export function OpenAnswerCard({
     tell.current?.(open);
   }, [open]);
   useEffect(() => () => tell.current?.(false), []);
+  useStored(!!view && view.mineText !== '', onStored);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -82,7 +91,8 @@ export function OpenAnswerCard({
     box.current?.focus();
   };
 
-  const kind = <p className={KIND}>{t('Open question')}</p>;
+  const kind = <p className={KIND}>{asked?.kind ?? t('Open question')}</p>;
+  const question = asked?.question ?? view?.question ?? '';
 
   return (
     <section data-testid={IDS.answerCard} className={view ? CARD : 'flex flex-col gap-3 text-sm'}>
@@ -101,8 +111,10 @@ export function OpenAnswerCard({
             {...focus.heading}
             data-testid={IDS.question}
             className="font-head text-base font-bold"
+            // The presenter typed it mid-talk, in any language.
+            dir={asked && 'auto'}
           >
-            {view.question}
+            {question}
           </h2>
           {closed ? (
             <ClosedLines
@@ -118,7 +130,7 @@ export function OpenAnswerCard({
               <textarea
                 ref={box}
                 data-testid={IDS.input}
-                aria-label={t('{question} (your answer)', { question: view.question })}
+                aria-label={t('{question} (your answer)', { question })}
                 placeholder={t('Type your answer')}
                 maxLength={MAX_TEXT_LENGTH}
                 value={draft}
