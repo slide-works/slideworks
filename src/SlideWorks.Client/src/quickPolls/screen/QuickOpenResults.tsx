@@ -1,7 +1,6 @@
 import { useMemo, useRef, type CSSProperties } from 'react';
 import type { CloudWord, WallAnswer } from '../../openResponses/types';
 import type { RoomEvent } from '../../openResponses/useOpenResponse';
-import wall from '../../slides/layouts/OpenTextLayout.module.css';
 import { useNewestThatFit } from '../../slides/layouts/useNewestThatFit';
 import { useBoxSize, usePackedWords, wordStyle } from '../../slides/layouts/usePackedWords';
 import type { PollScreen } from '../../slides/PollContext';
@@ -114,11 +113,11 @@ function Wall({ answers, open }: { answers: WallAnswer[]; open: boolean }) {
         {answers.length === 0 ? (
           <p className={styles.waiting}>{open ? 'Answers show here.' : 'No answers to show.'}</p>
         ) : (
-          <ol className={`${wall.wall} ${styles.wall}`} aria-label="Answers">
+          <ol className={styles.wall} aria-label="Answers">
             {inOrder.map((answer) => (
-              <li key={answer.number} data-testid={IDS.answer} className={wall.answer}>
-                <span className={wall.number}>{answer.number}</span>
-                <p className={wall.text} dir="auto">
+              <li key={answer.number} data-testid={IDS.answer} className={styles.wallAnswer}>
+                <span className={styles.wallNumber}>{answer.number}</span>
+                <p className={styles.wallText} dir="auto">
                   {answer.text}
                 </p>
               </li>
