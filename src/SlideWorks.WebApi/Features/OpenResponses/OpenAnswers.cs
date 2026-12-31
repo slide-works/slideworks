@@ -48,12 +48,18 @@ public class OpenAnswers(AppDbContext db, OpenQuestions questions, IAudienceSess
         var arrived = clock.GetUtcNow();
         var seated = await SeatAsync(code, guestId, cancellationToken);
         limiter.Take(guestId, code, slide);
+        var quickDismissed = await OpenRoundChecks.QuickRoundDismissedAsync(db, seated.DeckId, seated.SessionId, request.Round, cancellationToken);
+        if (quickDismissed == true)
+        {
+            throw new ConflictException(OpenRoundChecks.WRONG_PHASE);
+        }
+        var quick = quickDismissed != null;
         var round = await RoundAsync(seated, slide, null, cancellationToken);
         await OpenRoundChecks.RequireInTimeAsync(db, seated.DeckId, seated.SessionId, request.Round, arrived, cancellationToken);
         var ranOut = await OpenRoundChecks.NamedRoundTimedOutAsync(db, await questions.OnSlideAsync(seated.DeckId, slide, cancellationToken), OpenResponseKind.OpenText, seated.SessionId, request.Round, arrived, cancellationToken);
         if (!ranOut)
         {
-            OpenRoundChecks.RequireCurrent(ViewOf(round, guestId), request.Round, request.Revision, limited: round.ClosesAt != null);
+            OpenRoundChecks.RequireCurrent(ViewOf(round, guestId), request.Round, request.Revision, limited: quick || round.ClosesAt != null);
         }
         OpenRoundChecks.RequireValid(OpenTextRules.Check(request.Text));
         var text = OpenTextRules.Collapse(request.Text);
@@ -61,7 +67,7 @@ public class OpenAnswers(AppDbContext db, OpenQuestions questions, IAudienceSess
         {
             throw new ConflictException(OpenRoundChecks.WRONG_PHASE);
         }
-        await StoreAsync(seated.DeckId, roundId, guestId, text, request.Revision, arrived, cancellationToken);
+        await StoreAsync(seated.DeckId, roundId, guestId, text, quick ? null : request.Revision, arrived, cancellationToken);
         await publisher.PublishAsync(seated.DeckId, slide, cancellationToken);
         return new StoredText(text);
     }
@@ -146,13 +152,14 @@ public class OpenAnswers(AppDbContext db, OpenQuestions questions, IAudienceSess
         return [.. entries.Select(entry => new LoadedAnswer(entry.Id, entry.GuestId, entry.Text, entry.Hidden))];
     }
 
-    private async Task StoreAsync(string deckId, Guid roundId, string guestId, string text, int revision, DateTimeOffset arrived, CancellationToken cancellationToken)
+    private async Task StoreAsync(string deckId, Guid roundId, string guestId, string text, int? revision, DateTimeOffset arrived, CancellationToken cancellationToken)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await db.LockAsync(OpenResponseControls.RoundLock(deckId), cancellationToken);
         var round = await db.OpenRounds.SingleAsync(r => r.Id == roundId, cancellationToken);
         await OpenRoundChecks.RequireStorableAsync(sessions, deckId, round, arrived);
-        if (round.ClosesAt == null && round.Revision != revision)
+        // No revision for a quick poll's round, as with a limit: the round's id is what ties the text to it.
+        if (revision != null && round.ClosesAt == null && round.Revision != revision)
         {
             throw new ConflictException(OpenRoundChecks.STALE);
         }

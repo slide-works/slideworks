@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
@@ -13,6 +14,8 @@ namespace SlideWorks.WebApi.Tests.QuickPolls;
 [CancelAfter(60000)]
 public class QuickOpenAnswerTests : QuickOpenFixture
 {
+    private const int ROOM = 40;
+
     [Test]
     public async Task Send_WhenAQuickWordCloudIsOpen_ShouldStoreTheWords()
     {
@@ -44,6 +47,104 @@ public class QuickOpenAnswerTests : QuickOpenFixture
 
         refusal.ShouldBe((HttpStatusCode.Conflict, "wrong_phase"));
         (await EntriesAsync(asked.Id)).ShouldHaveSingleItem().GuestId.ShouldBe(first);
+    }
+
+    [TestCase("cloud")]
+    [TestCase("text")]
+    [Category("bite")]
+    public async Task Send_WhenManyGuestsSendAtTheSameRevisionAtOnce_ShouldStoreAndCountEveryOne(string preset)
+    {
+        var deck = await LiveDeckAsync();
+        var asked = await AskAsync(deck, preset);
+        var guests = new List<string>();
+        for (var i = 0; i < ROOM; i++)
+        {
+            guests.Add(await JoinedGuestAsync(deck));
+        }
+
+        var responses = await Task.WhenAll(guests.Select(guest => SendAsync(asked, guest, asked.Round)));
+
+        responses.Select(r => r.StatusCode).ShouldAllBe(status => status == HttpStatusCode.OK);
+        (await EntriesAsync(asked.Id)).Select(e => e.GuestId).Order().ShouldBe(guests.Order());
+        (await OpenViewAsync(await QuickAsync(asked, "close"))).GetProperty("guests").GetInt32().ShouldBe(ROOM);
+        (await LatestActivityAsync(deck.DeckId)).ShouldBe($"closed a quick poll on slide {SLIDE} with {ROOM} answers");
+    }
+
+    [TestCase("cloud")]
+    [TestCase("text")]
+    public async Task Send_WhenAGuestChangesTheAnswerWhileOthersSend_ShouldKeepOnlyTheLast(string preset)
+    {
+        var deck = await LiveDeckAsync();
+        var asked = await AskAsync(deck, preset);
+        var changer = await JoinedGuestAsync(deck);
+        var others = new List<string>();
+        for (var i = 0; i < 10; i++)
+        {
+            others.Add(await JoinedGuestAsync(deck));
+        }
+        (await SendAsync(asked, changer, asked.Round, "First")).EnsureSuccessStatusCode();
+
+        var responses = await Task.WhenAll(others.Select(guest => SendAsync(asked, guest, asked.Round))
+            .Append(SendAsync(asked, changer, asked.Round, "Last")));
+
+        responses.Select(r => r.StatusCode).ShouldAllBe(status => status == HttpStatusCode.OK);
+        var entries = await EntriesAsync(asked.Id);
+        entries.Count.ShouldBe(others.Count + 1);
+        entries.Single(e => e.GuestId == changer).Text.ShouldBe("Last");
+    }
+
+    [TestCase("cloud")]
+    [TestCase("text")]
+    public async Task Send_WhenItNamesAnEarlierRoundOfTheSameQuickPoll_ShouldBeRefused(string preset)
+    {
+        var deck = await LiveDeckAsync();
+        var asked = await AskAsync(deck, preset);
+        var (first, late) = (await JoinedGuestAsync(deck), await JoinedGuestAsync(deck));
+        (await SendAsync(asked, first, asked.Round)).EnsureSuccessStatusCode();
+        await OpenViewAsync(await QuickAsync(asked, "close"));
+        await OpenViewAsync(await QuickAsync(asked, "round"));
+
+        var refusal = await RefusalAsync(await SendAsync(asked, late, asked.Round, "Late"));
+
+        refusal.ShouldBe((HttpStatusCode.Conflict, "stale"));
+        (await EntriesAsync(asked.Id)).ShouldHaveSingleItem().GuestId.ShouldBe(first);
+    }
+
+    [TestCase("cloud", "close")]
+    [TestCase("text", "close")]
+    [TestCase("cloud", "back")]
+    [TestCase("text", "back")]
+    [TestCase("cloud", "move")]
+    [TestCase("text", "move")]
+    [TestCase("cloud", "replaced")]
+    [TestCase("text", "replaced")]
+    public async Task Send_WhenTheQuickPollHasBeenDismissed_ShouldBeRefusedAsTheWrongPhase(string preset, string by)
+    {
+        var deck = await LiveDeckAsync();
+        var asked = await AskAsync(deck, preset);
+        var guest = await JoinedGuestAsync(deck);
+        await DismissAsync(asked, by);
+
+        var refusal = await RefusalAsync(await SendAsync(asked, guest, asked.Round));
+
+        refusal.ShouldBe((HttpStatusCode.Conflict, "wrong_phase"));
+    }
+
+    [TestCase("hide")]
+    [TestCase("restore")]
+    public async Task Hide_WhenTheQuickPollIsGoneWithNothingInItsPlace_ShouldBeRefusedAsTheWrongPhase(string action)
+    {
+        var deck = await LiveDeckAsync();
+        var asked = await AskAsync(deck, "cloud");
+        (await SendAsync(asked, await JoinedGuestAsync(deck), asked.Round)).EnsureSuccessStatusCode();
+        await OpenViewAsync(await QuickAsync(asked, "close"));
+        await OpenViewAsync(await QuickAsync(asked, "back"));
+
+        var refusal = await RefusalAsync(await Client.PostAsJsonAsync(
+            $"/api/decks/{deck.DeckId}/slides/{SLIDE}/response/entries/1/{action}", new { round = asked.Round }));
+
+        refusal.ShouldBe((HttpStatusCode.Conflict, "wrong_phase"));
+        (await EntriesAsync(asked.Id)).ShouldHaveSingleItem().HiddenAt.ShouldBeNull();
     }
 
     // The answer has been checked against the open round and not yet written when the close commits.
@@ -204,6 +305,30 @@ public class QuickOpenAnswerTests : QuickOpenFixture
         foreach (var name in new[] { "preset", "typed", "small", "dismissed", "saved" })
         {
             view.GetProperty("quick").GetProperty(name).GetRawText().ShouldBe(sample.GetProperty("quick").GetProperty(name).GetRawText(), name);
+        }
+    }
+
+    // Each leaves nothing of the first quick poll on screen: an empty close, Back, a move away, or another one started.
+    private async Task DismissAsync(Asked asked, string by)
+    {
+        if (by == "move")
+        {
+            await MoveAsync(asked.Deck.DeckId, asked.Deck.Slide);
+            return;
+        }
+        if (by == "back")
+        {
+            // Back leaves a result, so there has to be one.
+            (await SendAsync(asked, await JoinedGuestAsync(asked.Deck), asked.Round)).EnsureSuccessStatusCode();
+        }
+        await OpenViewAsync(await QuickAsync(asked, "close"));
+        if (by == "back")
+        {
+            await OpenViewAsync(await QuickAsync(asked, "back"));
+        }
+        if (by == "replaced")
+        {
+            await AskAsync(asked.Deck, asked.Preset);
         }
     }
 

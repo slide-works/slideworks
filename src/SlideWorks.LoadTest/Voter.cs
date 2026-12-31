@@ -21,9 +21,8 @@ public sealed class Voter(LoadOptions options, Uri hubBase, HttpClient http, Run
     // The longest a phone waits before it reads where its guess stands (questionAnswerSession.ts, STANDING_WAIT_MS).
     private const int STANDING_WAIT_MS = 3000;
 
-    // How many different words a room's guests send, and the refusal a phone sends again after.
+    // How many different words a room's guests send.
     private const int OPEN_WORDS = 40;
-    private const string STALE = "stale";
 
     private readonly string _cookie = $"sw_guest={Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16))}";
     private readonly object _lock = new();
@@ -77,7 +76,7 @@ public sealed class Voter(LoadOptions options, Uri hubBase, HttpClient http, Run
                 return false;
             }
             Hold(view);
-            return true;
+            return !LoadOptions.AsksOpen(options.Quick) || await ReadResponseAsync(ct);
         }
         catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {
@@ -181,9 +180,8 @@ public sealed class Voter(LoadOptions options, Uri hubBase, HttpClient http, Run
         }
     }
 
-    // A quick word cloud or short text (SW-619 C11) is answered on the slide's routes, against the revision the phone reads
-    // there. Every answer raises it, so in a busy room a send is refused as stale and made again, until the run is cancelled.
-    // Its write time is from the first read to the accepted send.
+    // A quick word cloud or short text (SW-619 C11) is answered on the slide's routes. As a phone does, it sends once, with
+    // the revision it saw when it joined, and counts any refusal as an error with its code.
     private async Task SendOpenAsync(CancellationToken ct)
     {
         if (_activity is not { Phase: "open", Round: { Length: > 0 } round })
@@ -192,38 +190,20 @@ public sealed class Voter(LoadOptions options, Uri hubBase, HttpClient http, Run
             return;
         }
         var cloud = options.Quick == "cloud";
-        var route = $"{GuestLanguage.Prefix(language)}/api/join/{options.Code}/slides/{options.Slide}";
         var text = $"word{guest % OPEN_WORDS}";
         var started = Stopwatch.GetTimestamp();
         try
         {
-            while (true)
+            using var send = new HttpRequestMessage(HttpMethod.Put, $"{ResponseRoute()}/{(cloud ? "words" : "answer")}")
             {
-                using var read = new HttpRequestMessage(HttpMethod.Get, $"{route}/response");
-                read.Headers.Add("Cookie", _cookie);
-                using var view = await http.SendAsync(read, ct);
-                if (view.StatusCode != HttpStatusCode.OK)
-                {
-                    Fail($"answer: view {await RefusalAsync(view, ct)}");
-                    return;
-                }
-                var revision = (await view.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("revision").GetInt32();
-                using var send = new HttpRequestMessage(HttpMethod.Put, $"{route}/{(cloud ? "words" : "answer")}")
-                {
-                    Content = JsonContent.Create<object>(cloud ? new { round, revision, words = new[] { text } } : new { round, revision, text }),
-                };
-                send.Headers.Add("Cookie", _cookie);
-                using var response = await http.SendAsync(send, ct);
-                if (response.StatusCode == HttpStatusCode.OK)
-                {
-                    break;
-                }
-                var refusal = await ReadRefusalAsync(response, ct);
-                if (refusal?.Error != STALE)
-                {
-                    Fail($"answer: {Text(response, refusal)}");
-                    return;
-                }
+                Content = JsonContent.Create<object>(cloud ? new { round, revision = _revision, words = new[] { text } } : new { round, revision = _revision, text }),
+            };
+            send.Headers.Add("Cookie", _cookie);
+            using var response = await http.SendAsync(send, ct);
+            if (response.StatusCode != HttpStatusCode.OK)
+            {
+                Fail($"answer: {await RefusalAsync(response, ct)}");
+                return;
             }
         }
         catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
@@ -238,6 +218,23 @@ public sealed class Voter(LoadOptions options, Uri hubBase, HttpClient http, Run
             _resultsDone = true;
         }
     }
+
+    // What a phone reads to draw the card of a quick word cloud or short text: the revision it sends with.
+    private async Task<bool> ReadResponseAsync(CancellationToken ct)
+    {
+        using var read = new HttpRequestMessage(HttpMethod.Get, $"{ResponseRoute()}/response");
+        read.Headers.Add("Cookie", _cookie);
+        using var view = await http.SendAsync(read, ct);
+        if (view.StatusCode != HttpStatusCode.OK)
+        {
+            Fail($"join: response {await RefusalAsync(view, ct)}");
+            return false;
+        }
+        _revision = (await view.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("revision").GetInt32();
+        return true;
+    }
+
+    private string ResponseRoute() => $"{GuestLanguage.Prefix(language)}/api/join/{options.Code}/slides/{options.Slide}";
 
     // A poll's answer is picks, a question's is values.
     private object Body(string round, int textCount) => _activity?.Ask is { } ask

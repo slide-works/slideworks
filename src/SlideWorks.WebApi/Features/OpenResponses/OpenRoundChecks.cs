@@ -93,8 +93,26 @@ public static class OpenRoundChecks
         }
     }
 
+    // Whether the round a phone or a screen names is a quick poll's (SW-619 C11), of this deck and, when one is given, of
+    // this session: null when it isn't, else whether that quick poll is dismissed. A round never changes its quick poll,
+    // and a dismissed one stays so.
+    public static async Task<bool?> QuickRoundDismissedAsync(AppDbContext db, string deckId, Guid? sessionId, string? round, CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParse(round, out var asked))
+        {
+            return null;
+        }
+        return await (
+            from r in db.OpenRounds.AsNoTracking()
+            join response in db.OpenResponses on r.OpenResponseId equals response.Id
+            join quick in db.QuickPolls on response.QuickPollId equals quick.Id
+            where r.Id == asked && response.DeckId == deckId && (sessionId == null || r.SessionId == sessionId)
+            select (bool?)(quick.DismissedAt != null)).SingleOrDefaultAsync(cancellationToken);
+    }
+
     // With a limit the revision isn't compared: every stored answer raises it, so of two phones answering in the last second
-    // one would be refused and be too late when it sent again. The round's id still ties the answer to its round.
+    // one would be refused and be too late when it sent again. A quick poll's round counts as limited (SW-619 C11), since a phone
+    // doesn't send again by itself. The round's id still ties the answer to its round.
     public static void RequireCurrent(GuestResponseView view, string round, int revision, bool limited)
     {
         if (view.Phase != OpenResponsePhase.Open)

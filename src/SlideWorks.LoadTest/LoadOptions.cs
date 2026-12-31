@@ -93,7 +93,7 @@ public sealed record LoadOptions(
         + "  --quick <preset> starts that quick poll on --slide, a slide with no question of its own, and the voters answer it. It needs\n"
         + "  the presenter's three options and refuses --close-at, --then and --last. A number's results show only once it closes, so\n"
         + "  it needs --no-results. rating, number, cloud and text refuse --pick. The quick poll is closed when the run ends.\n"
-        + "  cloud and text need --no-results. A send refused as stale is sent again, and the write time covers every try.\n"
+        + "  cloud and text need --no-results. A voter sends once, and a refusal is an error with its code.\n"
         + "  --last <s> is for a poll or question with a time limit: every voter answers in the last <s> seconds before it runs out,\n"
         + "  and the gate also fails when an answer that arrived in time was refused. Not with --seconds, --close-at or --then.\n"
         + "  --pick takes 0-based option positions; random (the default) picks one option per voter.\n"

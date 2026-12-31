@@ -67,9 +67,13 @@ public class QuickOpenLifecycleTests(string preset) : QuickOpenFixture
             await OpenViewAsync(await QuickAsync(asked, "back"));
         }
 
+        await using var gone = ListenForGone(deck.DeckId);
+
         var next = await AskAsync(deck, preset);
 
         next.Id.ShouldNotBe(asked.Id);
+        // After Back it has been said already: a start has nothing more to dismiss.
+        (await gone.IdsAsync()).ShouldBe(last == "back" ? [] : [asked.Id, asked.Id]);
         await ShouldBeLeftAsync(asked, 1);
         (await OpenRoundsAsync(next.Id)).ShouldHaveSingleItem().Number.ShouldBe(1);
     }
@@ -151,8 +155,11 @@ public class QuickOpenLifecycleTests(string preset) : QuickOpenFixture
     {
         var deck = await LiveDeckAsync();
         var asked = await ResultShowingAsync(deck);
+        await using var gone = ListenForGone(deck.DeckId);
 
         var view = await OpenViewAsync(await QuickAsync(asked, "back"));
+
+        (await gone.IdsAsync()).ShouldBe([asked.Id, asked.Id]);
 
         (view.GetProperty("phase").GetString(), view.GetProperty("quick").GetProperty("dismissed").GetBoolean()).ShouldBe(("closed", true));
         view.GetProperty("entries").GetArrayLength().ShouldBe(1);
@@ -240,8 +247,11 @@ public class QuickOpenLifecycleTests(string preset) : QuickOpenFixture
             (await SendAsync(asked, await JoinedGuestAsync(deck), asked.Round)).EnsureSuccessStatusCode();
         }
 
+        await using var gone = ListenForGone(deck.DeckId);
+
         (await Client.DeleteAsync($"/api/decks/{deck.DeckId}/live")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
+        (await gone.IdsAsync()).ShouldBe([asked.Id, asked.Id]);
         await ShouldBeLeftAsync(asked, 1);
     }
 

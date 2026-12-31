@@ -41,12 +41,18 @@ public class WordSubmissions(AppDbContext db, OpenQuestions questions, IAudience
 
         limiter.Take(guestId, code, slide);
 
-        var view = await ReadAsync(live, slide, guestId, null, cancellationToken);
+        var quickDismissed = await OpenRoundChecks.QuickRoundDismissedAsync(db, live.DeckId, live.SessionId, request.Round, cancellationToken);
+        if (quickDismissed == true)
+        {
+            throw new ConflictException(OpenRoundChecks.WRONG_PHASE);
+        }
+        var quick = quickDismissed != null;
+        var view = await ReadAsync(live, slide, guestId, null, cancellationToken, sentToQuick: quick);
         await OpenRoundChecks.RequireInTimeAsync(db, live.DeckId, live.SessionId, request.Round, arrived, cancellationToken);
         var ranOut = await OpenRoundChecks.NamedRoundTimedOutAsync(db, await questions.OnSlideAsync(live.DeckId, slide, cancellationToken), OpenResponseKind.WordCloud, live.SessionId, request.Round, arrived, cancellationToken);
         if (!ranOut)
         {
-            OpenRoundChecks.RequireCurrent(view, request.Round, request.Revision, limited: view.Clock != null);
+            OpenRoundChecks.RequireCurrent(view, request.Round, request.Revision, limited: quick || view.Clock != null);
         }
         OpenRoundChecks.RequireValid(OpenTextRules.Check(request.Words));
 
@@ -55,7 +61,7 @@ public class WordSubmissions(AppDbContext db, OpenQuestions questions, IAudience
             throw new ConflictException(OpenRoundChecks.WRONG_PHASE);
         }
 
-        var held = await ReplaceAsync(live.DeckId, live.SessionId, Guid.Parse(roundKey), guestId, OpenTextRules.WordsOf(request.Words), request.Revision, arrived, cancellationToken);
+        var held = await ReplaceAsync(live.DeckId, live.SessionId, Guid.Parse(roundKey), guestId, OpenTextRules.WordsOf(request.Words), quick ? null : request.Revision, arrived, cancellationToken);
         await publisher.PublishAsync(live.DeckId, slide, cancellationToken);
         return new StoredWords(held);
     }
@@ -70,11 +76,12 @@ public class WordSubmissions(AppDbContext db, OpenQuestions questions, IAudience
         return new Live(found.DeckId, Guid.Parse(id));
     }
 
-    private async Task<GuestResponseView> ReadAsync(Live live, int slide, string? guestId, string? language, CancellationToken cancellationToken)
+    // sentToQuick is set for a send to a quick poll's round: with no word cloud here by now, it has just been dismissed.
+    private async Task<GuestResponseView> ReadAsync(Live live, int slide, string? guestId, string? language, CancellationToken cancellationToken, bool sentToQuick = false)
     {
         if (await questions.AtAsync(live.DeckId, slide, cancellationToken) is not { Kind: OpenResponseKind.WordCloud } at)
         {
-            throw new NotFoundException(GuestViews.NO_SESSION);
+            throw sentToQuick ? new ConflictException(OpenRoundChecks.WRONG_PHASE) : new NotFoundException(GuestViews.NO_SESSION);
         }
 
         // A slide's question is read in the guest's language. A quick poll's shows as typed.
@@ -132,7 +139,7 @@ public class WordSubmissions(AppDbContext db, OpenQuestions questions, IAudience
         Guid roundId,
         string guestId,
         IReadOnlyList<string> words,
-        int revision,
+        int? revision,
         DateTimeOffset arrived,
         CancellationToken cancellationToken)
     {
@@ -145,7 +152,8 @@ public class WordSubmissions(AppDbContext db, OpenQuestions questions, IAudience
         }
         await OpenRoundChecks.RequireStorableAsync(sessions, deckId, round, arrived);
 
-        if (round.ClosesAt == null && round.Revision != revision)
+        // No revision for a quick poll's round, as with a limit: the round's id is what ties the words to it.
+        if (revision != null && round.ClosesAt == null && round.Revision != revision)
         {
             throw new ConflictException(OpenRoundChecks.STALE);
         }

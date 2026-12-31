@@ -68,7 +68,7 @@ public class QuickPollActivity(AppDbContext db, PollRows rows) : IQuickPollActiv
             return null;
         }
         return new PollActivity(
-            round.Id.ToString(), round.Number, round.ClosedAt == null ? PollPhase.Open : PollPhase.Closed, QuickPollViews.QuestionOf(quick), [],
+            round.Id.ToString(), round.Number, round.ClosedAt == null ? PollPhase.Open : PollPhase.Closed, QuickPollOpenRounds.QuestionOf(quick.SlotsJson), [],
             PollPick.One, Max: null, PollResults.Live, RoomSeesCounts: true, Correct: null,
             Quick: new QuickActivity(quick.Preset, quick.Typed));
     }

@@ -30,13 +30,6 @@ public class QuickPollOpenRounds(AppDbContext db)
             .ToLookup(r => r.QuickPollId, r => new QuickOpenedRound(r.Round, [.. entries[r.Round.Id]]));
     }
 
-    // True while the quick poll has a round that is open.
-    public Task<bool> IsOpenAsync(Guid quickPollId) => (
-        from response in db.OpenResponses
-        join round in db.OpenRounds on response.Id equals round.OpenResponseId
-        where response.QuickPollId == quickPollId && round.OpenedAt != null && round.ClosedAt == null
-        select round.Id).AnyAsync();
-
     // The question of any quick poll's slots, "" when none was typed.
     public static string QuestionOf(string slotsJson)
     {

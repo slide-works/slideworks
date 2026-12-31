@@ -31,6 +31,11 @@ public class OpenResponseModeration(AppDbContext db, OpenResponseControls contro
         await using (var transaction = await db.Database.BeginTransactionAsync())
         {
             await db.LockAsync(OpenResponseControls.RoundLock(deckId));
+            // Before the lookup, which finds nothing once a quick poll is gone and nothing has taken its place.
+            if (await OpenRoundChecks.QuickRoundDismissedAsync(db, deckId, sessionId: null, round, CancellationToken.None) == true)
+            {
+                throw new ConflictException(OpenRoundChecks.WRONG_PHASE);
+            }
             located = await controls.LocateAsync(deckId, slide);
             if (round != null && (!Guid.TryParse(round, out var asked) || located.Current?.Id != asked))
             {

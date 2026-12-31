@@ -25,7 +25,6 @@ public class QuickPollSaves(
     QuickPollViews views,
     QuickPollTalks talks,
     QuickPollSlides slides,
-    QuickPollOpenRounds openRounds,
     IPollPublisher publisher,
     IWordCloudPublisher words,
     IOpenTextPublisher texts,
@@ -118,7 +117,7 @@ public class QuickPollSaves(
     // never added, else the poll's.
     private async Task<string> CheckAsync(QuickPoll quick, string? typed)
     {
-        if ((await rows.RoundsAsync(quick.Id)).Any(r => r.ClosedAt == null) || await openRounds.IsOpenAsync(quick.Id))
+        if (await rows.IsOpenAsync(quick))
         {
             throw new ConflictException(QuickPollRefusals.WRONG_PHASE);
         }
