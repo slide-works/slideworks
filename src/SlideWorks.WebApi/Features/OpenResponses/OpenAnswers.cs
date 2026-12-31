@@ -21,7 +21,7 @@ namespace SlideWorks.WebApi.Features.OpenResponses;
 // phone saw, and refused by OpenTextRules, before anything is written. One row per guest, at position 0. Its wall number
 // is 1-based in arrival order (OpenEntry.Arrival, which an update leaves alone), so sending again keeps the number.
 [RegisterPerRequest]
-public class OpenAnswers(AppDbContext db, OpenQuestions questions, IAudienceSessions sessions, OpenResponseLimiter limiter, IOpenTextPublisher publisher, GuestSlideLanguage languages, TimeProvider clock)
+public class OpenAnswers(AppDbContext db, OpenQuestions questions, IAudienceSessions sessions, OpenResponseLimiter limiter, IOpenResponsePump pump, GuestSlideLanguage languages, TimeProvider clock)
 {
     // Whether an open-text question, a slide's or a quick poll's, is what the guest GET should read here. A code with no live session is left to the
     // word-cloud GET, which answers no_session for either layout.
@@ -66,7 +66,7 @@ public class OpenAnswers(AppDbContext db, OpenQuestions questions, IAudienceSess
             throw new ConflictException(OpenRoundChecks.WRONG_PHASE);
         }
         await StoreAsync(seated.DeckId, roundId, guestId, text, arrived, cancellationToken);
-        await publisher.PublishAsync(seated.DeckId, slide, cancellationToken);
+        pump.Mark(seated.DeckId, slide, OpenResponseKind.OpenText);
         return new StoredText(text);
     }
 

@@ -8,6 +8,7 @@ using SlideWorks.Core.OpenResponses;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Join;
 using SlideWorks.WebApi.Features.Live;
+using SlideWorks.WebApi.Features.OpenResponses;
 using SlideWorks.WebApi.Features.OpenResponses.Data;
 using SlideWorks.WebApi.Tests.Decks;
 using SlideWorks.WebApi.Tests.Mcp;
@@ -73,7 +74,7 @@ public class OpenTextTests : ApiTestFixture
         {
             response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
         }
-        var shown = await NextOpenTextAsync(second.NextAudienceAsync, 2);
+        var shown = await SteppedAsync(NextOpenTextAsync(second.NextAudienceAsync, 2));
 
         shown.GetProperty("type").GetString().ShouldBe("openText");
         shown.GetProperty("revealed").GetBoolean().ShouldBeTrue();
@@ -93,8 +94,8 @@ public class OpenTextTests : ApiTestFixture
         {
             response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
         }
-        var audience = await NextOpenTextAsync(first.NextAudienceAsync, 3);
-        var presenter = await NextOpenTextAsync(owner.NextAudienceAsync, 3);
+        var audience = await SteppedAsync(NextOpenTextAsync(first.NextAudienceAsync, 3));
+        var presenter = await SteppedAsync(NextOpenTextAsync(owner.NextAudienceAsync, 3));
 
         audience.GetProperty("answers").GetArrayLength().ShouldBe(1);
         audience.GetProperty("answers")[0].GetProperty("number").GetInt32().ShouldBe(1);
@@ -264,6 +265,18 @@ public class OpenTextTests : ApiTestFixture
         await using var scope = Factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         return await db.OpenRounds.Where(r => r.Id == roundId).Select(r => r.Revision).SingleAsync();
+    }
+
+    // A send inside the half second after a publish goes out at the pump's next turn, which the fake clock has to reach. The
+    // clock is stepped until the event is read, as the pump may not have armed its timer at the first step.
+    private async Task<JsonElement> SteppedAsync(Task<JsonElement> next)
+    {
+        while (!next.IsCompleted)
+        {
+            Clock.Advance(OpenResponsePump.Interval);
+            await Task.WhenAny(next, Task.Delay(TimeSpan.FromMilliseconds(50)));
+        }
+        return await next;
     }
 
     private static async Task<JsonElement> NextOpenTextAsync(Func<Task<JsonElement>> next, int revision)

@@ -19,7 +19,7 @@ namespace SlideWorks.WebApi.Features.OpenResponses;
 // session is 404 no_session. A submit is refused before any write, in order: no session, guest off the roster, the
 // rate limit, a stale or non-open round, then OpenTextRules (which refuses a profane word last).
 [RegisterPerRequest]
-public class WordSubmissions(AppDbContext db, OpenQuestions questions, IAudienceSessions sessions, OpenResponseLimiter limiter, IWordCloudPublisher publisher, GuestSlideLanguage languages, TimeProvider clock)
+public class WordSubmissions(AppDbContext db, OpenQuestions questions, IAudienceSessions sessions, OpenResponseLimiter limiter, IOpenResponsePump pump, GuestSlideLanguage languages, TimeProvider clock)
 {
     public const string NO_GUEST = "no_guest";
 
@@ -62,7 +62,7 @@ public class WordSubmissions(AppDbContext db, OpenQuestions questions, IAudience
         }
 
         var held = await ReplaceAsync(live.DeckId, live.SessionId, Guid.Parse(roundKey), guestId, OpenTextRules.WordsOf(request.Words), arrived, cancellationToken);
-        await publisher.PublishAsync(live.DeckId, slide, cancellationToken);
+        pump.Mark(live.DeckId, slide, OpenResponseKind.WordCloud);
         return new StoredWords(held);
     }
 
