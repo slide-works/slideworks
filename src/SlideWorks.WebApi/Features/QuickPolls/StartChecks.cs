@@ -24,6 +24,11 @@ public static class StartChecks
     // The content of a body the preset can take, else a BadRequestException.
     public static QuickContent ContentOf(StartQuickPoll start)
     {
+        // TODO: replaced by starting a quick word cloud or short text.
+        if (start.Preset is QuickPreset.Cloud or QuickPreset.Text)
+        {
+            throw new BadRequestException("preset: not available yet");
+        }
         if (start.Question?.Trim().Length > MAX_QUESTION)
         {
             throw new BadRequestException($"question: at most {MAX_QUESTION} characters");

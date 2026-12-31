@@ -1,6 +1,7 @@
 using Agoda.IoC.Core;
 using Microsoft.EntityFrameworkCore;
 using SlideWorks.Core.Polls;
+using SlideWorks.Core.Polls.Quick;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Polls;
 using SlideWorks.WebApi.Features.Polls.Data;
@@ -36,12 +37,24 @@ public class QuickPollRows(AppDbContext db, RoundClosing closing)
         return true;
     }
 
-    // Kept (C1): at least one of its closed rounds has an answer.
+    // Kept (C1, C11): at least one of its closed rounds has an answer. A word cloud or short text has open-response rounds,
+    // not poll rounds, and one stored entry counts, hidden or not.
     public async Task<bool> IsKeptAsync(QuickPoll quick)
     {
+        if (quick.Preset is QuickPreset.Cloud or QuickPreset.Text)
+        {
+            return await HasClosedEntryAsync(quick.Id);
+        }
         var finals = await RoundsOf(quick.Id).Where(r => r.OpenedAt != null && r.ClosedAt != null).Select(r => r.Final).ToListAsync();
         return finals.Any(final => final is { Answered: > 0 });
     }
+
+    private Task<bool> HasClosedEntryAsync(Guid quickPollId) => (
+        from response in db.OpenResponses
+        join round in db.OpenRounds on response.Id equals round.OpenResponseId
+        join entry in db.OpenEntries on round.Id equals entry.RoundId
+        where response.QuickPollId == quickPollId && round.OpenedAt != null && round.ClosedAt != null
+        select entry.Id).AnyAsync();
 
     private IQueryable<PollRound> RoundsOf(Guid quickPollId)
         => db.PollRounds.Where(r => r.Kind == PollKind.Quick && db.QuickPolls.Any(q => q.Id == quickPollId && q.PollId == r.PollId));

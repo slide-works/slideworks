@@ -1,0 +1,78 @@
+﻿using System;
+using Microsoft.EntityFrameworkCore.Migrations;
+
+#nullable disable
+
+namespace SlideWorks.WebApi.Migrations
+{
+    /// <inheritdoc />
+    public partial class Sw619QuickOpen : Migration
+    {
+        /// <inheritdoc />
+        protected override void Up(MigrationBuilder migrationBuilder)
+        {
+            migrationBuilder.AlterColumn<Guid>(
+                name: "SlideId",
+                table: "OpenResponses",
+                type: "TEXT",
+                nullable: true,
+                oldClrType: typeof(Guid),
+                oldType: "TEXT");
+
+            migrationBuilder.AddColumn<Guid>(
+                name: "QuickPollId",
+                table: "OpenResponses",
+                type: "TEXT",
+                nullable: true);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_OpenResponses_QuickPollId",
+                table: "OpenResponses",
+                column: "QuickPollId",
+                unique: true);
+
+            migrationBuilder.AddCheckConstraint(
+                name: "CK_OpenResponses_Owner",
+                table: "OpenResponses",
+                sql: "(\"SlideId\" IS NULL) <> (\"QuickPollId\" IS NULL)");
+
+            migrationBuilder.AddForeignKey(
+                name: "FK_OpenResponses_QuickPolls_QuickPollId",
+                table: "OpenResponses",
+                column: "QuickPollId",
+                principalTable: "QuickPolls",
+                principalColumn: "Id",
+                onDelete: ReferentialAction.Restrict);
+        }
+
+        /// <inheritdoc />
+        protected override void Down(MigrationBuilder migrationBuilder)
+        {
+            migrationBuilder.DropForeignKey(
+                name: "FK_OpenResponses_QuickPolls_QuickPollId",
+                table: "OpenResponses");
+
+            migrationBuilder.DropIndex(
+                name: "IX_OpenResponses_QuickPollId",
+                table: "OpenResponses");
+
+            migrationBuilder.DropCheckConstraint(
+                name: "CK_OpenResponses_Owner",
+                table: "OpenResponses");
+
+            migrationBuilder.DropColumn(
+                name: "QuickPollId",
+                table: "OpenResponses");
+
+            migrationBuilder.AlterColumn<Guid>(
+                name: "SlideId",
+                table: "OpenResponses",
+                type: "TEXT",
+                nullable: false,
+                defaultValue: Guid.Empty,
+                oldClrType: typeof(Guid),
+                oldType: "TEXT",
+                oldNullable: true);
+        }
+    }
+}

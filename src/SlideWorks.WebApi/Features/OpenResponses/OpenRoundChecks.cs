@@ -60,20 +60,19 @@ public static class OpenRoundChecks
         => closesAt is { } end && arrived <= end && closedAt >= end;
 
     // Whether the round a phone names is one of this slide's that RanOutAfter the answer arrived. Such a send is not held
-    // to the slide's current round: that may be closed, or a newer one.
+    // to the slide's current round: that may be closed, or a newer one. Takes OpenQuestions.OnSlideAsync's answer: a quick
+    // poll's rounds have no limit, so none runs out.
     public static async Task<bool> NamedRoundTimedOutAsync(
-        AppDbContext db, string deckId, int slide, OpenResponseKind kind, Guid sessionId, string? round, DateTimeOffset arrived, CancellationToken cancellationToken)
+        AppDbContext db, OpenQuestionAt? onSlide, OpenResponseKind kind, Guid sessionId, string? round, DateTimeOffset arrived, CancellationToken cancellationToken)
     {
-        if (!Guid.TryParse(round, out var asked))
+        if (!Guid.TryParse(round, out var asked) || onSlide?.ResponseId is not { } responseId)
         {
             return false;
         }
         var times = await (
             from r in db.OpenRounds.AsNoTracking()
             join response in db.OpenResponses on r.OpenResponseId equals response.Id
-            join shown in db.Slides on response.SlideId equals shown.Id
-            where r.Id == asked && r.SessionId == sessionId && response.Kind == kind
-                && shown.DeckId == deckId && shown.DeletedAt == null && shown.Position == slide - 1
+            where r.Id == asked && r.SessionId == sessionId && response.Id == responseId && response.Kind == kind
             select new { r.ClosesAt, r.ClosedAt }).SingleOrDefaultAsync(cancellationToken);
         return times != null && RanOutAfter(times.ClosesAt, times.ClosedAt, arrived);
     }
