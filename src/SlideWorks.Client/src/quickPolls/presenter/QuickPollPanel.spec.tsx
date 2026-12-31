@@ -396,3 +396,11 @@ test('answers are newest first, 200 of them scroll, and none says so', async ({ 
   words.set({ guests: 0, entries: [] });
   await expect(page.getByTestId(IDS.noEntries)).toHaveText('No answers yet');
 });
+
+test('a refused hide says why in the panel', async ({ mount, page }) => {
+  const { words } = await openWords(page, mount, quickOpenControl('cloud'));
+  words.refuseChange();
+  await entry(page, 'Excited').getByTestId(IDS.entryToggle).click();
+  await expect(page.getByTestId(IDS.error)).toHaveText('That changed on another screen.');
+  await expect(entry(page, 'Excited').getByTestId(IDS.entryToggle)).toHaveText('Hide');
+});

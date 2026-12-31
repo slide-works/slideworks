@@ -606,6 +606,14 @@ test.describe('a word cloud on a small phone', () => {
     expect(words.changes.map((change) => change.action)).toEqual(['hide']);
   });
 
+  test('a refused hide says why over Next', async ({ mount, page }) => {
+    const { words } = await openWords(page, mount, quickOpenControl('cloud'));
+    words.refuseChange();
+    await page.clock.runFor(600);
+    await by(page, IDS.entry).first().getByTestId(IDS.entryToggle).click();
+    await expect(page.getByTestId('speaker-error')).toHaveText('That changed on another screen.');
+  });
+
   test('200 answers leave Next on screen', async ({ mount, page }) => {
     const view = quickOpenControl('text');
     await openWords(page, mount, { ...view, guests: 200, entries: openEntries(200, 'text') });

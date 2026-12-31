@@ -28,6 +28,7 @@ export async function stubQuickOpen(
   let revision = held?.revision ?? 1;
   const starts: StartQuickPoll[] = [];
   const changes: { number: number; action: string; round?: string }[] = [];
+  let refused = false;
   const presetOf = () => held!.quick!.preset as QuickOpenPreset;
   const next = (to: Partial<OpenResponseControlView>) =>
     (held = { ...held!, ...to, revision: ++revision } as OpenResponseControlView);
@@ -44,6 +45,10 @@ export async function stubQuickOpen(
       const [, number, action] = /entries\/(\d+)\/(hide|restore)/.exec(route.request().url())!;
       const body = route.request().postDataJSON() as { round?: string };
       changes.push({ number: Number(number), action, round: body.round });
+      if (refused) {
+        refused = false;
+        return route.fulfill({ status: 409, json: { error: 'wrong_phase' } });
+      }
       next({
         entries: held!.entries.map((entry) =>
           entry.number === Number(number) ? { ...entry, hidden: action === 'hide' } : entry,
@@ -86,6 +91,10 @@ export async function stubQuickOpen(
   return {
     starts,
     changes,
+    // The next hide or restore is refused and writes nothing.
+    refuseChange() {
+      refused = true;
+    },
     // What the server holds, as another screen or a guest would change it, with the event that says so.
     set(to: Partial<OpenResponseControlView>) {
       next(to);
