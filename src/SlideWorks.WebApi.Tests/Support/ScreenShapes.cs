@@ -583,14 +583,17 @@ public static class ScreenShapes
     // quiz-actions.json (C7, C8): the bodies of the quiz's routes. Nothing in them is null.
     public static readonly JsonShapeOptions QuizActions = new();
 
-    // quick-polls.json (SW-619 C2, C3, C4, C9, C10): every quick poll sample, keyed by state and preset.
+    // quick-polls.json (SW-619 C2, C3, C4, C9, C10, C11): every quick poll sample, keyed by state and preset.
     private static JsonShapeOptions QuickPollsFile()
     {
         string[] presets = ["yesNo", "yesNoNotSure", "agree", "rating", "abcd", "number"];
         string[] states = ["open", "hidden", "closed"];
         var views = states.SelectMany(state => presets.Select(preset => $"{state}.{preset}.poll."))
             .Concat(["small.poll.", "newRound.poll.", "dismissed.poll.", "saved.waiting.poll.", "saved.slide.poll."]);
+        string[] openStates = ["open", "closed", "blank", "newRound"];
+        string[] openPresets = ["cloud", "text"];
         var activities = states.SelectMany(state => presets.Select(preset => $"activity.{state}.{preset}."));
+        var openActivities = openPresets.SelectMany(preset => openStates.Select(state => $"quickOpen.{preset}.activity.{state}."));
         string[] viewNulls = ["round", "settings.max", "settings.correct", "ask.minLabel", "ask.maxLabel"];
         string[] activityNulls = ["max", "correct", "ask.minLabel", "ask.maxLabel"];
         return new()
@@ -599,6 +602,7 @@ public static class ScreenShapes
             [
                 .. views.SelectMany(view => viewNulls.Select(path => view + path)),
                 .. activities.SelectMany(activity => activityNulls.Select(path => activity + path)),
+                .. openActivities.SelectMany(activity => new[] { activity + "max", activity + "correct" }),
                 "items.none.savedSlide", "items.waiting.savedSlide", "items.slide.savedSlide", "list.polls[].savedSlide", "emptyList.playedOn",
             ],
         };
