@@ -7,7 +7,11 @@ import { SLIDE_COUNTDOWN_TEST_IDS as RING } from '../../countdown/slides/testIds
 import { CaptionsLayer } from '../../player/captions/CaptionsLayer';
 import { ScreenCaptionsFixture } from '../../player/captions/ScreenCaptionsFixture';
 import type { PollControlView } from '../../polls/types';
+import type { OpenResponseControlView } from '../../openResponses/types';
 import { JoinProvider } from '../../slides/JoinContext';
+import { quickOpenControl } from '../../test-support/fixtures/quickOpenStates';
+import { QuickWordsFixture } from '../../test-support/QuickWordsFixture';
+import { openEntries } from '../../test-support/stubQuickOpen';
 import { PollScreenFixture } from '../../slides/PollScreenFixture';
 import { SlideRenderer, type RenderableSlide } from '../../slides/SlideRenderer';
 import type { SlideDeck } from '../../slides/slots';
@@ -42,6 +46,8 @@ const PHASES: QuickPollPhaseSample[] = ['open', 'hidden', 'closed'];
 
 type Scene = {
   control: PollControlView | null;
+  // A quick word cloud or short text, in the control's place.
+  words?: OpenResponseControlView;
   template?: string;
   palette?: string;
   dark?: boolean;
@@ -71,6 +77,7 @@ const LINES: CaptionFeed = {
 // A plain function: CT only mounts components from source.
 function scene({
   control,
+  words,
   template = 'talk',
   palette = 'cobalt',
   dark = false,
@@ -126,7 +133,15 @@ function scene({
       >
         <ScreenCaptionsFixture feed={captions ? LINES : null}>
           <div style={{ position: 'relative', width: 1920, height: 1080 }}>
-            {live ? <PollScreenFixture control={control}>{slide}</PollScreenFixture> : slide}
+            {words ? (
+              <QuickWordsFixture slide={SLIDE} view={words}>
+                {slide}
+              </QuickWordsFixture>
+            ) : live ? (
+              <PollScreenFixture control={control}>{slide}</PollScreenFixture>
+            ) : (
+              slide
+            )}
             <CaptionsLayer enabled={captions} />
           </div>
         </ScreenCaptionsFixture>
@@ -717,3 +732,133 @@ for (const [name, drawn] of PICTURES) {
     await expect(component).toHaveScreenshot(`quick-${name.replaceAll(' ', '-')}.png`);
   });
 }
+
+// SW-619 C11: a word cloud and short text, with the slides' own cloud and wall.
+const THAI =
+  'เราควรแบ่งงานให้เล็กลงและส่งมอบให้ลูกค้าเห็นทุกสัปดาห์เพื่อรับความคิดเห็นกลับมาเร็วขึ้นแทนที่จะรอจนจบไตรมาสแล้วค่อยส่งทุกอย่างพร้อมกันในครั้งเดียว';
+
+function words(
+  preset: 'cloud' | 'text',
+  overrides: Partial<OpenResponseControlView> = {},
+): OpenResponseControlView {
+  const view = quickOpenControl(preset);
+  return { ...view, ...overrides } as OpenResponseControlView;
+}
+
+test('new words appear in the overlay, and a hidden one leaves', async ({ mount, page }) => {
+  const view = words('cloud');
+  const component = await mount(scene({ control: null, words: view }));
+  const word = page.getByTestId(IDS.word);
+  await expect(word).toHaveText(['Curious', 'Excited', 'Unsure']);
+  await expect(page.getByTestId(IDS.kind)).toHaveText('Quick poll · One word or a few');
+  await expect(page.getByTestId(IDS.answered)).toHaveText('27 answers');
+
+  const more = [...view.entries, { number: 4, text: 'Ready', count: 2, hidden: false }];
+  await component.update(scene({ control: null, words: { ...view, entries: more } }));
+  await expect(word).toHaveText(['Curious', 'Excited', 'Unsure', 'Ready']);
+
+  const hidden = more.map((one) => (one.text === 'Excited' ? { ...one, hidden: true } : one));
+  await component.update(scene({ control: null, words: { ...view, entries: hidden } }));
+  await expect(word).toHaveText(['Curious', 'Unsure', 'Ready']);
+});
+
+for (const preset of ['cloud', 'text'] as const) {
+  const each = preset === 'cloud' ? IDS.word : IDS.answer;
+  for (const timer of [false, true]) {
+    const beside = timer ? ' beside a countdown' : '';
+    test(`${preset}: none, one and 200 fit the card${beside}`, async ({ mount, page }) => {
+      const view = words(preset, { entries: [], guests: 0 });
+      const component = await mount(scene({ control: null, words: view, timer }));
+      await expect(card(page)).toContainText(
+        preset === 'cloud' ? 'Words show here.' : 'Answers show here.',
+      );
+      await expectAllFits(page);
+
+      await component.update(
+        scene({
+          control: null,
+          words: { ...view, guests: 1, entries: openEntries(1, preset) },
+          timer,
+        }),
+      );
+      await expect(page.getByTestId(each)).toHaveCount(1);
+      await expect(page.getByTestId(IDS.answered)).toHaveText('1 answer');
+
+      await component.update(
+        scene({
+          control: null,
+          words: { ...view, guests: 200, entries: openEntries(200, preset) },
+          timer,
+        }),
+      );
+      await expect(page.getByTestId(IDS.answered)).toHaveText('200 answers');
+      if (preset === 'text') {
+        await expect(page.getByTestId(IDS.latest)).toContainText('of 200');
+        await expect(page.getByTestId(each).last()).toBeInViewport();
+      } else {
+        await expect.poll(() => page.getByTestId(each).count()).toBeGreaterThan(20);
+      }
+      const box = (await card(page).boundingBox())!;
+      const foot = (await page.getByTestId(IDS.state).boundingBox())!;
+      expect(foot.y + foot.height).toBeLessThanOrEqual(box.y + box.height);
+    });
+  }
+
+  test(`${preset}: the small card shows the count`, async ({ mount, page }) => {
+    const view = words(preset, { guests: 27 });
+    await mount(
+      scene({ control: null, words: { ...view, quick: { ...view.quick!, small: true } } }),
+    );
+    await expect(page.getByTestId(IDS.small)).toContainText('27 answers');
+    await expect(page.getByTestId(IDS.card)).toHaveCount(0);
+    await expect(page.getByTestId(each)).toHaveCount(0);
+  });
+}
+
+test('a long answer in Thai wraps inside its card', async ({ mount, page }) => {
+  const entries = [{ number: 1, text: THAI, hidden: false }];
+  await mount(scene({ control: null, words: words('text', { entries, guests: 1 }) }));
+  await expect(page.getByTestId(IDS.answer)).toContainText(THAI);
+  await expectAllFits(page);
+});
+
+test('screenshot: quick word cloud', async ({ mount, page }) => {
+  const entries = [
+    'faster',
+    'calm',
+    'messy',
+    'proud',
+    'tiring',
+    'rushed',
+    'smooth',
+    'learning',
+    'focused',
+    'late',
+    'steady',
+  ].map((text, at) => ({ number: at + 1, text, count: 14 - at, hidden: false }));
+  await mount(scene({ control: null, words: words('cloud', { entries }) }));
+  await expect(page.getByTestId(IDS.words)).toHaveAttribute('data-packed', 'true');
+  await expect(page.getByTestId(IDS.word)).toHaveCount(entries.length);
+  await fontsLoaded(page);
+  await expect(page).toHaveScreenshot('quick-cloud.png');
+});
+
+test('screenshot: quick short text wall', async ({ mount, page }) => {
+  const entries = [
+    'Smaller merges, reviewed the same day',
+    'One customer action at a time',
+    THAI,
+    'Ship behind a flag',
+  ].map((text, at) => ({ number: at + 1, text, hidden: false }));
+  await mount(scene({ control: null, words: words('text', { entries, guests: 4 }) }));
+  await expect(page.getByTestId(IDS.answer)).toHaveCount(4);
+  await fontsLoaded(page);
+  await expect(page).toHaveScreenshot('quick-wall.png');
+});
+
+test('screenshot: quick word cloud, small card', async ({ mount, page }) => {
+  const view = words('cloud');
+  await mount(scene({ control: null, words: { ...view, quick: { ...view.quick!, small: true } } }));
+  await fontsLoaded(page);
+  await expect(page).toHaveScreenshot('quick-words-small.png');
+});

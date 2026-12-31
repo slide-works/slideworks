@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { PollPanelBars } from '../../polls/presenter/PollPanelBars';
 import { usePresenterTablet } from '../../presentation/presenter/presenterLayout';
 import { grouped } from '../../questions/presenter/questionWords';
 import { QUICK_POLL_TEST_IDS } from '../testIds';
-import { useQuickPoll, type QuickPollControlView } from '../useQuickPoll';
+import { QuickPollContext, useQuickPoll, type QuickPollControlView } from '../useQuickPoll';
 import { presetName } from './presets';
+import { QuickEntries } from './QuickEntries';
 import { QuickPollSaveForm } from './QuickPollSaveForm';
 import { QUICK_PANEL_TEST_IDS as IDS } from './testIds';
 
@@ -31,27 +32,40 @@ function valueOf({ ask, results }: QuickPollControlView): string | null {
   return null;
 }
 
-// What the room sees, and once saved where the slide goes.
-function roomOf({ phase, roomSeesCounts, quick, slide }: QuickPollControlView): string {
+// What the room sees, and once saved where the slide goes. `seen` names what it sees when nothing is hidden from it.
+function roomOf({
+  phase,
+  quick,
+  slide,
+  hidden,
+  seen,
+}: {
+  phase: string;
+  quick: QuickPollControlView['quick'];
+  slide: number;
+  hidden: boolean;
+  seen: 'results' | 'words' | 'answers';
+}): string {
   if (phase === 'closed') {
     if (quick.saved === 'waiting')
       return `Saved. It becomes a slide after slide ${slide} when the talk ends.`;
     if (quick.saved === 'slide') return `Saved. It's a slide after slide ${slide}.`;
     return 'The room sees the final result.';
   }
-  const hidden = 'Hidden from the room until you close it.';
   if (quick.small)
-    return roomSeesCounts
-      ? 'The room sees the small card.'
-      : 'The room sees the small card. Results are hidden until you close it.';
-  return roomSeesCounts ? 'The room sees these results.' : hidden;
+    return hidden
+      ? 'The room sees the small card. Results are hidden until you close it.'
+      : 'The room sees the small card.';
+  return hidden ? 'Hidden from the room until you close it.' : `The room sees these ${seen}.`;
 }
 
-// The presenter window's quick poll panel (SW-619 C7), in the poll panel's place while useQuickPoll has a control:
+// The presenter window's quick poll panel (SW-619 C7), in the poll panel's place while useQuickPoll has a control or an open one:
 // the poll, its answers, what the room sees, the actions C5 allows and, by them, a failed call's message.
 export function QuickPollPanel({ deckId }: { deckId: string }) {
   const quickPoll = useQuickPoll(deckId);
-  const { control, busy, error } = quickPoll;
+  const { control, open, busy, error } = quickPoll;
+  // A word cloud's or short text's view has no slide: it was asked on the presenter's.
+  const presenterSlide = useContext(QuickPollContext)!.core.slide;
   const alert = useRef<HTMLParagraphElement>(null);
   const tablet = usePresenterTablet() !== null;
   const root = useRef<HTMLElement>(null);
@@ -76,12 +90,31 @@ export function QuickPollPanel({ deckId }: { deckId: string }) {
     alert.current?.scrollIntoView({ block: 'nearest' });
   }, [error]);
 
-  if (control === null) return null;
-  const { phase, quick, question } = control;
-  const round = `${quick.id}:${control.number}`;
+  const current = control ?? open;
+  if (current === null) return null;
+  const { phase, quick, number } = current;
+  const question = current.question!;
+  const answered = control === null ? open!.guests : control.answered;
+  const slide = control === null ? presenterSlide : control.slide;
+  const hidden = control !== null && !control.roomSeesCounts;
+  const round = `${quick.id}:${number}`;
   const saveable = phase === 'closed' && quick.saved === 'none';
   const asking = saveable && askingFor === round;
-  const value = valueOf(control);
+  const value = control === null ? null : valueOf(control);
+  // Under the buttons with a mouse, so that a long list never pushes Close out of sight. A tablet's buttons stay at the
+  // foot of their box, so there it is above them.
+  const entries = open !== null && (
+    <QuickEntries
+      entries={open.entries}
+      kind={open.kind}
+      testIds={IDS}
+      hide={quickPoll.hide}
+      restore={quickPoll.restore}
+      listClass="max-h-[min(16rem,22dvh)] min-h-12 gap-1 overflow-y-auto overscroll-contain"
+      rowClass="rounded-md bg-white/5 px-2 py-1"
+      buttonClass="min-h-9 rounded-md bg-white/10 px-3 text-sm font-semibold text-[#e2e8f0] pointer-coarse:min-h-11 pointer-coarse:min-w-11 forced-colors:border-2 forced-colors:border-[ButtonText] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#8ea5ff]"
+    />
+  );
 
   const button = (testId: string, label: string, tone: keyof typeof TONES, act: () => unknown) => (
     <button
@@ -137,8 +170,8 @@ export function QuickPollPanel({ deckId }: { deckId: string }) {
             />
             {phase === 'open' ? 'Open' : 'Closed'}
           </span>
-          <span data-testid={IDS.askedOn}>asked on slide {control.slide}</span>
-          {control.number > 1 && <span className="font-mono">round {control.number}</span>}
+          <span data-testid={IDS.askedOn}>asked on slide {slide}</span>
+          {number > 1 && <span className="font-mono">round {number}</span>}
           <span data-testid={IDS.preset} className="ml-auto">
             {presetName(quick.preset)}
           </span>
@@ -150,24 +183,35 @@ export function QuickPollPanel({ deckId }: { deckId: string }) {
         )}
         <div className="flex flex-wrap items-baseline gap-x-2">
           <span data-testid={IDS.answered}>
-            <span className="text-2xl font-bold tabular-nums">{control.answered}</span>{' '}
-            {control.answered === 1 ? 'answer' : 'answers'}
+            <span className="text-2xl font-bold tabular-nums">{answered}</span>{' '}
+            {answered === 1 ? 'answer' : 'answers'}
           </span>
-          <span
-            data-testid={IDS.rate}
-            className="ml-auto rounded-md bg-[#1e2a4a] px-2 py-0.5 text-xs text-[#a5b8ff]"
-          >
-            {rateOf(control)}
-          </span>
+          {/* A word cloud's view doesn't say how many have joined. */}
+          {control !== null && (
+            <span
+              data-testid={IDS.rate}
+              className="ml-auto rounded-md bg-[#1e2a4a] px-2 py-0.5 text-xs text-[#a5b8ff]"
+            >
+              {rateOf(control)}
+            </span>
+          )}
         </div>
-        {value === null ? (
-          <PollPanelBars control={control} wrap />
-        ) : (
-          <p data-testid={IDS.value}>{value}</p>
-        )}
+        {control !== null &&
+          (value === null ? (
+            <PollPanelBars control={control} wrap />
+          ) : (
+            <p data-testid={IDS.value}>{value}</p>
+          ))}
         <p data-testid={IDS.room} role="status" className="text-xs text-[#94a3b8]">
-          {roomOf(control)}
+          {roomOf({
+            phase,
+            quick,
+            slide,
+            hidden,
+            seen: open === null ? 'results' : open.kind === 'word-cloud' ? 'words' : 'answers',
+          })}
         </p>
+        {tablet && entries}
         {/* On a tablet the panels' box scrolls, and what runs the poll stays at its foot: not on a short screen, where
             the foot would lie over the answers and what the room sees before anything was scrolled. */}
         <div
@@ -188,8 +232,7 @@ export function QuickPollPanel({ deckId }: { deckId: string }) {
               {phase === 'open' ? (
                 <>
                   {button(IDS.close, 'Close poll', 'stop', quickPoll.close)}
-                  {!control.roomSeesCounts &&
-                    button(IDS.reveal, 'Reveal results', 'plain', quickPoll.reveal)}
+                  {hidden && button(IDS.reveal, 'Reveal results', 'plain', quickPoll.reveal)}
                   {button(IDS.size, quick.small ? 'Show it big' : 'Make it small', 'plain', () =>
                     quickPoll.size(!quick.small),
                   )}
@@ -217,6 +260,7 @@ export function QuickPollPanel({ deckId }: { deckId: string }) {
             </p>
           )}
         </div>
+        {!tablet && entries}
       </div>
     </section>
   );

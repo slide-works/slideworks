@@ -29,6 +29,8 @@ import { QUICK_POLL_REFUSAL_MESSAGES } from '../messages';
 import { QUICK_PANEL_TEST_IDS as FORM } from '../presenter/testIds';
 import { QUICK_POLL_TEST_IDS } from '../testIds';
 import { QUICK_STRIP_TEST_IDS as IDS } from './testIds';
+import { quickOpenControl } from '../../test-support/fixtures/quickOpenStates';
+import { openEntries, stubQuickOpen } from '../../test-support/stubQuickOpen';
 
 // SW-619's quick poll strip on the phone remote: C5's actions in each state, and Save as slide (C9).
 
@@ -556,5 +558,58 @@ test.describe('the tap guard', () => {
       await page.mouse.move(1, 1);
       await page.mouse.up();
     }
+  });
+});
+
+// SW-619 C11: the same strip for a word cloud and short text.
+async function openWords(page: Page, mount: unknown, view: ReturnType<typeof quickOpenControl>) {
+  await page.clock.install({ time: 0 });
+  const quick = await quickPollHarness(page, { screen: 'remote' });
+  const words = await stubQuickOpen(page, quick, view);
+  await (mount as Mount)(<AppRoutes />, quick.route);
+  await quick.ready();
+  // A small phone has no room for the strip open: the line opens it.
+  await by(page, IDS.fold).click();
+  return { quick, words };
+}
+
+test.describe('a word cloud on a small phone', () => {
+  test.use(SMALL_PHONE);
+
+  for (const [sample, actions] of [
+    ['open', [IDS.close, IDS.size]],
+    ['closed', [IDS.back, IDS.newRound, IDS.save]],
+  ] as const)
+    test(`each state of C5 shows only its own actions, with no Reveal: words ${sample}`, async ({
+      mount,
+      page,
+    }) => {
+      await openWords(page, mount, quickOpenControl('cloud', sample));
+      await expect(by(page, IDS.entry)).toHaveCount(3);
+      for (const id of actions) await expectTouchSize(by(page, id));
+      for (const id of ACTIONS.filter((other) => !(actions as readonly string[]).includes(other)))
+        await expect(by(page, id)).toHaveCount(0);
+      await expect(by(page, IDS.result)).toHaveCount(0);
+      await expectNoSidewaysScroll(page);
+    });
+
+  test('a hidden word stays, marked, and focus stays on its button', async ({ mount, page }) => {
+    const { words } = await openWords(page, mount, quickOpenControl('cloud'));
+    const row = by(page, IDS.entry).filter({ hasText: 'Excited' });
+    const toggle = row.getByTestId(IDS.entryToggle);
+    await expectTouchSize(toggle);
+    await page.clock.runFor(600);
+    await toggle.click();
+    await expect(toggle).toHaveText('Restore');
+    await expect(toggle).toBeFocused();
+    await expect(row).toContainText('Hidden');
+    expect(words.changes.map((change) => change.action)).toEqual(['hide']);
+  });
+
+  test('200 answers leave Next on screen', async ({ mount, page }) => {
+    const view = quickOpenControl('text');
+    await openWords(page, mount, { ...view, guests: 200, entries: openEntries(200, 'text') });
+    await expect(by(page, IDS.entry)).toHaveCount(200);
+    await expect(page.getByRole('button', { name: /^Next/ })).toBeInViewport({ ratio: 1 });
   });
 });

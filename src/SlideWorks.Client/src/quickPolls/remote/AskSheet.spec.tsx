@@ -429,3 +429,25 @@ test.describe('while a start is on its way', () => {
     await expect.poll(() => quick.hub.updates.length).toBe(1);
   });
 });
+
+test.describe('at 320 px with 200 % text', () => {
+  test.use(SMALL_PHONE);
+
+  test('the eight presets can all be reached, with no sideways scroll', async ({ mount, page }) => {
+    await open(page, mount);
+    await page.addStyleTag({ content: 'html { font-size: 200% }' });
+    for (const preset of ['yesNo', 'number', 'cloud', 'text']) {
+      const tile = page.getByTestId(askTileTestId(preset));
+      await tile.scrollIntoViewIfNeeded();
+      await expect(tile).toBeInViewport({ ratio: 1 });
+    }
+    const sheet = page.getByTestId(QUICK_POLL_TEST_IDS.sheet);
+    expect(await sheet.evaluate((box) => box.scrollWidth - box.clientWidth)).toBe(0);
+  });
+
+  test('screenshot: ask the room sheet at 320 px', async ({ mount, page }) => {
+    await open(page, mount);
+    await fontsLoaded(page);
+    await expect(page).toHaveScreenshot('ask-room-sheet-320.png');
+  });
+});

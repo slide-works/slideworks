@@ -18,6 +18,8 @@ export const QUICK_SCREEN_TEST_IDS = {
   word: 'quick-screen-word',
   answers: 'quick-screen-answers',
   answer: 'quick-screen-answer',
+  // "Showing the latest 12 of 200", when the wall has no room for every answer
+  latest: 'quick-screen-latest',
 } as const;
 
 export const quickScreenRowTestId = (position: number) => `quick-screen-row-${position}`;

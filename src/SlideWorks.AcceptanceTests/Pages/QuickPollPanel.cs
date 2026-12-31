@@ -22,6 +22,15 @@ public sealed class QuickPollPanel(IPage page)
 
     public ILocator Value => Root.GetByTestId("quick-panel-value");
 
+    // A word cloud's words or a short text's answers: each one, its Hide or Restore, and the line while there is none.
+    public ILocator Entries => Root.GetByTestId("quick-panel-entries");
+
+    public ILocator Entry => Root.GetByTestId("quick-panel-entry");
+
+    public ILocator EntryToggle => Root.GetByTestId("quick-panel-entry-toggle");
+
+    public ILocator NoEntries => Root.GetByTestId("quick-panel-no-entries");
+
     public ILocator Room => Root.GetByTestId("quick-panel-room");
 
     // A failed call's message; absent when nothing failed.

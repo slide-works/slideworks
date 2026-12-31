@@ -16,6 +16,8 @@ import {
 import { QUICK_POLL_REFUSAL_MESSAGES } from '../messages';
 import { QUICK_POLL_TEST_IDS } from '../testIds';
 import { QUICK_PANEL_TEST_IDS as IDS } from './testIds';
+import { quickOpenControl } from '../../test-support/fixtures/quickOpenStates';
+import { openEntries, stubQuickOpen } from '../../test-support/stubQuickOpen';
 
 // SW-619's quick poll panel in the presenter window: C5's actions in each state, and Save as slide (C9).
 
@@ -313,3 +315,84 @@ for (const name of ['duoSideways', 'ipad11Sideways'] as const) {
     });
   });
 }
+
+// SW-619 C11: the same panel for a word cloud and short text.
+async function openWords(page: Page, mount: unknown, view: Parameters<typeof stubQuickOpen>[2]) {
+  const quick = await quickPollHarness(page, { screen: 'presenter' });
+  const words = await stubQuickOpen(page, quick, view);
+  await (mount as Mount)(<AppRoutes />, quick.route);
+  await quick.ready();
+  return { quick, words };
+}
+
+const entry = (page: Page, text: string) => page.getByTestId(IDS.entry).filter({ hasText: text });
+
+const OPEN_STATES = [
+  { state: 'open', sample: 'open', size: {}, actions: [IDS.close, IDS.size] as string[] },
+  {
+    state: 'small',
+    sample: 'open',
+    size: { small: true },
+    actions: [IDS.close, IDS.size] as string[],
+  },
+  {
+    state: 'closed',
+    sample: 'closed',
+    size: {},
+    actions: [IDS.back, IDS.newRound, IDS.save] as string[],
+  },
+] as const;
+
+for (const { state, sample, size, actions } of OPEN_STATES)
+  test(`each state of C5 shows only its own actions, with no Reveal: words ${state}`, async ({
+    mount,
+    page,
+  }) => {
+    const view = quickOpenControl('cloud', sample);
+    await openWords(page, mount, { ...view, quick: { ...view.quick!, ...size } });
+    for (const id of actions) await expect(page.getByTestId(id)).toBeVisible();
+    const all = [IDS.close, IDS.reveal, IDS.size, IDS.back, IDS.newRound, IDS.save] as string[];
+    for (const id of all.filter((other) => !actions.includes(other)))
+      await expect(page.getByTestId(id)).toHaveCount(0);
+    await expect(page.getByTestId(IDS.askedOn)).toHaveText(`asked on slide ${PLAIN_SLIDE}`);
+    await expect(page.getByTestId(IDS.answered)).toHaveText('27 answers');
+    await expect(page.getByTestId(IDS.rate)).toHaveCount(0);
+  });
+
+test('a hidden word stays, marked, with focus on its Restore, and comes back', async ({
+  mount,
+  page,
+}) => {
+  const { words } = await openWords(page, mount, quickOpenControl('cloud'));
+  await expect(page.getByTestId(IDS.entry)).toHaveCount(3);
+  const toggle = entry(page, 'Excited').getByTestId(IDS.entryToggle);
+  await toggle.click();
+  await expect(toggle).toHaveText('Restore');
+  await expect(entry(page, 'Excited')).toContainText('Hidden');
+  await expect(toggle).toBeFocused();
+  await toggle.press('Enter');
+  await expect(toggle).toHaveText('Hide');
+  await expect(toggle).toBeFocused();
+  expect(words.changes.map((change) => change.action)).toEqual(['hide', 'restore']);
+  expect(words.changes[0].round).toBe(quickOpenControl('cloud').round);
+});
+
+test('answers are newest first, 200 of them scroll, and none says so', async ({ mount, page }) => {
+  const view = quickOpenControl('text');
+  const { words } = await openWords(page, mount, {
+    ...view,
+    guests: 200,
+    entries: openEntries(200, 'text'),
+  });
+  await expect(page.getByTestId(IDS.entry)).toHaveCount(200);
+  await expect(page.getByTestId(IDS.entry).first()).toContainText('answer200');
+  // The buttons stay on screen under a long list.
+  await expect(page.getByTestId(IDS.close)).toBeInViewport();
+
+  words.set({ guests: 1, entries: openEntries(1, 'text') });
+  await expect(page.getByTestId(IDS.entry)).toHaveCount(1);
+  await expect(page.getByTestId(IDS.answered)).toHaveText('1 answer');
+
+  words.set({ guests: 0, entries: [] });
+  await expect(page.getByTestId(IDS.noEntries)).toHaveText('No answers yet');
+});

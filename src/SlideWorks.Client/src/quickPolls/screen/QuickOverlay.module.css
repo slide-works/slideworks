@@ -250,6 +250,51 @@
   margin-left: auto !important;
 }
 
+/* A quick word cloud's words and a short text's answers fill what is left of the card. */
+.cloud {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  font-weight: 800;
+}
+
+.cloud svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+
+.cloud .waiting {
+  position: absolute;
+  top: 45%;
+  right: 0;
+  left: 0;
+}
+
+.wallBody .waiting {
+  margin: auto;
+}
+
+.wallBody {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* The slide's wall, on the card's own colour. */
+.wall li {
+  background: var(--sw-chip);
+}
+
+.card .latest {
+  margin-top: 10px;
+  color: var(--sw-muted);
+  font: 500 27px/1.2 var(--sw-font-body);
+  text-align: right;
+}
+
 .small {
   position: absolute;
   right: 36px;

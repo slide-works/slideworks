@@ -48,6 +48,9 @@ public sealed class QuickPollOverlay(ILocator slide)
 
     public ILocator Answer => slide.GetByTestId("quick-screen-answer");
 
+    // "Showing the latest 12 of 200", when not every answer has room.
+    public ILocator Latest => slide.GetByTestId("quick-screen-latest");
+
     // By the row's 0-based position: an answer, or a rating's step from the highest.
     public ILocator Row(int position) => slide.GetByTestId($"quick-screen-row-{position}");
 
