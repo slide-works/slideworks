@@ -28,6 +28,10 @@ namespace SlideWorks.WebApi.Features.Polls;
 // picks exactly one of the question's options. The reply is the guest's own pick and time, never whether it is right.
 // Nothing here needs the quiz's settings: an open round takes answers even when they no longer read.
 //
+// A round that is a quick poll's (SW-619 C4) takes answers as a slide's does, checked against the content on the quick
+// poll's row. Its changes are published under the number the slide it was asked on has now. It is never watched
+// (CanWatchAsync): no quick poll shows its results only after answering.
+//
 // An answer never waits for a name: naming a room takes seconds, and its requests are what bring the other answers in. A
 // guest without a name is asked one for (IQuizNaming.Ask) once the answer is stored, and the reply goes at once. A repeat
 // asks again, as the guest's next read does: the standings leave out an answer whose guest has no player row.
@@ -62,6 +66,10 @@ public class PollAnswers(AppDbContext db, GuestPollViews views, PollRows rows, A
         if (round?.OpenedAt is null || !Guid.TryParse(request.Round, out var asked) || asked != round.Id)
         {
             var other = await SentRoundAsync(sessionId, request.Round);
+            if (other?.Kind == PollKind.Quick)
+            {
+                return await QuickAsync(seat, sessionId, code, guestId, request, language, arrived);
+            }
             if (other?.Kind != PollKind.Quiz)
             {
                 return await StaleAsync(seat, code, guestId, language, arrived is { } at && other is not null && AnswerWriter.RanOut(other.ClosesAt, other.ClosedAt, at));
@@ -74,7 +82,6 @@ public class PollAnswers(AppDbContext db, GuestPollViews views, PollRows rows, A
         {
             return await StaleAsync(seat, code, guestId, language, await RanOutAsync(sessionId, request.Round, arrived));
         }
-        var settings = await rows.RoundSettingsAsync(round);
         var slide = await db.Slides.AsNoTracking()
             .Where(s => s.Id == round.SlideId)
             .Select(s => new { s.DeckId, s.Position, s.Layout, s.SlotsJson })
@@ -84,18 +91,59 @@ public class PollAnswers(AppDbContext db, GuestPollViews views, PollRows rows, A
         {
             return await StaleAsync(seat, code, guestId, language, await RanOutAsync(sessionId, request.Round, arrived));
         }
-        if (QuestionTypes.Find(slide.Layout) is { } type)
+        var target = new RoundContent(slide.DeckId, PollKind.Slide, slide.Position + 1, slide.Layout, slide.SlotsJson);
+        return await WriteAsync(seat, code, guestId, request, language, arrived, round, target);
+    }
+
+    // An answer to a quick poll's round (SW-619 C4): stale unless that round is open.
+    private async Task<AnswerResult> QuickAsync(GuestSeat seat, Guid sessionId, string code, string guestId, AnswerRequest request, string? language, DateTimeOffset? arrived)
+    {
+        var asked = Guid.Parse(request.Round);
+        var found = await (
+                from r in db.PollRounds.AsNoTracking()
+                where r.Id == asked && r.SessionId == sessionId && r.Kind == PollKind.Quick && r.OpenedAt != null && r.ClosedAt == null
+                join q in db.QuickPolls on r.PollId equals q.PollId
+                select new
+                {
+                    Round = r,
+                    q.DeckId,
+                    q.AskedOnNumber,
+                    Position = db.Slides.Where(s => s.Id == q.AskedOnSlideId && s.DeletedAt == null).Select(s => (int?)s.Position).SingleOrDefault(),
+                    q.Layout,
+                    q.SlotsJson,
+                })
+            .SingleOrDefaultAsync();
+        if (found is null)
         {
-            var (_, texts) = PollReader.ContentOf(slide.Layout, slide.SlotsJson);
+            return await StaleAsync(seat, code, guestId, language);
+        }
+        var mine = await views.MineAsync(asked, guestId);
+        if ((mine?.Revision ?? 0) != request.Revision)
+        {
+            return await StaleAsync(seat, code, guestId, language);
+        }
+        // The asked-on slide's number now; the number it had when it was asked, once it has been deleted.
+        var number = found.Position + 1 ?? found.AskedOnNumber;
+        var target = new RoundContent(found.DeckId, PollKind.Quick, number, found.Layout, found.SlotsJson);
+        return await WriteAsync(seat, code, guestId, request, language, arrived, found.Round, target);
+    }
+
+    // Checks an answer to an open round of this content against its rules, and writes it.
+    private async Task<AnswerResult> WriteAsync(GuestSeat seat, string code, string guestId, AnswerRequest request, string? language, DateTimeOffset? arrived, PollRound round, RoundContent content)
+    {
+        var settings = await rows.RoundSettingsAsync(round);
+        if (QuestionTypes.Find(content.Layout) is { } type)
+        {
+            var (_, texts) = PollReader.ContentOf(content.Layout, content.SlotsJson);
             if (request.Values is not { } values)
             {
                 return new AnswerResult.Invalid(AnswerBody.VALUES_REQUIRED);
             }
-            if (type.Check(PollReader.AskOf(slide.Layout, slide.SlotsJson)!, texts.Count, values) is { } refused)
+            if (type.Check(PollReader.AskOf(content.Layout, content.SlotsJson)!, texts.Count, values) is { } refused)
             {
                 return new AnswerResult.Invalid(refused);
             }
-            var asQuestion = new PollRoundRef(slide.DeckId, PollKind.Slide, slide.Position + 1, round.SlideId, sessionId.ToString(), round.Id.ToString(), texts.Count);
+            var asQuestion = new PollRoundRef(content.DeckId, content.Kind, content.Slide, round.SlideId, round.SessionId.ToString(), round.Id.ToString(), texts.Count);
             var outcome = await valuesWriter.ReplaceValuesAsync(asQuestion, guestId, values, request.Revision, arrived);
             return outcome is RoundWrite.Written stored
                 ? new AnswerResult.Accepted(stored.Picks, stored.Revision, Values: values)
@@ -105,7 +153,7 @@ public class PollAnswers(AppDbContext db, GuestPollViews views, PollRows rows, A
         {
             return new AnswerResult.Invalid(AnswerBody.PICKS_REQUIRED);
         }
-        var optionCount = OptionCountOf(slide.SlotsJson);
+        var optionCount = OptionCountOf(content.SlotsJson);
         var open = settings.Answers is PollAnswersForm.Text or PollAnswersForm.Cloud;
         if (open)
         {
@@ -124,7 +172,7 @@ public class PollAnswers(AppDbContext db, GuestPollViews views, PollRows rows, A
             return new AnswerResult.Invalid(broken);
         }
 
-        var target = new PollRoundRef(slide.DeckId, PollKind.Slide, slide.Position + 1, round.SlideId, sessionId.ToString(), round.Id.ToString(), optionCount);
+        var target = new PollRoundRef(content.DeckId, content.Kind, content.Slide, round.SlideId, round.SessionId.ToString(), round.Id.ToString(), optionCount);
         var text = open ? OpenAnswers.Clean(request.Text!) : null;
         var picks = open ? Array.Empty<int>() : sent.Order().ToArray();
         var result = await writer.ReplaceAsync(target, guestId, picks, request.Revision, text, arrived);
@@ -270,18 +318,21 @@ public class PollAnswers(AppDbContext db, GuestPollViews views, PollRows rows, A
         return sent is not null && AnswerWriter.RanOut(sent.ClosesAt, sent.ClosedAt, at);
     }
 
-    // The session's slide or quiz round the guest named, open or not, or null.
+    // The session's slide, quiz or quick poll round the guest named, open or not, or null.
     private async Task<SentRound?> SentRoundAsync(Guid sessionId, string? roundId)
         => Guid.TryParse(roundId, out var asked)
             ? await db.PollRounds.AsNoTracking()
-                .Where(r => r.Id == asked && r.SessionId == sessionId && (r.Kind == PollKind.Slide || r.Kind == PollKind.Quiz))
+                .Where(r => r.Id == asked && r.SessionId == sessionId && r.Kind != PollKind.Qa)
                 .Select(r => new SentRound(r.Kind, r.OpenedAt, r.ClosedAt, r.ClosesAt))
                 .SingleOrDefaultAsync()
             : null;
 
+    // The question an open round asks, and the slide number its changes are published under.
+    private sealed record RoundContent(string DeckId, PollKind Kind, int Slide, string Layout, string SlotsJson);
+
     private sealed record SentRound(PollKind Kind, DateTimeOffset? OpenedAt, DateTimeOffset? ClosedAt, DateTimeOffset? ClosesAt);
 
-    // The poll slide's option count, from its options slot (V1).
+    // A poll's option count, from its options slot (V1).
     private static int OptionCountOf(string slotsJson)
     {
         using var slots = JsonDocument.Parse(slotsJson);

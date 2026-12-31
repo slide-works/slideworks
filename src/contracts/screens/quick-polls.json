@@ -1,0 +1,2148 @@
+{
+  "requests": {
+    "start": {
+      "slide": 8,
+      "preset": "yesNo",
+      "question": "Who has tried this?",
+      "hideResults": false
+    },
+    "startAbcd": {
+      "slide": 8,
+      "preset": "abcd",
+      "question": "Which would you pick?",
+      "options": ["Tabs", "Spaces", "", ""],
+      "hideResults": true
+    },
+    "startNumber": {
+      "slide": 8,
+      "preset": "number",
+      "lowest": 0,
+      "highest": 500
+    },
+    "startBare": {
+      "slide": 8,
+      "preset": "agree"
+    },
+    "size": {
+      "small": true
+    },
+    "save": {
+      "question": "Who has tried this?"
+    },
+    "saveBare": {}
+  },
+  "open": {
+    "yesNo": {
+      "poll": {
+        "seq": 201,
+        "slide": 8,
+        "round": "8d0b5e71-2a3c-4f96-b7d4-19c6a0f4e001",
+        "number": 1,
+        "phase": "open",
+        "settings": {
+          "pick": "one",
+          "max": null,
+          "results": "live",
+          "correct": null,
+          "opens": "manual",
+          "privacy": "private"
+        },
+        "question": "Who has tried this?",
+        "options": ["Yes", "No"],
+        "answered": 38,
+        "joined": 41,
+        "counts": [26, 12],
+        "roomSeesCounts": true,
+        "revealed": false,
+        "answerShown": false,
+        "rounds": [],
+        "quick": {
+          "id": "3f6a1c2e-9b47-4d58-a1f0-7c2e5b90d001",
+          "preset": "yesNo",
+          "typed": false,
+          "small": false,
+          "dismissed": false,
+          "saved": "none"
+        }
+      }
+    },
+    "yesNoNotSure": {
+      "poll": {
+        "seq": 201,
+        "slide": 8,
+        "round": "8d0b5e71-2a3c-4f96-b7d4-19c6a0f4e002",
+        "number": 1,
+        "phase": "open",
+        "settings": {
+          "pick": "one",
+          "max": null,
+          "results": "live",
+          "correct": null,
+          "opens": "manual",
+          "privacy": "private"
+        },
+        "question": "",
+        "options": ["Yes", "No", "Not sure"],
+        "answered": 36,
+        "joined": 41,
+        "counts": [18, 11, 7],
+        "roomSeesCounts": true,
+        "revealed": false,
+        "answerShown": false,
+        "rounds": [],
+        "quick": {
+          "id": "3f6a1c2e-9b47-4d58-a1f0-7c2e5b90d002",
+          "preset": "yesNoNotSure",
+          "typed": false,
+          "small": false,
+          "dismissed": false,
+          "saved": "none"
+        }
+      }
+    },
+    "agree": {
+      "poll": {
+        "seq": 201,
+        "slide": 8,
+        "round": "8d0b5e71-2a3c-4f96-b7d4-19c6a0f4e003",
+        "number": 1,
+        "phase": "open",
+        "settings": {
+          "pick": "one",
+          "max": null,
+          "results": "live",
+          "correct": null,
+          "opens": "manual",
+          "privacy": "private"
+        },
+        "question": "Small merge requests are worth the effort",
+        "options": [
+          "Strongly agree",
+          "Agree",
+          "Neutral",
+          "Disagree",
+          "Strongly disagree"
+        ],
+        "answered": 36,
+        "joined": 41,
+        "counts": [9, 17, 6, 3, 1],
+        "roomSeesCounts": true,
+        "revealed": false,
+        "answerShown": false,
+        "rounds": [],
+        "quick": {
+          "id": "3f6a1c2e-9b47-4d58-a1f0-7c2e5b90d003",
+          "preset": "agree",
+          "typed": false,
+          "small": false,
+          "dismissed": false,
+          "saved": "none"
+        }
+      }
+    },
+    "rating": {
+      "poll": {
+        "seq": 201,
+        "slide": 8,
+        "round": "8d0b5e71-2a3c-4f96-b7d4-19c6a0f4e004",
+        "number": 1,
+        "phase": "open",
+        "settings": {
+          "pick": "one",
+          "max": null,
+          "results": "live",
+          "correct": null,
+          "opens": "manual",
+          "privacy": "private"
+        },
+        "question": "How confident are you about this?",
+        "options": ["Rating"],
+        "answered": 35,
+        "joined": 41,
+        "counts": [],
+        "roomSeesCounts": true,
+        "revealed": false,
+        "answerShown": false,
+        "rounds": [],
+        "ask": {
+          "type": "scales",
+          "min": 1,
+          "max": 5,
+          "minLabel": null,
+          "maxLabel": null
+        },
+        "results": {
+          "type": "scales",
+          "rows": [
+            {
+              "average": 3.7,
+              "counts": [1, 3, 8, 15, 8]
+            }
+          ]
+        },
+        "quick": {
+          "id": "3f6a1c2e-9b47-4d58-a1f0-7c2e5b90d004",
+          "preset": "rating",
+          "typed": false,
+          "small": false,
+          "dismissed": false,
+          "saved": "none"
+        }
+      }
+    },
+    "abcd": {
+      "poll": {
+        "seq": 201,
+        "slide": 8,
+        "round": "8d0b5e71-2a3c-4f96-b7d4-19c6a0f4e005",
+        "number": 1,
+        "phase": "open",
+        "settings": {
+          "pick": "one",
+          "max": null,
+          "results": "live",
+          "correct": null,
+          "opens": "manual",
+          "privacy": "private"
+        },
+        "question": "Which would you pick?",
+        "options": ["Tabs", "Spaces", "C", "D"],
+        "answered": 36,
+        "joined": 41,
+        "counts": [14, 19, 2, 1],
+        "roomSeesCounts": true,
+        "revealed": false,
+        "answerShown": false,
+        "rounds": [],
+        "quick": {
+          "id": "3f6a1c2e-9b47-4d58-a1f0-7c2e5b90d005",
+          "preset": "abcd",
+          "typed": true,
+          "small": false,
+          "dismissed": false,
+          "saved": "none"
+        }
+      }
+    },
+    "number": {
+      "poll": {
+        "seq": 201,
+        "slide": 8,
+        "round": "8d0b5e71-2a3c-4f96-b7d4-19c6a0f4e006",
+        "number": 1,
+        "phase": "open",
+        "settings": {
+          "pick": "one",
+          "max": null,
+          "results": "afterClose",
+          "correct": null,
+          "opens": "manual",
+          "privacy": "private"
+        },
+        "question": "How many pull requests did your team merge last week?",
+        "options": [],
+        "answered": 34,
+        "joined": 41,
+        "counts": [],
+        "roomSeesCounts": true,
+        "revealed": true,
+        "answerShown": false,
+        "rounds": [],
+        "ask": {
+          "type": "guess",
+          "lowest": 0,
+          "highest": 100
+        },
+        "results": {
+          "type": "guess",
+          "bins": [
+            {
+              "from": 0,
+              "to": 5,
+              "count": 0
+            },
+            {
+              "from": 5,
+              "to": 10,
+              "count": 0
+            },
+            {
+              "from": 10,
+              "to": 15,
+              "count": 0
+            },
+            {
+              "from": 15,
+              "to": 20,
+              "count": 1
+            },
+            {
+              "from": 20,
+              "to": 25,
+              "count": 2
+            },
+            {
+              "from": 25,
+              "to": 30,
+              "count": 3
+            },
+            {
+              "from": 30,
+              "to": 35,
+              "count": 4
+            },
+            {
+              "from": 35,
+              "to": 40,
+              "count": 8
+            },
+            {
+              "from": 40,
+              "to": 45,
+              "count": 7
+            },
+            {
+              "from": 45,
+              "to": 50,
+              "count": 4
+            },
+            {
+              "from": 50,
+              "to": 55,
+              "count": 2
+            },
+            {
+              "from": 55,
+              "to": 60,
+              "count": 1
+            },
+            {
+              "from": 60,
+              "to": 65,
+              "count": 1
+            },
+            {
+              "from": 65,
+              "to": 70,
+              "count": 0
+            },
+            {
+              "from": 70,
+              "to": 75,
+              "count": 0
+            },
+            {
+              "from": 75,
+              "to": 80,
+              "count": 0
+            },
+            {
+              "from": 80,
+              "to": 85,
+              "count": 0
+            },
+            {
+              "from": 85,
+              "to": 90,
+              "count": 0
+            },
+            {
+              "from": 90,
+              "to": 95,
+              "count": 0
+            },
+            {
+              "from": 95,
+              "to": 100,
+              "count": 1
+            }
+          ],
+          "middle": 38
+        },
+        "quick": {
+          "id": "3f6a1c2e-9b47-4d58-a1f0-7c2e5b90d006",
+          "preset": "number",
+          "typed": false,
+          "small": false,
+          "dismissed": false,
+          "saved": "none"
+        }
+      }
+    }
+  },
+  "hidden": {
+    "yesNo": {
+      "poll": {
+        "seq": 202,
+        "slide": 8,
+        "round": "8d0b5e71-2a3c-4f96-b7d4-19c6a0f4e001",
+        "number": 1,
+        "phase": "open",
+        "settings": {
+          "pick": "one",
+          "max": null,
+          "results": "afterClose",
+          "correct": null,
+          "opens": "manual",
+          "privacy": "private"
+        },
+        "question": "Who has tried this?",
+        "options": ["Yes", "No"],
+        "answered": 38,
+        "joined": 41,
+        "counts": [26, 12],
+        "roomSeesCounts": false,
+        "revealed": false,
+        "answerShown": false,
+        "rounds": [],
+        "quick": {
+          "id": "3f6a1c2e-9b47-4d58-a1f0-7c2e5b90d001",
+          "preset": "yesNo",
+          "typed": false,
+          "small": false,
+          "dismissed": false,
+          "saved": "none"
+        }
+      }
+    },
+    "yesNoNotSure": {
+      "poll": {
+        "seq": 202,
+        "slide": 8,
+        "round": "8d0b5e71-2a3c-4f96-b7d4-19c6a0f4e002",
+        "number": 1,
+        "phase": "open",
+        "settings": {
+          "pick": "one",
+          "max": null,
+          "results": "afterClose",
+          "correct": null,
+          "opens": "manual",
+          "privacy": "private"
+        },
+        "question": "",
+        "options": ["Yes", "No", "Not sure"],
+        "answered": 36,
+        "joined": 41,
+        "counts": [18, 11, 7],
+        "roomSeesCounts": false,
+        "revealed": false,
+        "answerShown": false,
+        "rounds": [],
+        "quick": {
+          "id": "3f6a1c2e-9b47-4d58-a1f0-7c2e5b90d002",
+          "preset": "yesNoNotSure",
+          "typed": false,
+          "small": false,
+          "dismissed": false,
+          "saved": "none"
+        }
+      }
+    },
+    "agree": {
+      "poll": {
+        "seq": 202,
+        "slide": 8,
+        "round": "8d0b5e71-2a3c-4f96-b7d4-19c6a0f4e003",
+        "number": 1,
+        "phase": "open",
+        "settings": {
+          "pick": "one",
+          "max": null,
+          "results": "afterClose",
+          "correct": null,
+          "opens": "manual",
+          "privacy": "private"
+        },
+        "question": "Small merge requests are worth the effort",
+        "options": [
+          "Strongly agree",
+          "Agree",
+          "Neutral",
+          "Disagree",
+          "Strongly disagree"
+        ],
+        "answered": 36,
+        "joined": 41,
+        "counts": [9, 17, 6, 3, 1],
+        "roomSeesCounts": false,
+        "revealed": false,
+        "answerShown": false,
+        "rounds": [],
+        "quick": {
+          "id": "3f6a1c2e-9b47-4d58-a1f0-7c2e5b90d003",
+          "preset": "agree",
+          "typed": false,
+          "small": false,
+          "dismissed": false,
+          "saved": "none"
+        }
+      }
+    },
+    "rating": {
+      "poll": {
+        "seq": 202,
+        "slide": 8,
+        "round": "8d0b5e71-2a3c-4f96-b7d4-19c6a0f4e004",
+        "number": 1,
+        "phase": "open",
+        "settings": {
+          "pick": "one",
+          "max": null,
+          "results": "afterClose",
+          "correct": null,
+          "opens": "manual",
+          "privacy": "private"
+        },
+        "question": "How confident are you about this?",
+        "options": ["Rating"],
+        "answered": 35,
+        "joined": 41,
+        "counts": [],
+        "roomSeesCounts": false,
+        "revealed": false,
+        "answerShown": false,
+        "rounds": [],
+        "ask": {
+          "type": "scales",
+          "min": 1,
+          "max": 5,
+          "minLabel": null,
+          "maxLabel": null
+        },
+        "results": {
+          "type": "scales",
+          "rows": [
+            {
+              "average": 3.7,
+              "counts": [1, 3, 8, 15, 8]
+            }
+          ]
+        },
+        "quick": {
+          "id": "3f6a1c2e-9b47-4d58-a1f0-7c2e5b90d004",
+          "preset": "rating",
+          "typed": false,
+          "small": false,
+          "dismissed": false,
+          "saved": "none"
+        }
+      }
+    },
+    "abcd": {
+      "poll": {
+        "seq": 202,
+        "slide": 8,
+        "round": "8d0b5e71-2a3c-4f96-b7d4-19c6a0f4e005",
+        "number": 1,
+        "phase": "open",
+        "settings": {
+          "pick": "one",
+          "max": null,
+          "results": "afterClose",
+          "correct": null,
+          "opens": "manual",
+          "privacy": "private"
+        },
+        "question": "Which would you pick?",
+        "options": ["Tabs", "Spaces", "C", "D"],
+        "answered": 36,
+        "joined": 41,
+        "counts": [14, 19, 2, 1],
+        "roomSeesCounts": false,
+        "revealed": false,
+        "answerShown": false,
+        "rounds": [],
+        "quick": {
+          "id": "3f6a1c2e-9b47-4d58-a1f0-7c2e5b90d005",
+          "preset": "abcd",
+          "typed": true,
+          "small": false,
+          "dismissed": false,
+          "saved": "none"
+        }
+      }
+    },
+    "number": {
+      "poll": {
+        "seq": 202,
+        "slide": 8,
+        "round": "8d0b5e71-2a3c-4f96-b7d4-19c6a0f4e006",
+        "number": 1,
+        "phase": "open",
+        "settings": {
+          "pick": "one",
+          "max": null,
+          "results": "afterClose",
+          "correct": null,
+          "opens": "manual",
+          "privacy": "private"
+        },
+        "question": "How many pull requests did your team merge last week?",
+        "options": [],
+        "answered": 34,
+        "joined": 41,
+        "counts": [],
+        "roomSeesCounts": false,
+        "revealed": false,
+        "answerShown": false,
+        "rounds": [],
+        "ask": {
+          "type": "guess",
+          "lowest": 0,
+          "highest": 100
+        },
+        "results": {
+          "type": "guess",
+          "bins": [
+            {
+              "from": 0,
+              "to": 5,
+              "count": 0
+            },
+            {
+              "from": 5,
+              "to": 10,
+              "count": 0
+            },
+            {
+              "from": 10,
+              "to": 15,
+              "count": 0
+            },
+            {
+              "from": 15,
+              "to": 20,
+              "count": 1
+            },
+            {
+              "from": 20,
+              "to": 25,
+              "count": 2
+            },
+            {
+              "from": 25,
+              "to": 30,
+              "count": 3
+            },
+            {
+              "from": 30,
+              "to": 35,
+              "count": 4
+            },
+            {
+              "from": 35,
+              "to": 40,
+              "count": 8
+            },
+            {
+              "from": 40,
+              "to": 45,
+              "count": 7
+            },
+            {
+              "from": 45,
+              "to": 50,
+              "count": 4
+            },
+            {
+              "from": 50,
+              "to": 55,
+              "count": 2
+            },
+            {
+              "from": 55,
+              "to": 60,
+              "count": 1
+            },
+            {
+              "from": 60,
+              "to": 65,
+              "count": 1
+            },
+            {
+              "from": 65,
+              "to": 70,
+              "count": 0
+            },
+            {
+              "from": 70,
+              "to": 75,
+              "count": 0
+            },
+            {
+              "from": 75,
+              "to": 80,
+              "count": 0
+            },
+            {
+              "from": 80,
+              "to": 85,
+              "count": 0
+            },
+            {
+              "from": 85,
+              "to": 90,
+              "count": 0
+            },
+            {
+              "from": 90,
+              "to": 95,
+              "count": 0
+            },
+            {
+              "from": 95,
+              "to": 100,
+              "count": 1
+            }
+          ],
+          "middle": 38
+        },
+        "quick": {
+          "id": "3f6a1c2e-9b47-4d58-a1f0-7c2e5b90d006",
+          "preset": "number",
+          "typed": false,
+          "small": false,
+          "dismissed": false,
+          "saved": "none"
+        }
+      }
+    }
+  },
+  "closed": {
+    "yesNo": {
+      "poll": {
+        "seq": 203,
+        "slide": 8,
+        "round": "8d0b5e71-2a3c-4f96-b7d4-19c6a0f4e001",
+        "number": 1,
+        "phase": "closed",
+        "settings": {
+          "pick": "one",
+          "max": null,
+          "results": "live",
+          "correct": null,
+          "opens": "manual",
+          "privacy": "private"
+        },
+        "question": "Who has tried this?",
+        "options": ["Yes", "No"],
+        "answered": 38,
+        "joined": 41,
+        "counts": [26, 12],
+        "roomSeesCounts": true,
+        "revealed": false,
+        "answerShown": false,
+        "rounds": [
+          {
+            "number": 1,
+            "answered": 38,
+            "joined": 41
+          }
+        ],
+        "quick": {
+          "id": "3f6a1c2e-9b47-4d58-a1f0-7c2e5b90d001",
+          "preset": "yesNo",
+          "typed": false,
+          "small": false,
+          "dismissed": false,
+          "saved": "none"
+        }
+      }
+    },
+    "yesNoNotSure": {
+      "poll": {
+        "seq": 203,
+        "slide": 8,
+        "round": "8d0b5e71-2a3c-4f96-b7d4-19c6a0f4e002",
+        "number": 1,
+        "phase": "closed",
+        "settings": {
+          "pick": "one",
+          "max": null,
+          "results": "live",
+          "correct": null,
+          "opens": "manual",
+          "privacy": "private"
+        },
+        "question": "",
+        "options": ["Yes", "No", "Not sure"],
+        "answered": 36,
+        "joined": 41,
+        "counts": [18, 11, 7],
+        "roomSeesCounts": true,
+        "revealed": false,
+        "answerShown": false,
+        "rounds": [
+          {
+            "number": 1,
+            "answered": 36,
+            "joined": 41
+          }
+        ],
+        "quick": {
+          "id": "3f6a1c2e-9b47-4d58-a1f0-7c2e5b90d002",
+          "preset": "yesNoNotSure",
+          "typed": false,
+          "small": false,
+          "dismissed": false,
+          "saved": "none"
+        }
+      }
+    },
+    "agree": {
+      "poll": {
+        "seq": 203,
+        "slide": 8,
+        "round": "8d0b5e71-2a3c-4f96-b7d4-19c6a0f4e003",
+        "number": 1,
+        "phase": "closed",
+        "settings": {
+          "pick": "one",
+          "max": null,
+          "results": "live",
+          "correct": null,
+          "opens": "manual",
+          "privacy": "private"
+        },
+        "question": "Small merge requests are worth the effort",
+        "options": [
+          "Strongly agree",
+          "Agree",
+          "Neutral",
+          "Disagree",
+          "Strongly disagree"
+        ],
+        "answered": 36,
+        "joined": 41,
+        "counts": [9, 17, 6, 3, 1],
+        "roomSeesCounts": true,
+        "revealed": false,
+        "answerShown": false,
+        "rounds": [
+          {
+            "number": 1,
+            "answered": 36,
+            "joined": 41
+          }
+        ],
+        "quick": {
+          "id": "3f6a1c2e-9b47-4d58-a1f0-7c2e5b90d003",
+          "preset": "agree",
+          "typed": false,
+          "small": false,
+          "dismissed": false,
+          "saved": "none"
+        }
+      }
+    },
+    "rating": {
+      "poll": {
+        "seq": 203,
+        "slide": 8,
+        "round": "8d0b5e71-2a3c-4f96-b7d4-19c6a0f4e004",
+        "number": 1,
+        "phase": "closed",
+        "settings": {
+          "pick": "one",
+          "max": null,
+          "results": "live",
+          "correct": null,
+          "opens": "manual",
+          "privacy": "private"
+        },
+        "question": "How confident are you about this?",
+        "options": ["Rating"],
+        "answered": 35,
+        "joined": 41,
+        "counts": [],
+        "roomSeesCounts": true,
+        "revealed": false,
+        "answerShown": false,
+        "rounds": [
+          {
+            "number": 1,
+            "answered": 35,
+            "joined": 41
+          }
+        ],
+        "ask": {
+          "type": "scales",
+          "min": 1,
+          "max": 5,
+          "minLabel": null,
+          "maxLabel": null
+        },
+        "results": {
+          "type": "scales",
+          "rows": [
+            {
+              "average": 3.7,
+              "counts": [1, 3, 8, 15, 8]
+            }
+          ]
+        },
+        "quick": {
+          "id": "3f6a1c2e-9b47-4d58-a1f0-7c2e5b90d004",
+          "preset": "rating",
+          "typed": false,
+          "small": false,
+          "dismissed": false,
+          "saved": "none"
+        }
+      }
+    },
+    "abcd": {
+      "poll": {
+        "seq": 203,
+        "slide": 8,
+        "round": "8d0b5e71-2a3c-4f96-b7d4-19c6a0f4e005",
+        "number": 1,
+        "phase": "closed",
+        "settings": {
+          "pick": "one",
+          "max": null,
+          "results": "live",
+          "correct": null,
+          "opens": "manual",
+          "privacy": "private"
+        },
+        "question": "Which would you pick?",
+        "options": ["Tabs", "Spaces", "C", "D"],
+        "answered": 36,
+        "joined": 41,
+        "counts": [14, 19, 2, 1],
+        "roomSeesCounts": true,
+        "revealed": false,
+        "answerShown": false,
+        "rounds": [
+          {
+            "number": 1,
+            "answered": 36,
+            "joined": 41
+          }
+        ],
+        "quick": {
+          "id": "3f6a1c2e-9b47-4d58-a1f0-7c2e5b90d005",
+          "preset": "abcd",
+          "typed": true,
+          "small": false,
+          "dismissed": false,
+          "saved": "none"
+        }
+      }
+    },
+    "number": {
+      "poll": {
+        "seq": 203,
+        "slide": 8,
+        "round": "8d0b5e71-2a3c-4f96-b7d4-19c6a0f4e006",
+        "number": 1,
+        "phase": "closed",
+        "settings": {
+          "pick": "one",
+          "max": null,
+          "results": "afterClose",
+          "correct": null,
+          "opens": "manual",
+          "privacy": "private"
+        },
+        "question": "How many pull requests did your team merge last week?",
+        "options": [],
+        "answered": 34,
+        "joined": 41,
+        "counts": [],
+        "roomSeesCounts": true,
+        "revealed": false,
+        "answerShown": false,
+        "rounds": [
+          {
+            "number": 1,
+            "answered": 34,
+            "joined": 41
+          }
+        ],
+        "ask": {
+          "type": "guess",
+          "lowest": 0,
+          "highest": 100
+        },
+        "results": {
+          "type": "guess",
+          "bins": [
+            {
+              "from": 0,
+              "to": 5,
+              "count": 0
+            },
+            {
+              "from": 5,
+              "to": 10,
+              "count": 0
+            },
+            {
+              "from": 10,
+              "to": 15,
+              "count": 0
+            },
+            {
+              "from": 15,
+              "to": 20,
+              "count": 1
+            },
+            {
+              "from": 20,
+              "to": 25,
+              "count": 2
+            },
+            {
+              "from": 25,
+              "to": 30,
+              "count": 3
+            },
+            {
+              "from": 30,
+              "to": 35,
+              "count": 4
+            },
+            {
+              "from": 35,
+              "to": 40,
+              "count": 8
+            },
+            {
+              "from": 40,
+              "to": 45,
+              "count": 7
+            },
+            {
+              "from": 45,
+              "to": 50,
+              "count": 4
+            },
+            {
+              "from": 50,
+              "to": 55,
+              "count": 2
+            },
+            {
+              "from": 55,
+              "to": 60,
+              "count": 1
+            },
+            {
+              "from": 60,
+              "to": 65,
+              "count": 1
+            },
+            {
+              "from": 65,
+              "to": 70,
+              "count": 0
+            },
+            {
+              "from": 70,
+              "to": 75,
+              "count": 0
+            },
+            {
+              "from": 75,
+              "to": 80,
+              "count": 0
+            },
+            {
+              "from": 80,
+              "to": 85,
+              "count": 0
+            },
+            {
+              "from": 85,
+              "to": 90,
+              "count": 0
+            },
+            {
+              "from": 90,
+              "to": 95,
+              "count": 0
+            },
+            {
+              "from": 95,
+              "to": 100,
+              "count": 1
+            }
+          ],
+          "middle": 38
+        },
+        "quick": {
+          "id": "3f6a1c2e-9b47-4d58-a1f0-7c2e5b90d006",
+          "preset": "number",
+          "typed": false,
+          "small": false,
+          "dismissed": false,
+          "saved": "none"
+        }
+      }
+    }
+  },
+  "small": {
+    "poll": {
+      "seq": 204,
+      "slide": 8,
+      "round": "8d0b5e71-2a3c-4f96-b7d4-19c6a0f4e001",
+      "number": 1,
+      "phase": "open",
+      "settings": {
+        "pick": "one",
+        "max": null,
+        "results": "live",
+        "correct": null,
+        "opens": "manual",
+        "privacy": "private"
+      },
+      "question": "Who has tried this?",
+      "options": ["Yes", "No"],
+      "answered": 38,
+      "joined": 41,
+      "counts": [26, 12],
+      "roomSeesCounts": true,
+      "revealed": false,
+      "answerShown": false,
+      "rounds": [],
+      "quick": {
+        "id": "3f6a1c2e-9b47-4d58-a1f0-7c2e5b90d001",
+        "preset": "yesNo",
+        "typed": false,
+        "small": true,
+        "dismissed": false,
+        "saved": "none"
+      }
+    }
+  },
+  "newRound": {
+    "poll": {
+      "seq": 205,
+      "slide": 8,
+      "round": "8d0b5e71-2a3c-4f96-b7d4-19c6a0f4e101",
+      "number": 2,
+      "phase": "open",
+      "settings": {
+        "pick": "one",
+        "max": null,
+        "results": "live",
+        "correct": null,
+        "opens": "manual",
+        "privacy": "private"
+      },
+      "question": "Who has tried this?",
+      "options": ["Yes", "No"],
+      "answered": 0,
+      "joined": 41,
+      "counts": [0, 0],
+      "roomSeesCounts": true,
+      "revealed": false,
+      "answerShown": false,
+      "rounds": [
+        {
+          "number": 1,
+          "answered": 38,
+          "joined": 41
+        }
+      ],
+      "quick": {
+        "id": "3f6a1c2e-9b47-4d58-a1f0-7c2e5b90d001",
+        "preset": "yesNo",
+        "typed": false,
+        "small": false,
+        "dismissed": false,
+        "saved": "none"
+      }
+    }
+  },
+  "dismissed": {
+    "poll": {
+      "seq": 206,
+      "slide": 8,
+      "round": null,
+      "number": 1,
+      "phase": "draft",
+      "settings": {
+        "pick": "one",
+        "max": null,
+        "results": "live",
+        "correct": null,
+        "opens": "onArrival",
+        "privacy": "private"
+      },
+      "question": "",
+      "options": [],
+      "answered": 0,
+      "joined": 0,
+      "counts": [],
+      "roomSeesCounts": false,
+      "revealed": false,
+      "answerShown": false,
+      "rounds": [],
+      "quick": {
+        "id": "3f6a1c2e-9b47-4d58-a1f0-7c2e5b90d001",
+        "preset": "yesNo",
+        "typed": false,
+        "small": false,
+        "dismissed": true,
+        "saved": "none"
+      }
+    }
+  },
+  "saved": {
+    "waiting": {
+      "poll": {
+        "seq": 207,
+        "slide": 8,
+        "round": "8d0b5e71-2a3c-4f96-b7d4-19c6a0f4e001",
+        "number": 1,
+        "phase": "closed",
+        "settings": {
+          "pick": "one",
+          "max": null,
+          "results": "live",
+          "correct": null,
+          "opens": "manual",
+          "privacy": "private"
+        },
+        "question": "Who has tried this?",
+        "options": ["Yes", "No"],
+        "answered": 38,
+        "joined": 41,
+        "counts": [26, 12],
+        "roomSeesCounts": true,
+        "revealed": false,
+        "answerShown": false,
+        "rounds": [
+          {
+            "number": 1,
+            "answered": 38,
+            "joined": 41
+          }
+        ],
+        "quick": {
+          "id": "3f6a1c2e-9b47-4d58-a1f0-7c2e5b90d001",
+          "preset": "yesNo",
+          "typed": false,
+          "small": false,
+          "dismissed": false,
+          "saved": "waiting"
+        }
+      }
+    },
+    "slide": {
+      "poll": {
+        "seq": 208,
+        "slide": 8,
+        "round": "8d0b5e71-2a3c-4f96-b7d4-19c6a0f4e001",
+        "number": 1,
+        "phase": "closed",
+        "settings": {
+          "pick": "one",
+          "max": null,
+          "results": "live",
+          "correct": null,
+          "opens": "manual",
+          "privacy": "private"
+        },
+        "question": "Who has tried this?",
+        "options": ["Yes", "No"],
+        "answered": 38,
+        "joined": 41,
+        "counts": [26, 12],
+        "roomSeesCounts": true,
+        "revealed": false,
+        "answerShown": false,
+        "rounds": [
+          {
+            "number": 1,
+            "answered": 38,
+            "joined": 41
+          }
+        ],
+        "quick": {
+          "id": "3f6a1c2e-9b47-4d58-a1f0-7c2e5b90d001",
+          "preset": "yesNo",
+          "typed": false,
+          "small": false,
+          "dismissed": false,
+          "saved": "slide"
+        }
+      }
+    }
+  },
+  "activity": {
+    "open": {
+      "yesNo": {
+        "type": "poll",
+        "round": "8d0b5e71-2a3c-4f96-b7d4-19c6a0f4e001",
+        "number": 1,
+        "phase": "open",
+        "question": "Who has tried this?",
+        "options": ["Yes", "No"],
+        "pick": "one",
+        "max": null,
+        "results": "live",
+        "roomSeesCounts": true,
+        "correct": null,
+        "quick": {
+          "preset": "yesNo",
+          "typed": false
+        }
+      },
+      "yesNoNotSure": {
+        "type": "poll",
+        "round": "8d0b5e71-2a3c-4f96-b7d4-19c6a0f4e002",
+        "number": 1,
+        "phase": "open",
+        "question": "",
+        "options": ["Yes", "No", "Not sure"],
+        "pick": "one",
+        "max": null,
+        "results": "live",
+        "roomSeesCounts": true,
+        "correct": null,
+        "quick": {
+          "preset": "yesNoNotSure",
+          "typed": false
+        }
+      },
+      "agree": {
+        "type": "poll",
+        "round": "8d0b5e71-2a3c-4f96-b7d4-19c6a0f4e003",
+        "number": 1,
+        "phase": "open",
+        "question": "Small merge requests are worth the effort",
+        "options": [
+          "Strongly agree",
+          "Agree",
+          "Neutral",
+          "Disagree",
+          "Strongly disagree"
+        ],
+        "pick": "one",
+        "max": null,
+        "results": "live",
+        "roomSeesCounts": true,
+        "correct": null,
+        "quick": {
+          "preset": "agree",
+          "typed": false
+        }
+      },
+      "rating": {
+        "type": "poll",
+        "round": "8d0b5e71-2a3c-4f96-b7d4-19c6a0f4e004",
+        "number": 1,
+        "phase": "open",
+        "question": "How confident are you about this?",
+        "options": ["Rating"],
+        "pick": "one",
+        "max": null,
+        "results": "live",
+        "roomSeesCounts": true,
+        "correct": null,
+        "ask": {
+          "type": "scales",
+          "min": 1,
+          "max": 5,
+          "minLabel": null,
+          "maxLabel": null
+        },
+        "quick": {
+          "preset": "rating",
+          "typed": false
+        }
+      },
+      "abcd": {
+        "type": "poll",
+        "round": "8d0b5e71-2a3c-4f96-b7d4-19c6a0f4e005",
+        "number": 1,
+        "phase": "open",
+        "question": "Which would you pick?",
+        "options": ["Tabs", "Spaces", "C", "D"],
+        "pick": "one",
+        "max": null,
+        "results": "live",
+        "roomSeesCounts": true,
+        "correct": null,
+        "quick": {
+          "preset": "abcd",
+          "typed": true
+        }
+      },
+      "number": {
+        "type": "poll",
+        "round": "8d0b5e71-2a3c-4f96-b7d4-19c6a0f4e006",
+        "number": 1,
+        "phase": "open",
+        "question": "How many pull requests did your team merge last week?",
+        "options": [],
+        "pick": "one",
+        "max": null,
+        "results": "afterClose",
+        "roomSeesCounts": false,
+        "correct": null,
+        "ask": {
+          "type": "guess",
+          "lowest": 0,
+          "highest": 100
+        },
+        "quick": {
+          "preset": "number",
+          "typed": false
+        }
+      }
+    },
+    "hidden": {
+      "yesNo": {
+        "type": "poll",
+        "round": "8d0b5e71-2a3c-4f96-b7d4-19c6a0f4e001",
+        "number": 1,
+        "phase": "open",
+        "question": "Who has tried this?",
+        "options": ["Yes", "No"],
+        "pick": "one",
+        "max": null,
+        "results": "afterClose",
+        "roomSeesCounts": false,
+        "correct": null,
+        "quick": {
+          "preset": "yesNo",
+          "typed": false
+        }
+      },
+      "yesNoNotSure": {
+        "type": "poll",
+        "round": "8d0b5e71-2a3c-4f96-b7d4-19c6a0f4e002",
+        "number": 1,
+        "phase": "open",
+        "question": "",
+        "options": ["Yes", "No", "Not sure"],
+        "pick": "one",
+        "max": null,
+        "results": "afterClose",
+        "roomSeesCounts": false,
+        "correct": null,
+        "quick": {
+          "preset": "yesNoNotSure",
+          "typed": false
+        }
+      },
+      "agree": {
+        "type": "poll",
+        "round": "8d0b5e71-2a3c-4f96-b7d4-19c6a0f4e003",
+        "number": 1,
+        "phase": "open",
+        "question": "Small merge requests are worth the effort",
+        "options": [
+          "Strongly agree",
+          "Agree",
+          "Neutral",
+          "Disagree",
+          "Strongly disagree"
+        ],
+        "pick": "one",
+        "max": null,
+        "results": "afterClose",
+        "roomSeesCounts": false,
+        "correct": null,
+        "quick": {
+          "preset": "agree",
+          "typed": false
+        }
+      },
+      "rating": {
+        "type": "poll",
+        "round": "8d0b5e71-2a3c-4f96-b7d4-19c6a0f4e004",
+        "number": 1,
+        "phase": "open",
+        "question": "How confident are you about this?",
+        "options": ["Rating"],
+        "pick": "one",
+        "max": null,
+        "results": "afterClose",
+        "roomSeesCounts": false,
+        "correct": null,
+        "ask": {
+          "type": "scales",
+          "min": 1,
+          "max": 5,
+          "minLabel": null,
+          "maxLabel": null
+        },
+        "quick": {
+          "preset": "rating",
+          "typed": false
+        }
+      },
+      "abcd": {
+        "type": "poll",
+        "round": "8d0b5e71-2a3c-4f96-b7d4-19c6a0f4e005",
+        "number": 1,
+        "phase": "open",
+        "question": "Which would you pick?",
+        "options": ["Tabs", "Spaces", "C", "D"],
+        "pick": "one",
+        "max": null,
+        "results": "afterClose",
+        "roomSeesCounts": false,
+        "correct": null,
+        "quick": {
+          "preset": "abcd",
+          "typed": true
+        }
+      },
+      "number": {
+        "type": "poll",
+        "round": "8d0b5e71-2a3c-4f96-b7d4-19c6a0f4e006",
+        "number": 1,
+        "phase": "open",
+        "question": "How many pull requests did your team merge last week?",
+        "options": [],
+        "pick": "one",
+        "max": null,
+        "results": "afterClose",
+        "roomSeesCounts": false,
+        "correct": null,
+        "ask": {
+          "type": "guess",
+          "lowest": 0,
+          "highest": 100
+        },
+        "quick": {
+          "preset": "number",
+          "typed": false
+        }
+      }
+    },
+    "closed": {
+      "yesNo": {
+        "type": "poll",
+        "round": "8d0b5e71-2a3c-4f96-b7d4-19c6a0f4e001",
+        "number": 1,
+        "phase": "closed",
+        "question": "Who has tried this?",
+        "options": ["Yes", "No"],
+        "pick": "one",
+        "max": null,
+        "results": "live",
+        "roomSeesCounts": true,
+        "correct": null,
+        "quick": {
+          "preset": "yesNo",
+          "typed": false
+        }
+      },
+      "yesNoNotSure": {
+        "type": "poll",
+        "round": "8d0b5e71-2a3c-4f96-b7d4-19c6a0f4e002",
+        "number": 1,
+        "phase": "closed",
+        "question": "",
+        "options": ["Yes", "No", "Not sure"],
+        "pick": "one",
+        "max": null,
+        "results": "live",
+        "roomSeesCounts": true,
+        "correct": null,
+        "quick": {
+          "preset": "yesNoNotSure",
+          "typed": false
+        }
+      },
+      "agree": {
+        "type": "poll",
+        "round": "8d0b5e71-2a3c-4f96-b7d4-19c6a0f4e003",
+        "number": 1,
+        "phase": "closed",
+        "question": "Small merge requests are worth the effort",
+        "options": [
+          "Strongly agree",
+          "Agree",
+          "Neutral",
+          "Disagree",
+          "Strongly disagree"
+        ],
+        "pick": "one",
+        "max": null,
+        "results": "live",
+        "roomSeesCounts": true,
+        "correct": null,
+        "quick": {
+          "preset": "agree",
+          "typed": false
+        }
+      },
+      "rating": {
+        "type": "poll",
+        "round": "8d0b5e71-2a3c-4f96-b7d4-19c6a0f4e004",
+        "number": 1,
+        "phase": "closed",
+        "question": "How confident are you about this?",
+        "options": ["Rating"],
+        "pick": "one",
+        "max": null,
+        "results": "live",
+        "roomSeesCounts": true,
+        "correct": null,
+        "ask": {
+          "type": "scales",
+          "min": 1,
+          "max": 5,
+          "minLabel": null,
+          "maxLabel": null
+        },
+        "quick": {
+          "preset": "rating",
+          "typed": false
+        }
+      },
+      "abcd": {
+        "type": "poll",
+        "round": "8d0b5e71-2a3c-4f96-b7d4-19c6a0f4e005",
+        "number": 1,
+        "phase": "closed",
+        "question": "Which would you pick?",
+        "options": ["Tabs", "Spaces", "C", "D"],
+        "pick": "one",
+        "max": null,
+        "results": "live",
+        "roomSeesCounts": true,
+        "correct": null,
+        "quick": {
+          "preset": "abcd",
+          "typed": true
+        }
+      },
+      "number": {
+        "type": "poll",
+        "round": "8d0b5e71-2a3c-4f96-b7d4-19c6a0f4e006",
+        "number": 1,
+        "phase": "closed",
+        "question": "How many pull requests did your team merge last week?",
+        "options": [],
+        "pick": "one",
+        "max": null,
+        "results": "afterClose",
+        "roomSeesCounts": true,
+        "correct": null,
+        "ask": {
+          "type": "guess",
+          "lowest": 0,
+          "highest": 100
+        },
+        "quick": {
+          "preset": "number",
+          "typed": false
+        }
+      }
+    }
+  },
+  "items": {
+    "none": {
+      "id": "3f6a1c2e-9b47-4d58-a1f0-7c2e5b90d004",
+      "preset": "rating",
+      "question": "How confident are you about this?",
+      "askedOn": 8,
+      "answered": 35,
+      "summary": "3.7 of 5",
+      "saved": "none",
+      "savedSlide": null
+    },
+    "waiting": {
+      "id": "3f6a1c2e-9b47-4d58-a1f0-7c2e5b90d001",
+      "preset": "yesNo",
+      "question": "Who has tried this?",
+      "askedOn": 8,
+      "answered": 38,
+      "summary": "Yes 68%",
+      "saved": "waiting",
+      "savedSlide": null
+    },
+    "slide": {
+      "id": "3f6a1c2e-9b47-4d58-a1f0-7c2e5b90d006",
+      "preset": "number",
+      "question": "How many pull requests did your team merge last week?",
+      "askedOn": 8,
+      "answered": 34,
+      "summary": "Middle 38",
+      "saved": "slide",
+      "savedSlide": 9
+    }
+  },
+  "list": {
+    "playedOn": "2026-12-26 15:46 UTC",
+    "joined": 41,
+    "polls": [
+      {
+        "id": "3f6a1c2e-9b47-4d58-a1f0-7c2e5b90d006",
+        "preset": "number",
+        "question": "How many pull requests did your team merge last week?",
+        "askedOn": 8,
+        "answered": 34,
+        "summary": "Middle 38",
+        "saved": "slide",
+        "savedSlide": 9
+      },
+      {
+        "id": "3f6a1c2e-9b47-4d58-a1f0-7c2e5b90d001",
+        "preset": "yesNo",
+        "question": "Who has tried this?",
+        "askedOn": 8,
+        "answered": 38,
+        "summary": "Yes 68%",
+        "saved": "waiting",
+        "savedSlide": null
+      },
+      {
+        "id": "3f6a1c2e-9b47-4d58-a1f0-7c2e5b90d004",
+        "preset": "rating",
+        "question": "How confident are you about this?",
+        "askedOn": 8,
+        "answered": 35,
+        "summary": "3.7 of 5",
+        "saved": "none",
+        "savedSlide": null
+      }
+    ]
+  },
+  "emptyList": {
+    "playedOn": null,
+    "joined": 0,
+    "polls": []
+  },
+  "results": {
+    "slide": {
+      "question": "How big was your last merge request?",
+      "options": [
+        "Under 50 lines",
+        "50 to 200 lines",
+        "200 to 1,000 lines",
+        "Over 1,000 lines"
+      ],
+      "sessions": [
+        {
+          "startedAt": "2026-11-17T09:30:00+00:00",
+          "rounds": [
+            {
+              "number": 1,
+              "open": false,
+              "options": [
+                "Under 50 lines",
+                "50 to 200 lines",
+                "Over 200 lines"
+              ],
+              "answered": 38,
+              "joined": 40,
+              "rate": 0.95,
+              "counts": [7, 17, 14]
+            },
+            {
+              "number": 2,
+              "open": true,
+              "options": [
+                "Under 50 lines",
+                "50 to 200 lines",
+                "200 to 1,000 lines",
+                "Over 1,000 lines"
+              ],
+              "answered": 30,
+              "joined": 40,
+              "rate": 0.75,
+              "counts": [3, 15, 9, 3]
+            }
+          ]
+        }
+      ],
+      "quickPolls": [
+        {
+          "id": "3f6a1c2e-9b47-4d58-a1f0-7c2e5b90d001",
+          "preset": "yesNo",
+          "question": "Who has tried this?",
+          "options": ["Yes", "No"],
+          "askedOn": 8,
+          "startedAt": "2026-12-26T15:58:00+00:00",
+          "rounds": [
+            {
+              "number": 1,
+              "open": false,
+              "options": ["Yes", "No"],
+              "answered": 38,
+              "joined": 40,
+              "rate": 0.95,
+              "counts": [26, 12]
+            }
+          ]
+        }
+      ]
+    },
+    "slideWithoutPoll": {
+      "question": "",
+      "options": [],
+      "sessions": [],
+      "quickPolls": [
+        {
+          "id": "3f6a1c2e-9b47-4d58-a1f0-7c2e5b90d001",
+          "preset": "yesNo",
+          "question": "Who has tried this?",
+          "options": ["Yes", "No"],
+          "askedOn": 8,
+          "startedAt": "2026-12-26T15:58:00+00:00",
+          "rounds": [
+            {
+              "number": 1,
+              "open": false,
+              "options": ["Yes", "No"],
+              "answered": 38,
+              "joined": 40,
+              "rate": 0.95,
+              "counts": [26, 12]
+            }
+          ]
+        }
+      ]
+    },
+    "deck": {
+      "quickPolls": [
+        {
+          "id": "3f6a1c2e-9b47-4d58-a1f0-7c2e5b90d001",
+          "preset": "yesNo",
+          "question": "Who has tried this?",
+          "options": ["Yes", "No"],
+          "askedOn": 8,
+          "startedAt": "2026-12-26T15:58:00+00:00",
+          "rounds": [
+            {
+              "number": 1,
+              "open": false,
+              "options": ["Yes", "No"],
+              "answered": 38,
+              "joined": 40,
+              "rate": 0.95,
+              "counts": [26, 12]
+            }
+          ]
+        }
+      ]
+    },
+    "question": {
+      "quickPolls": [
+        {
+          "id": "3f6a1c2e-9b47-4d58-a1f0-7c2e5b90d006",
+          "preset": "number",
+          "question": "How many pull requests did your team merge last week?",
+          "options": [],
+          "askedOn": 8,
+          "startedAt": "2026-12-26T16:04:00+00:00",
+          "rounds": [
+            {
+              "number": 1,
+              "open": false,
+              "options": [],
+              "answered": 34,
+              "joined": 40,
+              "rate": 0.85,
+              "counts": [],
+              "type": "guess",
+              "settings": {
+                "lowest": 0,
+                "highest": 100
+              },
+              "results": {
+                "type": "guess",
+                "bins": [
+                  {
+                    "from": 0,
+                    "to": 5,
+                    "count": 0
+                  },
+                  {
+                    "from": 5,
+                    "to": 10,
+                    "count": 0
+                  },
+                  {
+                    "from": 10,
+                    "to": 15,
+                    "count": 0
+                  },
+                  {
+                    "from": 15,
+                    "to": 20,
+                    "count": 1
+                  },
+                  {
+                    "from": 20,
+                    "to": 25,
+                    "count": 2
+                  },
+                  {
+                    "from": 25,
+                    "to": 30,
+                    "count": 3
+                  },
+                  {
+                    "from": 30,
+                    "to": 35,
+                    "count": 4
+                  },
+                  {
+                    "from": 35,
+                    "to": 40,
+                    "count": 8
+                  },
+                  {
+                    "from": 40,
+                    "to": 45,
+                    "count": 7
+                  },
+                  {
+                    "from": 45,
+                    "to": 50,
+                    "count": 4
+                  },
+                  {
+                    "from": 50,
+                    "to": 55,
+                    "count": 2
+                  },
+                  {
+                    "from": 55,
+                    "to": 60,
+                    "count": 1
+                  },
+                  {
+                    "from": 60,
+                    "to": 65,
+                    "count": 1
+                  },
+                  {
+                    "from": 65,
+                    "to": 70,
+                    "count": 0
+                  },
+                  {
+                    "from": 70,
+                    "to": 75,
+                    "count": 0
+                  },
+                  {
+                    "from": 75,
+                    "to": 80,
+                    "count": 0
+                  },
+                  {
+                    "from": 80,
+                    "to": 85,
+                    "count": 0
+                  },
+                  {
+                    "from": 85,
+                    "to": 90,
+                    "count": 0
+                  },
+                  {
+                    "from": 90,
+                    "to": 95,
+                    "count": 0
+                  },
+                  {
+                    "from": 95,
+                    "to": 100,
+                    "count": 1
+                  }
+                ],
+                "middle": 38
+              }
+            },
+            {
+              "number": 2,
+              "open": true,
+              "options": [],
+              "answered": 34,
+              "joined": 40,
+              "rate": 0.85,
+              "counts": [],
+              "type": "guess",
+              "settings": {
+                "lowest": 0,
+                "highest": 100
+              },
+              "results": {
+                "type": "guess",
+                "bins": [
+                  {
+                    "from": 0,
+                    "to": 5,
+                    "count": 0
+                  },
+                  {
+                    "from": 5,
+                    "to": 10,
+                    "count": 0
+                  },
+                  {
+                    "from": 10,
+                    "to": 15,
+                    "count": 0
+                  },
+                  {
+                    "from": 15,
+                    "to": 20,
+                    "count": 1
+                  },
+                  {
+                    "from": 20,
+                    "to": 25,
+                    "count": 2
+                  },
+                  {
+                    "from": 25,
+                    "to": 30,
+                    "count": 3
+                  },
+                  {
+                    "from": 30,
+                    "to": 35,
+                    "count": 4
+                  },
+                  {
+                    "from": 35,
+                    "to": 40,
+                    "count": 8
+                  },
+                  {
+                    "from": 40,
+                    "to": 45,
+                    "count": 7
+                  },
+                  {
+                    "from": 45,
+                    "to": 50,
+                    "count": 4
+                  },
+                  {
+                    "from": 50,
+                    "to": 55,
+                    "count": 2
+                  },
+                  {
+                    "from": 55,
+                    "to": 60,
+                    "count": 1
+                  },
+                  {
+                    "from": 60,
+                    "to": 65,
+                    "count": 1
+                  },
+                  {
+                    "from": 65,
+                    "to": 70,
+                    "count": 0
+                  },
+                  {
+                    "from": 70,
+                    "to": 75,
+                    "count": 0
+                  },
+                  {
+                    "from": 75,
+                    "to": 80,
+                    "count": 0
+                  },
+                  {
+                    "from": 80,
+                    "to": 85,
+                    "count": 0
+                  },
+                  {
+                    "from": 85,
+                    "to": 90,
+                    "count": 0
+                  },
+                  {
+                    "from": 90,
+                    "to": 95,
+                    "count": 0
+                  },
+                  {
+                    "from": 95,
+                    "to": 100,
+                    "count": 1
+                  }
+                ],
+                "middle": 38
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "invalid": [
+    {
+      "error": "question: at most 120 characters"
+    },
+    {
+      "error": "options: only on A / B / C / D"
+    },
+    {
+      "error": "options: exactly 4 texts"
+    },
+    {
+      "error": "options[1]: at most 60 characters"
+    },
+    {
+      "error": "options: each answer must be different"
+    },
+    {
+      "error": "lowest: only on Number"
+    },
+    {
+      "error": "highest: only on Number"
+    },
+    {
+      "error": "lowest: must be 0 to 999,999,999"
+    },
+    {
+      "error": "highest: must be above lowest and at most 1,000,000,000"
+    },
+    {
+      "error": "question: type the question this slide asks"
+    }
+  ],
+  "refusals": [
+    {
+      "error": "not_live"
+    },
+    {
+      "error": "slide_moved"
+    },
+    {
+      "error": "slide_has_question"
+    },
+    {
+      "error": "quick_poll_open"
+    },
+    {
+      "error": "wrong_phase"
+    },
+    {
+      "error": "already_visible"
+    },
+    {
+      "error": "no_answers"
+    },
+    {
+      "error": "already_saved"
+    }
+  ],
+  "notFound": {
+    "error": "Quick poll not found"
+  }
+}

@@ -8,7 +8,8 @@ using SlideWorks.WebApi.Tests.Support;
 namespace SlideWorks.WebApi.Tests.Guards;
 
 // Rules about polls that hold whatever the services do (V1, V5, D5, D10): what a guest can be sent never names a guest, the
-// poll layout's slots are only the question and the options, only PollPublisher publishes poll events, and the activity
+// poll layout's slots are only the question and the options, only PollPublisher and QuickGonePublisher publish
+// poll events, and the activity
 // allow-list the privacy tests use is poll-activity.json's.
 [TestFixture]
 public class PollGuardTests
@@ -22,8 +23,8 @@ public class PollGuardTests
 
     private static readonly Regex _publishesPollEvent = new(@"PublishAsync\(\s*new\s+Poll(Tally|Control)\b", RegexOptions.CultureInvariant);
 
-    // PollPublisher publishes them; AudienceEventsRelay only forwards what reached the bus to the hub.
-    private static readonly string[] _mayPublishPollEvents = ["PollPublisher.cs", "AudienceEventsRelay.cs"];
+    // PollPublisher and, for a dismissed quick poll, QuickGonePublisher publish them; AudienceEventsRelay only forwards what reached the bus to the hub.
+    private static readonly string[] _mayPublishPollEvents = ["PollPublisher.cs", "QuickGonePublisher.cs", "AudienceEventsRelay.cs"];
 
     [Test]
     public void GuestRecords_ShouldHaveNoMemberNamedLikeAGuestId()
@@ -50,7 +51,7 @@ public class PollGuardTests
     }
 
     [Test]
-    public void PollEvents_ShouldBePublishedOnlyByPollPublisher()
+    public void PollEvents_ShouldBePublishedOnlyByThePublishers()
     {
         var files = ProductionSource.Matching(["**/*.cs"]).Where(f => !_mayPublishPollEvents.Contains(Path.GetFileName(f), StringComparer.Ordinal)).ToList();
 

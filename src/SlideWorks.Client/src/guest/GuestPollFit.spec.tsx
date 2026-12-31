@@ -5,11 +5,13 @@ import { GUEST_COUNTDOWN_TEST_IDS } from '../countdown/guest/testIds';
 import { guestPausedWith } from '../test-support/fixtures/countdown';
 import { guestView } from '../test-support/fixtures/guestStates';
 import { guestPoll, pollActivity } from '../test-support/fixtures/pollStates';
+import { quickPollActivity } from '../test-support/fixtures/quickPollStates';
 import { stubApi } from '../test-support/stubApi';
 import { stubDeckHub } from '../test-support/stubDeckHub';
 import { stubPollApi } from '../test-support/stubPollApi';
 import { POLL_CARD_TEST_IDS, POLL_SLIDE_TEST_IDS, pollOptionTestId } from '../polls/testIds';
 import { QA_REACTION_ROW_TEST_IDS, QA_TABS_TEST_IDS } from '../qa/testIds';
+import { QUICK_CARD_TEST_IDS, quickOptionTestId } from '../quickPolls/guest/testIds';
 import type { PollActivity } from '../polls/types';
 import type { AudienceState } from './audienceEvents';
 import { GUEST_TEST_IDS } from './testIds';
@@ -256,6 +258,104 @@ test('keeps the right pane to the screen when the card is long, in two panes', a
   await expect(send).toBeInViewport({ ratio: 1 });
   expect(await uncovered(send)).toBe(true);
   await expect(page.getByTestId(QA_REACTION_ROW_TEST_IDS.row)).toBeInViewport({ ratio: 1 });
+  await expect(page.getByTestId(QA_TABS_TEST_IDS.bar)).toBeInViewport({ ratio: 1 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollHeight - document.documentElement.clientHeight,
+    ),
+  ).toBeLessThanOrEqual(0);
+});
+
+// A quick poll is asked over the slide, so its card has the slide above it and the page scrolls to the answers.
+const FULLEST_QUICK = quickPollActivity('agree', 'open', {
+  question: LONG.question.padEnd(120, '?').slice(0, 120),
+});
+
+async function quickGuest(page: Page, mount: Mount) {
+  const state = { ...view.state, room, activity: FULLEST_QUICK };
+  const hub = await stubDeckHub(page, { audience: { state } });
+  await stubApi(page, { '/api/join/482913': { json: { ...view, state } } });
+  const api = await stubPollApi(page, {
+    view: { ...guestPoll('notAnswered'), activity: FULLEST_QUICK },
+    hub,
+  });
+  await mount(<AppRoutes />, { hooksConfig: { route: '/j/482913' } });
+  await expect(page.getByTestId(quickOptionTestId(0))).toBeEnabled({ timeout: 15_000 });
+  return api;
+}
+
+for (const size of [
+  { width: 320, height: 568 },
+  { width: 360, height: 740 },
+]) {
+  for (const [locale, text] of [
+    ['fr-FR', 100],
+    ['de-DE', 100],
+    ['th-TH', 100],
+    ['de-DE', 200],
+  ] as const) {
+    test.describe(`quick card in ${locale}`, () => {
+      test.use({ locale, viewport: size });
+
+      test(`shows the slide above the fullest quick card at ${size.width}x${size.height}, text ${text}%, with every answer in reach`, async ({
+        mount,
+        page,
+      }) => {
+        const api = await quickGuest(page, mount);
+        // The smallest phone shows the first answer under the longest question, with nothing scrolled.
+        if (size.height <= 600 && text === 100) {
+          const first = page.getByTestId(quickOptionTestId(0));
+          await expect(first).toBeInViewport({ ratio: 1 });
+          expect(await uncovered(first)).toBe(true);
+          expect(await page.evaluate(() => window.scrollY)).toBe(0);
+        }
+        await page.evaluate((percent) => {
+          document.documentElement.style.fontSize = `${percent}%`;
+        }, text);
+
+        const slide = page.getByTestId(GUEST_TEST_IDS.slide);
+        const card = page.getByTestId(QUICK_CARD_TEST_IDS.choice);
+        await expect(slide).toBeVisible();
+        const slideBox = (await slide.boundingBox())!;
+        expect(slideBox.y + slideBox.height).toBeLessThanOrEqual((await card.boundingBox())!.y);
+        // The page scrolls, not the card.
+        const inner = await card.evaluate(
+          (root) =>
+            [...root.querySelectorAll('article, article > div')].filter(
+              (el) => el.scrollHeight > el.clientHeight + 1 && el.clientHeight > 0,
+            ).length,
+        );
+        expect(inner).toBe(0);
+
+        await expect(page.getByTestId(QUICK_CARD_TEST_IDS.options).getByRole('radio')).toHaveCount(
+          5,
+        );
+        for (let position = 0; position < 5; position++) {
+          const radio = page.getByTestId(quickOptionTestId(position));
+          await radio.focus();
+          await expect(radio).toBeInViewport({ ratio: 1 });
+          expect(await uncovered(radio)).toBe(true);
+        }
+        await page.getByTestId(quickOptionTestId(4)).check();
+        await expect.poll(() => api.answers.map(({ picks }) => picks)).toEqual([[4]]);
+        expect(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          ),
+        ).toBeLessThanOrEqual(0);
+      });
+    });
+  }
+}
+
+test('keeps a quick card to the screen in two panes, with the slide on it', async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize({ width: 890, height: 626 });
+  await quickGuest(page, mount);
+
+  await expect(page.getByTestId(GUEST_TEST_IDS.slide)).toBeVisible();
   await expect(page.getByTestId(QA_TABS_TEST_IDS.bar)).toBeInViewport({ ratio: 1 });
   expect(
     await page.evaluate(

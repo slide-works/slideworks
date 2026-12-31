@@ -1,0 +1,354 @@
+/* The quick poll over a slide (SW-619 C6), in canvas px on the 1920×1080 slide, as the design draws it. The join bar
+   (z-index 3, top at about y 936) and the subtitles (bottom left, top at y 910) stay clear: the card ends at y 884 and
+   the small card sits above the bar. Everything is a --sw-* token, so it follows the deck's look, light or dark. */
+
+.scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: color-mix(in srgb, var(--sw-night) 62%, transparent);
+}
+
+.card {
+  position: absolute;
+  top: 84px;
+  right: 150px;
+  left: 150px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  height: 800px;
+  padding: 50px 66px 40px;
+  border: 2px solid var(--sw-grid);
+  border-radius: 30px;
+  background: var(--sw-card);
+  box-shadow: 0 30px 90px color-mix(in srgb, var(--sw-night) 40%, transparent);
+  color: var(--sw-ink);
+  font-family: var(--sw-font-body);
+}
+
+.card p,
+.card h2,
+.small p {
+  margin: 0;
+}
+
+/* The countdown's ring (SW-614) is top right of the slide's heading. The card stops left of it and its line, and the
+   ring stands above the scrim on a disc of its own. */
+:global(.sw-frame):has(:global(.sw-countdown)) .card {
+  right: 375px;
+}
+
+:global(.sw-frame):has(.scrim) :global(.sw-countdown) {
+  z-index: 3;
+  border-radius: 50%;
+  background: var(--sw-paper);
+  box-shadow: 0 0 0 14px var(--sw-paper);
+}
+
+:global(.sw-frame):has(.scrim) :global(.sw-countdown-line) {
+  top: 172px;
+  padding: 6px 14px;
+  border-radius: var(--sw-radius-pill);
+  background: var(--sw-paper);
+}
+
+.kind {
+  color: var(--sw-accent-text);
+  font: 700 30px/1.2 var(--sw-font-body);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.card .question {
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+  font: 800 58px/1.12 var(--sw-font-head);
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+/* What is left between the question and the foot. */
+.results {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: safe center;
+  min-height: 0;
+  padding: 20px 0;
+}
+
+.bars {
+  display: grid;
+  gap: 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  --quick-label: 36px;
+  --quick-column: 480px;
+  --quick-track: 96px;
+}
+
+.bars[data-rows='few'] {
+  --quick-track: 130px;
+}
+
+.bars[data-rows='many'] {
+  gap: 14px;
+  --quick-track: 72px;
+}
+
+.bars[data-size='letters'] {
+  --quick-column: 120px;
+}
+
+.bars[data-size='long'] {
+  --quick-column: 660px;
+  --quick-label: 30px;
+}
+
+.bars[data-size='stars'] {
+  gap: 14px;
+  --quick-column: 130px;
+  --quick-track: 58px;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: var(--quick-column) minmax(0, 1fr) 150px;
+  align-items: center;
+  column-gap: 32px;
+}
+
+.label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font: 600 var(--quick-label) / 1.15 var(--sw-font-body);
+}
+
+.track {
+  display: block;
+  height: var(--quick-track);
+  overflow: hidden;
+  border-radius: var(--sw-radius-md);
+  background: var(--sw-chip);
+}
+
+.hatched {
+  background: repeating-linear-gradient(-45deg, var(--sw-chip) 0 20px, var(--sw-grid) 20px 40px);
+}
+
+.bar {
+  display: block;
+  height: 100%;
+  border-radius: var(--sw-radius-md);
+  background: var(--sw-accent);
+}
+
+.percent {
+  font: 800 44px/1 var(--sw-font-head);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.rating {
+  display: grid;
+  grid-template-columns: 430px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 60px;
+}
+
+.average {
+  text-align: center;
+}
+
+.average b {
+  display: block;
+  color: var(--sw-accent-dark);
+  font: 800 190px/1 var(--sw-font-head);
+}
+
+.average small {
+  display: block;
+  margin-top: 12px;
+  color: var(--sw-muted);
+  font: 600 28px/1.2 var(--sw-font-body);
+}
+
+.number {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+}
+
+.card .middle {
+  font: 700 38px/1.2 var(--sw-font-body);
+}
+
+.bins {
+  position: relative;
+  flex: 1;
+  min-height: 160px;
+  max-height: 390px;
+  border-bottom: 4px solid var(--sw-grid);
+}
+
+.bins i {
+  position: absolute;
+  bottom: 0;
+  border-radius: 8px 8px 0 0;
+  background: var(--sw-accent);
+}
+
+.axis {
+  display: flex;
+  justify-content: space-between;
+  color: var(--sw-muted);
+  font: 600 28px/1.2 var(--sw-font-body);
+}
+
+.card .waiting {
+  color: var(--sw-muted);
+  font: 700 38px/1.2 var(--sw-font-body);
+  text-align: center;
+}
+
+.foot {
+  display: flex;
+  align-items: baseline;
+  gap: 34px;
+  color: var(--sw-muted);
+  font: 500 27px/1.2 var(--sw-font-body);
+}
+
+.foot b {
+  color: var(--sw-ink);
+  font: 800 42px/1 var(--sw-font-head);
+}
+
+.state {
+  font-weight: 600;
+}
+
+.state[data-phase='open'] {
+  color: var(--sw-good-text);
+}
+
+.state[data-phase='open']::before {
+  content: '';
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  margin-right: 12px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.prompt {
+  margin-left: auto !important;
+}
+
+.small {
+  position: absolute;
+  right: 36px;
+  bottom: 166px;
+  z-index: 2;
+  width: 348px;
+  padding: 20px 24px;
+  border: 3px solid var(--sw-accent);
+  border-radius: 20px;
+  background: var(--sw-card);
+  box-shadow: 0 16px 44px color-mix(in srgb, var(--sw-night) 28%, transparent);
+  color: var(--sw-ink);
+  font-family: var(--sw-font-body);
+}
+
+.smallKind {
+  color: var(--sw-accent-text);
+  font: 700 20px/1.2 var(--sw-font-body);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+/* A short answer and its share are one line. A long answer takes two lines, and its share the next. */
+.small .lead {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.25em;
+  margin: 7px 0 3px;
+  font: 800 38px/1.15 var(--sw-font-head);
+}
+
+.leadName {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.smallAnswered {
+  color: var(--sw-muted);
+  font: 500 23px/1.2 var(--sw-font-body);
+}
+
+/* The steps down (useFitCard), for a question and answers that take more lines, such as Japanese ones. */
+.card[data-step='1'] .bars,
+.card[data-step='2'] .bars,
+.card[data-step='3'] .bars {
+  gap: 10px;
+  --quick-label: 26px;
+  --quick-track: 56px;
+}
+
+.card[data-step='1'] .bars[data-size='long'],
+.card[data-step='2'] .bars[data-size='long'],
+.card[data-step='3'] .bars[data-size='long'] {
+  --quick-column: 800px;
+}
+
+.card[data-step='2'] .results,
+.card[data-step='3'] .results {
+  padding: 10px 0;
+}
+
+.card[data-step='2'] .bars {
+  gap: 8px;
+  --quick-label: 24px;
+  --quick-track: 48px;
+}
+
+.card[data-step='3'] .bars {
+  gap: 6px;
+  --quick-label: 21px;
+  --quick-track: 40px;
+}
+
+/* New answers move the bars; with reduced motion they jump. */
+@media (prefers-reduced-motion: no-preference) {
+  .bar {
+    transition: width 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .bins i {
+    transition: height 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  /* Back to no answers, as in a new round: the bars are empty at once. */
+  .results[data-empty] .bar {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .bar,
+  .bins i {
+    background: CanvasText;
+  }
+
+  .track {
+    border: 2px solid CanvasText;
+  }
+}

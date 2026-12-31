@@ -221,6 +221,55 @@ where the same answers were spread over 30 s. Results p95 was the same for both.
 No answer came late in these runs, so they don't show a late refusal under load. They don't measure word clouds or open
 text either, which save each answer on its own.
 
+#### A quick poll
+
+`--quick <preset>` has the tool start a quick poll before the run and close it when the run ends, also
+after a failed or cancelled one. The voters answer it as they answer a slide's poll. The presets are `yesNo`,
+`yesNoNotSure`, `agree`, `abcd`, `rating` and `number`. It needs `--owner-cookie`, `--deck` and `--slide`, and the slide
+must have no question of its own: on the load host that is slide 1, not the `SLIDE` in `seed.env`, which is the poll.
+
+A choice preset (`yesNo`, `yesNoNotSure`, `agree`, `abcd`):
+
+```bash
+dotnet src/SlideWorks.LoadTest/bin/Release/net10.0/SlideWorks.LoadTest.dll \
+  --url $URL --hub-urls $HUB_URLS --code $CODE --voters 1000 --seconds 30 \
+  --owner-cookie "$OWNER_COOKIE" --deck $DECK --slide 1 --quick yesNo
+```
+
+`number` shows its results only once it closes, so it needs `--no-results`:
+
+```bash
+dotnet src/SlideWorks.LoadTest/bin/Release/net10.0/SlideWorks.LoadTest.dll \
+  --url $URL --hub-urls $HUB_URLS --code $CODE --voters 1000 --seconds 30 \
+  --owner-cookie "$OWNER_COOKIE" --deck $DECK --slide 1 --quick number --no-results
+```
+
+`rating` and `number` are answered with random values (`--seed`) and refuse `--pick`. `--quick` can't go with `--close-at`,
+`--then` or `--last`.
+
+##### Results for quick polls
+
+The build is branch commit 17a2c3ac, with every quick poll task of release 1 in it. The machine: 16 threads of a Core Ultra
+X7 358H laptop under WSL with 23 GB, harness and app on it over loopback, SQLite, server GC. No build or test ran beside
+them, only a few background containers. Each run had a fresh host and the presenter's probes (`--owner-cookie`). `poll` is
+the load host's own poll slide, measured the same evening to compare with. The load average (1 min) is given at the start
+and end of each run.
+
+| Date (UTC) | Asked | Build | Voters | Window (s) | Joined in (s) | Write p50 (ms) | Write p95 (ms) | Write p99 (ms) | Results p95 (ms) | Errors | Load avg start / end | Gate |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 2026-12-30 15:34 | poll | 17a2c3ac | 1,000 | 30 | 2.8 | 4.7 | 8.1 | 64.9 | 479 | 0 of 1,000 (0 dropped) | 2.87 / 2.01 | pass |
+| 2026-12-30 15:34 | quick, yesNo | 17a2c3ac | 1,000 | 30 | 2.8 | 4.9 | 8.9 | 74.2 | 481 | 0 of 1,000 (0 dropped) | 2.01 / 1.77 | pass |
+| 2026-12-30 15:35 | quick, rating | 17a2c3ac | 1,000 | 30 | 3.5 | 5.0 | 8.9 | 114.4 | 483 | 0 of 1,000 (0 dropped) | 1.70 / 1.79 | pass |
+| 2026-12-30 15:36 | quick, number | 17a2c3ac | 1,000 | 30 | 3.2 | 5.1 | 12.8 | 139.9 | n/a | 0 of 1,000 (0 dropped) | 1.79 / 1.53 | pass |
+| 2026-12-30 15:37 | quick, yesNo | 17a2c3ac | 1,000 | 30 | 2.8 | 5.1 | 11.5 | 127.5 | 483 | 0 of 1,000 (0 dropped) | 1.53 / 1.68 | pass |
+| 2026-12-30 15:38 | poll | 17a2c3ac | 1,000 | 30 | 2.9 | 4.9 | 7.8 | 64.6 | 485 | 0 of 1,000 (0 dropped) | 1.68 / 2.29 | pass |
+
+Every run passes the poll's gate, and all 1,000 voters answered in each. In the runs that show results while the poll is
+open, all 1,000 received their tally. Write p95 was 8.9 to 12.8 ms for the quick polls against 7.8 and 8.1 ms for the poll
+slide. Write p99 was higher too, 74 to 140 ms against 65 ms, from one or two runs each. A results p95 near 480 ms is the
+publisher's tick (see [How to read results p95](#results)). `number` has no results time, because its results stay hidden
+until it closes. `yesNoNotSure`, `agree` and `abcd` weren't measured, and neither was a real network.
+
 #### The presenter's screens and actions
 
 A run like the one above has no screen that receives the presenter's full results (`pollControl`), and every phone reads
@@ -498,6 +547,7 @@ runs reuse the open round; each run's results are counted from the round's answe
 | `--seconds` | 10 | The window the answers are spread over. |
 | `--pick` | `random` | `random` picks one option per voter; or 0-based positions such as `1` or `0,2`. A poll only. |
 | `--last` | off | Answer in this many seconds before the round's [time limit](#a-time-limit) runs out. A poll or question only, and not with `--seconds`, `--close-at` or `--then`. |
+| `--quick` | none | A quick poll preset to start, answer and close (see [a quick poll](#a-quick-poll)). `qa` refuses it. |
 | `--seed` | 1 | What a [question's](#a-question) random values are drawn from; a whole number, zero or more. A poll doesn't use it, and `qa` refuses it. |
 | `--results-timeout` | 10 | Seconds a voter waits for the tally that includes its answer. |
 | `--no-results` | off | Tallies are not expected (a poll whose results are not live, or a `qa` run that does not time them): the results check is skipped, in either scenario. |

@@ -17,7 +17,8 @@ public sealed class SqlCommandCounter : DbCommandInterceptor
 {
     private readonly Lock _gate = new();
     private readonly List<string> _texts = [];
-    private int _inRequests;
+    // The path of the request each command ran in, for those that ran in one.
+    private readonly List<string> _paths = [];
 
     public int Count
     {
@@ -37,8 +38,18 @@ public sealed class SqlCommandCounter : DbCommandInterceptor
         {
             lock (_gate)
             {
-                return _inRequests;
+                return _paths.Count;
             }
+        }
+    }
+
+    // The commands run while a request for this path was being answered. Leaves out what another request left running, such
+    // as a hub connection's own work.
+    public int RequestCountOf(string path)
+    {
+        lock (_gate)
+        {
+            return _paths.Count(ran => ran == path);
         }
     }
 
@@ -62,7 +73,7 @@ public sealed class SqlCommandCounter : DbCommandInterceptor
         lock (_gate)
         {
             _texts.Clear();
-            _inRequests = 0;
+            _paths.Clear();
         }
     }
 
@@ -87,11 +98,14 @@ public sealed class SqlCommandCounter : DbCommandInterceptor
     private T Counted<T>(DbCommand command, T result)
     {
         // The accessor reads the request of the current call, whichever instance asks.
-        var inRequest = new HttpContextAccessor().HttpContext != null;
+        var path = new HttpContextAccessor().HttpContext?.Request.Path.Value;
         lock (_gate)
         {
             _texts.Add(command.CommandText);
-            _inRequests += inRequest ? 1 : 0;
+            if (path != null)
+            {
+                _paths.Add(path);
+            }
         }
         return result;
     }

@@ -12,6 +12,8 @@ import { TemplateLogo } from './chrome/layers/TemplateLogo';
 import { TitleArt } from './chrome/layers/TitleArt';
 import { TopBar } from './chrome/layers/TopBar';
 import { SlideLookContext } from './chrome/lookContext';
+import { QuickOverlay } from '../quickPolls/screen/QuickOverlay';
+import { QUICK_POLL_TEST_IDS } from '../quickPolls/testIds';
 import './chrome/chrome.css';
 import './chrome/surface.css';
 import type { PartWire } from '../api/parts';
@@ -23,6 +25,8 @@ import {
   type LayoutName,
   type Surface,
 } from './slots';
+import { usePollScreen } from './PollContext';
+import { SlideNumberContext } from './slideNumber';
 
 export type SlideFrameProps = {
   layout: LayoutName;
@@ -125,9 +129,24 @@ export function SlideFrame({
             draft={look.draft}
           />
         )}
+        {/* Under the join bar, so the code stays on top. */}
+        <SlideNumberContext value={number}>
+          <QuickOverlayPlace />
+        </SlideNumberContext>
         {look.joinBar && layout !== 'join' ? <JoinBar /> : null}
         {chrome.progress ? <ProgressBar number={number} total={total} /> : null}
       </div>
     </SlideLookContext>
+  );
+}
+
+// Drawn only with a live screen that has a quick poll (SW-619 C6), so thumbnails, print and previews never do.
+function QuickOverlayPlace() {
+  const screen = usePollScreen();
+  if (!screen?.quick) return null;
+  return (
+    <div className="contents" data-testid={QUICK_POLL_TEST_IDS.overlay}>
+      <QuickOverlay screen={screen} quick={screen.quick} />
+    </div>
   );
 }

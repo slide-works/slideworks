@@ -35,6 +35,7 @@ import { FoldSwitchBar, useFoldChange } from '../presentation/FoldSwitchBar';
 import { notesSlide } from '../presentation/notesPlace';
 import { NotesPanel } from '../presentation/presenter/NotesPanel';
 import { NowPanel } from '../presentation/presenter/NowPanel';
+import { AskMenuPlace, AskRoom } from '../presentation/presenter/AskRoom';
 import { PresenterGrid } from '../presentation/presenter/PresenterGrid';
 import {
   presenterPageClass,
@@ -46,6 +47,10 @@ import {
   usePresenterKeys,
   type PresenterKeyActions,
 } from '../presentation/presenter/usePresenterKeys';
+import { QuickPollPanel } from '../quickPolls/presenter/QuickPollPanel';
+import { useAsk } from '../quickPolls/useAsk';
+import { useQuickPoll } from '../quickPolls/useQuickPoll';
+import type { LayoutName } from '../slides/slots';
 import type { PresentationState, PresentationUpdate, TimerCommand } from '../presentation/types';
 import { usePresentation, type Presentation } from '../presentation/usePresentation';
 import { OpenResponseControlLive } from '../openResponses/presenter/OpenResponseControlLive';
@@ -81,7 +86,7 @@ const PRESENTER_KEYS: KeyRow[] = [
   ['B · .', 'Black screen'],
   ['T', 'Reset the timer'],
   ['Q', 'Questions'],
-  ['P', 'Open or close the poll, word cloud or answers'],
+  ['P', 'Ask the room, or open or close the poll, word cloud or answers'],
   ['R', 'Reveal the poll results'],
   ['A', "Show the poll's answer"],
   ['H', 'Hide the focused word or answer'],
@@ -127,11 +132,14 @@ function PresenterWindow() {
   const [phoneOpen, setPhoneOpen] = useState(false);
   const [questionsOpen, setQuestionsOpen] = useState(false);
   const [keysShown, setKeysShown] = useState(false);
+  // Ask the room was asked for; AskRoom says whether it is open.
+  const [askAsked, setAskAsked] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
   const overviewButton = useRef<HTMLButtonElement>(null);
   const phoneButton = useRef<HTMLButtonElement>(null);
   const questionsButton = useRef<HTMLButtonElement>(null);
   const moreButton = useRef<HTMLButtonElement>(null);
+  const askButton = useRef<HTMLButtonElement>(null);
   const tablet = usePresenterTablet();
   // A tablet that sleeps in the middle of a talk loses the notes and the way to move on.
   useWakeLock(tablet !== null && status === 'live');
@@ -174,18 +182,21 @@ function PresenterWindow() {
   };
 
   const typed = usePresenterKeys(
-    controls && {
-      ...controls.keys,
-      toggleNotes: () => setNotesShown((shown) => !shown),
-      toggleOverview: () => setOverviewOpen((open) => !open),
-      questions: () => setQuestionsOpen((open) => !open),
-      countdown: toggleCountdown,
-      help: () => setKeysShown(true),
-      close: () => {
-        setOverviewOpen(false);
-        setPhoneOpen(false);
-      },
-    },
+    // With the Ask the room menu open, its keys are the only ones.
+    askAsked
+      ? null
+      : controls && {
+          ...controls.keys,
+          toggleNotes: () => setNotesShown((shown) => !shown),
+          toggleOverview: () => setOverviewOpen((open) => !open),
+          questions: () => setQuestionsOpen((open) => !open),
+          countdown: toggleCountdown,
+          help: () => setKeysShown(true),
+          close: () => {
+            setOverviewOpen(false);
+            setPhoneOpen(false);
+          },
+        },
     overviewOpen || phoneOpen,
     state?.slide,
   );
@@ -254,202 +265,213 @@ function PresenterWindow() {
         aria-label={`Presenting ${view.title}`}
         className={presenterPageClass(tablet)}
       >
-        <PresenterTopBarLive
-          view={view}
-          state={state}
-          elapsedMs={presentation.elapsedMs}
-          clockMinutes={clockMinutes}
-          onTimer={controls.timer}
-          deckTitle={view.title}
-          joinBar={view.look.joinBar}
-          captions={view.look.captions}
-          lookRead={view.look}
-          tablet={
-            tablet
-              ? {
-                  notesShown,
-                  onNotes: () => setNotesShown((shown) => !shown),
-                  phonesConnected,
-                  onPhone: () => setPhoneOpen(true),
-                  audience: hasAudience ? 'open' : hadAudience ? 'closed' : 'never',
-                  onAudience: reopenAudience,
-                  moreRef: moreButton,
-                }
-              : undefined
-          }
-        />
-
-        {status === 'reconnecting' && (
-          <p
-            data-testid="presenter-reconnecting"
-            role="status"
-            className="bg-[#b4580b]/25 px-4 py-2 text-sm text-[#fdba74]"
-          >
-            Reconnecting · the audience window won't follow until it's back
-          </p>
-        )}
-        {noAudience && (
-          <p
-            data-testid="presenter-audience-closed"
-            role="status"
-            className="flex items-center gap-2 bg-white/5 px-4 py-2 text-sm"
-          >
-            {hadAudience ? 'Audience window closed' : 'No audience window'} ·
-            <button
-              type="button"
-              data-testid="presenter-audience-reopen"
-              aria-label={hadAudience ? 'Reopen the audience window' : 'Open the audience window'}
-              className="tap relative z-1 font-semibold text-[#8ea5ff] underline pointer-coarse:-my-3 focus-visible:outline-2 focus-visible:outline-[#8ea5ff]"
-              onClick={reopenAudience}
-            >
-              {hadAudience ? 'Reopen' : 'Open'}
-            </button>
-          </p>
-        )}
-        {message && (
-          <p
-            data-testid="presenter-error"
-            role="alert"
-            className="bg-[#c0362c]/25 px-4 py-2 text-sm text-[#fca5a5]"
-          >
-            {message}
-          </p>
-        )}
-
-        {/* No height: it lies over the top of what is under the messages. */}
-        <div className="relative">
-          <FoldSwitchBar
-            to="remote"
-            changed={folded}
-            connected={status === 'live'}
-            onLostFocus={() => mainRef.current?.focus()}
-          />
-        </div>
-
-        <PresenterControls deckId={id} slide={state.slide}>
-          <PresenterGrid
-            tablet={tablet}
+        <PresenterControls
+          deckId={id}
+          slide={state.slide}
+          layout={view.slides[state.slide - 1]?.layout}
+        >
+          <AskRoom
             deckId={id}
-            questionsOpen={questionsOpen}
-            countdown={
-              countdown && { running: countdownRunning, testId: COUNTDOWN_PANEL_TEST_IDS.panel }
-            }
-            notes={
-              notesShown && (
-                <NotesPanel
+            slide={state.slide}
+            asked={askAsked}
+            onAsk={setAskAsked}
+            covered={overviewOpen || phoneOpen}
+            opener={tablet ? moreButton : askButton}
+            buttonRef={askButton}
+            page={mainRef}
+          >
+            <PresenterTopBarLive
+              view={view}
+              state={state}
+              elapsedMs={presentation.elapsedMs}
+              clockMinutes={clockMinutes}
+              onTimer={controls.timer}
+              deckTitle={view.title}
+              joinBar={view.look.joinBar}
+              captions={view.look.captions}
+              lookRead={view.look}
+              tablet={
+                tablet
+                  ? {
+                      notesShown,
+                      onNotes: () => setNotesShown((shown) => !shown),
+                      phonesConnected,
+                      onPhone: () => setPhoneOpen(true),
+                      audience: hasAudience ? 'open' : hadAudience ? 'closed' : 'never',
+                      onAudience: reopenAudience,
+                      moreRef: moreButton,
+                    }
+                  : undefined
+              }
+            />
+
+            {status === 'reconnecting' && (
+              <p
+                data-testid="presenter-reconnecting"
+                role="status"
+                className="bg-[#b4580b]/25 px-4 py-2 text-sm text-[#fdba74]"
+              >
+                Reconnecting · the audience window won't follow until it's back
+              </p>
+            )}
+            {noAudience && (
+              <p
+                data-testid="presenter-audience-closed"
+                role="status"
+                className="flex items-center gap-2 bg-white/5 px-4 py-2 text-sm"
+              >
+                {hadAudience ? 'Audience window closed' : 'No audience window'} ·
+                <button
+                  type="button"
+                  data-testid="presenter-audience-reopen"
+                  aria-label={
+                    hadAudience ? 'Reopen the audience window' : 'Open the audience window'
+                  }
+                  className="tap relative z-1 font-semibold text-[#8ea5ff] underline pointer-coarse:-my-3 focus-visible:outline-2 focus-visible:outline-[#8ea5ff]"
+                  onClick={reopenAudience}
+                >
+                  {hadAudience ? 'Reopen' : 'Open'}
+                </button>
+              </p>
+            )}
+            <PresenterError deckId={id} message={message} />
+
+            {/* No height: it lies over the top of what is under the messages. */}
+            <div className="relative">
+              <FoldSwitchBar
+                to="remote"
+                changed={folded}
+                connected={status === 'live'}
+                onLostFocus={() => mainRef.current?.focus()}
+              />
+            </div>
+
+            <PresenterGrid
+              tablet={tablet}
+              deckId={id}
+              questionsOpen={questionsOpen}
+              countdown={
+                countdown && { running: countdownRunning, testId: COUNTDOWN_PANEL_TEST_IDS.panel }
+              }
+              notes={
+                notesShown && (
+                  <NotesPanel
+                    tablet={tablet !== null}
+                    notes={view.slides[state.slide - 1]?.notes ?? null}
+                    size={notesSize}
+                    place={notesSlide(view, state.slide)}
+                    onSmaller={() => changeNotesSize(-NOTES_SIZE.step)}
+                    onLarger={() => changeNotesSize(NOTES_SIZE.step)}
+                  />
+                )
+              }
+              now={
+                <NowPanel
                   tablet={tablet !== null}
-                  notes={view.slides[state.slide - 1]?.notes ?? null}
-                  size={notesSize}
-                  place={notesSlide(view, state.slide)}
-                  onSmaller={() => changeNotesSize(-NOTES_SIZE.step)}
-                  onLarger={() => changeNotesSize(NOTES_SIZE.step)}
-                />
-              )
-            }
-            now={
-              <NowPanel
-                tablet={tablet !== null}
-                audience={hasAudience}
-                view={view}
-                slide={state.slide}
-                step={state.step}
-                black={state.black}
-                countdown={state.countdown ?? null}
-                nextName={controls.nextName}
-                previousName={controls.previousName}
-                onNext={controls.keys.next}
-                onPrevious={controls.keys.previous}
-              />
-            }
-            next={
-              <NextPanel
-                tablet={tablet !== null}
-                view={view}
-                preview={controls.preview}
-                deepDivesAhead={controls.deepDivesAhead}
-                skipDeepDives={state.skipDeepDives}
-              />
-            }
-            panels={
-              <>
-                <QuizShowProvider
-                  slides={view.slides}
+                  audience={hasAudience}
+                  view={view}
                   slide={state.slide}
                   step={state.step}
-                  toStep={controls.toStep}
-                >
-                  <PollPanel deckId={id} overlayOpen={overviewOpen || phoneOpen} />
-                </QuizShowProvider>
-                <PresenterOpenPanel deckId={id} overlayOpen={overviewOpen || phoneOpen} />
-                {countdown && (
-                  <CountdownPanel
-                    view={countdown}
-                    phase={countdownTime?.phase}
-                    connected={status === 'live'}
-                    busy={countdownCommands.busy}
-                    error={countdownCommands.errorFor(countdown)}
-                    keyC={countdownRequest !== null}
-                    onCommand={countdownCommands.send}
-                  />
-                )}
-                {questionsOpen && <QaPanel deckId={id} />}
-              </>
-            }
-          >
-            {overviewOpen && (
-              <div className="absolute inset-0 z-10 overflow-auto bg-[#0a0e16]">
-                <Overview
+                  black={state.black}
+                  countdown={state.countdown ?? null}
+                  nextName={controls.nextName}
+                  previousName={controls.previousName}
+                  onNext={controls.keys.next}
+                  onPrevious={controls.keys.previous}
+                />
+              }
+              next={
+                <NextPanel
                   tablet={tablet !== null}
                   view={view}
-                  current={state.slide}
+                  preview={controls.preview}
+                  deepDivesAhead={controls.deepDivesAhead}
                   skipDeepDives={state.skipDeepDives}
-                  onJump={(n) => {
-                    controls.keys.jump(n);
-                    closeOverview();
-                  }}
-                  onClose={closeOverview}
                 />
-              </div>
-            )}
-          </PresenterGrid>
+              }
+              panels={
+                <>
+                  <QuizShowProvider
+                    slides={view.slides}
+                    slide={state.slide}
+                    step={state.step}
+                    toStep={controls.toStep}
+                  >
+                    <PresenterPollPlace deckId={id} overlayOpen={overviewOpen || phoneOpen} />
+                  </QuizShowProvider>
+                  <PresenterOpenPanel deckId={id} overlayOpen={overviewOpen || phoneOpen} />
+                  {countdown && (
+                    <CountdownPanel
+                      view={countdown}
+                      phase={countdownTime?.phase}
+                      connected={status === 'live'}
+                      busy={countdownCommands.busy}
+                      error={countdownCommands.errorFor(countdown)}
+                      keyC={countdownRequest !== null}
+                      onCommand={countdownCommands.send}
+                    />
+                  )}
+                  {questionsOpen && <QaPanel deckId={id} />}
+                </>
+              }
+            >
+              {overviewOpen && (
+                <div className="absolute inset-0 z-10 overflow-auto bg-[#0a0e16]">
+                  <Overview
+                    tablet={tablet !== null}
+                    view={view}
+                    current={state.slide}
+                    skipDeepDives={state.skipDeepDives}
+                    onJump={(n) => {
+                      controls.keys.jump(n);
+                      closeOverview();
+                    }}
+                    onClose={closeOverview}
+                  />
+                </div>
+              )}
+            </PresenterGrid>
 
-          <QuestionsToolBar
-            deckId={id}
-            overviewOpen={overviewOpen}
-            notesShown={notesShown}
-            skipDeepDives={state.skipDeepDives}
-            black={state.black}
-            phonesConnected={phonesConnected}
-            onOverview={() => setOverviewOpen((open) => !open)}
-            onNotes={() => setNotesShown((shown) => !shown)}
-            onSkip={controls.keys.toggleSkip}
-            onBlack={controls.keys.toggleBlack}
-            onPhone={() => setPhoneOpen(true)}
-            questionsOpen={questionsOpen}
-            onQuestions={() => setQuestionsOpen((open) => !open)}
-            overviewRef={overviewButton}
-            phoneRef={phoneButton}
-            questionsRef={questionsButton}
-            countdown={
-              hasTimer
-                ? {
-                    pressed: countdownRunning,
-                    available: countdown !== null,
-                    onToggle: () => toggleCountdown?.(),
-                  }
-                : undefined
-            }
-            tablet={
-              tablet
-                ? {
-                    nextName: controls.nextName,
-                    previousName: controls.previousName,
-                    onNext: controls.keys.next,
-                    onPrevious: controls.keys.previous,
-                  }
-                : undefined
-            }
-          />
+            <AskMenuPlace deckId={id} tablet={tablet !== null} onClose={() => setAskAsked(false)} />
+
+            <QuestionsToolBar
+              deckId={id}
+              overviewOpen={overviewOpen}
+              notesShown={notesShown}
+              skipDeepDives={state.skipDeepDives}
+              black={state.black}
+              phonesConnected={phonesConnected}
+              onOverview={() => setOverviewOpen((open) => !open)}
+              onNotes={() => setNotesShown((shown) => !shown)}
+              onSkip={controls.keys.toggleSkip}
+              onBlack={controls.keys.toggleBlack}
+              onPhone={() => setPhoneOpen(true)}
+              questionsOpen={questionsOpen}
+              onQuestions={() => setQuestionsOpen((open) => !open)}
+              overviewRef={overviewButton}
+              phoneRef={phoneButton}
+              questionsRef={questionsButton}
+              countdown={
+                hasTimer
+                  ? {
+                      pressed: countdownRunning,
+                      available: countdown !== null,
+                      onToggle: () => toggleCountdown?.(),
+                    }
+                  : undefined
+              }
+              tablet={
+                tablet
+                  ? {
+                      nextName: controls.nextName,
+                      previousName: controls.previousName,
+                      onNext: controls.keys.next,
+                      onPrevious: controls.keys.previous,
+                    }
+                  : undefined
+              }
+            />
+          </AskRoom>
         </PresenterControls>
         <PhoneConnectDialog
           remoteUrl={view.remoteUrl}
@@ -479,20 +501,49 @@ function withCountdownKey(rows: KeyRow[]): KeyRow[] {
 function PresenterControls({
   deckId,
   slide,
+  layout,
   children,
 }: {
   deckId: string;
   slide: number;
+  layout: LayoutName | undefined;
   children: ReactNode;
 }) {
   return (
     <QaControlLive deckId={deckId} slide={slide}>
-      <PollControlLive deckId={deckId} slide={slide}>
+      <PollControlLive deckId={deckId} slide={slide} layout={layout}>
         <OpenResponseControlLive deckId={deckId} slide={slide}>
           {children}
         </OpenResponseControlLive>
       </PollControlLive>
     </QaControlLive>
+  );
+}
+
+// A quick poll's panel takes the poll panel's place while it is on the presenter's slide (SW-619 C7).
+function PresenterPollPlace({ deckId, overlayOpen }: { deckId: string; overlayOpen: boolean }) {
+  return useQuickPoll(deckId).control ? (
+    <QuickPollPanel deckId={deckId} />
+  ) : (
+    <PollPanel deckId={deckId} overlayOpen={overlayOpen} />
+  );
+}
+
+// The page's message line. A quick poll's failure shows here too, unless the open Ask the room menu or the quick
+// poll's panel draws it.
+function PresenterError({ deckId, message }: { deckId: string; message: string }) {
+  const { control, error } = useQuickPoll(deckId);
+  const ask = useAsk();
+  const shown = message || (ask?.open || control ? null : error);
+  if (!shown) return null;
+  return (
+    <p
+      data-testid="presenter-error"
+      role="alert"
+      className="bg-[#c0362c]/25 px-4 py-2 text-sm text-[#fca5a5]"
+    >
+      {shown}
+    </p>
   );
 }
 

@@ -384,7 +384,7 @@ public class PresentationsTests : ApiTestFixture
         ownerList.ShouldContain(deck);
     }
 
-    // One question about access for all the live decks, not one for each.
+    // One question about access for all the live decks, not one for each. By path: a join's observers can still be reading.
     [Test]
     public async Task ListLive_WhenMoreDecksAreLive_ShouldMakeNoMoreQueries()
     {
@@ -393,7 +393,7 @@ public class PresentationsTests : ApiTestFixture
         await sam.JoinAsync(decks[0], "k-0");
         _counter.Reset();
         var few = await DeckIdsLiveAsync(Client);
-        var fewQueries = _counter.RequestCount;
+        var fewQueries = _counter.RequestCountOf("/api/presentations");
         for (var i = 1; i <= 4; i++)
         {
             decks.Add(await OwnDeckAsync());
@@ -406,7 +406,7 @@ public class PresentationsTests : ApiTestFixture
         few.ShouldContain(decks[0]);
         decks.ShouldBeSubsetOf(many.OfType<string>());
         fewQueries.ShouldBeGreaterThan(0);
-        _counter.RequestCount.ShouldBe(fewQueries);
+        _counter.RequestCountOf("/api/presentations").ShouldBe(fewQueries);
     }
 
     private static async Task<List<string?>> DeckIdsLiveAsync(HttpClient person)

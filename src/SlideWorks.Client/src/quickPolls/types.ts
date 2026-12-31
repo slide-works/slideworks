@@ -1,0 +1,87 @@
+// SW-619's quick poll shapes (C2, C3, C4, C9, C10), mirroring src/contracts/screens/quick-polls.json and the C# records in
+// Features/QuickPolls/Contracts. A quick poll's view and activity are a poll's (polls/types.ts) with `quick` set.
+
+import type { PollControlView, PollResultsRound } from '../polls/types';
+
+export type QuickPreset = 'yesNo' | 'yesNoNotSure' | 'agree' | 'rating' | 'abcd' | 'number';
+
+// Where "Save as slide" stands: not saved, waiting for the talk to end, or a slide of the deck.
+export type QuickSaved = 'none' | 'waiting' | 'slide';
+
+// PollControlView.quick. `dismissed` is for good: drop any view that carries a dismissed id, however late it lands.
+export type QuickControl = {
+  id: string;
+  preset: QuickPreset;
+  // A to D only: true when any answer's text was typed.
+  typed: boolean;
+  small: boolean;
+  dismissed: boolean;
+  saved: QuickSaved;
+};
+
+// PollActivity.quick. With `typed` false, a phone shows its own language's words for the preset's texts, by position.
+export type QuickActivity = { preset: QuickPreset; typed: boolean };
+
+// The body of POST /api/decks/{id}/quick-polls. `slide` is 1-based. `options` is for A to D, `lowest` and `highest` for
+// Number.
+export type StartQuickPoll = {
+  slide: number;
+  preset: QuickPreset;
+  question?: string;
+  options?: string[];
+  lowest?: number;
+  highest?: number;
+  hideResults?: boolean;
+};
+
+export type QuickPollSize = { small: boolean };
+
+export type SaveQuickPoll = { question?: string };
+
+// What a quick poll action answers.
+export type QuickPollView = { poll: PollControlView };
+
+// One quick poll of the last talk, and the answer to Save. `askedOn` and `savedSlide` are slide numbers; `summary` is
+// worded by the server.
+export type QuickPollItem = {
+  id: string;
+  preset: QuickPreset;
+  question: string;
+  askedOn: number;
+  answered: number;
+  summary: string;
+  saved: QuickSaved;
+  savedSlide: number | null;
+};
+
+// GET /api/decks/{id}/quick-polls. With no polls, `playedOn` is null and the card isn't drawn.
+export type QuickPollList = { playedOn: string | null; joined: number; polls: QuickPollItem[] };
+
+// get_poll_results over MCP (C10): a quick poll, totals only.
+export type QuickPollResult = {
+  id: string;
+  preset: QuickPreset;
+  question: string;
+  options: string[];
+  askedOn: number;
+  startedAt: string;
+  rounds: PollResultsRound[];
+};
+
+export type DeckQuickPolls = { quickPolls: QuickPollResult[] };
+
+// Why a quick poll route refused (409 { error }).
+export const QUICK_POLL_REFUSALS = [
+  'not_live',
+  'slide_moved',
+  'slide_has_question',
+  'quick_poll_open',
+  'wrong_phase',
+  'already_visible',
+  'no_answers',
+  'already_saved',
+] as const;
+
+export type QuickPollRefusalCode = (typeof QUICK_POLL_REFUSALS)[number];
+
+export type QuickPollRefusal = { error: QuickPollRefusalCode };

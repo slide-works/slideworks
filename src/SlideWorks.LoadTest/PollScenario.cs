@@ -4,10 +4,14 @@ using Microsoft.AspNetCore.SignalR.Client;
 
 namespace SlideWorks.LoadTest;
 
-// One answer per voter on an open round of a poll or a question, and the time to the first tally that includes it.
-public sealed class PollScenario(LoadOptions options, HttpClient http) : ILoadScenario
+// One answer per voter on an open round of a poll or a question, and the time to the first tally that includes it. With
+// --quick it starts the quick poll first (SW-619) and closes it when the run ends, however it ends.
+public sealed class PollScenario(LoadOptions options, HttpClient http) : ILoadScenario, IAsyncDisposable
 {
     private RunState? _state;
+
+    // The quick poll this run started, until it is closed.
+    private string? _quick;
 
     // Each guest's own seed comes from this one, in the order the guests are made, so --seed repeats a run's answers.
     private readonly Random _seeds = Dice.Seeded(options.Seed);
@@ -21,11 +25,68 @@ public sealed class PollScenario(LoadOptions options, HttpClient http) : ILoadSc
     // The run's samples; set by PrepareAsync. The presenter's close line reads the acknowledged count from it.
     public RunState State => _state ?? throw new InvalidOperationException("PrepareAsync has not run.");
 
-    public async Task PrepareAsync(CancellationToken ct) => _state = new RunState(await BaselineAsync(ct));
+    public async Task PrepareAsync(CancellationToken ct)
+    {
+        if (options.Quick is not null)
+        {
+            ct.ThrowIfCancellationRequested();
+            await StartQuickPollAsync();
+        }
+        _state = new RunState(await BaselineAsync(ct));
+    }
 
     public ILoadGuest CreateGuest(Uri hubBase, string? language) => new Voter(options, hubBase, http, State, language, Dice.Seeded(_seeds.Next(int.MaxValue)), _guests++, End);
 
     public IRunReport Report() => LoadReport.From(options, State);
+
+    // Closes the quick poll so that the next run can start one. It takes no token, so a cancelled run closes it too, and it
+    // only reports a failure, so as not to hide why the run ended.
+    public async ValueTask DisposeAsync()
+    {
+        if (_quick is not { } quick)
+        {
+            return;
+        }
+        _quick = null;
+        try
+        {
+            using var request = OwnerPost($"/api/decks/{options.Deck}/quick-polls/{quick}/close");
+            using var response = await http.SendAsync(request);
+            if (!response.IsSuccessStatusCode)
+            {
+                await Console.Error.WriteLineAsync($"Closing the quick poll answered {(int)response.StatusCode} {await response.Content.ReadAsStringAsync()}.");
+            }
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
+        {
+            await Console.Error.WriteLineAsync($"Closing the quick poll failed: {e.Message}");
+        }
+    }
+
+    // Starts the quick poll on the slide the presenter has been moved to (Presenter.StartAsync, which runs before this). A
+    // cancel doesn't stop it halfway: the run has to learn the id of what it started, to close it.
+    private async Task StartQuickPollAsync()
+    {
+        using var request = OwnerPost($"/api/decks/{options.Deck}/quick-polls");
+        request.Content = JsonContent.Create(new { slide = options.Slide, preset = options.Quick });
+        using var response = await http.SendAsync(request);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new InvalidOperationException(
+                $"Starting the quick poll answered {(int)response.StatusCode} {await response.Content.ReadAsStringAsync()}. Is --slide a slide with no question of its own, and no quick poll open?");
+        }
+        var started = await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
+        _quick = started.GetProperty("poll").GetProperty("quick").GetProperty("id").GetString();
+    }
+
+    private HttpRequestMessage OwnerPost(string path)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, path);
+        request.Headers.Add("Cookie", options.OwnerCookie);
+        // A signed-in write needs the app's own Origin, as Presenter's close does.
+        request.Headers.Add("Origin", options.Url.GetLeftPart(UriPartial.Authority));
+        return request;
+    }
 
     // A fresh guest reads the poll first: a run against a poll that is not open would only measure refusals, so it stops, and
     // the tally it finds is what the voters' answers are counted from.

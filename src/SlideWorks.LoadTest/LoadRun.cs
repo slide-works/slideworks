@@ -21,6 +21,8 @@ public static class LoadRun
         }
         await using var screens = new PresenterScreens(options);
         var scenario = LoadScenario.Create(options, http);
+        // Ends what the scenario started, such as a quick poll, however the run ends.
+        await using var ending = scenario as IAsyncDisposable;
         await scenario.PrepareAsync(ct);
         var voters = Enumerable.Range(0, options.Voters).Select(i => scenario.CreateGuest(options.HubUrls[i % options.HubUrls.Count], GuestLanguage.Of(options.Languages, i))).ToList();
         var phase = "1 before";

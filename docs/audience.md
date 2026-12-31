@@ -22,6 +22,16 @@ How guests join a live talk from their phones, answer polls and other questions,
 - A guest can send 30 answers a minute. The server publishes new counts at most twice a second for each deck.
 - The response rate of each closed round (the guests who answered, out of the guests who had joined when it closed) is SW-6's Measure, a query in [`measures.md`](measures.md). The 1,000-voter load run is in [`load.md`](load.md).
 
+## Quick polls
+
+A quick poll is a question the presenter asks mid-talk with no poll slide ([Ask the room](presenting.md#ask-the-room)). Only a person who can present the deck can start one. There is no agent tool for it.
+
+It runs on the same rounds and answers as a live poll. It has a `Polls` row of kind `Quick` with no slide, its `PollRounds`, and a `QuickPolls` row that belongs to the live session and remembers the slide it was asked on. A session has at most one that isn't dismissed. Rows are dismissed, never deleted, and a poll is kept once a closed round has an answer. Quick polls have no time limit.
+
+A phone gets the card only while the presenter is on the slide the poll was asked on. The preset answers (Yes, No, Strongly agree and so on) show in the guest's language, and anything the presenter typed shows as typed. With no question, the card says **Answer the presenter’s question**. Guests answer with `PUT /api/join/{code}/poll/answer`, under the same limits and the same rules about who sees counts as a poll. Results are totals only, and are kept with the talk.
+
+The presenter's routes are under `/api/decks/{id}/quick-polls`. Starting a poll and closing it because the presenter moved both hold the live lock `quick-poll:<deck id>`, so a move and a start can't pass each other. Database locks are always taken in this order: `deck:<id>`, `poll:<id>`, then the round's.
+
 ## Time limits
 
 A poll, a question, a word cloud or an open question can have a time limit of 5 to 600 seconds. Without a limit, nothing below happens.

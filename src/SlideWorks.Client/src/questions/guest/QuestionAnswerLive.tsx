@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useGuestLanguageCode } from '../../guest/language/GuestLanguageContext';
 import type { AudiencePolls, AudienceStatus } from '../../guest/useAudience';
 import type { PollActivity } from '../../polls/types';
 import { questionInput } from './inputs';
 import { QuestionAnswerSession, type QuestionInputRules } from './questionAnswerSession';
-import { QuestionCard } from './QuestionCard';
+import { QuestionCard, type QuestionCardProps } from './QuestionCard';
 
 export type QuestionAnswerLiveProps = {
   code: string;
@@ -17,6 +17,8 @@ export type QuestionAnswerLiveProps = {
   presenter: string;
   // What scrolls the card.
   scroll?: 'own' | 'page';
+  // Draws instead of QuestionCard, from the same props.
+  renderCard?(card: QuestionCardProps): ReactNode;
 };
 
 function rulesOf(activity: PollActivity): QuestionInputRules {
@@ -37,6 +39,7 @@ export function QuestionAnswerLive({
   polls,
   presenter,
   scroll,
+  renderCard,
 }: QuestionAnswerLiveProps) {
   const rules = useMemo(() => rulesOf(activity), [activity]);
   const create = () => new QuestionAnswerSession(code, polls, slide, activity, status, rules);
@@ -55,16 +58,15 @@ export function QuestionAnswerLive({
   );
 
   const view = useSyncExternalStore(session.subscribe, session.snapshot);
-  return (
-    <QuestionCard
-      view={view}
-      status={status}
-      presenter={presenter}
-      onChange={session.change}
-      onSend={session.send}
-      onClear={session.clear}
-      onEdit={session.edit}
-      scroll={scroll}
-    />
-  );
+  const card: QuestionCardProps = {
+    view,
+    status,
+    presenter,
+    onChange: session.change,
+    onSend: session.send,
+    onClear: session.clear,
+    onEdit: session.edit,
+    scroll,
+  };
+  return renderCard ? renderCard(card) : <QuestionCard {...card} />;
 }

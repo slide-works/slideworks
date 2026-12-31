@@ -58,4 +58,18 @@ public class SqlCommandCounterTests : ApiTestFixture
         _counter.RequestCount.ShouldBeGreaterThan(0);
         _counter.RequestCount.ShouldBeLessThan(_counter.Count);
     }
+
+    [Test]
+    public async Task RequestCountOf_WhenAnotherRequestRanToo_ShouldCountOnlyThatPath()
+    {
+        _counter.Reset();
+        (await Client.GetAsync("/api/decks")).EnsureSuccessStatusCode();
+        var decks = _counter.RequestCountOf("/api/decks");
+
+        (await Client.GetAsync("/api/presentations")).EnsureSuccessStatusCode();
+
+        decks.ShouldBeGreaterThan(0);
+        _counter.RequestCountOf("/api/decks").ShouldBe(decks);
+        _counter.RequestCountOf("/api/presentations").ShouldBeGreaterThan(0);
+    }
 }

@@ -2,6 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { ApiError } from '../../api/client';
 import { AUDIENCE_EVENT_METHOD, isAudienceEvent } from '../../guest/audienceEvents';
 import { useDeckConnection } from '../../realtime/useDeckConnection';
+import { holdPollView, QuickPollContext, useQuickPollSource } from '../../quickPolls/useQuickPoll';
+import type { QuickPollItem } from '../../quickPolls/types';
+import type { LayoutName } from '../../slides/slots';
 import { receivedClock } from '../../time/received';
 import type { PollControlView } from '../types';
 import { readPollControl, sendPollAction } from './pollControlApi';
@@ -18,6 +21,8 @@ export type PollControlLiveProps = {
   deckId: string;
   // The presenter's slide, 1-based, from SW-4's presentation state.
   slide: number;
+  // That slide's layout: Ask the room is off on one with its own question (SW-619).
+  layout?: LayoutName;
   children: ReactNode;
 };
 
@@ -50,7 +55,10 @@ const isDeckEventFor = (deckId: string, event: unknown) =>
 // A watch that fails is retried on a short backoff and on every slide change. The poll is still read, so the panel
 // shows it, with a message that live updates aren't arriving. The actions POST their route once each and never
 // reject: a refusal (409) or a failure sets error to a sentence the presenter can act on, never the raw code.
-export function PollControlLive({ deckId, slide, children }: PollControlLiveProps) {
+//
+// It gives useQuickPoll too (SW-619): a quick poll's view is a slide's view with `quick`, and once dismissed it is
+// dropped by id, however late a view of it lands (holdPollView).
+export function PollControlLive({ deckId, slide, layout, children }: PollControlLiveProps) {
   const connection = useDeckConnection();
   const [polls, setPolls] = useState<Polls>(new Map());
   const [error, setError] = useState<SlideError | null>(null);
@@ -67,6 +75,8 @@ export function PollControlLive({ deckId, slide, children }: PollControlLiveProp
   // When a view for each slide last arrived from an event or an action, as a count: a read sent before it is older.
   const tick = useRef(0);
   const arrivals = useRef(new Map<number, number>());
+  // The quick polls dismissed while this window has followed the deck.
+  const dismissed = useRef(new Set<string>());
 
   // A new deck starts from nothing: no view or message of another deck shows, and no read comes before its watch.
   const [shownDeck, setShownDeck] = useState(deckId);
@@ -85,17 +95,14 @@ export function PollControlLive({ deckId, slide, children }: PollControlLiveProp
   }
 
   const apply = useCallback((view: PollControlView) => {
-    setPolls((held) => {
-      const current = held.get(view.slide);
-      if (current != null && view.seq <= current.seq) return held;
-      return new Map(held).set(view.slide, view);
-    });
+    setPolls((held) => holdPollView(held, view, dismissed.current));
   }, []);
 
   // A view from an event or an action: newer than any read for its slide that is still on its way.
   const arrive = useCallback(
     (view: PollControlView) => {
-      arrivals.current.set(view.slide, ++tick.current);
+      // A dismissal says nothing of what its slide holds now, so a read on its way still counts.
+      if (!view.quick?.dismissed) arrivals.current.set(view.slide, ++tick.current);
       apply(view);
     },
     [apply],
@@ -109,6 +116,7 @@ export function PollControlLive({ deckId, slide, children }: PollControlLiveProp
     watchTried.current = false;
     failedWatch.current = false;
     arrivals.current = new Map();
+    dismissed.current = new Set();
     const stopPollEvents = connection.on(AUDIENCE_EVENT_METHOD, (event: unknown) => {
       if (isAudienceEvent(event) && event.type === 'pollControl')
         arrive(receivedClock(event.control));
@@ -303,9 +311,35 @@ export function PollControlLive({ deckId, slide, children }: PollControlLiveProp
     }),
     [deckId, control, message, act],
   );
+  const reread = useCallback(
+    (at: number) => void read(at, () => latestSlide.current !== at),
+    [read],
+  );
+  // Save answers with the list's item, not a view: the held view's `saved` follows it.
+  const saved = useCallback((item: QuickPollItem) => {
+    setPolls((held) => {
+      const next = new Map(held);
+      for (const [at, view] of held)
+        if (view?.quick?.id === item.id)
+          next.set(at, { ...view, quick: { ...view.quick, saved: item.saved } });
+      return next;
+    });
+  }, []);
+  const quickSource = useQuickPollSource({
+    deckId,
+    slide,
+    layout,
+    control,
+    readError: message,
+    send,
+    reread,
+    saved,
+  });
   return (
     <PollControlSendContext value={send}>
-      <PollControlContext value={source}>{children}</PollControlContext>
+      <PollControlContext value={source}>
+        <QuickPollContext value={quickSource}>{children}</QuickPollContext>
+      </PollControlContext>
     </PollControlSendContext>
   );
 }

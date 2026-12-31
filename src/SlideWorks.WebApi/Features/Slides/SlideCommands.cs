@@ -44,6 +44,16 @@ public class SlideCommands(
     public const string ADD_TOOL = "add_slide";
 
     public async Task<AddSlideResult> AddAsync(AddSlideRequest request)
+        => (await AddOneAsync(request, place: null, stored: null))!;
+
+    // AddAsync for a caller that decides inside the write. place runs in the transaction with deck:<id> held, so no other
+    // write moves a slide under it: it gives the 1-based position (the request's is not read), or null to decline, and then
+    // nothing is written and the answer is null. stored runs with the new slide's id before the commit, so what it writes
+    // goes in with the slide or not at all. A person's action on the web, so its activity entry names no tool.
+    public Task<AddSlideResult?> AddPlacedAsync(AddSlideRequest request, Func<Task<int?>> place, Func<Guid, Task> stored)
+        => AddOneAsync(request, place, stored);
+
+    private async Task<AddSlideResult?> AddOneAsync(AddSlideRequest request, Func<Task<int?>>? place, Func<Guid, Task>? stored)
     {
         if (!await access.CanEditAsync(request.Deck, actor))
         {
@@ -64,6 +74,15 @@ public class SlideCommands(
                 // Invariant: one write per deck at a time, so revisions and slide positions stay gapless. The lock is first in the
                 // transaction (the same name image completion and the sweeper take, never nested); SQLite's BEGIN IMMEDIATE does it there.
                 await db.LockAsync($"deck:{request.Deck}");
+                var wanted = request.Position;
+                if (place != null)
+                {
+                    wanted = await place();
+                    if (wanted == null)
+                    {
+                        return null;
+                    }
+                }
                 await db.Decks.Where(d => d.Id == request.Deck)
                     .ExecuteUpdateAsync(set => set.SetProperty(d => d.Revision, d => d.Revision + 1).SetProperty(d => d.UpdatedAt, clock.GetUtcNow()));
                 deck = await db.RequireDeckAsync(request.Deck, tracking: false);
@@ -85,7 +104,7 @@ public class SlideCommands(
                 }
                 SlideChecks.CheckPart(request.Part, DeckParts.Read(deck).Count);
                 var count = await db.Slides.CountAsync(s => s.DeckId == deck.Id && s.DeletedAt == null);
-                var position = Position(request.Position, count);
+                var position = Position(wanted, count);
                 // After every other check, so a refused slide leaves the drafts it names.
                 adopted.Add(await drafts.AdoptAsync(deck.Id, request.Layout, slots, CancellationToken.None));
 
@@ -116,7 +135,11 @@ public class SlideCommands(
                     storedPoll = pollSettings;
                 }
                 await quizEdits.StoreAsync(slide.Id, deck.Id, quiz);
-                await activity.RecordAsync(deck.Id, ActivityEntry.By(actor, ADD_TOOL, $"added slide {position + 1} ({slide.Layout}){(slide.DeepDive ? " as a deep dive" : "")}"));
+                await activity.RecordAsync(deck.Id, ActivityEntry.By(actor, place == null ? ADD_TOOL : null, $"added slide {position + 1} ({slide.Layout}){(slide.DeepDive ? " as a deep dive" : "")}"));
+                if (stored != null)
+                {
+                    await stored(slide.Id);
+                }
                 await adopted.CommitAsync(transaction);
             }
             catch

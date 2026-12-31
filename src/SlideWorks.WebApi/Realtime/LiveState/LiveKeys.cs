@@ -40,6 +40,10 @@ public static class LiveKeys
 
     public static string QuizArrivalLock(string deckId) => $"quiz-arrival:{deckId}";
 
+    // Held by the start of a quick poll and by the rule that closes one on leaving its slide (SW-619 C5), taken before any
+    // database lock.
+    public static string QuickPollLock(string deckId) => $"quick-poll:{deckId}";
+
     public static string QaRevision(string roundId) => $"qa-rev:{roundId}";
 
     public static string QaPublishLock(string deckId) => $"qa-publish:{deckId}";

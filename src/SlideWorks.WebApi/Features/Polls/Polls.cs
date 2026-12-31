@@ -1,7 +1,6 @@
 using Agoda.IoC.Core;
 using Microsoft.EntityFrameworkCore;
 using SlideWorks.Core.Polls;
-using SlideWorks.Core.Polls.Questions;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Activity;
 using SlideWorks.WebApi.Features.Clock;
@@ -44,7 +43,7 @@ public class Polls(
     AppDbContext db,
     PollReader reader,
     PollRows rows,
-    IAudienceRoster roster,
+    RoundClosing closing,
     IActivityLog activity,
     IAudienceRelay relay,
     IPollPublisher publisher,
@@ -101,7 +100,7 @@ public class Polls(
             var (poll, _) = await RequirePollAsync(deckId, slide);
             var round = await OpenRoundOnAsync(deckId, poll.Id) ?? throw new ConflictException(PollRefusals.WRONG_PHASE);
             closed = round;
-            var answered = await CloseRoundAsync(round, poll);
+            var answered = await closing.CloseAsync(round, poll.Layout, poll.SlotsJson);
             await RecordAsync(deckId, ClosedSummary(slide, answered));
             await transaction.CommitAsync();
         }
@@ -277,7 +276,7 @@ public class Polls(
             }
             var poll = await db.Slides.FindAsync(round.SlideId) ?? throw new InvalidOperationException($"Poll round {round.Id} has no slide.");
             var slide = poll.DeletedAt == null ? (int?)poll.Position + 1 : null;
-            var answered = await CloseRoundAsync(round, poll);
+            var answered = await closing.CloseAsync(round, poll.Layout, poll.SlotsJson);
             var where = slide == null ? "a deleted slide" : $"slide {slide}";
             await activity.RecordAsync(deckId, new ActivityEntry(SYSTEM_ACTOR, ActorKind.Person, ActorVia.Web, Tool: null, $"closed poll on {where} when time ran out with {Answers(answered)}", ActorUserId: null));
             await transaction.CommitAsync();
@@ -335,7 +334,7 @@ public class Polls(
             }
             else
             {
-                var answered = await CloseRoundAsync(round, poll);
+                var answered = await closing.CloseAsync(round, poll.Layout, poll.SlotsJson);
                 await RecordAsync(deckId, slide == null ? $"closed poll on a deleted slide with {Answers(answered)}" : ClosedSummary(slide.Value, answered));
             }
             await transaction.CommitAsync();
@@ -419,38 +418,6 @@ public class Polls(
         }
         draft.ClosedAt = now;
         await db.SaveChangesAsync();
-    }
-
-    // Sets ClosedAt, JoinedAtClose (the roster's count) and Final, counted from the answer rows with the slide's texts now.
-    // Runs inside the caller's transaction. Returns how many answered.
-    private async Task<int> CloseRoundAsync(PollRound round, Slide poll)
-    {
-        // Invariant: Final counts exactly the answers that were accepted. The answer writer takes this lock for its commit and
-        // re-checks ClosedAt under it, so an answer is either committed before this read or refused after ClosedAt is set.
-        await db.LockAsync(RoundLock(round.Id));
-        var final = await FinalAsync(round, poll);
-        round.ClosedAt = clock.GetUtcNow();
-        round.JoinedAtClose = await roster.CountAsync(round.SessionId.ToString());
-        round.Final = final;
-        await db.SaveChangesAsync();
-        return final.Answered;
-    }
-
-    // A question is counted by its type (SW-10 C4), which leaves out an answer that no longer fits the slide, dots included.
-    private async Task<PollFinal> FinalAsync(PollRound round, Slide poll)
-    {
-        var (_, texts) = PollReader.ContentOf(poll.Layout, poll.SlotsJson);
-        if (QuestionTypes.Find(poll.Layout) is { } type)
-        {
-            // Read on this context's connection: a second one, taken while this one holds the locks, could wait for a free
-            // connection that those waiting on the locks have.
-            var values = await db.PollAnswers.AsNoTracking().Where(a => a.RoundId == round.Id).Select(a => a.Values).ToListAsync();
-            var tally = QuestionCounting.Of(type, PollReader.AskOf(poll.Layout, poll.SlotsJson)!, texts.Count, values);
-            return new PollFinal(texts, [], tally.Answered, tally.Results, tally.Guesses);
-        }
-        var answers = await db.PollAnswers.Where(a => a.RoundId == round.Id).Select(a => a.Picks).ToListAsync();
-        var counts = texts.Select((_, position) => answers.Count(picks => picks.Contains(position))).ToList();
-        return new PollFinal(texts, counts, answers.Count);
     }
 
     private Task RecordAsync(string deckId, string summary) => activity.RecordAsync(deckId, ActivityEntry.By(actor, tool: null, summary));

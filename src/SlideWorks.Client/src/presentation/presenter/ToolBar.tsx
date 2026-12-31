@@ -1,4 +1,6 @@
-import type { ReactNode, Ref } from 'react';
+import { useId, type ReactNode, type Ref } from 'react';
+import { QUICK_POLL_TEST_IDS } from '../../quickPolls/testIds';
+import { useAsk } from '../../quickPolls/useAsk';
 
 export type ToolBarProps = {
   overviewOpen: boolean;
@@ -62,6 +64,9 @@ export function ToolBar({
   tablet,
 }: ToolBarProps) {
   const compact = tablet !== undefined;
+  // Ask the room (SW-619): on a tablet it is in the More menu instead.
+  const ask = useAsk();
+  const reasonId = useId();
   const overview = (
     <Tool
       compact={compact}
@@ -182,6 +187,33 @@ export function ToolBar({
       >
         Notes
       </Tool>
+      {ask && (
+        <>
+          <Tool
+            compact={false}
+            testId={QUICK_POLL_TEST_IDS.presenterAsk}
+            pressed={ask.open || ask.showing}
+            shortcut="P"
+            icon={ICONS.ask}
+            onClick={ask.toggle}
+            buttonRef={ask.buttonRef}
+            off={ask.off ?? undefined}
+            describedBy={ask.off === null ? undefined : reasonId}
+          >
+            Ask the room
+          </Tool>
+          {ask.off !== null && (
+            <span
+              id={reasonId}
+              data-testid={QUICK_POLL_TEST_IDS.presenterAskReason}
+              // While a quick poll shows, its panel says so to the eye.
+              className={ask.showing ? 'sr-only' : 'text-[12px] text-[#94a3b8]'}
+            >
+              {ask.off}
+            </span>
+          )}
+        </>
+      )}
       {skip}
       {blackout}
       {questions}
@@ -230,6 +262,7 @@ const ICONS = {
   ),
   notes: <path d="M6 3h9l4 4v14H6zM9 12h7M9 16h7" />,
   skip: <path d="M5 12h14M13 6l6 6-6 6M3 5v14" />,
+  ask: <path d="M4 5h16v11H9l-5 4zM12 8v5M9.5 10.5h5" />,
   black: <rect x="3" y="5" width="18" height="14" rx="2" fill="currentColor" />,
   questions: <path d="M4 5h16v11H9l-5 4z" />,
   countdown: (
@@ -275,8 +308,10 @@ type ToolProps = {
   children: ReactNode;
   // The tablet bar's tool: the icon over the words, an equal share of the row, and no key to name.
   compact: boolean;
-  // Why the tool can't be used now: it is grey, says so in its title and does nothing.
+  // Why the tool can't be used now: it is grey, says so in its title and does nothing. It can still take focus.
   off?: string;
+  // The id of a text beside the tool that says why it is off, instead of the title.
+  describedBy?: string;
 };
 
 const TOOL =
@@ -293,6 +328,7 @@ function Tool({
   buttonRef,
   compact,
   off,
+  describedBy,
   children,
 }: ToolProps) {
   return (
@@ -303,7 +339,8 @@ function Tool({
       aria-pressed={pressed}
       aria-keyshortcuts={shortcut}
       aria-disabled={off === undefined ? undefined : true}
-      title={off}
+      aria-describedby={describedBy}
+      title={describedBy === undefined ? off : undefined}
       className={compact ? COMPACT_TOOL : WIDE_TOOL}
       onClick={off === undefined ? onClick : undefined}
     >

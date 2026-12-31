@@ -219,9 +219,9 @@ get to it, or the poll wasn't worth answering.
 **Where it reads from:**
 
 - `PollRounds` has one row for each round of a poll or question slide in one audience session, one for each of the session's Q&A
-  rounds (SW-9), and one for each round of a quiz question (SW-11). `Kind` tells them apart: it is stored as the enum's name,
-  `Slide`, `Qa` or `Quiz`. This measure is about poll and question slides, so the query keeps `Kind = 'Slide'` only; a Q&A
-  round's `Final` counts upvotes, not answers, and a quiz has its own rounds. A round is closed when `ClosedAt` is set and `OpenedAt` is set. In the same transaction, closing
+  rounds (SW-9), one for each round of a quiz question (SW-11), and one for each round of a quick poll (SW-619). `Kind` tells
+  them apart: it is stored as the enum's name, `Slide`, `Qa`, `Quiz` or `Quick`. This measure is about poll and question slides, so the query keeps `Kind = 'Slide'` only; a Q&A
+  round's `Final` counts upvotes, not answers, and a quiz has its own rounds. Quick polls are not counted here; they have [their own measure](#quick-polls-sw-619). A round is closed when `ClosedAt` is set and `OpenedAt` is set. In the same transaction, closing
   writes `JoinedAtClose`, the number of guests in the session's roster at that moment, and `Final`, a JSON snapshot of
   the result. `Final.answered` is how many guests had an answer in the round.
 - A round with `ClosedAt` set and `OpenedAt` null is a draft that was discarded, never a round that ran, and has no
@@ -266,7 +266,7 @@ ORDER BY r.ClosedAt DESC, r.SessionId, r.Number;
 ```
 
 **Keep in step:** the query reads these columns, so a change to them changes the query. From `PollRounds`: `Kind` (stored as
-the enum's name, `Slide`, `Qa` or `Quiz`), `SessionId`, `SlideId`, `Number`, `OpenedAt`, `ClosedAt`, `JoinedAtClose` and `Final`
+the enum's name, `Slide`, `Qa`, `Quiz` or `Quick`), `SessionId`, `SlideId`, `Number`, `OpenedAt`, `ClosedAt`, `JoinedAtClose` and `Final`
 (JSON with an `answered` key). From `AudienceSessions`: `Id` and `DeckId`. `PollResponseRateQueryTests` runs this query as written and fails when they drift.
 
 ## Quiz answer rate (SW-11)
@@ -312,6 +312,70 @@ ORDER BY kind;
 
 **Keep in step:** the query reads `Kind`, `SessionId`, `QuizRunId`, `Question`, `Number`, `OpenedAt`, `ClosedAt`,
 `JoinedAtClose` and `Final` from `PollRounds`.
+
+## Quick polls (SW-619)
+
+**What it counts:** the share of ended talks with at least one kept quick poll, and the kept quick polls per talk. A quick
+poll is kept when at least one of its closed rounds has an answer. A high share means presenters do ask the room without
+building a slide first.
+
+**Where it reads from:** `AudienceSessions` has one row per talk, with `EndedAt` set once it has ended. `QuickPolls` has one
+row per quick poll, with its talk in `SessionId` and its rounds in `PollRounds` under its `PollId`.
+
+**Parameters:** `@from` (inclusive) and `@to` (exclusive), as UTC date-times. A talk is in the window when it ended in it.
+
+**Columns:** `talks` (ended in the window), `talks_with_quick_poll`, `share` (from 0 to 1) and `polls_per_talk` (over all
+those talks, with or without one). With no talk in the window, `share` and `polls_per_talk` are null.
+
+SQLite:
+
+```sql
+WITH bounds AS (
+  SELECT ((CAST(strftime('%s', @from) AS INTEGER) * 10000000 + 621355968000000000) / 1000) << 11 AS lo,
+         ((CAST(strftime('%s', @to) AS INTEGER) * 10000000 + 621355968000000000) / 1000) << 11 AS hi
+),
+talks AS (
+  SELECT (SELECT COUNT(*) FROM "QuickPolls" q
+          WHERE q."SessionId" = s."Id"
+            AND EXISTS (SELECT 1 FROM "PollRounds" r
+                        WHERE r."PollId" = q."PollId" AND r."ClosedAt" IS NOT NULL
+                          AND json_extract(r."Final", '$.answered') > 0)) AS kept
+  FROM "AudienceSessions" s, bounds b
+  WHERE s."EndedAt" >= b.lo AND s."EndedAt" < b.hi
+)
+SELECT COUNT(*) AS talks,
+       COALESCE(SUM(CASE WHEN kept > 0 THEN 1 ELSE 0 END), 0) AS talks_with_quick_poll,
+       ROUND(AVG(CASE WHEN kept > 0 THEN 1.0 ELSE 0.0 END), 4) AS share,
+       ROUND(AVG(kept * 1.0), 2) AS polls_per_talk
+FROM talks;
+```
+
+Postgres:
+
+```sql
+WITH bounds AS (
+  SELECT CAST(@from AS timestamp) AT TIME ZONE 'UTC' AS lo,
+         CAST(@to AS timestamp) AT TIME ZONE 'UTC' AS hi
+),
+talks AS (
+  SELECT (SELECT COUNT(*) FROM "QuickPolls" q
+          WHERE q."SessionId" = s."Id"
+            AND EXISTS (SELECT 1 FROM "PollRounds" r
+                        WHERE r."PollId" = q."PollId" AND r."ClosedAt" IS NOT NULL
+                          AND CAST(CAST(r."Final" AS json) ->> 'answered' AS integer) > 0)) AS kept
+  FROM "AudienceSessions" s, bounds b
+  WHERE s."EndedAt" >= b.lo AND s."EndedAt" < b.hi
+)
+SELECT COUNT(*) AS talks,
+       COALESCE(SUM(CASE WHEN kept > 0 THEN 1 ELSE 0 END), 0) AS talks_with_quick_poll,
+       ROUND(AVG(CASE WHEN kept > 0 THEN 1.0 ELSE 0.0 END), 4) AS share,
+       ROUND(AVG(kept * 1.0), 2) AS polls_per_talk
+FROM talks;
+```
+
+**Keep in step:** the queries read `Id` and `EndedAt` from `AudienceSessions`, `SessionId` and `PollId` from `QuickPolls`, and
+`PollId`, `ClosedAt` and `Final` (JSON with an `answered` key) from `PollRounds`. `QuickPollMeasureTests` runs them as
+written and fails when they drift.
 
 ## Q&A and reactions (SW-9)
 

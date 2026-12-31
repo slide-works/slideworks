@@ -4,6 +4,7 @@
 // round-trips each sample. Options are known by position: picks are 0-based, `correct` is 1-based.
 
 import type { QuestionAsk, QuestionResults, QuestionRoom } from '../questions/types';
+import type { QuickActivity, QuickControl } from '../quickPolls/types';
 import type { QuizActivity, QuizControl, QuizGuest } from '../quiz/types';
 import type { RoundClock } from '../time/types';
 
@@ -65,6 +66,8 @@ export type PollActivity = {
   clock?: RoundClock;
   // There only on a quiz (SW-11).
   quiz?: QuizActivity;
+  // There only on a quick poll (SW-619).
+  quick?: QuickActivity;
 };
 
 // How many have answered and, when the receiver may see them, one count per option (null while hidden). A tally with
@@ -143,6 +146,8 @@ export type PollControlView = {
   clock?: RoundClock;
   // There only on a quiz (SW-11).
   quiz?: QuizControl;
+  // There only on a quick poll (SW-619): `slide` is then the slide it was asked on.
+  quick?: QuickControl;
 };
 
 // Sent only to the presenter's screens (audience-watch group).

@@ -88,4 +88,11 @@ public sealed class SpeakerPage(IPage page)
         await Slides.ClickAsync();
         await SlidesSheetRow(n).ClickAsync();
     }
+
+    // Ask the room (SW-619), in the bottom row.
+    public ILocator AskTheRoom => page.GetByTestId("speaker-ask");
+
+    public ILocator AskSheet => page.GetByTestId("quick-ask-sheet");
+
+    public ILocator QuickPollStrip => page.GetByTestId("quick-poll-strip");
 }

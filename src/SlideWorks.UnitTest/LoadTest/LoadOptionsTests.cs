@@ -177,4 +177,63 @@ public class LoadOptionsTests
     {
         Should.Throw<ArgumentException>(() => LoadOptions.Parse([.. PRESENTER, "--then", "close", "--close-at", "5"])).Message.ShouldContain("--close-at");
     }
+
+    [TestCase("yesNo")]
+    [TestCase("yesNoNotSure")]
+    [TestCase("agree")]
+    [TestCase("rating")]
+    [TestCase("abcd")]
+    public void Parse_WhenQuickIsGiven_ShouldReadThePreset(string preset)
+    {
+        LoadOptions.Parse([.. PRESENTER, "--quick", preset]).Quick.ShouldBe(preset);
+    }
+
+    [Test]
+    public void Parse_WhenQuickIsNumberWithNoResults_ShouldReadIt()
+    {
+        LoadOptions.Parse([.. PRESENTER, "--quick", "number", "--no-results"]).Quick.ShouldBe("number");
+    }
+
+    [Test]
+    public void Parse_WhenQuickIsMissing_ShouldAnswerTheOpenPoll()
+    {
+        LoadOptions.Parse(PRESENTER).Quick.ShouldBeNull();
+    }
+
+    [TestCase("yesNo", "1")]
+    [TestCase("agree", "4")]
+    [TestCase("rating", "random")]
+    public void Parse_WhenQuickTakesThePick_ShouldReadIt(string preset, string pick)
+    {
+        LoadOptions.Parse([.. PRESENTER, "--quick", preset, "--pick", pick]).Pick.ShouldBe(pick);
+    }
+
+    [TestCase("--quick maybe", "--quick must be one of")]
+    [TestCase("--quick number", "--quick number needs --no-results")]
+    [TestCase("--quick rating --pick 1", "--pick and --quick rating")]
+    [TestCase("--quick number --no-results --pick 1", "--pick and --quick number")]
+    [TestCase("--quick yesNo --pick 2", "--quick yesNo takes one --pick from 0 to 1.")]
+    [TestCase("--quick yesNoNotSure --pick 3", "--quick yesNoNotSure takes one --pick from 0 to 2.")]
+    [TestCase("--quick abcd --pick 4", "--quick abcd takes one --pick from 0 to 3.")]
+    [TestCase("--quick agree --pick 5", "--quick agree takes one --pick from 0 to 4.")]
+    [TestCase("--quick agree --pick 0,1", "--quick agree takes one --pick")]
+    [TestCase("--quick yesNo --close-at 3", "--quick and --close-at")]
+    [TestCase("--quick yesNo --then close", "--quick and --then")]
+    [TestCase("--quick yesNo --last 5", "--quick and --last")]
+    public void Parse_WhenQuickCannotBeUsed_ShouldSayWhy(string options, string message)
+    {
+        Should.Throw<ArgumentException>(() => LoadOptions.Parse([.. PRESENTER, .. options.Split(' ')])).Message.ShouldStartWith(message);
+    }
+
+    [Test]
+    public void Parse_WhenQuickHasNoPresenter_ShouldRefuseIt()
+    {
+        Should.Throw<ArgumentException>(() => LoadOptions.Parse(["--code", "1", "--quick", "yesNo"])).Message.ShouldStartWith("--quick needs");
+    }
+
+    [Test]
+    public void Parse_WhenQuickComesWithQa_ShouldRefuseIt()
+    {
+        Should.Throw<ArgumentException>(() => LoadOptions.Parse(["--code", "1", "--scenario", "qa", "--quick", "yesNo"])).Message.ShouldStartWith("--quick is not an option");
+    }
 }
