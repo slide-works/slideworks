@@ -32,7 +32,7 @@ public class OpenResponsePumpTests : QuickOpenFixture
 
     private TimerWatchingClock? _timers;
 
-    private TimerWatchingClock Timers => _timers ??= new TimerWatchingClock(Clock);
+    private TimerWatchingClock Timers => _timers ??= new TimerWatchingClock(Clock, typeof(OpenResponsePump));
 
     protected override void ConfigurePollServices(IServiceCollection services)
     {
@@ -214,6 +214,56 @@ public class OpenResponsePumpTests : QuickOpenFixture
         after.ShouldBeEmpty();
     }
 
+    [TestCase("cloud", "cloud")]
+    [TestCase("text", "text")]
+    [TestCase("cloud", "text")]
+    [Category("bite")]
+    public async Task Send_WhenTwoSlidesOfADeckChangeInsideTheHalfSecond_ShouldPublishBoth(string first, string second)
+    {
+        var rooms = await OpenSlidesAsync(first, second);
+        await using var heard = Listen(rooms[0]);
+        var guests = await GuestsAsync(rooms[0], 2);
+        var before = _watch.CallsFor(rooms[0].DeckId);
+        await SentAsync(rooms[0], guests[0]);
+        await PublishedAsync(rooms[0], before + 1);
+        await ArmedAsync(rooms[0], 1);
+        _ = await heard.EventsAsync();
+
+        await SentAsync(rooms[0], guests[1]);
+        await SentAsync(rooms[1], guests[1]);
+        Clock.Advance(OpenResponsePump.Interval);
+        // The window is armed again only once everything it took has been published.
+        await ArmedAsync(rooms[0], 2);
+        var published = await heard.EventsAsync();
+
+        published.Select(seen => (seen.Slide, seen.Guests)).Distinct().ShouldBe([(rooms[0].Slide, 2), (rooms[1].Slide, 1)], ignoreOrder: true);
+    }
+
+    [TestCase("cloud")]
+    [TestCase("text")]
+    public async Task Send_WhenAnotherDecksPublishIsStillRunning_ShouldPublishThisDecksMeanwhile(string preset)
+    {
+        var held = await OpenRoomAsync("slide", preset);
+        var free = await OpenRoomAsync("slide", preset);
+        await using var heard = Listen(free);
+        var heldGuest = (await GuestsAsync(held, 1))[0];
+        var freeGuest = (await GuestsAsync(free, 1))[0];
+        var (heldBefore, freeBefore) = (_watch.CallsFor(held.DeckId), _watch.CallsFor(free.DeckId));
+        var gate = _watch.HoldTheNext(held.DeckId);
+        await SentAsync(held, heldGuest);
+        await gate.EnteredAsync();
+
+        await SentAsync(free, freeGuest);
+        await PublishedAsync(free, freeBefore + 1);
+        var meanwhile = await heard.EventsAsync();
+        var heldMeanwhile = _watch.CallsFor(held.DeckId) - heldBefore;
+        _watch.Release();
+        await PublishedAsync(held, heldBefore + 1);
+
+        meanwhile.Select(seen => seen.Guests).ShouldBe([1, 1]);
+        heldMeanwhile.ShouldBe(0);
+    }
+
     private async Task<Room> OpenRoomAsync(string where, string preset)
     {
         if (where == "quick")
@@ -223,21 +273,35 @@ public class OpenResponsePumpTests : QuickOpenFixture
             return new Room(deck.DeckId, deck.Code, SLIDE, deck.SessionId, preset, asked.Round, asked);
         }
 
+        return (await OpenSlidesAsync(preset))[0];
+    }
+
+    // One live deck with a word-cloud or open-text slide for each preset, its round opened.
+    private async Task<IReadOnlyList<Room>> OpenSlidesAsync(params string[] presets)
+    {
         await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
         var deckId = await DeckSeed.CreateDeckAsync(agent);
-        var layout = preset == "cloud" ? "word-cloud" : "open-text";
-        await DeckSeed.AddSlideAsync(agent, deckId, layout, """{"question":"One word for how this sprint felt?"}""");
+        string[] layouts = [.. presets.Select(preset => preset == "cloud" ? "word-cloud" : "open-text")];
+        foreach (var layout in layouts)
+        {
+            await DeckSeed.AddSlideAsync(agent, deckId, layout, """{"question":"One word for how this sprint felt?"}""");
+        }
         using var live = await Client.PostAsync($"/api/decks/{deckId}/live", null);
         live.EnsureSuccessStatusCode();
         var sessionId = Guid.Parse((await live.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("sessionId").GetString()!);
         await using var scope = Factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var slide = await db.Slides.Where(s => s.DeckId == deckId && s.Layout == layout).Select(s => s.Position).SingleAsync() + 1;
         var code = await db.Decks.Where(d => d.Id == deckId).Select(d => d.JoinCode).SingleAsync();
-        using var opened = await Client.PostAsync($"/api/decks/{deckId}/slides/{slide}/response/open", null);
-        opened.StatusCode.ShouldBe(HttpStatusCode.OK, await opened.Content.ReadAsStringAsync());
-        var round = (await opened.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("round").GetString()!;
-        return new Room(deckId, code, slide, sessionId, preset, round, null);
+        var slides = await db.Slides.Where(s => s.DeckId == deckId && layouts.Contains(s.Layout)).OrderBy(s => s.Position).Select(s => s.Position + 1).ToListAsync();
+        var rooms = new List<Room>();
+        foreach (var (slide, preset) in slides.Zip(presets))
+        {
+            using var opened = await Client.PostAsync($"/api/decks/{deckId}/slides/{slide}/response/open", null);
+            opened.StatusCode.ShouldBe(HttpStatusCode.OK, await opened.Content.ReadAsStringAsync());
+            var round = (await opened.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("round").GetString()!;
+            rooms.Add(new Room(deckId, code, slide, sessionId, preset, round, null));
+        }
+        return rooms;
     }
 
     private async Task<IReadOnlyList<string>> GuestsAsync(Room room, int count)
@@ -290,7 +354,7 @@ public class OpenResponsePumpTests : QuickOpenFixture
     private sealed record Room(string DeckId, string Code, int Slide, Guid SessionId, string Preset, string Round, Asked? Asked);
 
     // What one word-cloud or open-text event says. Answers counts what the guests sent; Shown, those not hidden.
-    private sealed record Seen(OpenResponseTarget Target, OpenResponsePhase Phase, int Revision, int Guests, int Answers, int Shown);
+    private sealed record Seen(int Slide, OpenResponseTarget Target, OpenResponsePhase Phase, int Revision, int Guests, int Answers, int Shown);
 
     // The deck's word-cloud and open-text events, but for the gone events of quick polls.
     private sealed class Listener : IAsyncDisposable
@@ -318,11 +382,11 @@ public class OpenResponsePumpTests : QuickOpenFixture
                 // Gone events of quick polls are left out.
                 if (next is WordCloudTally cloud && cloud.Quick?.Dismissed != true)
                 {
-                    seen.Add(new(cloud.Target, cloud.Phase, cloud.Revision, cloud.Guests, cloud.Words.Sum(w => w.Count), cloud.Words.Count(w => !w.Hidden)));
+                    seen.Add(new(cloud.Slide, cloud.Target, cloud.Phase, cloud.Revision, cloud.Guests, cloud.Words.Sum(w => w.Count), cloud.Words.Count(w => !w.Hidden)));
                 }
                 else if (next is OpenTextTally text && text.Quick?.Dismissed != true)
                 {
-                    seen.Add(new(text.Target, text.Phase, text.Revision, text.Guests, text.Answers.Count, text.Answers.Count(a => !a.Hidden)));
+                    seen.Add(new(text.Slide, text.Target, text.Phase, text.Revision, text.Guests, text.Answers.Count, text.Answers.Count(a => !a.Hidden)));
                 }
             }
             return seen;

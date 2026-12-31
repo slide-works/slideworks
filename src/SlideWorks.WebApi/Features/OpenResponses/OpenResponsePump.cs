@@ -4,17 +4,18 @@ using SlideWorks.Core.OpenResponses;
 namespace SlideWorks.WebApi.Features.OpenResponses;
 
 // Turns guests' words and texts into publishes, as PollTallyPump does for polls (SW-2187): at most one publish per changed
-// slide per deck in each half second, and never a change left unpublished. Mark only marks the deck's slide dirty, so a
-// guest's send never waits on a publish. The first change after a quiet half second is published at once, on the thread
-// pool; changes inside the half second after a publish wait for it to pass and go out together then. A deck's window closes
-// after a half second with nothing to publish, and runs one publish at a time.
+// slide per deck in each half second, and while the pump runs, no change left unpublished. Mark only marks the deck's slide
+// dirty, so a guest's send never waits on a publish. The first change after a quiet half second is published at once, on the
+// thread pool; changes inside the half second after a publish wait for it to pass and go out together then. A deck's window
+// closes after a half second with nothing to publish, and runs one publish at a time.
 //
 // The publisher reads the state as it is when it runs, so after a close or a dismissal it is current or sends nothing. The
 // presenter's actions don't come through here: they publish directly.
 //
 // A publish that throws, a cancellation included, is logged and its slide stays marked, so it is tried again at the window's
 // next turn, unless the pump is stopping. TimeProvider drives the half second. On stop it drops its timers and waits for
-// publishes already running. Each instance paces its own guests. One instance is the pump and the hosted service, through
+// publishes already running. What was waiting for its turn is dropped, as in PollTallyPump: with several instances, screens
+// on the others can miss it until the next event. Each instance paces its own guests. One instance is the pump and the hosted service, through
 // the seams.
 [RegisterSingleton(Concrete = true)]
 [RegisterSingleton(For = typeof(IOpenResponsePump), Factory = typeof(PumpSeam))]
