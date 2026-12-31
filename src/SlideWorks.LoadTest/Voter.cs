@@ -21,6 +21,10 @@ public sealed class Voter(LoadOptions options, Uri hubBase, HttpClient http, Run
     // The longest a phone waits before it reads where its guess stands (questionAnswerSession.ts, STANDING_WAIT_MS).
     private const int STANDING_WAIT_MS = 3000;
 
+    // How many different words a room's guests send, and the refusal a phone sends again after.
+    private const int OPEN_WORDS = 40;
+    private const string STALE = "stale";
+
     private readonly string _cookie = $"sw_guest={Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16))}";
     private readonly object _lock = new();
     private HubConnection? _hub;
@@ -95,6 +99,11 @@ public sealed class Voter(LoadOptions options, Uri hubBase, HttpClient http, Run
     // Sends the one answer, then waits for the tally that includes it. Call it only after JoinAsync returned true; the answer is one request, so `remaining` is not used.
     public async Task ActAsync(TimeSpan remaining, CancellationToken ct)
     {
+        if (LoadOptions.AsksOpen(options.Quick))
+        {
+            await SendOpenAsync(ct);
+            return;
+        }
         // A guess and a pin have no texts.
         if (_activity?.Round is not { Length: > 0 } round || _activity.Options is not { } optionList
             || (optionList.Count == 0 && _activity.Ask is null) || _activity.Phase != "open")
@@ -169,6 +178,64 @@ public sealed class Voter(LoadOptions options, Uri hubBase, HttpClient http, Run
                 return;
             }
             await WaitForResultsAsync(state.RecordWrite(writeMs), acknowledgedAt, ct);
+        }
+    }
+
+    // A quick word cloud or short text (SW-619 C11) is answered on the slide's routes, against the revision the phone reads
+    // there. Every answer raises it, so in a busy room a send is refused as stale and made again, until the run is cancelled.
+    // Its write time is from the first read to the accepted send.
+    private async Task SendOpenAsync(CancellationToken ct)
+    {
+        if (_activity is not { Phase: "open", Round: { Length: > 0 } round })
+        {
+            Fail($"answer: no open round (phase {_activity?.Phase ?? "none"})");
+            return;
+        }
+        var cloud = options.Quick == "cloud";
+        var route = $"{GuestLanguage.Prefix(language)}/api/join/{options.Code}/slides/{options.Slide}";
+        var text = $"word{guest % OPEN_WORDS}";
+        var started = Stopwatch.GetTimestamp();
+        try
+        {
+            while (true)
+            {
+                using var read = new HttpRequestMessage(HttpMethod.Get, $"{route}/response");
+                read.Headers.Add("Cookie", _cookie);
+                using var view = await http.SendAsync(read, ct);
+                if (view.StatusCode != HttpStatusCode.OK)
+                {
+                    Fail($"answer: view {await RefusalAsync(view, ct)}");
+                    return;
+                }
+                var revision = (await view.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("revision").GetInt32();
+                using var send = new HttpRequestMessage(HttpMethod.Put, $"{route}/{(cloud ? "words" : "answer")}")
+                {
+                    Content = JsonContent.Create<object>(cloud ? new { round, revision, words = new[] { text } } : new { round, revision, text }),
+                };
+                send.Headers.Add("Cookie", _cookie);
+                using var response = await http.SendAsync(send, ct);
+                if (response.StatusCode == HttpStatusCode.OK)
+                {
+                    break;
+                }
+                var refusal = await ReadRefusalAsync(response, ct);
+                if (refusal?.Error != STALE)
+                {
+                    Fail($"answer: {Text(response, refusal)}");
+                    return;
+                }
+            }
+        }
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            Fail($"answer: {Describe(e)}");
+            return;
+        }
+        _answered = true;
+        state.RecordWrite(Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+        lock (_lock)
+        {
+            _resultsDone = true;
         }
     }
 

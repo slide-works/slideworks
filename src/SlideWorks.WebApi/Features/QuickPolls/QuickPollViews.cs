@@ -77,12 +77,14 @@ public class QuickPollViews(AppDbContext db, PollRows polls, PollRoundViews view
         return view with { Quick = await ControlOfAsync(quick) };
     }
 
-    private async Task<QuickOpen> OpenOfAsync(QuickPoll quick)
+    // The question on the quick poll's row, "" when none was typed. PollReader reads only the layouts that run poll rounds.
+    public static string QuestionOf(QuickPoll quick)
     {
         using var slots = JsonDocument.Parse(quick.SlotsJson);
-        var question = slots.RootElement.TryGetProperty("question", out var asked) ? asked.GetString() ?? "" : "";
-        return new QuickOpen(await ControlOfAsync(quick), question);
+        return slots.RootElement.TryGetProperty("question", out var asked) ? asked.GetString() ?? "" : "";
     }
+
+    private async Task<QuickOpen> OpenOfAsync(QuickPoll quick) => new(await ControlOfAsync(quick), QuestionOf(quick));
 
     private async Task<QuickControl> ControlOfAsync(QuickPoll quick)
         => new(quick.Id.ToString(), quick.Preset, quick.Typed, quick.Small, quick.DismissedAt != null, await SavedAsync(quick));

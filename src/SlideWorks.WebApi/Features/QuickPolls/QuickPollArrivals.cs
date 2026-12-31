@@ -24,7 +24,8 @@ namespace SlideWorks.WebApi.Features.QuickPolls;
 // failure is thrown, so the talk stays on and End can be pressed again. Once it has ended, pressing End again does nothing
 // and a failure would stop the rest of the end, so it is retried here instead.
 //
-// Lock order: quick-poll:<deck id> (arrivals only), then poll:<deck id>, then the round's. The refresh and the gone event
+// Lock order: quick-poll:<deck id> (arrivals only), then poll:<deck id>, then the round's (open-round:<deck id> for a
+// word cloud or short text). The refresh and the gone event
 // go out after the commit, with none of them held.
 //
 // An arrival never fails for a quick poll and waits Wait at most. A try that fails is made again after each of Retries. A
@@ -189,17 +190,18 @@ public sealed class QuickPollArrivals(
             return;
         }
         owed.Add(quick.Id);
-        var closed = await rows.CloseOpenRoundAsync(quick) ? (await rows.RoundsAsync(quick.Id))[^1] : null;
-        if (closed != null && joined != null)
+        var closed = await rows.CloseOpenRoundAsync(quick);
+        // A word cloud or short text's round stores no count of who was there.
+        if (closed && joined != null && !QuickOpenPolls.Asks(quick.Preset))
         {
-            closed.JoinedAtClose = joined;
+            (await rows.RoundsAsync(quick.Id))[^1].JoinedAtClose = joined;
         }
         quick.Small = false;
         quick.DismissedAt = clock.GetUtcNow();
         await db.SaveChangesAsync(CancellationToken.None);
-        if (closed != null)
+        if (closed)
         {
-            var summary = QuickPollViews.ClosedSummary(await views.SlideNumberAsync(quick), closed.Final!.Answered);
+            var summary = QuickPollViews.ClosedSummary(await views.SlideNumberAsync(quick), await rows.AnsweredAsync(quick));
             var entry = actor.IsSignedIn
                 ? ActivityEntry.By(actor, tool: null, summary)
                 : new ActivityEntry(SYSTEM_ACTOR, ActorKind.Person, ActorVia.Web, Tool: null, summary, ActorUserId: null);

@@ -46,6 +46,7 @@ namespace SlideWorks.WebApi.Migrations
         }
 
         /// <inheritdoc />
+        // Refused, and rolled back, once a quick word cloud or short text exists: its record has no slide to keep.
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.DropForeignKey(

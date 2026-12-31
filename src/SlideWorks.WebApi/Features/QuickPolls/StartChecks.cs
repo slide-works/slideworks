@@ -24,10 +24,9 @@ public static class StartChecks
     // The content of a body the preset can take, else a BadRequestException.
     public static QuickContent ContentOf(StartQuickPoll start)
     {
-        // TODO: replaced by starting a quick word cloud or short text.
-        if (start.Preset is QuickPreset.Cloud or QuickPreset.Text)
+        if (start.HideResults && start.Preset is QuickPreset.Cloud or QuickPreset.Text)
         {
-            throw new BadRequestException("preset: not available yet");
+            throw new BadRequestException("hideResults: not on a word cloud or short text");
         }
         if (start.Question?.Trim().Length > MAX_QUESTION)
         {

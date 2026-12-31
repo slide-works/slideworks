@@ -139,20 +139,6 @@ public class OpenQuestionsTests : PollTestFixture
             .ShouldBe(("open-text", "", "Small steps"));
     }
 
-    [Test]
-    public async Task Start_WhenTheWordCloudOrShortTextPresetIsAsked_ShouldSayItIsNotAvailableYet()
-    {
-        var seeded = await SeedPollAsync();
-
-        foreach (var preset in new[] { "cloud", "text" })
-        {
-            using var response = await Client.PostAsJsonAsync($"/api/decks/{seeded.DeckId}/quick-polls", new { slide = seeded.Slide, preset });
-
-            response.StatusCode.ShouldBe(HttpStatusCode.BadRequest, preset);
-            (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString().ShouldBe("preset: not available yet");
-        }
-    }
-
     [TestCase(true)]
     [TestCase(false)]
     public async Task OpenResponse_WhenItHasBothOwnersOrNeither_ShouldBeRefused(bool both)

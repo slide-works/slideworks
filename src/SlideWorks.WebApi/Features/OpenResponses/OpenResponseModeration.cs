@@ -15,15 +15,15 @@ public class OpenResponseModeration(AppDbContext db, OpenResponseControls contro
 {
     public const string NO_ENTRY = "no_entry";
 
-    public Task<OpenResponseControlView> HideAsync(string deckId, int slide, int number, string? round = null) => SetHiddenAsync(deckId, slide, number, hidden: true);
+    public Task<OpenResponseControlView> HideAsync(string deckId, int slide, int number, string? round = null) => SetHiddenAsync(deckId, slide, number, hidden: true, round);
 
-    public Task<OpenResponseControlView> RestoreAsync(string deckId, int slide, int number, string? round = null) => SetHiddenAsync(deckId, slide, number, hidden: false);
+    public Task<OpenResponseControlView> RestoreAsync(string deckId, int slide, int number, string? round = null) => SetHiddenAsync(deckId, slide, number, hidden: false, round);
 
-    // TODO: `round` is accepted and not read; one that isn't the current round is to be refused 409 wrong_phase under the
-    // round's lock (C11).
+    // A round, when given, must be the current one, read under the round's lock (C11): a number means another entry in
+    // another round.
     // One write transaction (EF begins SQLite's BEGIN IMMEDIATE) around the read, the check and the write, so two hides
     // can't lose a revision; the event goes out only after the commit.
-    private async Task<OpenResponseControlView> SetHiddenAsync(string deckId, int slide, int number, bool hidden)
+    private async Task<OpenResponseControlView> SetHiddenAsync(string deckId, int slide, int number, bool hidden, string? round)
     {
         await controls.RequirePresenterAsync(deckId);
         OpenResponseControls.Located located;
@@ -32,6 +32,10 @@ public class OpenResponseModeration(AppDbContext db, OpenResponseControls contro
         {
             await db.LockAsync(OpenResponseControls.RoundLock(deckId));
             located = await controls.LocateAsync(deckId, slide);
+            if (round != null && (!Guid.TryParse(round, out var asked) || located.Current?.Id != asked))
+            {
+                throw new ConflictException(OpenRoundChecks.WRONG_PHASE);
+            }
             var entry = OpenResponseControls.EntriesOf(located.Kind, located.Rows).SingleOrDefault(found => found.Entry.Number == number);
             if (entry.Entry == null)
             {

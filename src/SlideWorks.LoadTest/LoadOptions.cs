@@ -67,7 +67,10 @@ public sealed record LoadOptions(
     public string? Quick { get; init; }
 
     // The app's quick poll presets. The tool doesn't reference the app, so they are written again here.
-    public static readonly IReadOnlyList<string> QUICK_PRESETS = ["yesNo", "yesNoNotSure", "agree", "rating", "abcd", "number"];
+    public static readonly IReadOnlyList<string> QUICK_PRESETS = ["yesNo", "yesNoNotSure", "agree", "rating", "abcd", "number", "cloud", "text"];
+
+    // Those answered with words or a short text, on the slide's response routes.
+    public static bool AsksOpen(string? preset) => preset is "cloud" or "text";
 
     public const double DEFAULT_SETTLE_SECONDS = 2;
 
@@ -82,14 +85,15 @@ public sealed record LoadOptions(
     public const string USAGE =
         "Usage: SlideWorks.LoadTest --code <join code> [--scenario poll|qa] [--url http://localhost:5510] [--voters 100] [--seconds 10]\n"
         + "                           [--pick random|<n>[,<n>...]] [--seed 1] [--results-timeout 10] [--no-results] [--last <s>]\n"
-        + "                           [--quick yesNo|yesNoNotSure|agree|rating|abcd|number]\n"
+        + "                           [--quick yesNo|yesNoNotSure|agree|rating|abcd|number|cloud|text]\n"
         + "  --scenario qa has each guest (--guests is --voters) read the questions, upvote three open ones and tap ten reactions, and\n"
         + "  gates the writes' p95, the p95 from an upvote's 200 to the first questionTally that includes it, and errors. [--questions 5]\n"
         + "  is how many questions the harness asks first (0 uses the ones the round has). qa refuses --pick, --owner-cookie, --deck,\n"
         + "  --slide, --close-at, --seed and --quick; poll refuses --questions.\n"
         + "  --quick <preset> starts that quick poll on --slide, a slide with no question of its own, and the voters answer it. It needs\n"
         + "  the presenter's three options and refuses --close-at, --then and --last. A number's results show only once it closes, so\n"
-        + "  it needs --no-results. rating and number refuse --pick. The quick poll is closed when the run ends.\n"
+        + "  it needs --no-results. rating, number, cloud and text refuse --pick. The quick poll is closed when the run ends.\n"
+        + "  cloud and text need --no-results. A send refused as stale is sent again, and the write time covers every try.\n"
         + "  --last <s> is for a poll or question with a time limit: every voter answers in the last <s> seconds before it runs out,\n"
         + "  and the gate also fails when an answer that arrived in time was refused. Not with --seconds, --close-at or --then.\n"
         + "  --pick takes 0-based option positions; random (the default) picks one option per voter.\n"
@@ -241,6 +245,10 @@ public sealed record LoadOptions(
         if (quick == "number" && !noResults)
         {
             throw new ArgumentException($"--quick number needs {NO_RESULTS}: its results show only once it closes.");
+        }
+        if (AsksOpen(quick) && !noResults)
+        {
+            throw new ArgumentException($"--quick {quick} needs {NO_RESULTS}: the voters don't time its events.");
         }
         if (pick == PickChoice.RANDOM)
         {

@@ -146,10 +146,13 @@ public class OpenResponseControls(
             {
                 return;
             }
-            var row = await SlideAsync(deckId, slide);
-            leaving = await OpenRoundsAsync(deckId, session, row?.Id, cancellationToken);
+            // The slide that stays open and its question come from one read: a move committed between two could close the
+            // arriving slide's round and not reopen it.
+            var own = await questions.OnSlideAsync(deckId, slide, cancellationToken);
+            var staying = own?.SlideId ?? (await SlideAsync(deckId, slide))?.Id;
+            leaving = await OpenRoundsAsync(deckId, session, staying, cancellationToken);
             leaving.ForEach(open => MarkClosed(open.Round));
-            var arriving = await questions.OnSlideAsync(deckId, slide, cancellationToken) is { } own ? await LocateAsync(deckId, own, session) : null;
+            var arriving = own != null ? await LocateAsync(deckId, own, session) : null;
             opened = arriving is { Current: null } ? arriving : null;
             if (opened != null)
             {
@@ -186,6 +189,19 @@ public class OpenResponseControls(
     // included. 404 when there is none.
     public async Task<Located> LocateAsync(string deckId, int slide)
         => await LocateAsync(deckId, await questions.AtAsync(deckId, slide), await LiveSessionAsync(deckId));
+
+    // The same for a question already found, in the given session: a quick poll's can be read from its row also when it is
+    // dismissed. 404 when found is null.
+    public async Task<Located> LocateAsync(string deckId, OpenQuestionAt? found, Guid? session)
+    {
+        var at = found ?? throw new NotFoundException(NOT_AN_OPEN_RESPONSE);
+        var response = at.ResponseId is { } responseId ? await db.OpenResponses.SingleAsync(r => r.Id == responseId) : null;
+        var current = response == null || session == null
+            ? null
+            : await db.OpenRounds.Where(r => r.OpenResponseId == response.Id && r.SessionId == session).OrderByDescending(r => r.Number).FirstOrDefaultAsync();
+        var rows = current == null ? [] : await db.OpenEntries.Where(e => e.RoundId == current.Id).ToListAsync();
+        return new Located(deckId, at, response, session, current, rows);
+    }
 
     // Publishes the slide's event and reads its control view back.
     public async Task<OpenResponseControlView> AnnounceAsync(Located located)
@@ -326,17 +342,6 @@ public class OpenResponseControls(
         {
             throw new ConflictException($"{NOT_LIVE}: the deck is not live; a person starts the audience session with Go live");
         }
-    }
-
-    private async Task<Located> LocateAsync(string deckId, OpenQuestionAt? found, Guid? session)
-    {
-        var at = found ?? throw new NotFoundException(NOT_AN_OPEN_RESPONSE);
-        var response = at.ResponseId is { } responseId ? await db.OpenResponses.SingleAsync(r => r.Id == responseId) : null;
-        var current = response == null || session == null
-            ? null
-            : await db.OpenRounds.Where(r => r.OpenResponseId == response.Id && r.SessionId == session).OrderByDescending(r => r.Number).FirstOrDefaultAsync();
-        var rows = current == null ? [] : await db.OpenEntries.Where(e => e.RoundId == current.Id).ToListAsync();
-        return new Located(deckId, at, response, session, current, rows);
     }
 
     private Task<Slide?> SlideAsync(string deckId, int slide)
