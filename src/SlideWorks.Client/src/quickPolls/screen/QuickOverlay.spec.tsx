@@ -183,7 +183,7 @@ async function expectAllFits(page: Page) {
     .toEqual({ outside: 0, scrolls: false, overQuestion: false, overFoot: false });
 }
 
-const KIND: Record<QuickPreset, string> = {
+const KIND: Partial<Record<QuickPreset, string>> = {
   yesNo: 'Pick one',
   yesNoNotSure: 'Pick one',
   agree: 'Pick one',

@@ -173,7 +173,11 @@ export function useQuickPollSource({
       () =>
         send(
           slide,
-          () => call().then((answer) => receivedClock(answer.poll)),
+          () =>
+            call().then((answer) =>
+              // A word cloud's or short text's answer (`open`) is not handled here yet.
+              receivedClock(answer.poll!),
+            ),
           (failure) => {
             failed(failure);
             return null;

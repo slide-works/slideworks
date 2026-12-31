@@ -1,6 +1,7 @@
 using Agoda.IoC.Core;
 using SlideWorks.Core.Polls;
 using SlideWorks.WebApi.Features.OpenResponses.Contracts;
+using SlideWorks.WebApi.Features.QuickPolls;
 using SlideWorks.WebApi.Realtime;
 
 namespace SlideWorks.WebApi.Features.OpenResponses;
@@ -18,6 +19,12 @@ public sealed class WordCloudPublisher(IServiceScopeFactory scopes, IAudienceEve
         await using (var scope = scopes.CreateAsyncScope())
         {
             tally = await scope.ServiceProvider.GetRequiredService<WordCloudReader>().ReadAsync(deckId, slide, cancellationToken);
+            // By the tally's own round, so the words and the quick poll's id can't come from different polls.
+            if (tally?.Round is { } round
+                && await scope.ServiceProvider.GetRequiredService<QuickPollViews>().OpenOfRoundAsync(Guid.Parse(round)) is { } open)
+            {
+                tally = tally with { Quick = open.Quick, Question = open.Question };
+            }
         }
         if (tally is null)
         {

@@ -10,6 +10,7 @@ using SlideWorks.WebApi.Infrastructure.Database;
 using SlideWorks.WebApi.Features.Decks;
 using SlideWorks.WebApi.Features.OpenResponses.Contracts;
 using SlideWorks.WebApi.Features.OpenResponses.Data;
+using SlideWorks.WebApi.Features.QuickPolls;
 using SlideWorks.WebApi.Features.Sharing;
 using SlideWorks.WebApi.Features.Slides;
 using SlideWorks.WebApi.Infrastructure;
@@ -38,6 +39,7 @@ public class OpenResponseControls(
     IWordCloudPublisher wordClouds,
     IOpenTextPublisher openTexts,
     IRoundDeadlines deadlines,
+    QuickPollViews quickViews,
     TimeProvider clock)
 {
     public const string NOT_LIVE = "not_live";
@@ -48,7 +50,7 @@ public class OpenResponseControls(
     public async Task<OpenResponseControlView> ViewAsync(string deckId, int slide)
     {
         await RequirePresenterAsync(deckId);
-        return ViewOf(await LocateAsync(deckId, slide), clock.GetUtcNow());
+        return await ViewOfAsync(await LocateAsync(deckId, slide));
     }
 
     public async Task<OpenResponseControlView> OpenAsync(string deckId, int slide)
@@ -189,7 +191,7 @@ public class OpenResponseControls(
     public async Task<OpenResponseControlView> AnnounceAsync(Located located)
     {
         await PublishAsync(located.DeckId, located.Slide, located.Kind, CancellationToken.None);
-        return ViewOf(located, clock.GetUtcNow());
+        return await ViewOfAsync(located);
     }
 
     // The control entries of a round and the rows behind each (D11): a word is every row with its text key, numbered by
@@ -234,7 +236,7 @@ public class OpenResponseControls(
         }
         if (changed == null)
         {
-            return ViewOf(located, clock.GetUtcNow());
+            return await ViewOfAsync(located);
         }
         // The round before the change too: a new round closes it, and the next one may have no limit.
         Wake(located.Current, changed.Current);
@@ -401,7 +403,19 @@ public class OpenResponseControls(
         ? wordClouds.PublishAsync(deckId, slide, cancellationToken)
         : openTexts.PublishAsync(deckId, slide, cancellationToken);
 
-    public static OpenResponseControlView ViewOf(Located located, DateTimeOffset now)
+    // The presenter's view of what was located. A quick poll's carries Quick and Question.
+    public async Task<OpenResponseControlView> ViewOfAsync(Located located)
+    {
+        var view = RoundViewOf(located, clock.GetUtcNow());
+        if (located.At.QuickPollId is not { } quickId)
+        {
+            return view;
+        }
+        var open = await quickViews.OpenOfAsync(quickId);
+        return view with { Quick = open.Quick, Question = open.Question };
+    }
+
+    private static OpenResponseControlView RoundViewOf(Located located, DateTimeOffset now)
     {
         var current = located.Current;
         var phase = current == null ? OpenResponsePhase.Draft : PhaseOf(current);

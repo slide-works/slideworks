@@ -15,10 +15,12 @@ public class OpenResponseModeration(AppDbContext db, OpenResponseControls contro
 {
     public const string NO_ENTRY = "no_entry";
 
-    public Task<OpenResponseControlView> HideAsync(string deckId, int slide, int number) => SetHiddenAsync(deckId, slide, number, hidden: true);
+    public Task<OpenResponseControlView> HideAsync(string deckId, int slide, int number, string? round = null) => SetHiddenAsync(deckId, slide, number, hidden: true);
 
-    public Task<OpenResponseControlView> RestoreAsync(string deckId, int slide, int number) => SetHiddenAsync(deckId, slide, number, hidden: false);
+    public Task<OpenResponseControlView> RestoreAsync(string deckId, int slide, int number, string? round = null) => SetHiddenAsync(deckId, slide, number, hidden: false);
 
+    // TODO: `round` is accepted and not read; one that isn't the current round is to be refused 409 wrong_phase under the
+    // round's lock (C11).
     // One write transaction (EF begins SQLite's BEGIN IMMEDIATE) around the read, the check and the write, so two hides
     // can't lose a revision; the event goes out only after the commit.
     private async Task<OpenResponseControlView> SetHiddenAsync(string deckId, int slide, int number, bool hidden)
@@ -46,6 +48,6 @@ public class OpenResponseModeration(AppDbContext db, OpenResponseControls contro
                 await transaction.CommitAsync();
             }
         }
-        return changed ? await controls.AnnounceAsync(located) : OpenResponseControls.ViewOf(located, clock.GetUtcNow());
+        return changed ? await controls.AnnounceAsync(located) : await controls.ViewOfAsync(located);
     }
 }

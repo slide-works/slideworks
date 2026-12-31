@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using SlideWorks.WebApi.Features.OpenResponses.Contracts;
 using SlideWorks.WebApi.Infrastructure;
 
@@ -30,8 +31,10 @@ public class OpenResponseController(OpenResponseControls controls, OpenResponseM
     public Task<OpenResponseControlView> AddTime(string id, int slide, AddResponseTimeRequest request) => controls.AddTimeAsync(id, slide, request.Seconds);
 
     [HttpPost("entries/{number:int}/hide")]
-    public Task<OpenResponseControlView> Hide(string id, int slide, int number) => moderation.HideAsync(id, slide, number);
+    public Task<OpenResponseControlView> Hide(string id, int slide, int number, [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] EntryChangeRequest? request)
+        => moderation.HideAsync(id, slide, number, request?.Round);
 
     [HttpPost("entries/{number:int}/restore")]
-    public Task<OpenResponseControlView> Restore(string id, int slide, int number) => moderation.RestoreAsync(id, slide, number);
+    public Task<OpenResponseControlView> Restore(string id, int slide, int number, [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] EntryChangeRequest? request)
+        => moderation.RestoreAsync(id, slide, number, request?.Round);
 }

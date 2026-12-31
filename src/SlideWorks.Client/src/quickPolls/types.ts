@@ -1,9 +1,13 @@
 // SW-619's quick poll shapes (C2, C3, C4, C9, C10), mirroring src/contracts/screens/quick-polls.json and the C# records in
 // Features/QuickPolls/Contracts. A quick poll's view and activity are a poll's (polls/types.ts) with `quick` set.
 
+import type { OpenResponseControlView } from '../openResponses/types';
 import type { PollControlView, PollResultsRound } from '../polls/types';
 
-export type QuickPreset = 'yesNo' | 'yesNoNotSure' | 'agree' | 'rating' | 'abcd' | 'number';
+// The presets that run a poll's rounds, and the two that ask for words or a short text (C11).
+export type QuickPollPreset = 'yesNo' | 'yesNoNotSure' | 'agree' | 'rating' | 'abcd' | 'number';
+export type QuickOpenPreset = 'cloud' | 'text';
+export type QuickPreset = QuickPollPreset | QuickOpenPreset;
 
 // Where "Save as slide" stands: not saved, waiting for the talk to end, or a slide of the deck.
 export type QuickSaved = 'none' | 'waiting' | 'slide';
@@ -38,8 +42,9 @@ export type QuickPollSize = { small: boolean };
 
 export type SaveQuickPoll = { question?: string };
 
-// What a quick poll action answers.
-export type QuickPollView = { poll: PollControlView };
+// What a quick poll action answers. `open` is a word cloud's or short text's, `poll` every other preset's.
+export type QuickPollView =
+  { poll: PollControlView; open?: never } | { poll?: never; open: OpenResponseControlView };
 
 // One quick poll of the last talk, and the answer to Save. `askedOn` and `savedSlide` are slide numbers; `summary` is
 // worded by the server.
