@@ -9,7 +9,7 @@ import type { AudienceStatus } from '../../guest/useAudience';
 import { openResponseErrorSentence } from '../errors';
 import { OPEN_RESPONSE_TEST_IDS as IDS } from '../testIds';
 import { holdsText, useOpenResponse } from '../useOpenResponse';
-import { CARD, FIELD, HINT, KIND } from './cardLook';
+import { CARD, FIELD, HINT, KIND, SEND } from './cardLook';
 import { ClosedLines } from './ClosedLines';
 import { PrivacyLine } from './PrivacyLine';
 import { SendRow } from './SendRow';
@@ -28,6 +28,7 @@ export function OpenAnswerCard({
   presenter,
   onOpen,
   asked,
+  round,
   onStored,
 }: {
   code: string;
@@ -39,11 +40,13 @@ export function OpenAnswerCard({
   onOpen?(open: boolean): void;
   // The label and question of a card that isn't on a slide of this kind (a quick poll), in place of the view's.
   asked?: AskedAs;
+  // The one round this card takes reads and events of. A slide's own card takes every round of its slide.
+  round?: string;
   // Told whether this phone has an entry stored in the round, and false once the card leaves the screen.
   onStored?(stored: boolean): void;
 }) {
   const t = useT();
-  const response = useOpenResponse(code, slide, status);
+  const response = useOpenResponse(code, slide, status, round);
   const [draft, setDraft] = useState('');
   const box = useRef<HTMLTextAreaElement>(null);
   const view = response.view?.kind === 'open-text' ? response.view : null;
@@ -93,12 +96,19 @@ export function OpenAnswerCard({
 
   const kind = <p className={KIND}>{asked?.kind ?? t('Open question')}</p>;
   const question = asked?.question ?? view?.question ?? '';
+  // A card that is told its question shows it before the view is there, and when the read failed.
+  const shown = view !== null || asked !== undefined;
+  // The button goes once the read lands, so focus moves to the question first.
+  const readAgain = () => {
+    focus.heading.ref.current?.focus();
+    response.reread();
+  };
 
   return (
-    <section data-testid={IDS.answerCard} className={view ? CARD : 'flex flex-col gap-3 text-sm'}>
-      {view && (
+    <section data-testid={IDS.answerCard} className={shown ? CARD : 'flex flex-col gap-3 text-sm'}>
+      {shown && (
         <form {...focus.form} onSubmit={submit} className="flex flex-col gap-2">
-          {view.clock ? (
+          {view?.clock ? (
             // As on the poll's card: the seconds stand at the end of the label's row, and the bar takes the line below.
             <div className="flex flex-wrap items-center gap-2">
               {kind}
@@ -116,7 +126,7 @@ export function OpenAnswerCard({
           >
             {question}
           </h2>
-          {closed ? (
+          {view === null ? null : closed ? (
             <ClosedLines
               line={focus.line}
               typed={left ? draft : null}
@@ -162,10 +172,15 @@ export function OpenAnswerCard({
         <p
           data-testid={IDS.error}
           role="alert"
-          className={view ? 'text-[#b91c1c]' : 'text-[#fca5a5]'}
+          className={shown ? 'text-[#b91c1c]' : 'text-[#fca5a5]'}
         >
           {closed ? notSent(t) : openResponseErrorSentence(response.error!.code, t)}
         </p>
+      )}
+      {asked && !view && response.error !== null && (
+        <button type="button" onClick={readAgain} className={SEND}>
+          {t('Try again')}
+        </button>
       )}
       {view && view.mineText !== '' && (
         <p

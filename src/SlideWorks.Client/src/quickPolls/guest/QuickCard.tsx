@@ -9,6 +9,7 @@ import { QuickChoiceBody } from './QuickChoiceBody';
 import { QuickNumberBody } from './QuickNumberBody';
 import { QuickOpenCard } from './QuickOpenCard';
 import { QuickRatingBody } from './QuickRatingBody';
+import { useRoundFocus } from './useRoundFocus';
 
 export type QuickCardProps = {
   code: string;
@@ -24,9 +25,20 @@ export type QuickCardProps = {
   onPicked?(picked: boolean): void;
 };
 
-// The quick poll on a guest's phone (C8): the preset picks the body, and the poll's or question's own session sends
-// the answer.
-export function QuickCard({
+// The quick poll on a guest's phone (C8). A new round replaces the card under the guest, so focus that was in it moves
+// to the new question.
+export function QuickCard(props: QuickCardProps) {
+  const focus = useRoundFocus(props.activity.round);
+  return (
+    // No box of its own: the body lays out as if it were the slot's child.
+    <div {...focus} className="contents">
+      <QuickBody {...props} />
+    </div>
+  );
+}
+
+// The preset picks the body, and the poll's or question's own session sends the answer.
+function QuickBody({
   code,
   activity,
   status,

@@ -9,8 +9,10 @@ import type { GuestResponseView } from '../../openResponses/types';
 import type { PollActivity } from '../../polls/types';
 import { guestView } from '../../test-support/fixtures/guestStates';
 import { quickOpenActivity, quickOpenEvent } from '../../test-support/fixtures/quickOpenStates';
+import { quickPollActivity } from '../../test-support/fixtures/quickPollStates';
 import { stubApi } from '../../test-support/stubApi';
 import { stubDeckHub } from '../../test-support/stubDeckHub';
+import { stubPollApi } from '../../test-support/stubPollApi';
 import type { QuickOpenPreset } from '../types';
 import { QUICK_CARD_TEST_IDS as IDS } from './testIds';
 
@@ -20,6 +22,8 @@ type Mount = Parameters<Parameters<typeof test>[2]>[0]['mount'];
 
 // The slide of the live guest fixture, which has nothing of its own to answer.
 const SLIDE = 3;
+const PRIVACY = 'open-response-privacy';
+const NOT_TAKING = 'This question isn’t taking answers right now.';
 
 type Sent = { words?: string[]; text?: string };
 
@@ -42,7 +46,8 @@ async function guest(
   page: Page,
   mount: Mount,
   activity: PollActivity,
-  { sent, lang }: { sent?: Sent; lang?: string } = {},
+  // failing: whether a read fails now. While one does, the card has no view to wait for.
+  { sent, lang, failing }: { sent?: Sent; lang?: string; failing?(): boolean } = {},
 ) {
   const view = guestView('live');
   const state = { ...view.state, activity };
@@ -53,13 +58,18 @@ async function guest(
     ...(lang !== undefined && { [`/${lang}/api/join/482913`]: join }),
   });
   const api = await stubOpenResponses(page, { slide: SLIDE, view: responseView(activity, sent) });
+  // Registered after the stub's own route, so it answers first.
+  if (failing)
+    await page.route(RESPONSE, (route) =>
+      failing() ? route.fulfill({ status: 500, json: {} }) : route.fallback(),
+    );
   const route = lang === undefined ? '/j/482913' : `/${lang}/j/482913`;
   await mount(<AppRoutes />, { hooksConfig: { route, lang } });
   await expect(card(page, activity.quick!.preset as QuickOpenPreset)).toBeVisible({
     timeout: 15_000,
   });
   // The first read has landed.
-  await expect(page.getByTestId(CARD.question)).toBeVisible();
+  if (!failing) await expect(page.getByTestId(PRIVACY)).toBeVisible();
   let seq = state.seq;
   const say = (next: PollActivity | null, current: AudienceCurrent = state.current!) =>
     hub.pushAudienceEvent({
@@ -70,6 +80,28 @@ async function guest(
       seq: (seq += 1),
     });
   return { hub, api, say };
+}
+
+const RESPONSE = new RegExp(`/api/join/482913/slides/${SLIDE}/response$`);
+
+// The sample's event of that poll, on this slide, with `over` in place of its fields and `entries` of its words or
+// answers.
+function push(
+  hub: Awaited<ReturnType<typeof stubDeckHub>>,
+  preset: QuickOpenPreset,
+  sample: 'room' | 'gone',
+  over: { round?: string; phase?: 'closed'; revision?: number } = {},
+  entries = 2,
+) {
+  if (preset === 'cloud') {
+    const event = quickOpenEvent('cloud', sample);
+    const words = event.words.slice(0, entries);
+    hub.pushWordCloud({ ...event, slide: SLIDE, ...over, words } as typeof event);
+  } else {
+    const event = quickOpenEvent('text', sample);
+    const answers = event.answers.slice(0, entries);
+    hub.pushOpenText({ ...event, slide: SLIDE, ...over, answers } as typeof event);
+  }
 }
 
 const card = (page: Page, preset: QuickOpenPreset) =>
@@ -171,15 +203,77 @@ for (const preset of ['cloud', 'text'] as const) {
     const { api, hub, say } = await guest(page, mount, quickOpenActivity(preset));
     await boxes(page).first().fill('Unsent');
 
-    const gone = { slide: SLIDE, revision: 99 };
-    if (preset === 'cloud') hub.pushWordCloud({ ...quickOpenEvent('cloud', 'gone'), ...gone });
-    else hub.pushOpenText({ ...quickOpenEvent('text', 'gone'), ...gone });
+    push(hub, preset, 'gone');
+    // Sent after it on the same connection, so the gone event has arrived once this one shows.
+    push(hub, preset, 'room');
+    await expect(page.getByTestId(CARD.roomEntry)).toHaveCount(2);
+    await expect(boxes(page).first()).toHaveValue('Unsent');
+    await expect(page.getByTestId(CARD.error)).toHaveCount(0);
     say(null);
 
     await expect(page.getByTestId(GUEST_TEST_IDS.activityWaiting)).toBeVisible();
     await expect(card(page, preset)).toHaveCount(0);
     await expect(page.getByTestId(CARD.error)).toHaveCount(0);
     expect(api.sends).toEqual([]);
+  });
+
+  test(`a quick ${preset} dismissed while it is being sent says it takes no answers`, async ({
+    mount,
+    page,
+  }) => {
+    const { api, say } = await guest(page, mount, quickOpenActivity(preset));
+    api.reply({ status: 409, json: { error: 'wrong_phase', message: 'Closed.' } });
+    let reads = 0;
+    await page.route(RESPONSE, (route) => {
+      reads += 1;
+      return route.fulfill({ status: 404, json: { error: 'not_found', message: 'Gone.' } });
+    });
+    await boxes(page).first().fill('Late');
+    await send(page).click();
+
+    await expect.poll(() => reads).toBe(1);
+    await expect(send(page)).toBeEnabled();
+    await expect(page.getByTestId(CARD.error)).toHaveText(NOT_TAKING);
+    say(null);
+    await expect(card(page, preset)).toHaveCount(0);
+  });
+
+  test(`a late event of another quick ${preset} leaves the one on screen alone`, async ({
+    mount,
+    page,
+  }) => {
+    const { hub } = await guest(page, mount, quickOpenActivity(preset));
+    const box = boxes(page).first();
+    await box.fill('Mine so far');
+
+    push(hub, preset, 'room', { round: 'the-poll-before', phase: 'closed', revision: 30 });
+    push(hub, preset, 'gone');
+    // The poll on screen still counts from the start.
+    push(hub, preset, 'room', { revision: 2 }, 1);
+
+    await expect(page.getByTestId(CARD.roomEntry)).toHaveCount(1);
+    await expect(box).toHaveValue('Mine so far');
+    await expect(send(page)).toBeEnabled();
+  });
+
+  test(`a quick ${preset} whose first read fails shows its question and reads again`, async ({
+    mount,
+    page,
+  }) => {
+    const activity = quickOpenActivity(preset);
+    let fail = true;
+    await guest(page, mount, activity, { failing: () => fail });
+
+    await expect(page.getByTestId(CARD.question)).toHaveText(activity.question);
+    await expect(card(page, preset)).toContainText('Quick poll ·');
+    await expect(page.getByTestId(CARD.error)).toBeVisible();
+    await expect(boxes(page)).toHaveCount(0);
+    fail = false;
+    await card(page, preset).getByRole('button', { name: 'Try again' }).click();
+
+    await expect(boxes(page).first()).toBeVisible();
+    await expect(page.getByTestId(CARD.question)).toBeFocused();
+    await expect(page.getByTestId(CARD.error)).toHaveCount(0);
   });
 }
 
@@ -221,6 +315,42 @@ test('a sent quick word is what a dropped connection says is safe', async ({ mou
 
   await expect(page.getByTestId(GUEST_TEST_IDS.reconnecting)).toContainText('your pick is safe');
 });
+
+for (const preset of ['yesNo', 'rating', 'number', 'cloud', 'text'] as const) {
+  test(`a new round of a quick ${preset} takes over the focus the last one had`, async ({
+    mount,
+    page,
+  }) => {
+    const open = preset === 'cloud' || preset === 'text';
+    const first = open ? quickOpenActivity(preset) : quickPollActivity(preset);
+    const view = guestView('live');
+    const state = { ...view.state, activity: first };
+    const hub = await stubDeckHub(page, { audience: { state } });
+    await stubApi(page, { '/api/join/482913': { json: { ...view, state } } });
+    if (open) await stubOpenResponses(page, { slide: SLIDE, view: responseView(first) });
+    const next = { ...first, round: 'the-next-round', number: 2, question: 'And now?' };
+    const polls = open
+      ? null
+      : await stubPollApi(page, {
+          view: { activity: first, mine: null, tally: null, joinedLate: false },
+          hub,
+        });
+    await mount(<AppRoutes />, { hooksConfig: { route: '/j/482913' } });
+    const answer = page
+      .getByTestId(GUEST_TEST_IDS.activity)
+      .locator('input:not([disabled]), textarea:not([disabled])')
+      .first();
+    await answer.focus();
+    await expect(answer).toBeFocused();
+
+    polls?.setView({ activity: next, mine: null, tally: null, joinedLate: false });
+    hub.pushAudienceEvent({ ...state, type: 'audienceState', activity: next, seq: state.seq + 1 });
+
+    const heading = page.locator('[data-question-heading]');
+    await expect(heading).toHaveText('And now?');
+    await expect(heading).toBeFocused();
+  });
+}
 
 const BLANK = [
   { lang: undefined, line: 'Answer the presenter’s question' },
@@ -264,6 +394,9 @@ for (const { name, width, height, scale } of SMALL) {
           await card(page, preset).evaluate((el) => el.scrollWidth - el.clientWidth),
         ).toBeLessThanOrEqual(0);
         const box = boxes(page).first();
+        // The word boxes are big enough to tap.
+        const { height: boxHeight } = (await box.boundingBox())!;
+        expect(boxHeight).toBeGreaterThanOrEqual(44);
         // As the card arrives, the field to type in has begun on screen: with the keyboard up and a question this long,
         // the top of the text box only. At twice the size the header and the question fill the screen, and focus
         // brings the field in.

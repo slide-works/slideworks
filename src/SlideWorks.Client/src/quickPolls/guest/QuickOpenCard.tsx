@@ -50,7 +50,7 @@ export function QuickOpenCard({
     >
       {/* What is focused scrolls clear of the pinned reactions. */}
       <div
-        className={`flex flex-col [overflow-wrap:anywhere] [&_button]:scroll-mb-36 [&_input]:scroll-mb-36 [&_textarea]:scroll-mb-36 ${page ? '' : 'absolute inset-0 overflow-y-auto'}`}
+        className={`flex flex-col [overflow-wrap:anywhere] [&_button]:scroll-mb-36 [&_input]:min-h-11 [&_input]:scroll-mb-36 [&_textarea]:scroll-mb-36 ${page ? '' : 'absolute inset-0 overflow-y-auto'}`}
       >
         <Card
           code={code}
@@ -58,6 +58,7 @@ export function QuickOpenCard({
           status={status}
           presenter={presenter}
           asked={{ kind: quickKind(t, preset), question: quickQuestion(t, activity.question) }}
+          round={activity.round!}
           onStored={onPicked}
         />
       </div>
