@@ -996,6 +996,9 @@ namespace SlideWorks.WebApi.Migrations
                     b.Property<long?>("ClosesAt")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int?>("JoinedAtClose")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int?>("LimitMs")
                         .HasColumnType("INTEGER");
 

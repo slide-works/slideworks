@@ -36,13 +36,6 @@ public class QuickPollResults(AppDbContext db, PollResultsRounds results, QuickP
             .Where(s => slideIds.Contains(s.Id) && s.DeletedAt == null)
             .ToDictionaryAsync(s => s.Id, s => s.Position + 1);
         var opened = await openRounds.ReadAsync([.. asked.Where(IsOpenResponse).Select(q => q.Id)]);
-        var sessionIds = asked.Where(IsOpenResponse).Select(q => q.SessionId).Distinct().ToList();
-        var joins = (await db.AudienceJoins.AsNoTracking()
-            .Where(j => sessionIds.Contains(j.SessionId))
-            .Select(j => new { j.SessionId, j.JoinedAt })
-            .ToListAsync())
-            .ToLookup(j => j.SessionId, j => j.JoinedAt);
-
         var listed = new List<QuickPollResult>();
         // Ordered here: SQLite can't order by a DateTimeOffset.
         foreach (var quick in asked.OrderBy(q => q.StartedAt))
@@ -67,10 +60,10 @@ public class QuickPollResults(AppDbContext db, PollResultsRounds results, QuickP
             }
             foreach (var round in sent)
             {
-                // A closed round counts who had joined by its end; an open one who has joined now.
-                var joined = round.Round.ClosedAt is { } closed
-                    ? joins[quick.SessionId].Count(at => at <= closed)
-                    : await roster.CountAsync(quick.SessionId.ToString());
+                // A closed round has the count its close stored; an open one counts who is connected now.
+                var joined = round.Round.ClosedAt == null
+                    ? await roster.CountAsync(quick.SessionId.ToString())
+                    : round.Round.JoinedAtClose ?? 0;
                 read.Add(OpenRoundOf(quick.Preset, round, joined));
             }
             var number = numbers.TryGetValue(quick.AskedOnSlideId, out var now) ? now : quick.AskedOnNumber;

@@ -1,8 +1,10 @@
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.Core.Polls.Quick;
+using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.QuickPolls.Data;
 using SlideWorks.WebApi.Realtime;
 using SlideWorks.WebApi.Tests.Mcp;
@@ -156,6 +158,26 @@ public class QuickOpenResultsTests : QuickPollKeepingFixture
     }
 
     [Test]
+    public async Task GetPollResults_WhenAnswersAreStoredOutOfOrder_ShouldGiveThemAsTheyArrived()
+    {
+        var deck = await LiveDeckAsync();
+        var quick = await Quick.QuickPollAsync(deck.DeckId, deck.SessionId, SLIDE, QuickPreset.Text, QUESTION);
+        var round = await Quick.OpenRoundAsync(quick.Id);
+        foreach (var (text, arrival) in new[] { ("Third", 3), ("First", 1), ("Second", 2) })
+        {
+            var entry = await Quick.EntryAsync(round.Id, $"guest-{arrival}", text);
+            await using var scope = Factory.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await db.OpenEntries.Where(e => e.Id == entry.Id).ExecuteUpdateAsync(set => set.SetProperty(e => e.Arrival, arrival));
+        }
+        await Quick.CloseOpenRoundAsync(round.Id);
+
+        var read = (await ResultsAsync(deck.DeckId)).GetProperty("quickPolls")[0].GetProperty("rounds")[0];
+
+        read.GetProperty("answers").EnumerateArray().Select(a => a.GetString()).ShouldBe(["First", "Second", "Third"]);
+    }
+
+    [Test]
     public async Task GetPollResults_WhenASecondRoundIsOpen_ShouldCountWhoHadJoinedForEachRound()
     {
         var deck = await LiveDeckAsync();
@@ -172,6 +194,32 @@ public class QuickOpenResultsTests : QuickPollKeepingFixture
 
         rounds.Select(r => (r.GetProperty("number").GetInt32(), r.GetProperty("open").GetBoolean(), r.GetProperty("joined").GetInt32()))
             .ShouldBe([(1, false, 1), (2, true, 2)]);
+    }
+
+    // joined means the same for both kinds: who was connected at the close, or is connected now.
+    [Test]
+    public async Task GetPollResults_WhenAGuestLeavesBeforeTheClose_ShouldCountThePollAndTheWordCloudAlike()
+    {
+        var deck = await LiveDeckAsync();
+        await JoinAsync(deck, "guest-0");
+        await JoinAsync(deck, "guest-1");
+        await JoinAsync(deck, "guest-2");
+        var poll = await StartedAsync(deck, "yesNo");
+        await AnswerAsync((await RoundsAsync(deck.DeckId)).ShouldHaveSingleItem().Id, 1);
+        await LeaveAsync("guest-2");
+        (await ActAsync(deck.DeckId, poll, "close")).EnsureSuccessStatusCode();
+        var cloud = await StartedAsync(deck, "cloud");
+        var first = await OpenRoundIdAsync(cloud);
+        await Quick.EntryAsync(first, "guest-0", "Curious");
+        (await ActAsync(deck.DeckId, cloud, "close")).EnsureSuccessStatusCode();
+        (await ActAsync(deck.DeckId, cloud, "round")).EnsureSuccessStatusCode();
+
+        var before = await JoinedPerRoundAsync(deck.DeckId);
+        await LeaveAsync("guest-1");
+        var after = await JoinedPerRoundAsync(deck.DeckId);
+
+        before.ShouldBe([("yesNo", false, 2), ("cloud", false, 2), ("cloud", true, 2)]);
+        after.ShouldBe([("yesNo", false, 2), ("cloud", false, 2), ("cloud", true, 1)]);
     }
 
     // The card's items and get_poll_results' answers as the samples under quickOpen have them.
@@ -233,6 +281,33 @@ public class QuickOpenResultsTests : QuickPollKeepingFixture
     // Joins as a guest's connection does, so the roster counts them and the join is stored.
     private Task JoinAsync(SeededPoll deck, string guestId)
         => Factory.Services.GetRequiredService<IAudienceRoster>().JoinAsync(deck.DeckId, deck.SessionId.ToString(), guestId, $"connection-{guestId}");
+
+    private Task LeaveAsync(string guestId)
+        => Factory.Services.GetRequiredService<IAudienceRoster>().LeaveAsync($"connection-{guestId}");
+
+    private async Task<Guid> StartedAsync(SeededPoll deck, string preset)
+    {
+        var response = await StartAsync(deck.DeckId, new { slide = SLIDE, preset });
+        var body = await response.Content.ReadAsStringAsync();
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, body);
+        var view = JsonDocument.Parse(body).RootElement;
+        var asked = view.TryGetProperty("open", out var open) ? open : view.GetProperty("poll");
+        return Guid.Parse(asked.GetProperty("quick").GetProperty("id").GetString()!);
+    }
+
+    private async Task<Guid> OpenRoundIdAsync(Guid quickId)
+    {
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        return await db.OpenRounds
+            .Where(r => db.OpenResponses.Any(o => o.Id == r.OpenResponseId && o.QuickPollId == quickId) && r.ClosedAt == null)
+            .Select(r => r.Id)
+            .SingleAsync();
+    }
+
+    private async Task<IReadOnlyList<(string?, bool, int)>> JoinedPerRoundAsync(string deckId)
+        => [.. (await ResultsAsync(deckId)).GetProperty("quickPolls").EnumerateArray().SelectMany(p => p.GetProperty("rounds").EnumerateArray()
+            .Select(r => (p.GetProperty("preset").GetString(), r.GetProperty("open").GetBoolean(), r.GetProperty("joined").GetInt32())))];
 
     private async Task<JsonElement> ResultsAsync(string deckId)
     {

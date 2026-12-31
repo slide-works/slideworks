@@ -12,7 +12,7 @@ using SlideWorks.WebApi.Data;
 namespace SlideWorks.WebApi.Migrations.Postgres
 {
     [DbContext(typeof(PostgresAppDbContext))]
-    [Migration("20261231074540_Sw619QuickOpen")]
+    [Migration("20261231114017_Sw619QuickOpen")]
     partial class Sw619QuickOpen
     {
         /// <inheritdoc />
@@ -1024,6 +1024,9 @@ namespace SlideWorks.WebApi.Migrations.Postgres
 
                     b.Property<DateTimeOffset?>("ClosesAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("JoinedAtClose")
+                        .HasColumnType("integer");
 
                     b.Property<int?>("LimitMs")
                         .HasColumnType("integer");

@@ -14,7 +14,8 @@ using SlideWorks.WebApi.Tests.Support.Storage;
 namespace SlideWorks.WebApi.Tests.QuickPolls;
 
 // Sw619QuickOpen on a database with word-cloud and open-text rows in it, on the run's own database kind. No host starts.
-// The tables the migration leaves alone are written with the model; the open responses with SQL, in their shape from before it.
+// The tables the migration leaves alone are written with the model; the open responses and their rounds with SQL, in their shape
+// from before it.
 [TestFixture]
 public class QuickOpenMigrationTests
 {
@@ -67,13 +68,16 @@ public class QuickOpenMigrationTests
             """INSERT INTO "OpenResponses" ("Id", "DeckId", "SlideId", "Kind") VALUES ({0}, {1}, {2}, 'WordCloud')""", cloud, DECK, cloudSlide.Id);
         await db.Database.ExecuteSqlRawAsync(
             """INSERT INTO "OpenResponses" ("Id", "DeckId", "SlideId", "Kind") VALUES ({0}, {1}, {2}, 'OpenText')""", text, DECK, textSlide.Id);
-        var word = new OpenRound { Id = Guid.NewGuid(), OpenResponseId = cloud, SessionId = session.Id, Number = 1, OpenedAt = at, ClosedAt = at };
-        var answer = new OpenRound { Id = Guid.NewGuid(), OpenResponseId = text, SessionId = session.Id, Number = 1, OpenedAt = at };
+        var word = Guid.NewGuid();
+        var answer = Guid.NewGuid();
+        foreach (var (round, response) in new[] { (word, cloud), (answer, text) })
+        {
+            await db.Database.ExecuteSqlRawAsync(
+                """INSERT INTO "OpenRounds" ("Id", "OpenResponseId", "SessionId", "Number", "Revision") VALUES ({0}, {1}, {2}, 1, 0)""", round, response, session.Id);
+        }
         db.AddRange(
-            word,
-            answer,
-            new OpenEntry { Id = Guid.NewGuid(), RoundId = word.Id, GuestId = "guest-1", Text = "Calm", TextKey = "calm", Arrival = 1, HiddenAt = at },
-            new OpenEntry { Id = Guid.NewGuid(), RoundId = answer.Id, GuestId = "guest-2", Text = "Small steps", TextKey = "small steps", Arrival = 1 });
+            new OpenEntry { Id = Guid.NewGuid(), RoundId = word, GuestId = "guest-1", Text = "Calm", TextKey = "calm", Arrival = 1, HiddenAt = at },
+            new OpenEntry { Id = Guid.NewGuid(), RoundId = answer, GuestId = "guest-2", Text = "Small steps", TextKey = "small steps", Arrival = 1 });
         await db.SaveChangesAsync();
 
         await migrator.MigrateAsync();
@@ -83,10 +87,10 @@ public class QuickOpenMigrationTests
         responses.Select(r => (r.Id, r.DeckId, r.Kind, r.SlideId, r.QuickPollId)).ShouldBe(
             [(cloud, DECK, OpenResponseKind.WordCloud, (Guid?)cloudSlide.Id, (Guid?)null), (text, DECK, OpenResponseKind.OpenText, textSlide.Id, null)],
             ignoreOrder: true);
-        (await db.OpenRounds.AsNoTracking().Select(r => r.Id).ToListAsync()).ShouldBe([word.Id, answer.Id], ignoreOrder: true);
+        (await db.OpenRounds.AsNoTracking().Select(r => r.Id).ToListAsync()).ShouldBe([word, answer], ignoreOrder: true);
         var entries = await db.OpenEntries.AsNoTracking().ToListAsync();
         entries.Select(e => (e.RoundId, e.GuestId, e.Text, Hidden: e.HiddenAt != null)).ShouldBe(
-            [(word.Id, "guest-1", "Calm", true), (answer.Id, "guest-2", "Small steps", false)], ignoreOrder: true);
+            [(word, "guest-1", "Calm", true), (answer, "guest-2", "Small steps", false)], ignoreOrder: true);
         if (_postgres is null)
         {
             (await db.Database.SqlQueryRaw<string>("""SELECT "table" AS Value FROM pragma_foreign_key_check""").ToListAsync()).ShouldBeEmpty();

@@ -7,6 +7,7 @@ using SlideWorks.WebApi.Features.OpenResponses;
 using SlideWorks.WebApi.Features.OpenResponses.Data;
 using SlideWorks.WebApi.Features.QuickPolls.Data;
 using SlideWorks.WebApi.Infrastructure.Database;
+using SlideWorks.WebApi.Realtime;
 
 namespace SlideWorks.WebApi.Features.QuickPolls;
 
@@ -15,7 +16,7 @@ namespace SlideWorks.WebApi.Features.QuickPolls;
 // with the poll lock already held an answer is either stored before a close or refused. Each runs inside the caller's
 // transaction. Per request.
 [RegisterPerRequest]
-public class QuickOpenPolls(AppDbContext db, TimeProvider clock)
+public class QuickOpenPolls(AppDbContext db, IAudienceRoster roster, TimeProvider clock)
 {
     // Whether the preset asks for words or a short text: it has no poll and no poll rounds.
     public static bool Asks(QuickPreset preset) => preset is QuickPreset.Cloud or QuickPreset.Text;
@@ -52,7 +53,7 @@ public class QuickOpenPolls(AppDbContext db, TimeProvider clock)
 
     public Task<bool> IsOpenAsync(Guid quickPollId) => OpenRoundsOf(quickPollId).AnyAsync(CancellationToken.None);
 
-    // Closes the open round. False when none was open.
+    // Closes the open round, with the roster's count of who was there. False when none was open.
     public async Task<bool> CloseAsync(QuickPoll quick)
     {
         await LockAsync(quick.DeckId);
@@ -61,9 +62,22 @@ public class QuickOpenPolls(AppDbContext db, TimeProvider clock)
             return false;
         }
         round.ClosedAt = clock.GetUtcNow();
+        round.JoinedAtClose = await roster.CountAsync(quick.SessionId.ToString());
         round.Revision++;
         await db.SaveChangesAsync(CancellationToken.None);
         return true;
+    }
+
+    // Stores who was there on the last round, in place of the count its close took. The caller saves.
+    public async Task SetJoinedAtCloseAsync(Guid quickPollId, int joined)
+    {
+        var last = await (
+            from round in db.OpenRounds
+            join response in db.OpenResponses on round.OpenResponseId equals response.Id
+            where response.QuickPollId == quickPollId
+            orderby round.Number descending
+            select round).FirstAsync(CancellationToken.None);
+        last.JoinedAtClose = joined;
     }
 
     // How many guests sent something in the last round, hidden or not.

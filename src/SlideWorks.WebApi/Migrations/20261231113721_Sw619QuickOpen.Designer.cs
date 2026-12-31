@@ -11,7 +11,7 @@ using SlideWorks.WebApi.Data;
 namespace SlideWorks.WebApi.Migrations
 {
     [DbContext(typeof(SqliteAppDbContext))]
-    [Migration("20261231074422_Sw619QuickOpen")]
+    [Migration("20261231113721_Sw619QuickOpen")]
     partial class Sw619QuickOpen
     {
         /// <inheritdoc />
@@ -997,6 +997,9 @@ namespace SlideWorks.WebApi.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<long?>("ClosesAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("JoinedAtClose")
                         .HasColumnType("INTEGER");
 
                     b.Property<int?>("LimitMs")

@@ -191,10 +191,9 @@ public sealed class QuickPollArrivals(
         }
         owed.Add(quick.Id);
         var closed = await rows.CloseOpenRoundAsync(quick);
-        // A word cloud or short text's round stores no count of who was there.
-        if (closed && joined != null && !QuickOpenPolls.Asks(quick.Preset))
+        if (closed && joined is { } there)
         {
-            (await rows.RoundsAsync(quick.Id))[^1].JoinedAtClose = joined;
+            await rows.SetJoinedAtCloseAsync(quick, there);
         }
         quick.Small = false;
         quick.DismissedAt = clock.GetUtcNow();

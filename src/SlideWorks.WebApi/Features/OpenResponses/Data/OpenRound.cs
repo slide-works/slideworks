@@ -16,4 +16,7 @@ public class OpenRound
     public int? LimitMs { get; set; }
     public DateTimeOffset? ClosesAt { get; set; }
     public DateTimeOffset? RevealedAt { get; set; }
+    // The guests connected when a quick poll's round closed, as PollRound keeps them. Null while it is open and on a
+    // slide's own rounds.
+    public int? JoinedAtClose { get; set; }
 }

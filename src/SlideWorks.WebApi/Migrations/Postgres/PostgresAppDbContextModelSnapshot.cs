@@ -1022,6 +1022,9 @@ namespace SlideWorks.WebApi.Migrations.Postgres
                     b.Property<DateTimeOffset?>("ClosesAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int?>("JoinedAtClose")
+                        .HasColumnType("integer");
+
                     b.Property<int?>("LimitMs")
                         .HasColumnType("integer");
 

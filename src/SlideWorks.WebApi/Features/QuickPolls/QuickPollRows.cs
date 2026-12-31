@@ -52,6 +52,17 @@ public class QuickPollRows(AppDbContext db, RoundClosing closing, QuickOpenPolls
         return true;
     }
 
+    // Stores who was there on the last round, which this close closed. The caller saves.
+    public async Task SetJoinedAtCloseAsync(QuickPoll quick, int joined)
+    {
+        if (QuickOpenPolls.Asks(quick.Preset))
+        {
+            await openPolls.SetJoinedAtCloseAsync(quick.Id, joined);
+            return;
+        }
+        (await RoundsAsync(quick.Id))[^1].JoinedAtClose = joined;
+    }
+
     // Kept (C1, C11): at least one of its closed rounds has an answer. A word cloud or short text has open-response rounds,
     // not poll rounds, and one stored entry counts, hidden or not.
     public async Task<bool> IsKeptAsync(QuickPoll quick)

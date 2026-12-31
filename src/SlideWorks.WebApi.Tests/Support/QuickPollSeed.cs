@@ -10,6 +10,7 @@ using SlideWorks.WebApi.Features.Polls.Data;
 using SlideWorks.WebApi.Features.QuickPolls.Data;
 using SlideWorks.WebApi.Infrastructure.Database;
 using PollWrites = SlideWorks.WebApi.Features.Polls.Polls;
+using SlideWorks.WebApi.Realtime;
 
 namespace SlideWorks.WebApi.Tests.Support;
 
@@ -160,12 +161,14 @@ public sealed class QuickPollSeed(IServiceProvider services)
         return entry;
     }
 
+    // JoinedAtClose is the roster's count, as a real close stores it.
     public async Task CloseOpenRoundAsync(Guid roundId)
     {
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var round = await db.OpenRounds.SingleAsync(r => r.Id == roundId);
         round.ClosedAt = Now(scope);
+        round.JoinedAtClose = await scope.ServiceProvider.GetRequiredService<IAudienceRoster>().CountAsync(round.SessionId.ToString());
         round.Revision++;
         await db.SaveChangesAsync();
     }

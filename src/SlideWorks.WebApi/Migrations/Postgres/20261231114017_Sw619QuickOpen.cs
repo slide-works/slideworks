@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
-namespace SlideWorks.WebApi.Migrations
+namespace SlideWorks.WebApi.Migrations.Postgres
 {
     /// <inheritdoc />
     public partial class Sw619QuickOpen : Migration
@@ -11,18 +11,24 @@ namespace SlideWorks.WebApi.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.AddColumn<int>(
+                name: "JoinedAtClose",
+                table: "OpenRounds",
+                type: "integer",
+                nullable: true);
+
             migrationBuilder.AlterColumn<Guid>(
                 name: "SlideId",
                 table: "OpenResponses",
-                type: "TEXT",
+                type: "uuid",
                 nullable: true,
                 oldClrType: typeof(Guid),
-                oldType: "TEXT");
+                oldType: "uuid");
 
             migrationBuilder.AddColumn<Guid>(
                 name: "QuickPollId",
                 table: "OpenResponses",
-                type: "TEXT",
+                type: "uuid",
                 nullable: true);
 
             migrationBuilder.CreateIndex(
@@ -62,17 +68,21 @@ namespace SlideWorks.WebApi.Migrations
                 table: "OpenResponses");
 
             migrationBuilder.DropColumn(
+                name: "JoinedAtClose",
+                table: "OpenRounds");
+
+            migrationBuilder.DropColumn(
                 name: "QuickPollId",
                 table: "OpenResponses");
 
             migrationBuilder.AlterColumn<Guid>(
                 name: "SlideId",
                 table: "OpenResponses",
-                type: "TEXT",
+                type: "uuid",
                 nullable: false,
                 defaultValue: Guid.Empty,
                 oldClrType: typeof(Guid),
-                oldType: "TEXT",
+                oldType: "uuid",
                 oldNullable: true);
         }
     }
