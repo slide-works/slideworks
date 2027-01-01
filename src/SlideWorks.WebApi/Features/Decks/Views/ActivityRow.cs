@@ -1,5 +1,6 @@
 using SlideWorks.WebApi.Features.Accounts.Avatars;
 using SlideWorks.WebApi.Features.Activity;
+using SlideWorks.WebApi.Features.DeckFiles;
 using SlideWorks.WebApi.Features.Sharing;
 using SlideWorks.WebApi.Infrastructure.Identity;
 
@@ -16,8 +17,14 @@ public sealed record ActivityRow(string Actor, ActorKind ActorKind, ActorVia Via
         Enum.Parse<ActorKind>(entry.ActorKind),
         Enum.Parse<ActorVia>(entry.Via),
         entry.Tool,
-        SharingActivity.Visible(entry.Summary, isOwner),
+        Visible(entry.Summary, isOwner),
         atLabel,
         entry.ActorKind == nameof(ActorKind.Person) && entry.ActorUserId is not null && entry.ActorUserId == viewerId,
         entry.ActorKind == nameof(ActorKind.Person) ? avatar : null);
+
+    // A stored summary as a person reads it: without the mark of a files entry, and without who was shared with unless they own the deck.
+    public static string Visible(string summary, bool isOwner)
+        => summary.StartsWith(DeckFileWrites.ACTIVITY_PREFIX, StringComparison.Ordinal)
+            ? summary[DeckFileWrites.ACTIVITY_PREFIX.Length..]
+            : SharingActivity.Visible(summary, isOwner);
 }

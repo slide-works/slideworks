@@ -12,5 +12,13 @@ export const longerDeckPlay: DeckPlayView = {
 /** The deck page with a fourth slide, which also carries its link. */
 export const longerDeckPage: DeckPageView = {
   ...deckPage,
-  slides: [...deckPage.slides, { ...deckPage.slides[1], number: 4, link: `${deckPage.playUrl}#4` }],
+  slides: [
+    ...deckPage.slides,
+    {
+      ...deckPage.slides[1],
+      id: '6f1d2c3b-0000-4000-8000-000000000004',
+      number: 4,
+      link: `${deckPage.playUrl}#4`,
+    },
+  ],
 };

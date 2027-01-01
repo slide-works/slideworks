@@ -20,4 +20,10 @@ export interface FeedbackChanged {
   deckId: string;
 }
 
-export type DeckEvent = DeckChanged | LiveChanged | FeedbackChanged;
+/** The deck's files changed (SW-569 C5): added, replaced, renamed, linked, removed or put back. Re-read what shows them. */
+export interface FilesChanged {
+  type: 'filesChanged';
+  deckId: string;
+}
+
+export type DeckEvent = DeckChanged | LiveChanged | FeedbackChanged | FilesChanged;

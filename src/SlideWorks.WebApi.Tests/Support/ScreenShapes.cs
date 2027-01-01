@@ -50,10 +50,14 @@ public static class ScreenShapes
             "findings[].language",
             "look.template.titleArt", "look.logo", "look.chromeOverrides.tracker", "look.chromeOverrides.footer", "look.chromeOverrides.progress",
             "talkMinutes",
+            "files.items[].note",
             .. LookNullablePaths,
         ],
         OpaquePaths = ["slides[].slots"],
     };
+
+    // The files of a deck (deck-files.json): one member per answer. A file's note is null when it has none.
+    public static readonly JsonShapeOptions DeckFiles = new() { NullablePaths = ["files.items[].note"] };
 
     // The play view (deck-play.json), also returned by the render API.
     public static readonly JsonShapeOptions DeckPlay = new()
@@ -635,7 +639,8 @@ public static class ScreenShapes
         "quiz-actions.json" => QuizActions,
         "quick-polls.json" => QuickPollsFile(),
         "deck-play.json" or "presenter.json" => BuiltInLookFile("", "parts[].caption", "parts[].mark"),
-        "deck-page.json" => BuiltInLookFile("", "parts[].caption", "parts[].mark", "findings[].language", "activity[].tool", "activity[].avatar"),
+        "deck-page.json" => BuiltInLookFile("", "parts[].caption", "parts[].mark", "findings[].language", "activity[].tool", "activity[].avatar", "files.items[].note"),
+        "deck-files.json" => DeckFiles,
         "decks-library.json" => DecksLibrary,
         "decks-trash.json" => DecksTrash,
         "deck-move.json" => DeckMove,

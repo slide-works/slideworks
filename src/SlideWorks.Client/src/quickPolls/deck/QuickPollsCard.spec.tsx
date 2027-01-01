@@ -280,7 +280,10 @@ test('the deck page shows the slide a save added', async ({ mount, page }) => {
   const added: DeckPageView = {
     ...deckPage,
     revision: deckPage.revision + 1,
-    slides: [...deckPage.slides, { ...deckPage.slides[2], number: 4 }],
+    slides: [
+      ...deckPage.slides,
+      { ...deckPage.slides[2], id: '6f1d2c3b-0000-4000-8000-000000000004', number: 4 },
+    ],
   };
   let view: DeckPageView = deckPage;
   await stubApi(page, { '/api/me': { json: me } });

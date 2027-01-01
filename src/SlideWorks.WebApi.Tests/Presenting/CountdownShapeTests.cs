@@ -161,7 +161,7 @@ public class CountdownShapeTests : ApiTestFixture
         [
             new DeckPlaySlide(1, "bullets", null, false, "light", 0, slots),
             new PresenterSlide(1, "bullets", null, false, "light", 0, slots, null, null),
-            new DeckPageSlide(1, "bullets", null, false, "light", null, 0, null, "/d/7Kq2abcdEFGH/deck#1", slots),
+            new DeckPageSlide(Guid.Empty, 1, "bullets", null, false, "light", null, 0, null, "/d/7Kq2abcdEFGH/deck#1", slots),
             new GetDeckSlide(1, "bullets", null, false, "light", 0, 1, slots, null),
             new AudienceSlide(1, 2, "bullets", slots, 0, 0, false),
         ];

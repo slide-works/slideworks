@@ -185,6 +185,8 @@ type WithSlots<Common> = {
 }[LayoutName];
 
 export type DeckPageSlide = WithSlots<{
+  // The slide's own id, which is how a file is linked to it.
+  id: string;
   number: number;
   part: number | null;
   deepDive: boolean;
@@ -237,6 +239,7 @@ export type DeckPageView = {
   ownerAvatar: AvatarView;
   // Empty for anyone but the owner.
   decksInside: DeckInsideRow[];
+  files: DeckFilesView;
 };
 
 // Never carries speaker notes.
@@ -889,6 +892,7 @@ export type DeckChecksView = {
 import type { OpenTextEvent, WordCloudEvent } from '../openResponses/types';
 import type { PollPhase, PollPick } from '../polls/types';
 import type { QuestionAsk, QuestionResults } from '../questions/types';
+import type { DeckFilesView } from '../deckFiles/types';
 
 // One poll or question slide's newest opened round in the newest session: PollScreen plus the slide. Counts are always filled (only
 // a person who can present downloads the PDF); max is null unless pick is upTo, correct is null unless answerShown.

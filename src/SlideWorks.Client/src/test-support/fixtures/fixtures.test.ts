@@ -88,7 +88,9 @@ import {
   deckPrint,
   teamPeople,
   teamSearch,
+  deckFiles,
 } from './screens';
+import type { DeckFileVersion, DeckFileView } from '../../deckFiles/types';
 import { playbookEditor, playbooks } from './playbooks';
 import type { PlaybookEditorView, PlaybookRowView, PlaybooksView } from '../../playbooks/types';
 
@@ -198,8 +200,10 @@ const DECK_PAGE = keys<DeckPageView>({
   ownerName: true,
   ownerAvatar: true,
   decksInside: true,
+  files: true,
 });
 const DECK_PAGE_SLIDE = keys<Omit<DeckPageSlide, 'timer'>>({
+  id: true,
   number: true,
   layout: true,
   part: true,
@@ -808,6 +812,38 @@ describe('screen JSON examples', () => {
     decksLibrary.sharedWithMe.forEach((row) => expectDeckRow(row, SHARED_DECK_ROW));
     decksLibrary.folders.forEach((folder) => expect(sorted(folder)).toEqual(['id', 'name']));
     expect(sorted(decksLibrary.connect)).toEqual(['mcpUrl', 'show']);
+  });
+
+  it('deck-files.json matches the deck file types', () => {
+    const file = keys<DeckFileView>({
+      id: true,
+      name: true,
+      kind: true,
+      size: true,
+      audience: true,
+      note: true,
+      slides: true,
+      version: true,
+    });
+    expect(sorted(deckFiles.files)).toEqual(['bytesMax', 'items', 'max']);
+    for (const item of [...deckFiles.files.items, deckFiles.file, deckFiles.detail.file]) {
+      expect(sorted(item)).toEqual(file);
+    }
+    for (const version of deckFiles.detail.versions) {
+      expect(sorted(version)).toEqual(
+        keys<DeckFileVersion>({
+          number: true,
+          size: true,
+          actor: true,
+          actorKind: true,
+          isMe: true,
+          atLabel: true,
+          inUse: true,
+        }),
+      );
+      expect(ACTOR_KINDS).toContain(version.actorKind);
+    }
+    expect(deckPage.files).toEqual(deckFiles.files);
   });
 
   it('deck-page.json matches DeckPageView', () => {
