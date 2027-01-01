@@ -520,6 +520,35 @@ test('Player_WhenTheDeckGoesLiveAndEnds_ShouldForgetWhatWasSpunAlone', async ({ 
   expect(sent[1].body).toEqual({ off: [], picked: [], last: null, before: [] });
 });
 
+// Going live forgets the rehearsal's picks, so the room comes to the wheel unspun (SW-623 C4). A move saying step 1
+// would make a Next inside a second of it read as the same move sent again.
+test('Player_WhenGoingLiveFromASpunWheel_ShouldSayStep0InTheOpeningMove', async ({
+  mount,
+  page,
+}) => {
+  await holdClock(page, '#2.1');
+  const untouched: StubPresentationState = {
+    ...presentationState({ deckId: deck.id, slide: 1, step: 0, connected: [] }),
+    timer: { state: 'notStarted', elapsedMs: 0 },
+    seq: undefined,
+  };
+  const hub = await stubDeckHub(page, { presentation: { state: untouched } });
+  const live = liveView(true);
+  await page.route(`**/api/decks/${deck.id}/live`, (route) => route.fulfill({ json: live }));
+
+  await mountPlayer(
+    mount,
+    page,
+    <LiveSessionProvider deckId={deck.id} initial={live}>
+      <Player deck={deck} />
+    </LiveSessionProvider>,
+  );
+
+  await expect
+    .poll(() => hub.updates)
+    .toEqual([{ slide: 2, step: 0, black: false, skipDeepDives: false, opening: true }]);
+});
+
 // A talk already on the wheel, which this player follows.
 const roomState = (connected: PresentationState['connected']): StubPresentationState => ({
   ...presentationState({ deckId: deck.id, slide: 2, step: 0, wheel: readyWheel(), connected }),

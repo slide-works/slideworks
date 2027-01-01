@@ -180,9 +180,12 @@ export function Player({
   const { position, spun } = navigation;
   // A layout effect, so it runs before the live drive reads this on the same commit. A plain effect runs after that
   // read, and a move made as the join landed would be published as the position from before it.
+  // It reads it for the opening move, and going live forgets the rehearsal's picks: a wheel is come to at step 0 (SW-623
+  // C4). Saying the rehearsal's step 1 would make a Next inside a second of it read as the same move sent again.
   useLayoutEffect(() => {
-    ownPosition.current = position;
-  }, [position]);
+    const onWheel = deck.slides[position.slide - 1]?.layout === 'wheel';
+    ownPosition.current = onWheel ? { slide: position.slide, step: 0 } : position;
+  }, [position, deck.slides]);
   const forgetFailedSpins = ownWheel?.moved;
   useLayoutEffect(() => {
     forgetFailedSpins?.();
