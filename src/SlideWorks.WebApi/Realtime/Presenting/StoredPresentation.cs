@@ -34,6 +34,12 @@ internal sealed class StoredPresentation
     // a move that says it is the player's opening one end the countdown the creation made (SW-614 C4).
     public bool Untouched { get; set; }
 
+    // Each wheel slide's picks, kept as long as the presentation lives (SW-623 C4). Empty when an older server wrote the state.
+    public IReadOnlyList<StoredWheel> Wheels { get; set; } = [];
+
+    // The wheel slide the room is on, so a state is sent without reading the deck. Null on any other slide.
+    public Guid? WheelOnScreen { get; set; }
+
     public IReadOnlyList<StoredEntry> Entries { get; set; } = [];
 
     public long NextOrder { get; set; }

@@ -1,4 +1,5 @@
 using SlideWorks.Core.Polls;
+using SlideWorks.Core.Wheels;
 
 namespace SlideWorks.WebApi.Realtime.Presenting;
 
@@ -153,6 +154,62 @@ internal sealed class Live(TimeProvider clock, string podId, string deckId, Stor
         Keep(CountdownRules.Resume(resume.Countdown, timers, Stored.Slide, MarkAt(now)));
     }
 
+    // The presentation was made on, resumed at or restarted on the slide it is on now (SW-623 C4). A wheel there is at step 1
+    // when it has a last pick and at step 0 when not, whatever step was sent, and nothing spins.
+    public void ArriveOnWheel(IReadOnlyList<LiveWheel?> wheels)
+    {
+        var wheel = wheels.ElementAtOrDefault(Stored.Slide - 1);
+        Stored.WheelOnScreen = wheel?.Deck.SlideId;
+        if (wheel != null)
+        {
+            var held = Held(wheel);
+            Stored.Step = StepOf(held);
+            KeepWheel(held);
+        }
+    }
+
+    // SetWheel (SW-623 C4). False when there is nothing to do: the key isn't the wheel on screen, or the rules change
+    // nothing, as during a spin.
+    public bool Turn(WheelRequest request, IReadOnlyList<LiveWheel?> wheels, IWheelDraw draw, Instant now)
+    {
+        // The pattern, not a comparison of two ids: no key and no wheel on screen must not read as the same.
+        if (wheels.ElementAtOrDefault(Stored.Slide - 1) is not { } wheel
+            || DeckWheel.SlideOf(request.Key) is not { } asked
+            || asked != wheel.Deck.SlideId
+            || Applied(Found(wheel), wheel, request.Command, request.Index, draw, now) is not { } changed)
+        {
+            return false;
+        }
+        KeepWheel(changed);
+        Stored.WheelOnScreen = wheel.Deck.SlideId;
+        var step = request.Command switch
+        {
+            WheelCommand.Spin => 1,
+            WheelCommand.Reset => 0,
+            _ => Stored.Step,
+        };
+        if (step != Stored.Step)
+        {
+            (Stored.Step, Stored.Entered) = (step, null);
+        }
+        Stored.Untouched = false;
+        return true;
+    }
+
+    // Go live: every wheel is forgotten, and one on screen is back at step 0. False when no wheel was ever used and none on
+    // screen has left step 0.
+    public bool ForgetWheels(IReadOnlyList<LiveWheel?> wheels)
+    {
+        var onWheel = wheels.ElementAtOrDefault(Stored.Slide - 1) != null;
+        if (!Stored.Wheels.Any(Used) && !(onWheel && Stored.Step != 0))
+        {
+            return false;
+        }
+        (Stored.Wheels, Stored.Entered) = ([], onWheel ? null : Stored.Entered);
+        ArriveOnWheel(wheels);
+        return true;
+    }
+
     // The presentation got to the slide it is on now. opening: this was the player's first move, to where it already was.
     public void Arrive(bool opening, IReadOnlyList<DeckTimer> timers, Instant now)
     {
@@ -192,9 +249,26 @@ internal sealed class Live(TimeProvider clock, string podId, string deckId, Stor
     //
     // Play again takes the room from the winners to the quiz's start without any client's move, so a move to the winners
     // sent before the client heard of it (a double press, a second device) must not, for SAME_ENTRY, take the room back.
-    public void Move(PresentationUpdate update, IReadOnlyList<int> steps, Instant now, QuizEntry? entry = null)
+    public void Move(
+        PresentationUpdate update,
+        IReadOnlyList<int> steps,
+        IReadOnlyList<LiveWheel?> wheels,
+        IWheelDraw draw,
+        Instant now,
+        QuizEntry? entry = null)
     {
         var (slide, step) = Clamp(update.Slide, update.Step, steps);
+        var wheel = wheels.ElementAtOrDefault(slide - 1);
+        var held = wheel == null ? null : Held(wheel);
+        var sameSlide = Stored.Slide == slide;
+        var sameWheel = sameSlide && wheel != null && Stored.WheelOnScreen == wheel.Deck.SlideId;
+        var stepBefore = Stored.Step;
+        // Coming to a wheel goes the quiz's way in (SW-623 C4): the step is the wheel's, not the sent one, and the same move
+        // sent again is known.
+        if (held != null && (!sameSlide || update.Opening))
+        {
+            entry = new QuizEntry(slide, StepOf(held));
+        }
         if (IsSentAgain(slide, step, now) || IsFromBeforeRestart(slide, step, now))
         {
             step = Stored.Step;
@@ -220,7 +294,19 @@ internal sealed class Live(TimeProvider clock, string podId, string deckId, Stor
         {
             Start(now);
         }
+        // An edit put this wheel under the position the room is on, so the room comes to it now.
+        if (held != null && sameSlide && !sameWheel && !update.Opening)
+        {
+            step = StepOf(held);
+        }
         (Stored.Slide, Stored.Step) = (slide, step);
+        Stored.WheelOnScreen = wheel?.Deck.SlideId;
+        if (wheel != null && held != null)
+        {
+            // Next took the wheel's step: it spins unless it has a result to show or too few to spin for.
+            var takesTheStep = sameWheel && stepBefore == 0 && step == 1 && held.State.Last == null;
+            KeepWheel(takesTheStep ? Applied(held, wheel, WheelCommand.Spin, null, draw, now) ?? held : held);
+        }
         Stored.Black = update.Black;
         Stored.SkipDeepDives = update.SkipDeepDives;
         Stored.Untouched = false;
@@ -272,7 +358,53 @@ internal sealed class Live(TimeProvider clock, string podId, string deckId, Stor
         new PresentationTimer(Stored.Timer, ElapsedMs(now)),
         Stored.TalkMinutes,
         Stored.Entries.OrderBy(e => RoleOrder(e.Role)).ThenBy(e => e.Order).Select(e => new PresentationConnection(e.ClientId, e.Role, e.Label)).ToList(),
-        CountdownNow(now));
+        CountdownNow(now),
+        WheelNow(now));
+
+    private PresentationWheel? WheelNow(Instant now)
+    {
+        if (Stored.Wheels.FirstOrDefault(w => w.SlideId == Stored.WheelOnScreen) is not { } wheel)
+        {
+            return null;
+        }
+        return PresentationWheel.From(
+            wheel.Key, wheel.State, wheel.SpunAt?.UtcMs, SinceSpin(wheel, now), DateTimeOffset.FromUnixTimeMilliseconds(now.UtcMs));
+    }
+
+    // The wheel as this presentation keeps it, or a new one when it has none.
+    private StoredWheel Found(LiveWheel wheel)
+        => Stored.Wheels.FirstOrDefault(w => w.SlideId == wheel.Deck.SlideId)
+            ?? new StoredWheel(wheel.Deck.SlideId, wheel.Key, WheelRules.New(wheel.Deck.Facts), null);
+
+    // The same, matched to the slide's entries as they are now. A spin whose pick was edited away is over.
+    private StoredWheel Held(LiveWheel wheel)
+    {
+        var held = Found(wheel);
+        var state = WheelRules.Match(held.State, wheel.Deck.Facts);
+        return held with { Key = wheel.Key, State = state, SpunAt = state.Last == null ? null : held.SpunAt };
+    }
+
+    // The wheel after the command, or null when the rules change nothing.
+    private StoredWheel? Applied(StoredWheel held, LiveWheel wheel, WheelCommand command, int? index, IWheelDraw draw, Instant now)
+    {
+        var spinning = held.SpunAt != null && WheelRules.IsSpinning(SinceSpin(held, now));
+        var result = WheelRules.Apply(held.State, wheel.Deck.Facts, command, index, spinning, draw);
+        if (!result.Changed)
+        {
+            return null;
+        }
+        var spunAt = command == WheelCommand.Spin ? MarkAt(now) : held.SpunAt;
+        return held with { Key = wheel.Key, State = result.State, SpunAt = result.State.Last == null ? null : spunAt };
+    }
+
+    private void KeepWheel(StoredWheel wheel) => Stored.Wheels = [.. Stored.Wheels.Where(w => w.SlideId != wheel.SlideId), wheel];
+
+    private TimeSpan SinceSpin(StoredWheel wheel, Instant now) => wheel.SpunAt is { } spunAt ? ElapsedSince(spunAt, now) : TimeSpan.Zero;
+
+    private static int StepOf(StoredWheel wheel) => wheel.State.Last == null ? 0 : 1;
+
+    // A wheel somebody has done something to, which Go live forgets.
+    private static bool Used(StoredWheel wheel) => wheel.State is not { Last: null, Off.Count: 0, Before.Count: 0 };
 
     private PresentationCountdown? CountdownNow(Instant now)
     {
