@@ -288,6 +288,40 @@ public class DeckFileWritesTests : DeckFileFixture
         scope.ServiceProvider.GetRequiredService<AppDbContext>().ChangeTracker.HasChanges().ShouldBeFalse();
     }
 
+    [Test]
+    public async Task Replace_WhenTheContextTracksAFileSinceRemoved_ShouldBeRefused()
+    {
+        var deck = await DeckWithSlideAsync();
+        var file = await DeckFileSeed.AddAsync(Factory, deck);
+        var received = await ReceiveAsync(deck);
+        await using var scope = Factory.Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<AppDbContext>().DeckFiles.SingleAsync(f => f.Id == file.Id);
+        await ReadDbAsync(db => db.DeckFiles.Where(f => f.Id == file.Id).ExecuteUpdateAsync(f => f.SetProperty(x => x.RemovedAt, Clock.GetUtcNow())));
+
+        var refused = await Should.ThrowAsync<DeckFileRefusedException>(
+            () => Store(scope).SaveAsync(NextVersion(deck, file.Id), received, CancellationToken.None));
+
+        refused.Error.ShouldBe("file_not_found");
+        (await BlobExistsAsync(deck, received.VersionId)).ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task Replace_WhenTheContextTracksAFileSinceRenamed_ShouldUseTheNewName()
+    {
+        var deck = await DeckWithSlideAsync();
+        var file = await DeckFileSeed.AddAsync(Factory, deck);
+        var received = await ReceiveAsync(deck);
+        await using var scope = Factory.Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<AppDbContext>().DeckFiles.SingleAsync(f => f.Id == file.Id);
+        await ReadDbAsync(db => db.DeckFiles.Where(f => f.Id == file.Id)
+            .ExecuteUpdateAsync(f => f.SetProperty(x => x.Name, "renamed.pdf").SetProperty(x => x.NameKey, "renamed.pdf")));
+
+        var saved = await Store(scope).SaveAsync(NextVersion(deck, file.Id), received, CancellationToken.None);
+
+        saved.Name.ShouldBe("renamed.pdf");
+        (await StateAsync(deck)).Entries.ShouldContain("files: replaced renamed.pdf");
+    }
+
     private Task<Guid> SlideIdAsync(string deck) => ReadDbAsync(db => db.Slides.Where(s => s.DeckId == deck).Select(s => s.Id).SingleAsync());
 
     private DeckEventsUntilMarker Subscribe(string deck) => DeckEventsUntilMarker.Subscribe(Factory.Services.GetRequiredService<IDeckEvents>(), deck);

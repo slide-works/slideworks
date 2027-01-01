@@ -2,6 +2,7 @@ using System.Text;
 using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.WebApi.Tests.Decks;
 using SlideWorks.WebApi.Tests.Mcp;
+using SlideWorks.WebApi.Tests.Sharing;
 using SlideWorks.WebApi.Tests.Slides;
 using SlideWorks.WebApi.Tests.Support;
 using SlideWorks.WebApi.Tests.Support.ApiOnly;
@@ -75,6 +76,40 @@ public class DeckFileViewTests : DeckFileFixture
         versions[0].Text("actor").ShouldBe(SignedInAs.Name);
         versions[0].Text("actorKind").ShouldBe("person");
         versions[0].GetProperty("isMe").GetBoolean().ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task Detail_WhenAnotherEditorAddedAVersion_ShouldNotSayItIsMine()
+    {
+        var deck = await DeckWithSlideAsync();
+        var file = await DeckFileSeed.AddAsync(Factory, deck, "a.txt");
+        using var shared = await SharingApi.PutAsync(Client, deck, new { level = "named", people = new[] { new { email = TestUser.Alex.Email, access = "write" } } });
+        shared.StatusCode.ShouldBe(System.Net.HttpStatusCode.OK);
+        using var alex = ClientFor(TestUser.Alex);
+        await alex.PostAsync(DeckFileRoutes.Url(deck, $"/{file.Id}/versions"), new StringContent("newer")).OkAsync();
+
+        var detail = await Client.GetAsync(DeckFileRoutes.Url(deck, $"/{file.Id}")).OkAsync();
+
+        var newest = detail.GetProperty("versions")[0];
+        newest.Text("actor").ShouldBe(TestUser.Alex.Name);
+        newest.GetProperty("isMe").GetBoolean().ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task View_WhenFilesGoWithSlides_ShouldOrderByFirstSlideThenNameWithNoSlideLast()
+    {
+        var deck = await DeckWithSlideAsync();
+        await using var agent = await McpTestClient.ConnectAsAsync(Factory, SignedInAs);
+        await DeckSeed.AddQuoteAsync(agent, deck, "Ship it");
+        await DeckSeed.AddQuoteAsync(agent, deck, "Slice it");
+        // By name alone these would be 0.txt, a.txt, z.txt.
+        await DeckFileSeed.AddAsync(Factory, deck, "0.txt");
+        await DeckFileSeed.AddAsync(Factory, deck, "a.txt", slides: [3]);
+        await DeckFileSeed.AddAsync(Factory, deck, "z.txt", slides: [1]);
+
+        var files = await Client.FilesAsync(deck);
+
+        files.Select(f => f.Text("name")).ShouldBe(["z.txt", "a.txt", "0.txt"]);
     }
 
     [Test]

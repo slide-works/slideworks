@@ -15,11 +15,12 @@ namespace SlideWorks.WebApi.Tests.DeckFiles;
 public class DeckFileStoreTests : DeckFileFixture
 {
     private readonly LostCommit _commit = new();
+    private readonly UnreadableFate _fate = new();
 
     protected override Action<IServiceCollection>? ConfigureTestServices => services =>
     {
         base.ConfigureTestServices!(services);
-        services.ConfigureAppDbContext(options => options.AddInterceptors(_commit));
+        services.ConfigureAppDbContext(options => options.AddInterceptors(_commit, _fate));
     };
 
     [Test]
@@ -138,6 +139,21 @@ public class DeckFileStoreTests : DeckFileFixture
         await Should.ThrowAsync<IOException>(() => SaveAsync(NewFile(deck, "a.pdf"), received));
 
         (await RowCountAsync(deck)).ShouldBe(1);
+        (await BlobExistsAsync(deck, received.VersionId)).ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task Save_WhenTheBlobsFateCannotBeRead_ShouldKeepTheBlob()
+    {
+        var deck = await DeckWithSlideAsync();
+        var received = await ReceiveAsync(deck);
+        _fate.Armed = true;
+
+        await Should.ThrowAsync<IOException>(() => SaveAsync(NewFile(deck, "a.pdf"), received));
+
+        _fate.LookFailed.ShouldBeTrue();
+        // No row was written, so a look that worked would have deleted the blob.
+        (await RowCountAsync(deck)).ShouldBe(0);
         (await BlobExistsAsync(deck, received.VersionId)).ShouldBeTrue();
     }
 

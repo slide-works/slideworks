@@ -31,6 +31,7 @@ public class DeckFileAddTests : DeckFileFixture
         file.Text("size").ShouldBe("5 B");
         file.GetProperty("version").GetInt32().ShouldBe(1);
         file.Numbers().ShouldBe([1]);
+        file.GetProperty("audience").GetBoolean().ShouldBeFalse();
         (await Client.SummariesAsync(deck))[0].ShouldBe("added worksheet.pdf");
         (await events.BeforeMarkerAsync()).ShouldHaveSingleItem().ShouldBeOfType<DeckFilesChanged>();
     }
