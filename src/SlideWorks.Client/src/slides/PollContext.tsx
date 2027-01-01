@@ -1,4 +1,5 @@
 import { createContext, useContext, type ReactNode } from 'react';
+import type { RoomEvent } from '../openResponses/useOpenResponse';
 import type { QuickControl } from '../quickPolls/types';
 import type { PollControlView, PollPhase, PollPick } from '../polls/types';
 import { answerShown, roomQuizOf, type RoomQuiz } from '../quiz/slides/roomQuiz';
@@ -38,6 +39,8 @@ export type PollScreen = {
   quick?: Pick<QuickControl, 'preset' | 'typed' | 'small'> & {
     question: string;
     options: string[];
+    // On a word cloud or short text only: its words or answers, hidden ones left out.
+    open?: RoomEvent;
   };
 };
 
@@ -46,6 +49,11 @@ export type PollScreen = {
 export type PollScreenSource = { slide: number; screen: PollScreen } | null;
 
 const PollScreenContext = createContext<PollScreenSource>(null);
+
+// What the provider above gives, whatever slide it is for: for a provider that draws over it (a quick word cloud).
+export function usePollScreenSource(): PollScreenSource {
+  return useContext(PollScreenContext);
+}
 
 export function PollScreenProvider({
   source,

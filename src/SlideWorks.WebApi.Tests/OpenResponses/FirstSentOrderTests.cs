@@ -17,6 +17,7 @@ using SlideWorks.WebApi.Tests.Decks;
 using SlideWorks.WebApi.Tests.Mcp;
 using SlideWorks.WebApi.Tests.Realtime;
 using SlideWorks.WebApi.Tests.Support;
+using SlideWorks.WebApi.Tests.Support.Timing;
 
 namespace SlideWorks.WebApi.Tests.OpenResponses;
 
@@ -108,7 +109,7 @@ public class FirstSentOrderTests : ApiTestFixture
         Clock.Advance(TimeSpan.FromSeconds(5));
         await PutAnswerAsync(room, LATE_SENDER, 1, "Late answer");
 
-        var wall = await NextOpenTextAsync(owner.NextAudienceAsync, room.BaseRevision + 2);
+        var wall = await Clock.SteppedUntilAsync(NextOpenTextAsync(owner.NextAudienceAsync, room.BaseRevision + 2));
 
         var shown = wall.GetProperty("answers").EnumerateArray().Select(a => $"{a.GetProperty("number").GetInt32()}:{a.GetProperty("text").GetString()}").ToList();
         shown.ShouldBe(await ControlTextsAsync(room));
@@ -142,7 +143,7 @@ public class FirstSentOrderTests : ApiTestFixture
         Clock.Advance(TimeSpan.FromSeconds(5));
         await PutWordsAsync(room, LATE_SENDER, 1, "Calm");
 
-        var wall = await NextWordCloudAsync(owner.NextAudienceAsync, room.BaseRevision + 2);
+        var wall = await Clock.SteppedUntilAsync(NextWordCloudAsync(owner.NextAudienceAsync, room.BaseRevision + 2));
 
         (await TextsAsync(room.RoundId)).ShouldBe(["calm", "calm"]);
         wall.GetProperty("words").EnumerateArray().Select(w => w.GetProperty("text").GetString()).ShouldBe(["calm"]);

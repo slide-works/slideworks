@@ -1,12 +1,13 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import type { Locator, Page } from 'playwright/test';
 import { AppRoutes } from '../AppRoutes';
-import { adminDirectory, me } from '../test-support/fixtures/screens';
+import { adminBackups, adminDirectory, me } from '../test-support/fixtures/screens';
 import { adminSpeech } from '../test-support/fixtures/adminSpeech';
 import { translationLogTalk } from '../test-support/fixtures/translationLogTalk';
 import { expectNoSidewaysScroll, fontsLoaded, PHONE, SMALL_PHONE } from '../test-support/phone';
 import { openRoute } from '../test-support/phoneRoutes';
 import { stubApi } from '../test-support/stubApi';
+import { RecentBackups } from './backups/RecentBackups';
 import { RecentSyncs } from './directory/RecentSyncs';
 import { CleanupTable } from './speech/CleanupTable';
 import { LatencyTable } from './speech/LatencyTable';
@@ -87,6 +88,11 @@ test.describe('WideTable_WhenScrolledSideways_ShouldKeepItsFirstColumn', () => {
   test('recent syncs', async ({ mount, page }) => {
     await mount(<RecentSyncs runs={adminDirectory.runs} />);
     await expectPinnedColumn(page, 'Recent syncs');
+  });
+
+  test('recent backups', async ({ mount, page }) => {
+    await mount(<RecentBackups runs={adminBackups.runs} />);
+    await expectPinnedColumn(page, 'Recent backups');
   });
 
   test('talk log', async ({ mount, page }) => {

@@ -134,14 +134,38 @@ public class OpenResponseRouteTests : JoinFixture
     }
 
     [Test]
-    public async Task Words_WhenTheRevisionIsStale_ShouldRefuse()
+    public async Task Words_WhenTheRevisionIsOld_ShouldStoreTheWords()
     {
         var guest = GuestCookie.NewId();
         var cloud = await OpenJoinedWordCloudAsync(guest);
         using var anonymous = ClientFor(TestUser.Anonymous);
         var before = await EntryCountAsync();
 
-        using var response = await anonymous.SendAsync(Words(guest, cloud.Round, cloud.Revision + 1, "Calm"));
+        using var response = await anonymous.SendAsync(Words(guest, cloud.Round, cloud.Revision - 1, "Calm"));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        (await EntryCountAsync()).ShouldBe(before + 1);
+    }
+
+    [TestCase("words")]
+    [TestCase("answer")]
+    public async Task Send_WhenItNamesAnEarlierRoundOfASlideWithoutALimit_ShouldRefuseAsStaleAndWriteNothing(string route)
+    {
+        var guest = GuestCookie.NewId();
+        var opened = route == "words" ? await OpenJoinedWordCloudAsync(guest) : await OpenJoinedOpenTextAsync(guest);
+        var deckId = await DeckOfRoundAsync(opened.Round);
+        using var sam = ClientFor(TestUser.Sam);
+        (await sam.PostAsync($"/api/decks/{deckId}/slides/1/response/close", null)).EnsureSuccessStatusCode();
+        (await sam.PostAsync($"/api/decks/{deckId}/slides/1/response/new-round", null)).EnsureSuccessStatusCode();
+        using var anonymous = ClientFor(TestUser.Anonymous);
+        using var request = new HttpRequestMessage(HttpMethod.Put, $"/api/join/{CODE}/slides/1/{route}")
+        {
+            Content = JsonContent.Create(new { round = opened.Round, revision = opened.Revision, words = new[] { "Calm" }, text = "Calm" }),
+        };
+        request.Headers.Add("Cookie", $"{GuestCookie.NAME}={guest}");
+        var before = await EntryCountAsync();
+
+        using var response = await anonymous.SendAsync(request);
 
         response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
         (await response.Content.ReadAsStringAsync()).ShouldBe("""{"error":"stale"}""");
@@ -297,6 +321,18 @@ public class OpenResponseRouteTests : JoinFixture
         };
         request.Headers.Add("Cookie", $"{GuestCookie.NAME}={guestId}");
         return request;
+    }
+
+    private async Task<string> DeckOfRoundAsync(string round)
+    {
+        var id = Guid.Parse(round);
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        return await (
+            from r in db.OpenRounds
+            join response in db.OpenResponses on r.OpenResponseId equals response.Id
+            where r.Id == id
+            select response.DeckId).SingleAsync();
     }
 
     private async Task<int> EntryCountAsync()

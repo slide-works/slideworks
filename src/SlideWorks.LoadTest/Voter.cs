@@ -21,6 +21,9 @@ public sealed class Voter(LoadOptions options, Uri hubBase, HttpClient http, Run
     // The longest a phone waits before it reads where its guess stands (questionAnswerSession.ts, STANDING_WAIT_MS).
     private const int STANDING_WAIT_MS = 3000;
 
+    // How many different words a room's guests send.
+    private const int OPEN_WORDS = 40;
+
     private readonly string _cookie = $"sw_guest={Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16))}";
     private readonly object _lock = new();
     private HubConnection? _hub;
@@ -73,7 +76,7 @@ public sealed class Voter(LoadOptions options, Uri hubBase, HttpClient http, Run
                 return false;
             }
             Hold(view);
-            return true;
+            return !LoadOptions.AsksOpen(options.Quick) || await ReadResponseAsync(ct);
         }
         catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {
@@ -95,6 +98,11 @@ public sealed class Voter(LoadOptions options, Uri hubBase, HttpClient http, Run
     // Sends the one answer, then waits for the tally that includes it. Call it only after JoinAsync returned true; the answer is one request, so `remaining` is not used.
     public async Task ActAsync(TimeSpan remaining, CancellationToken ct)
     {
+        if (LoadOptions.AsksOpen(options.Quick))
+        {
+            await SendOpenAsync(ct);
+            return;
+        }
         // A guess and a pin have no texts.
         if (_activity?.Round is not { Length: > 0 } round || _activity.Options is not { } optionList
             || (optionList.Count == 0 && _activity.Ask is null) || _activity.Phase != "open")
@@ -171,6 +179,62 @@ public sealed class Voter(LoadOptions options, Uri hubBase, HttpClient http, Run
             await WaitForResultsAsync(state.RecordWrite(writeMs), acknowledgedAt, ct);
         }
     }
+
+    // A quick word cloud or short text (SW-619 C11) is answered on the slide's routes. As a phone does, it sends once, with
+    // the revision it saw when it joined, and counts any refusal as an error with its code.
+    private async Task SendOpenAsync(CancellationToken ct)
+    {
+        if (_activity is not { Phase: "open", Round: { Length: > 0 } round })
+        {
+            Fail($"answer: no open round (phase {_activity?.Phase ?? "none"})");
+            return;
+        }
+        var cloud = options.Quick == "cloud";
+        var text = $"word{guest % OPEN_WORDS}";
+        var started = Stopwatch.GetTimestamp();
+        try
+        {
+            using var send = new HttpRequestMessage(HttpMethod.Put, $"{ResponseRoute()}/{(cloud ? "words" : "answer")}")
+            {
+                Content = JsonContent.Create<object>(cloud ? new { round, revision = _revision, words = new[] { text } } : new { round, revision = _revision, text }),
+            };
+            send.Headers.Add("Cookie", _cookie);
+            using var response = await http.SendAsync(send, ct);
+            if (response.StatusCode != HttpStatusCode.OK)
+            {
+                Fail($"answer: {await RefusalAsync(response, ct)}");
+                return;
+            }
+        }
+        catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            Fail($"answer: {Describe(e)}");
+            return;
+        }
+        _answered = true;
+        state.RecordWrite(Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+        lock (_lock)
+        {
+            _resultsDone = true;
+        }
+    }
+
+    // What a phone reads to draw the card of a quick word cloud or short text: the revision it sends with.
+    private async Task<bool> ReadResponseAsync(CancellationToken ct)
+    {
+        using var read = new HttpRequestMessage(HttpMethod.Get, $"{ResponseRoute()}/response");
+        read.Headers.Add("Cookie", _cookie);
+        using var view = await http.SendAsync(read, ct);
+        if (view.StatusCode != HttpStatusCode.OK)
+        {
+            Fail($"join: response {await RefusalAsync(view, ct)}");
+            return false;
+        }
+        _revision = (await view.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("revision").GetInt32();
+        return true;
+    }
+
+    private string ResponseRoute() => $"{GuestLanguage.Prefix(language)}/api/join/{options.Code}/slides/{options.Slide}";
 
     // A poll's answer is picks, a question's is values.
     private object Body(string round, int textCount) => _activity?.Ask is { } ask

@@ -6,6 +6,8 @@
 // slides' slots, which a JSON import can't tie to their layout (see JsonView).
 // fixtures.test.ts checks the rest at run time: exact key sets, literal values,
 // and each slide's slots deep-equal to the sample deck's slide of that layout.
+import adminBackupsJson from '@contracts/screens/admin-backups.json' with { type: 'json' };
+import adminBackupsFolderJson from '@contracts/screens/admin-backups-folder.json' with { type: 'json' };
 import adminDirectoryJson from '@contracts/screens/admin-directory.json' with { type: 'json' };
 import adminTranslationsJson from '@contracts/screens/admin-translations.json' with { type: 'json' };
 import adminTranslationsOpenRouterJson from '@contracts/screens/admin-translations-openrouter.json' with { type: 'json' };
@@ -13,6 +15,7 @@ import adminTranslationsTryJson from '@contracts/screens/admin-translations-try.
 import adminUsersJson from '@contracts/screens/admin-users.json' with { type: 'json' };
 import cardJson from '@contracts/screens/card.json' with { type: 'json' };
 import consentJson from '@contracts/screens/consent.json' with { type: 'json' };
+import deckFilesJson from '@contracts/screens/deck-files.json' with { type: 'json' };
 import deckPageJson from '@contracts/screens/deck-page.json' with { type: 'json' };
 import deckPrintJson from '@contracts/screens/deck-print.json' with { type: 'json' };
 import deckPlayJson from '@contracts/screens/deck-play.json' with { type: 'json' };
@@ -29,6 +32,7 @@ import teamPeopleJson from '@contracts/screens/team-people.json' with { type: 'j
 import teamSearchJson from '@contracts/screens/team-search.json' with { type: 'json' };
 import sampleDeckJson from '@contracts/sample-deck.json' with { type: 'json' };
 import type {
+  AdminBackupsView,
   AdminDirectoryView,
   AdminUsersView,
   CardView,
@@ -54,7 +58,15 @@ import type { AdminTranslationsView, TranslationTryResult } from '../../admin/tr
 import { DEFAULT_QA_TITLE } from '../../slides/layouts/qaTitle';
 import type { LayoutName, Slots } from '../../slides/slots';
 import { LAYOUT_SLOTS } from './layoutSlots';
+import type { DeckFileDetail, DeckFilesView, DeckFileView } from '../../deckFiles/types';
 import type { JsonView, Widen } from './widen';
+
+// deck-files.json holds one member per answer; these are the ones the client reads.
+type DeckFilesSample = {
+  files: DeckFilesView;
+  file: DeckFileView;
+  detail: DeckFileDetail;
+};
 
 export const me = meJson satisfies Widen<MeView> as MeView;
 export const adminUsers = adminUsersJson satisfies Widen<AdminUsersView> as AdminUsersView;
@@ -82,6 +94,7 @@ export const flatLibrary: DecksLibraryView = {
   folders: [],
 };
 export const deckPage = deckPageJson satisfies JsonView<DeckPageView> as DeckPageView;
+export const deckFiles = deckFilesJson satisfies Widen<DeckFilesSample> as DeckFilesSample;
 export const deckPlay = deckPlayJson satisfies JsonView<DeckPlayView> as DeckPlayView;
 type JsonDeckPrint = {
   [K in keyof DeckPrintView]: K extends 'deck' ? JsonView<DeckPlayView> : Widen<DeckPrintView[K]>;
@@ -100,6 +113,9 @@ export const sharing: SharingView = { ...sharingWithTeams, teams: [], directory:
 export const itemSharing = itemSharingJson satisfies Widen<ItemSharingView> as ItemSharingView;
 export const teamSearch = teamSearchJson satisfies Widen<TeamSearchView> as TeamSearchView;
 export const teamPeople = teamPeopleJson satisfies Widen<TeamPeopleView> as TeamPeopleView;
+export const adminBackups = adminBackupsJson satisfies Widen<AdminBackupsView> as AdminBackupsView;
+export const adminBackupsFolder =
+  adminBackupsFolderJson satisfies Widen<AdminBackupsView> as AdminBackupsView;
 export const adminDirectory =
   adminDirectoryJson satisfies Widen<AdminDirectoryView> as AdminDirectoryView;
 export const consent = consentJson satisfies Widen<ConsentView> as ConsentView;

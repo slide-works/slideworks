@@ -26,11 +26,15 @@ How guests join a live talk from their phones, answer polls and other questions,
 
 A quick poll is a question the presenter asks mid-talk with no poll slide ([Ask the room](presenting.md#ask-the-room)). Only a person who can present the deck can start one. There is no agent tool for it.
 
-It runs on the same rounds and answers as a live poll. It has a `Polls` row of kind `Quick` with no slide, its `PollRounds`, and a `QuickPolls` row that belongs to the live session and remembers the slide it was asked on. A session has at most one that isn't dismissed. Rows are dismissed, never deleted, and a poll is kept once a closed round has an answer. Quick polls have no time limit.
+Every quick poll has a `QuickPolls` row that belongs to the live session and remembers the slide it was asked on. A choice, rating or number poll runs on the same rounds and answers as a live poll, with a `Polls` row of kind `Quick` with no slide and its `PollRounds`. A word cloud or short text has no `Polls` row: it runs as a `word-cloud` or `open-text` slide does, on an `OpenResponses` row that names the quick poll in `QuickPollId` instead of a slide. A session has at most one that isn't dismissed. Rows are dismissed, never deleted, and a poll is kept once a closed round has an answer. Quick polls have no time limit.
 
-A phone gets the card only while the presenter is on the slide the poll was asked on. The preset answers (Yes, No, Strongly agree and so on) show in the guest's language, and anything the presenter typed shows as typed. With no question, the card says **Answer the presenter’s question**. Guests answer with `PUT /api/join/{code}/poll/answer`, under the same limits and the same rules about who sees counts as a poll. Results are totals only, and are kept with the talk.
+Guests' words and texts, on a quick poll or on a `word-cloud` or `open-text` slide, reach the screens at most twice a second for each slide, and a guest's send doesn't wait for that. What the presenter does (open, close, hide, new round) is published at once.
 
-The presenter's routes are under `/api/decks/{id}/quick-polls`. Starting a poll and closing it because the presenter moved both hold the live lock `quick-poll:<deck id>`, so a move and a start can't pass each other. Database locks are always taken in this order: `deck:<id>`, `poll:<id>`, then the round's.
+A phone gets the card only while the presenter is on the slide the poll was asked on. The preset answers (Yes, No, Strongly agree and so on) show in the guest's language, and anything the presenter typed shows as typed. With no question, the card says **Answer the presenter’s question**. Guests answer a choice, rating or number poll with `PUT /api/join/{code}/poll/answer`, under the same limits and the same rules about who sees counts as a poll. Its results are totals only. On a word cloud or short text, guests send with `PUT /api/join/{code}/slides/{slide}/words` or `.../answer`, as on those slides, and the room sees the words or texts as they arrive. The presenter can hide and restore them, and a hidden one is left out of the results. It isn't deleted: what a guest wrote stays stored with their random guest id, hidden or not. All results are kept with the talk.
+
+In `get_poll_results`, `joined` is the number of guests connected when the round closed, or connected now while it is open. This is so for all eight kinds of quick poll.
+
+The presenter's routes are under `/api/decks/{id}/quick-polls`. Starting a poll and closing it because the presenter moved both hold the live lock `quick-poll:<deck id>`, so a move and a start can't pass each other. Database locks are always taken in this order: `deck:<id>`, `poll:<id>`, then the round's. For a word cloud or short text, starting, closing and a new round take `poll:<id>` and then `open-round:<deck id>`. Hide, Restore and a guest's send take `open-round` alone, so an answer is either stored before the round closes or refused.
 
 ## Time limits
 
@@ -58,6 +62,17 @@ While the deck is live, a guest's phone counts the slide's [countdown](presentin
 - On another slide, a strip above that slide's own card shows a countdown that has started, so a poll or question is never covered. On a phone held sideways it is a small chip.
 - A screen reader hears the last-minute warning and **Time’s up** once each, never every second.
 - The label shows as written, in every language; the other words are in the guest's. A countdown never locks or closes anything.
+
+## The wheel
+
+While the deck is live, a [wheel slide](presenting.md#spin-the-wheel) turns on a guest's phone as it does on the big screen.
+
+- The card under the slide says **Not spun yet** and who spins the wheel, then **Spinning…**, then **Picked** and the entry, with the picks before it or **The first pick**. If there is something to answer, such as a quick poll, its card shows instead.
+- A phone held sideways has no card: the slide shows the result.
+- A screen reader hears the pick once, as the wheel stops.
+- The picked name and the slice's text are in the guest's language. The names under **Before** are in the deck's main language.
+- The result is in the phone's data as soon as the spin starts, a few seconds before the wheel stops. The app doesn't show or read it out until then, but a guest who reads their network traffic can see it early.
+- A guest can't spin or change the wheel.
 
 ## Question types
 

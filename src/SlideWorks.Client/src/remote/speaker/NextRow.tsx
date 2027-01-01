@@ -1,6 +1,9 @@
 import type { PresenterView } from '../../api/types';
 import { PresenterThumb } from '../../presentation/PresenterThumb';
 import { deepDivesAhead, type NextPreview } from '../../presentation/navigate';
+import { stepWords } from '../../wheel/presenterView';
+import type { Wheel } from '../../wheel/types';
+import { WheelSourceProvider } from '../../wheel/WheelSource';
 
 type Props = {
   view: PresenterView;
@@ -8,13 +11,15 @@ type Props = {
   preview: NextPreview;
   deepDives: ReadonlySet<number>;
   skipDeepDives: boolean;
+  // The wheel of the slide on screen, from the presentation's state.
+  wheel: Wheel | null;
 };
 
-// What Next shows, in words: "reveal k of n", "slide n", or the end of the deck.
-export function nextLabel(view: PresenterView, preview: NextPreview): string {
+// What Next shows, in words: a step of the slide (stepWords), "slide n", or the end of the deck.
+export function nextLabel(view: PresenterView, preview: NextPreview, wheel: Wheel | null): string {
   switch (preview.kind) {
     case 'step':
-      return `reveal ${preview.step} of ${view.slides[preview.slide - 1]?.steps ?? preview.step}`;
+      return stepWords(view.slides[preview.slide - 1], preview.step, wheel);
     case 'slide':
       return `slide ${preview.slide}`;
     case 'end':
@@ -41,8 +46,8 @@ function deepDiveNote(
 }
 
 // The next row: a thumbnail of what Next shows, the words for it, and the deep dives it steps over (or that lie
-// ahead while they aren't skipped).
-export function NextRow({ view, slide, preview, deepDives, skipDeepDives }: Props) {
+// ahead while they aren't skipped). A step is of the slide on screen, so its picture has the room's wheel.
+export function NextRow({ view, slide, preview, deepDives, skipDeepDives, wheel }: Props) {
   const note = deepDiveNote(slide, preview, deepDives, skipDeepDives);
   return (
     <div
@@ -53,11 +58,13 @@ export function NextRow({ view, slide, preview, deepDives, skipDeepDives }: Prop
         {preview.kind === 'end' ? (
           <div className="aspect-video w-full bg-slate-800" />
         ) : (
-          <PresenterThumb
-            view={view}
-            slide={preview.slide}
-            step={preview.kind === 'step' ? preview.step : 0}
-          />
+          <WheelSourceProvider source={preview.kind === 'step' && wheel ? { wheel } : undefined}>
+            <PresenterThumb
+              view={view}
+              slide={preview.slide}
+              step={preview.kind === 'step' ? preview.step : 0}
+            />
+          </WheelSourceProvider>
         )}
       </div>
       <div>
@@ -65,7 +72,7 @@ export function NextRow({ view, slide, preview, deepDives, skipDeepDives }: Prop
           Next
         </div>
         <b data-testid="speaker-next-label" className="text-sm font-medium">
-          {nextLabel(view, preview)}
+          {nextLabel(view, preview, wheel)}
         </b>
         {note && (
           <div data-testid="speaker-next-note" className="mt-0.5 text-xs text-violet-300">

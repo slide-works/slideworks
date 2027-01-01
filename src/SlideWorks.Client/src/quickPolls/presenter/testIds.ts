@@ -3,13 +3,15 @@
 // QuickPollPanel.cs.
 
 export const ASK_MENU_TEST_IDS = {
-  // The list 1 to 6 pick from, where focus starts and Enter in a field returns it
+  // The list 1 to 8 pick from, where focus starts and Enter in a field returns it
   presets: 'quick-ask-presets',
   question: 'quick-ask-question',
   lowest: 'quick-ask-lowest',
   highest: 'quick-ask-highest',
   // "Hide results until I close it"
   hide: 'quick-ask-hide',
+  // Why that is not for Word cloud and Short text
+  hideOff: 'quick-ask-hide-off',
   error: 'quick-ask-error',
   // "Use whole numbers, 0 or more."
   notWhole: 'quick-ask-not-whole',
@@ -32,6 +34,11 @@ export const QUICK_PANEL_TEST_IDS = {
   rate: 'quick-panel-rate',
   // "Average 3.7 of 5" or "Middle answer 38", in place of the bars
   value: 'quick-panel-value',
+  // A word cloud's words or a short text's answers, each one, its Hide or Restore, and what shows while there is none
+  entries: 'quick-panel-entries',
+  entry: 'quick-panel-entry',
+  entryToggle: 'quick-panel-entry-toggle',
+  noEntries: 'quick-panel-no-entries',
   room: 'quick-panel-room',
   // A failed call's message
   error: 'quick-panel-error',

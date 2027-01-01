@@ -2144,5 +2144,648 @@
   ],
   "notFound": {
     "error": "Quick poll not found"
+  },
+  "quickOpen": {
+    "requests": {
+      "cloud": { "slide": 8, "preset": "cloud", "question": "One word for how you feel about it?" },
+      "text": { "slide": 8, "preset": "text" },
+      "hide": { "round": "a7c4f2d9-1e58-4b3a-8c60-2f9d7b5e1001", "text": "Curious" }
+    },
+    "cloud": {
+      "views": {
+        "open": {
+          "open": {
+            "kind": "word-cloud",
+            "phase": "open",
+            "round": "a7c4f2d9-1e58-4b3a-8c60-2f9d7b5e1001",
+            "number": 1,
+            "revision": 27,
+            "results": "live",
+            "opens": "arrival",
+            "revealed": true,
+            "guests": 27,
+            "entries": [
+              { "number": 1, "text": "Curious", "count": 14, "hidden": false },
+              { "number": 2, "text": "Excited", "count": 9, "hidden": false },
+              { "number": 3, "text": "Unsure", "count": 4, "hidden": false }
+            ],
+            "quick": {
+              "id": "5b2d9e41-7c83-4a16-9f0b-3d6e8a1c4001",
+              "preset": "cloud",
+              "typed": false,
+              "small": false,
+              "dismissed": false,
+              "saved": "none"
+            },
+            "question": "One word for how you feel about it?"
+          }
+        },
+        "hidden": {
+          "open": {
+            "kind": "word-cloud",
+            "phase": "open",
+            "round": "a7c4f2d9-1e58-4b3a-8c60-2f9d7b5e1001",
+            "number": 1,
+            "revision": 28,
+            "results": "live",
+            "opens": "arrival",
+            "revealed": true,
+            "guests": 27,
+            "entries": [
+              { "number": 1, "text": "Curious", "count": 14, "hidden": false },
+              { "number": 2, "text": "Excited", "count": 9, "hidden": false },
+              { "number": 3, "text": "Unsure", "count": 4, "hidden": true }
+            ],
+            "quick": {
+              "id": "5b2d9e41-7c83-4a16-9f0b-3d6e8a1c4001",
+              "preset": "cloud",
+              "typed": false,
+              "small": false,
+              "dismissed": false,
+              "saved": "none"
+            },
+            "question": "One word for how you feel about it?"
+          }
+        },
+        "closed": {
+          "open": {
+            "kind": "word-cloud",
+            "phase": "closed",
+            "round": "a7c4f2d9-1e58-4b3a-8c60-2f9d7b5e1001",
+            "number": 1,
+            "revision": 28,
+            "results": "live",
+            "opens": "arrival",
+            "revealed": true,
+            "guests": 27,
+            "entries": [
+              { "number": 1, "text": "Curious", "count": 14, "hidden": false },
+              { "number": 2, "text": "Excited", "count": 9, "hidden": false },
+              { "number": 3, "text": "Unsure", "count": 4, "hidden": false }
+            ],
+            "quick": {
+              "id": "5b2d9e41-7c83-4a16-9f0b-3d6e8a1c4001",
+              "preset": "cloud",
+              "typed": false,
+              "small": false,
+              "dismissed": false,
+              "saved": "none"
+            },
+            "question": "One word for how you feel about it?"
+          }
+        },
+        "dismissed": {
+          "open": {
+            "kind": "word-cloud",
+            "phase": "closed",
+            "round": "a7c4f2d9-1e58-4b3a-8c60-2f9d7b5e1001",
+            "number": 1,
+            "revision": 28,
+            "results": "live",
+            "opens": "arrival",
+            "revealed": true,
+            "guests": 27,
+            "entries": [
+              { "number": 1, "text": "Curious", "count": 14, "hidden": false },
+              { "number": 2, "text": "Excited", "count": 9, "hidden": false },
+              { "number": 3, "text": "Unsure", "count": 4, "hidden": false }
+            ],
+            "quick": {
+              "id": "5b2d9e41-7c83-4a16-9f0b-3d6e8a1c4001",
+              "preset": "cloud",
+              "typed": false,
+              "small": false,
+              "dismissed": true,
+              "saved": "none"
+            },
+            "question": "One word for how you feel about it?"
+          }
+        },
+        "blank": {
+          "open": {
+            "kind": "word-cloud",
+            "phase": "open",
+            "round": "a7c4f2d9-1e58-4b3a-8c60-2f9d7b5e1001",
+            "number": 1,
+            "revision": 0,
+            "results": "live",
+            "opens": "arrival",
+            "revealed": true,
+            "guests": 0,
+            "entries": [],
+            "quick": {
+              "id": "5b2d9e41-7c83-4a16-9f0b-3d6e8a1c4001",
+              "preset": "cloud",
+              "typed": false,
+              "small": false,
+              "dismissed": false,
+              "saved": "none"
+            },
+            "question": ""
+          }
+        },
+        "newRound": {
+          "open": {
+            "kind": "word-cloud",
+            "phase": "open",
+            "round": "a7c4f2d9-1e58-4b3a-8c60-2f9d7b5e1002",
+            "number": 2,
+            "revision": 0,
+            "results": "live",
+            "opens": "arrival",
+            "revealed": true,
+            "guests": 0,
+            "entries": [],
+            "quick": {
+              "id": "5b2d9e41-7c83-4a16-9f0b-3d6e8a1c4001",
+              "preset": "cloud",
+              "typed": false,
+              "small": false,
+              "dismissed": false,
+              "saved": "none"
+            },
+            "question": "One word for how you feel about it?"
+          }
+        }
+      },
+      "events": {
+        "presenter": {
+          "type": "wordCloud",
+          "slide": 8,
+          "phase": "open",
+          "round": "a7c4f2d9-1e58-4b3a-8c60-2f9d7b5e1001",
+          "number": 1,
+          "revision": 28,
+          "revealed": true,
+          "guests": 23,
+          "words": [
+            { "text": "Curious", "count": 14, "hidden": false },
+            { "text": "Excited", "count": 9, "hidden": false },
+            { "text": "Unsure", "count": 4, "hidden": true }
+          ],
+          "quick": {
+            "id": "5b2d9e41-7c83-4a16-9f0b-3d6e8a1c4001",
+            "preset": "cloud",
+            "typed": false,
+            "small": false,
+            "dismissed": false,
+            "saved": "none"
+          },
+          "question": "One word for how you feel about it?"
+        },
+        "room": {
+          "type": "wordCloud",
+          "slide": 8,
+          "phase": "open",
+          "round": "a7c4f2d9-1e58-4b3a-8c60-2f9d7b5e1001",
+          "number": 1,
+          "revision": 28,
+          "revealed": true,
+          "guests": 23,
+          "words": [
+            { "text": "Curious", "count": 14, "hidden": false },
+            { "text": "Excited", "count": 9, "hidden": false }
+          ],
+          "quick": {
+            "id": "5b2d9e41-7c83-4a16-9f0b-3d6e8a1c4001",
+            "preset": "cloud",
+            "typed": false,
+            "small": false,
+            "dismissed": false,
+            "saved": "none"
+          },
+          "question": "One word for how you feel about it?"
+        },
+        "gone": {
+          "type": "wordCloud",
+          "slide": 8,
+          "phase": "draft",
+          "number": 1,
+          "revision": 0,
+          "revealed": true,
+          "guests": 0,
+          "words": [],
+          "quick": {
+            "id": "5b2d9e41-7c83-4a16-9f0b-3d6e8a1c4001",
+            "preset": "cloud",
+            "typed": false,
+            "small": false,
+            "dismissed": true,
+            "saved": "none"
+          }
+        }
+      },
+      "activity": {
+        "open": {
+          "type": "poll",
+          "round": "a7c4f2d9-1e58-4b3a-8c60-2f9d7b5e1001",
+          "number": 1,
+          "phase": "open",
+          "question": "One word for how you feel about it?",
+          "options": [],
+          "pick": "one",
+          "max": null,
+          "results": "live",
+          "roomSeesCounts": true,
+          "correct": null,
+          "quick": { "preset": "cloud", "typed": false }
+        },
+        "closed": {
+          "type": "poll",
+          "round": "a7c4f2d9-1e58-4b3a-8c60-2f9d7b5e1001",
+          "number": 1,
+          "phase": "closed",
+          "question": "One word for how you feel about it?",
+          "options": [],
+          "pick": "one",
+          "max": null,
+          "results": "live",
+          "roomSeesCounts": true,
+          "correct": null,
+          "quick": { "preset": "cloud", "typed": false }
+        },
+        "blank": {
+          "type": "poll",
+          "round": "a7c4f2d9-1e58-4b3a-8c60-2f9d7b5e1001",
+          "number": 1,
+          "phase": "open",
+          "question": "",
+          "options": [],
+          "pick": "one",
+          "max": null,
+          "results": "live",
+          "roomSeesCounts": true,
+          "correct": null,
+          "quick": { "preset": "cloud", "typed": false }
+        },
+        "newRound": {
+          "type": "poll",
+          "round": "a7c4f2d9-1e58-4b3a-8c60-2f9d7b5e1002",
+          "number": 2,
+          "phase": "open",
+          "question": "One word for how you feel about it?",
+          "options": [],
+          "pick": "one",
+          "max": null,
+          "results": "live",
+          "roomSeesCounts": true,
+          "correct": null,
+          "quick": { "preset": "cloud", "typed": false }
+        }
+      }
+    },
+    "text": {
+      "views": {
+        "open": {
+          "open": {
+            "kind": "open-text",
+            "phase": "open",
+            "round": "c1f8b6a3-4d72-4e05-9a18-7b3e2c9d4001",
+            "number": 1,
+            "revision": 3,
+            "results": "live",
+            "opens": "arrival",
+            "revealed": true,
+            "guests": 3,
+            "entries": [
+              { "number": 1, "text": "Our tests are too slow", "hidden": false },
+              { "number": 2, "text": "Nobody has time to set it up", "hidden": false },
+              { "number": 3, "text": "I would try it tomorrow", "hidden": false }
+            ],
+            "quick": {
+              "id": "9e7a4c18-2b65-4d93-b0f4-6a1c8d3e5001",
+              "preset": "text",
+              "typed": false,
+              "small": false,
+              "dismissed": false,
+              "saved": "none"
+            },
+            "question": "What would stop you using this?"
+          }
+        },
+        "hidden": {
+          "open": {
+            "kind": "open-text",
+            "phase": "open",
+            "round": "c1f8b6a3-4d72-4e05-9a18-7b3e2c9d4001",
+            "number": 1,
+            "revision": 4,
+            "results": "live",
+            "opens": "arrival",
+            "revealed": true,
+            "guests": 3,
+            "entries": [
+              { "number": 1, "text": "Our tests are too slow", "hidden": false },
+              { "number": 2, "text": "Nobody has time to set it up", "hidden": true },
+              { "number": 3, "text": "I would try it tomorrow", "hidden": false }
+            ],
+            "quick": {
+              "id": "9e7a4c18-2b65-4d93-b0f4-6a1c8d3e5001",
+              "preset": "text",
+              "typed": false,
+              "small": false,
+              "dismissed": false,
+              "saved": "none"
+            },
+            "question": "What would stop you using this?"
+          }
+        },
+        "closed": {
+          "open": {
+            "kind": "open-text",
+            "phase": "closed",
+            "round": "c1f8b6a3-4d72-4e05-9a18-7b3e2c9d4001",
+            "number": 1,
+            "revision": 4,
+            "results": "live",
+            "opens": "arrival",
+            "revealed": true,
+            "guests": 3,
+            "entries": [
+              { "number": 1, "text": "Our tests are too slow", "hidden": false },
+              { "number": 2, "text": "Nobody has time to set it up", "hidden": false },
+              { "number": 3, "text": "I would try it tomorrow", "hidden": false }
+            ],
+            "quick": {
+              "id": "9e7a4c18-2b65-4d93-b0f4-6a1c8d3e5001",
+              "preset": "text",
+              "typed": false,
+              "small": false,
+              "dismissed": false,
+              "saved": "none"
+            },
+            "question": "What would stop you using this?"
+          }
+        },
+        "dismissed": {
+          "open": {
+            "kind": "open-text",
+            "phase": "closed",
+            "round": "c1f8b6a3-4d72-4e05-9a18-7b3e2c9d4001",
+            "number": 1,
+            "revision": 4,
+            "results": "live",
+            "opens": "arrival",
+            "revealed": true,
+            "guests": 3,
+            "entries": [
+              { "number": 1, "text": "Our tests are too slow", "hidden": false },
+              { "number": 2, "text": "Nobody has time to set it up", "hidden": false },
+              { "number": 3, "text": "I would try it tomorrow", "hidden": false }
+            ],
+            "quick": {
+              "id": "9e7a4c18-2b65-4d93-b0f4-6a1c8d3e5001",
+              "preset": "text",
+              "typed": false,
+              "small": false,
+              "dismissed": true,
+              "saved": "none"
+            },
+            "question": "What would stop you using this?"
+          }
+        },
+        "blank": {
+          "open": {
+            "kind": "open-text",
+            "phase": "open",
+            "round": "c1f8b6a3-4d72-4e05-9a18-7b3e2c9d4001",
+            "number": 1,
+            "revision": 0,
+            "results": "live",
+            "opens": "arrival",
+            "revealed": true,
+            "guests": 0,
+            "entries": [],
+            "quick": {
+              "id": "9e7a4c18-2b65-4d93-b0f4-6a1c8d3e5001",
+              "preset": "text",
+              "typed": false,
+              "small": false,
+              "dismissed": false,
+              "saved": "none"
+            },
+            "question": ""
+          }
+        },
+        "newRound": {
+          "open": {
+            "kind": "open-text",
+            "phase": "open",
+            "round": "c1f8b6a3-4d72-4e05-9a18-7b3e2c9d4002",
+            "number": 2,
+            "revision": 0,
+            "results": "live",
+            "opens": "arrival",
+            "revealed": true,
+            "guests": 0,
+            "entries": [],
+            "quick": {
+              "id": "9e7a4c18-2b65-4d93-b0f4-6a1c8d3e5001",
+              "preset": "text",
+              "typed": false,
+              "small": false,
+              "dismissed": false,
+              "saved": "none"
+            },
+            "question": "What would stop you using this?"
+          }
+        }
+      },
+      "events": {
+        "presenter": {
+          "type": "openText",
+          "slide": 8,
+          "phase": "open",
+          "round": "c1f8b6a3-4d72-4e05-9a18-7b3e2c9d4001",
+          "number": 1,
+          "revision": 4,
+          "revealed": true,
+          "guests": 3,
+          "answers": [
+            { "number": 1, "text": "Our tests are too slow", "hidden": false },
+            { "number": 2, "text": "Nobody has time to set it up", "hidden": true },
+            { "number": 3, "text": "I would try it tomorrow", "hidden": false }
+          ],
+          "quick": {
+            "id": "9e7a4c18-2b65-4d93-b0f4-6a1c8d3e5001",
+            "preset": "text",
+            "typed": false,
+            "small": false,
+            "dismissed": false,
+            "saved": "none"
+          },
+          "question": "What would stop you using this?"
+        },
+        "room": {
+          "type": "openText",
+          "slide": 8,
+          "phase": "open",
+          "round": "c1f8b6a3-4d72-4e05-9a18-7b3e2c9d4001",
+          "number": 1,
+          "revision": 4,
+          "revealed": true,
+          "guests": 3,
+          "answers": [
+            { "number": 1, "text": "Our tests are too slow", "hidden": false },
+            { "number": 3, "text": "I would try it tomorrow", "hidden": false }
+          ],
+          "quick": {
+            "id": "9e7a4c18-2b65-4d93-b0f4-6a1c8d3e5001",
+            "preset": "text",
+            "typed": false,
+            "small": false,
+            "dismissed": false,
+            "saved": "none"
+          },
+          "question": "What would stop you using this?"
+        },
+        "gone": {
+          "type": "openText",
+          "slide": 8,
+          "phase": "draft",
+          "number": 1,
+          "revision": 0,
+          "revealed": true,
+          "guests": 0,
+          "answers": [],
+          "quick": {
+            "id": "9e7a4c18-2b65-4d93-b0f4-6a1c8d3e5001",
+            "preset": "text",
+            "typed": false,
+            "small": false,
+            "dismissed": true,
+            "saved": "none"
+          }
+        }
+      },
+      "activity": {
+        "open": {
+          "type": "poll",
+          "round": "c1f8b6a3-4d72-4e05-9a18-7b3e2c9d4001",
+          "number": 1,
+          "phase": "open",
+          "question": "What would stop you using this?",
+          "options": [],
+          "pick": "one",
+          "max": null,
+          "results": "live",
+          "roomSeesCounts": true,
+          "correct": null,
+          "quick": { "preset": "text", "typed": false }
+        },
+        "closed": {
+          "type": "poll",
+          "round": "c1f8b6a3-4d72-4e05-9a18-7b3e2c9d4001",
+          "number": 1,
+          "phase": "closed",
+          "question": "What would stop you using this?",
+          "options": [],
+          "pick": "one",
+          "max": null,
+          "results": "live",
+          "roomSeesCounts": true,
+          "correct": null,
+          "quick": { "preset": "text", "typed": false }
+        },
+        "blank": {
+          "type": "poll",
+          "round": "c1f8b6a3-4d72-4e05-9a18-7b3e2c9d4001",
+          "number": 1,
+          "phase": "open",
+          "question": "",
+          "options": [],
+          "pick": "one",
+          "max": null,
+          "results": "live",
+          "roomSeesCounts": true,
+          "correct": null,
+          "quick": { "preset": "text", "typed": false }
+        },
+        "newRound": {
+          "type": "poll",
+          "round": "c1f8b6a3-4d72-4e05-9a18-7b3e2c9d4002",
+          "number": 2,
+          "phase": "open",
+          "question": "What would stop you using this?",
+          "options": [],
+          "pick": "one",
+          "max": null,
+          "results": "live",
+          "roomSeesCounts": true,
+          "correct": null,
+          "quick": { "preset": "text", "typed": false }
+        }
+      }
+    },
+    "items": {
+      "cloud": {
+        "id": "5b2d9e41-7c83-4a16-9f0b-3d6e8a1c4001",
+        "preset": "cloud",
+        "question": "Who has tried this?",
+        "askedOn": 8,
+        "answered": 3,
+        "summary": "2 words",
+        "saved": "none",
+        "savedSlide": null
+      },
+      "text": {
+        "id": "5b2d9e41-7c83-4a16-9f0b-3d6e8a1c4002",
+        "preset": "text",
+        "question": "Who has tried this?",
+        "askedOn": 8,
+        "answered": 2,
+        "summary": "2 answers",
+        "saved": "none",
+        "savedSlide": null
+      }
+    },
+    "results": {
+      "cloud": {
+        "quickPolls": [
+          {
+            "id": "5b2d9e41-7c83-4a16-9f0b-3d6e8a1c4001",
+            "preset": "cloud",
+            "question": "Who has tried this?",
+            "options": [],
+            "askedOn": 8,
+            "startedAt": "2026-12-26T14:05:00+00:00",
+            "rounds": [
+              {
+                "number": 1,
+                "open": false,
+                "answered": 3,
+                "joined": 3,
+                "words": [
+                  { "text": "Curious", "count": 2 },
+                  { "text": "Unsure", "count": 1 }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "text": {
+        "quickPolls": [
+          {
+            "id": "5b2d9e41-7c83-4a16-9f0b-3d6e8a1c4002",
+            "preset": "text",
+            "question": "Who has tried this?",
+            "options": [],
+            "askedOn": 8,
+            "startedAt": "2026-12-26T14:05:00+00:00",
+            "rounds": [
+              {
+                "number": 1,
+                "open": false,
+                "answered": 2,
+                "joined": 2,
+                "answers": ["The setup time", "Nothing at all"],
+                "total": 2
+              }
+            ]
+          }
+        ]
+      }
+    }
   }
 }

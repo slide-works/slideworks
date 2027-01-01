@@ -2,9 +2,11 @@ import { useCallback, useMemo, useState } from 'react';
 import type { DeckPlayView } from '../api/types';
 import { COUNTDOWN_FAILED } from '../countdown/CountdownSource';
 import type { CountdownCommand } from '../countdown/types';
+import { WHEEL_FAILED } from '../wheel/presenter/useWheelCommands';
 import type { PresentationUpdate } from '../presentation/types';
 import { deviceLabel } from '../presentation/deviceLabel';
 import { usePresentation } from '../presentation/usePresentation';
+import type { WheelCommand } from '../wheel/types';
 import { Player, type AudienceControl } from './Player';
 
 // The player in audience mode (P8): joins the deck's presentation as an audience window and follows its state. A
@@ -20,6 +22,7 @@ export function AudienceFollower({ deck }: { deck: DeckPlayView }) {
     update,
     setCountdown: command,
     reportCountdownSound: reportSound,
+    setWheel: commandWheel,
   } = presentation;
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -49,8 +52,19 @@ export function AudienceFollower({ deck }: { deck: DeckPlayView }) {
     [reportSound],
   );
 
+  const setWheel = useCallback(
+    (name: WheelCommand, key: string, index?: number) => {
+      commandWheel(name, key, index).then(
+        () => setProblem(null),
+        () => setProblem(WHEEL_FAILED),
+      );
+    },
+    [commandWheel],
+  );
+
   const refused = status === 'refused';
   const countdown = state ? (state.countdown ?? null) : undefined;
+  const wheel = state ? (state.wheel ?? null) : undefined;
   const slide = state?.slide;
   const step = state?.step;
   const black = state?.black ?? false;
@@ -72,6 +86,8 @@ export function AudienceFollower({ deck }: { deck: DeckPlayView }) {
             countdown,
             setCountdown,
             reportCountdownSound: live ? reportCountdownSound : undefined,
+            wheel,
+            setWheel,
           },
     [
       refused,
@@ -85,6 +101,8 @@ export function AudienceFollower({ deck }: { deck: DeckPlayView }) {
       countdown,
       setCountdown,
       reportCountdownSound,
+      wheel,
+      setWheel,
     ],
   );
 

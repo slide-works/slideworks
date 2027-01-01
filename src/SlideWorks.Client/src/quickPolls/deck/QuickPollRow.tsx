@@ -78,8 +78,11 @@ export function QuickPollRow({
         {poll.question === '' ? 'No question typed' : poll.question}
       </p>
       <p data-testid={IDS.details} className="text-ink-muted wrap-anywhere">
-        {presetName(poll.preset)} · asked on slide {poll.askedOn} · {poll.answered}{' '}
-        {poll.answered === 1 ? 'answer' : 'answers'} · {poll.summary}
+        {presetName(poll.preset)} · asked on slide {poll.askedOn} ·{' '}
+        {/* A short text's summary is its number of answers, so it isn't said twice. */}
+        {poll.preset !== 'text' &&
+          `${poll.answered} ${poll.answered === 1 ? 'answer' : 'answers'} · `}
+        {poll.summary}
       </p>
       {poll.saved !== 'none' ? (
         <p
@@ -98,6 +101,7 @@ export function QuickPollRow({
         </p>
       ) : open ? (
         <QuickPollSlideForm
+          preset={poll.preset}
           askedOn={poll.askedOn}
           busy={busy}
           error={error}

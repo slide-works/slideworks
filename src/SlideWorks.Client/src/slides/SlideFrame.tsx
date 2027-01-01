@@ -64,7 +64,7 @@ export type SlideFrameProps = {
 // The look layers (T8) sit in .sw-layers, the frame's first child, on every
 // slide: the fonts, the title art, the ornament, the top bar and the logo for
 // slides without a footer. They read the look from useSlideLook().
-// Title, divider, close, join and timer (CHROMELESS_LAYOUTS) carry no tracker (the
+// Title, divider, close, join, timer and wheel (CHROMELESS_LAYOUTS) carry no tracker (the
 // divider shows the journey instead) and no footer, whatever the surface; a
 // dark content slide keeps both. The frame is a flex column inside the theme's padding, and
 // chrome.css defines the seam every layout uses:

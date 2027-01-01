@@ -10,6 +10,7 @@ using SlideWorks.WebApi.Infrastructure.Database;
 using SlideWorks.WebApi.Features.Decks;
 using SlideWorks.WebApi.Features.OpenResponses.Contracts;
 using SlideWorks.WebApi.Features.OpenResponses.Data;
+using SlideWorks.WebApi.Features.QuickPolls;
 using SlideWorks.WebApi.Features.Sharing;
 using SlideWorks.WebApi.Features.Slides;
 using SlideWorks.WebApi.Infrastructure;
@@ -31,12 +32,14 @@ namespace SlideWorks.WebApi.Features.OpenResponses;
 [RegisterPerRequest]
 public class OpenResponseControls(
     AppDbContext db,
+    OpenQuestions questions,
     IDeckAccess access,
     ICurrentActor actor,
     IAudienceSessions sessions,
     IWordCloudPublisher wordClouds,
     IOpenTextPublisher openTexts,
     IRoundDeadlines deadlines,
+    QuickPollViews quickViews,
     TimeProvider clock)
 {
     public const string NOT_LIVE = "not_live";
@@ -47,7 +50,7 @@ public class OpenResponseControls(
     public async Task<OpenResponseControlView> ViewAsync(string deckId, int slide)
     {
         await RequirePresenterAsync(deckId);
-        return ViewOf(await LocateAsync(deckId, slide), clock.GetUtcNow());
+        return await ViewOfAsync(await LocateAsync(deckId, slide));
     }
 
     public async Task<OpenResponseControlView> OpenAsync(string deckId, int slide)
@@ -111,8 +114,8 @@ public class OpenResponseControls(
     }
 
     // Invariant: every read-then-write of an open-response round of the deck (its Revision, the first round of a slide that
-    // has none yet, closing the other slides' rounds on arrival, closing all of them at session end, entries beside a
-    // revision check) is serialised per deck. Per deck, not per round, because arrival and session end write other slides'
+    // has none yet, closing the other slides' rounds on arrival, closing all of them at session end, a guest's entries
+    // beside the check that the round takes them) is serialised per deck. Per deck, not per round, because arrival and session end write other slides'
     // rounds. Take it first, inside the transaction. SQLite's BEGIN IMMEDIATE does this on its own.
     public static string RoundLock(string deckId) => $"open-round:{deckId}";
 
@@ -143,10 +146,13 @@ public class OpenResponseControls(
             {
                 return;
             }
-            var row = await SlideAsync(deckId, slide);
-            leaving = await OpenRoundsAsync(deckId, session, row?.Id, cancellationToken);
+            // The slide that stays open and its question come from one read: a move committed between two could close the
+            // arriving slide's round and not reopen it.
+            var own = await questions.OnSlideAsync(deckId, slide, cancellationToken);
+            var staying = own?.SlideId ?? (await SlideAsync(deckId, slide))?.Id;
+            leaving = await OpenRoundsAsync(deckId, session, staying, cancellationToken);
             leaving.ForEach(open => MarkClosed(open.Round));
-            var arriving = row == null || KindOf(row) == null ? null : await LocateAsync(row, session);
+            var arriving = own != null ? await LocateAsync(deckId, own, session) : null;
             opened = arriving is { Current: null } ? arriving : null;
             if (opened != null)
             {
@@ -179,22 +185,29 @@ public class OpenResponseControls(
         await PublishAsync(deckId, open, cancellationToken);
     }
 
-    // The slide's latest round in the live session and its rows. A slide that is not word-cloud or open-text is 404.
+    // The latest round in the live session, and its rows, of the word cloud or open question at this slide, a quick poll's
+    // included. 404 when there is none.
     public async Task<Located> LocateAsync(string deckId, int slide)
+        => await LocateAsync(deckId, await questions.AtAsync(deckId, slide), await LiveSessionAsync(deckId));
+
+    // The same for a question already found, in the given session: a quick poll's can be read from its row also when it is
+    // dismissed. 404 when found is null.
+    public async Task<Located> LocateAsync(string deckId, OpenQuestionAt? found, Guid? session)
     {
-        var row = await SlideAsync(deckId, slide);
-        if (row == null || KindOf(row) == null)
-        {
-            throw new NotFoundException(NOT_AN_OPEN_RESPONSE);
-        }
-        return await LocateAsync(row, await LiveSessionAsync(deckId));
+        var at = found ?? throw new NotFoundException(NOT_AN_OPEN_RESPONSE);
+        var response = at.ResponseId is { } responseId ? await db.OpenResponses.SingleAsync(r => r.Id == responseId) : null;
+        var current = response == null || session == null
+            ? null
+            : await db.OpenRounds.Where(r => r.OpenResponseId == response.Id && r.SessionId == session).OrderByDescending(r => r.Number).FirstOrDefaultAsync();
+        var rows = current == null ? [] : await db.OpenEntries.Where(e => e.RoundId == current.Id).ToListAsync();
+        return new Located(deckId, at, response, session, current, rows);
     }
 
     // Publishes the slide's event and reads its control view back.
     public async Task<OpenResponseControlView> AnnounceAsync(Located located)
     {
-        await PublishAsync(located.Slide.DeckId, located.Slide.Position + 1, located.Kind, CancellationToken.None);
-        return ViewOf(located, clock.GetUtcNow());
+        await PublishAsync(located.DeckId, located.Slide, located.Kind, CancellationToken.None);
+        return await ViewOfAsync(located);
     }
 
     // The control entries of a round and the rows behind each (D11): a word is every row with its text key, numbered by
@@ -224,7 +237,8 @@ public class OpenResponseControls(
         await using (var transaction = await db.Database.BeginTransactionAsync())
         {
             await db.LockAsync(RoundLock(deckId));
-            located = await LocateAsync(deckId, slide);
+            // Slide-only: a quick poll is not opened, closed or extended from a slide's routes or tools.
+            located = await LocateAsync(deckId, await questions.OnSlideAsync(deckId, slide), await LiveSessionAsync(deckId));
             if (agentKind is { } kind)
             {
                 RequireAgentSlide(located, kind);
@@ -238,7 +252,7 @@ public class OpenResponseControls(
         }
         if (changed == null)
         {
-            return ViewOf(located, clock.GetUtcNow());
+            return await ViewOfAsync(located);
         }
         // The round before the change too: a new round closes it, and the next one may have no limit.
         Wake(located.Current, changed.Current);
@@ -330,16 +344,6 @@ public class OpenResponseControls(
         }
     }
 
-    private async Task<Located> LocateAsync(Slide row, Guid? session)
-    {
-        var response = await db.OpenResponses.SingleOrDefaultAsync(r => r.SlideId == row.Id);
-        var current = response == null || session == null
-            ? null
-            : await db.OpenRounds.Where(r => r.OpenResponseId == response.Id && r.SessionId == session).OrderByDescending(r => r.Number).FirstOrDefaultAsync();
-        var rows = current == null ? [] : await db.OpenEntries.Where(e => e.RoundId == current.Id).ToListAsync();
-        return new Located(row, KindOf(row)!.Value, response, session, current, rows);
-    }
-
     private Task<Slide?> SlideAsync(string deckId, int slide)
         => db.Slides.AsNoTracking().SingleOrDefaultAsync(s => s.DeckId == deckId && s.DeletedAt == null && s.Position == slide - 1);
 
@@ -354,7 +358,7 @@ public class OpenResponseControls(
             from round in db.OpenRounds
             join response in db.OpenResponses on round.OpenResponseId equals response.Id
             join slide in db.Slides on response.SlideId equals slide.Id
-            where response.DeckId == deckId && round.SessionId == session && round.OpenedAt != null && round.ClosedAt == null && (Guid?)response.SlideId != exceptSlide
+            where response.DeckId == deckId && round.SessionId == session && round.OpenedAt != null && round.ClosedAt == null && response.SlideId != exceptSlide
             select new { round, response.Kind, slide.Position, slide.DeletedAt }).ToListAsync(cancellationToken);
         return [.. open.Select(found => (found.round, found.Kind, found.DeletedAt == null ? found.Position + 1 : (int?)null))];
     }
@@ -364,11 +368,11 @@ public class OpenResponseControls(
         var response = located.Response;
         if (response == null)
         {
-            response = new OpenResponse { Id = Guid.NewGuid(), DeckId = located.Slide.DeckId, SlideId = located.Slide.Id, Kind = located.Kind };
+            response = new OpenResponse { Id = Guid.NewGuid(), DeckId = located.DeckId, SlideId = located.At.SlideId, QuickPollId = located.At.QuickPollId, Kind = located.Kind };
             db.OpenResponses.Add(response);
         }
         var now = clock.GetUtcNow();
-        var limit = LimitSecondsOf(located.Slide);
+        var limit = LimitSecondsOf(located.At.SlotsJson);
         var round = new OpenRound
         {
             Id = Guid.NewGuid(),
@@ -404,7 +408,19 @@ public class OpenResponseControls(
         ? wordClouds.PublishAsync(deckId, slide, cancellationToken)
         : openTexts.PublishAsync(deckId, slide, cancellationToken);
 
-    public static OpenResponseControlView ViewOf(Located located, DateTimeOffset now)
+    // The presenter's view of what was located. A quick poll's carries Quick and Question.
+    public async Task<OpenResponseControlView> ViewOfAsync(Located located)
+    {
+        var view = RoundViewOf(located, clock.GetUtcNow());
+        if (located.At.QuickPollId is not { } quickId)
+        {
+            return view;
+        }
+        var open = await quickViews.OpenOfAsync(quickId);
+        return view with { Quick = open.Quick, Question = open.Question };
+    }
+
+    private static OpenResponseControlView RoundViewOf(Located located, DateTimeOffset now)
     {
         var current = located.Current;
         var phase = current == null ? OpenResponsePhase.Draft : PhaseOf(current);
@@ -420,7 +436,7 @@ public class OpenResponseControls(
             located.Rows.Select(row => row.GuestId).Distinct(StringComparer.Ordinal).Count(),
             [.. EntriesOf(located.Kind, located.Rows).Select(found => found.Entry)],
             phase == OpenResponsePhase.Open ? RoundClocks.Of(current!.ClosesAt, current.LimitMs, now) : null,
-            LimitSecondsOf(located.Slide));
+            LimitSecondsOf(located.At.SlotsJson));
     }
 
     private static OpenResponsePhase PhaseOf(OpenRound round) => round switch
@@ -430,19 +446,10 @@ public class OpenResponseControls(
         _ => OpenResponsePhase.Draft,
     };
 
-    private static OpenResponseKind? KindOf(Slide slide)
-    {
-        if (slide.Layout == WordCloudLayout.Definition.Name)
-        {
-            return OpenResponseKind.WordCloud;
-        }
-        return slide.Layout == OpenTextLayout.Definition.Name ? OpenResponseKind.OpenText : null;
-    }
-
     // Null without the slot. The slot's validation keeps it a whole number, which may be written as 30.0.
-    private static int? LimitSecondsOf(Slide slide)
+    private static int? LimitSecondsOf(string slotsJson)
     {
-        using var slots = JsonDocument.Parse(slide.SlotsJson);
+        using var slots = JsonDocument.Parse(slotsJson);
         return slots.RootElement.TryGetProperty(LIMIT_SLOT, out var limit) ? (int)limit.GetDouble() : null;
     }
 
@@ -461,8 +468,14 @@ public class OpenResponseControls(
     // The deck and slide a round belongs to.
     private sealed record Owner(string DeckId, OpenResponseKind Kind, int Position, DateTimeOffset? DeletedAt);
 
-    // A slide's open-response record and its latest round in the live session, with that round's rows. Response is null
-    // until the slide's first round opens; Session is null when the deck is not live; Current is null when the session has
+    // An open-response record and its latest round in the live session, with that round's rows. Response is null
+    // until the first round opens; Session is null when the deck is not live; Current is null when the session has
     // no round for the slide yet.
-    public sealed record Located(Slide Slide, OpenResponseKind Kind, OpenResponse? Response, Guid? Session, OpenRound? Current, IReadOnlyList<OpenEntry> Rows);
+    public sealed record Located(string DeckId, OpenQuestionAt At, OpenResponse? Response, Guid? Session, OpenRound? Current, IReadOnlyList<OpenEntry> Rows)
+    {
+        public OpenResponseKind Kind => At.Kind;
+
+        // The 1-based slide number.
+        public int Slide => At.Slide;
+    }
 }

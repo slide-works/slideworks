@@ -15,6 +15,11 @@ export const QUICK_STRIP_TEST_IDS = {
   fold: 'quick-strip-fold',
   // The leading result, and whether the room sees it
   result: 'quick-strip-result',
+  // A word cloud's words or a short text's answers, each one, its Hide or Restore, and what shows while there is none
+  entries: 'quick-strip-entries',
+  entry: 'quick-strip-entry',
+  entryToggle: 'quick-strip-entry-toggle',
+  noEntries: 'quick-strip-no-entries',
   close: 'quick-strip-close',
   reveal: 'quick-strip-reveal',
   // "Make it small" or "Show it big"

@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { usePresenterTablet } from '../../presentation/presenter/presenterLayout';
+import { isOpenPreset } from '../presets';
 import { QUICK_POLL_TEST_IDS } from '../testIds';
 import type { QuickPreset } from '../types';
 import { useQuickPoll } from '../useQuickPoll';
@@ -54,6 +55,7 @@ export function AskMenu({
   // A start the server took. The page closes the menu as the poll shows, so a menu still here after one has none:
   // the presenter moved on while it was on its way.
   const [answered, setAnswered] = useState(false);
+  const hideOffId = useId();
   const root = useRef<HTMLElement | null>(null);
   const presets = useRef<HTMLDivElement>(null);
   const halfOpen = usePresenterTablet() === 'halfOpen';
@@ -74,7 +76,8 @@ export function AskMenu({
       options: preset === 'abcd' && options.some((text) => text !== '') ? options : undefined,
       lowest: preset === 'number' ? numberOf(lowest) : undefined,
       highest: preset === 'number' ? numberOf(highest) : undefined,
-      hideResults: hide || undefined,
+      // Words and answers always show as they arrive (C11).
+      hideResults: isOpenPreset(preset) ? undefined : hide || undefined,
     });
     if (started) setAnswered(true);
   };
@@ -139,7 +142,7 @@ export function AskMenu({
     }
     // A held Enter clicks a button again and again: one start for one press.
     if (event.repeat && event.key === 'Enter') event.preventDefault();
-    const picked = /^[1-6]$/.test(event.key) ? PRESETS[Number(event.key) - 1] : undefined;
+    const picked = /^[1-8]$/.test(event.key) ? PRESETS[Number(event.key) - 1] : undefined;
     if (picked === undefined) return;
     event.preventDefault();
     if (!event.repeat) void ask(picked.preset);
@@ -208,7 +211,7 @@ export function AskMenu({
           ref={presets}
           data-testid={IDS.presets}
           role="group"
-          aria-label="Answers, keys 1 to 6"
+          aria-label="Answers, keys 1 to 8"
           tabIndex={-1}
           className="grid grid-cols-2 gap-1.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8ea5ff]"
         >
@@ -219,6 +222,7 @@ export function AskMenu({
               data-testid={askPresetTestId(preset)}
               aria-keyshortcuts={String(position + 1)}
               aria-disabled={busy || undefined}
+              aria-describedby={isOpenPreset(preset) ? hideOffId : undefined}
               className={PRESET}
               onClick={(event) => {
                 if (event.detail <= 1) void ask(preset);
@@ -307,16 +311,22 @@ export function AskMenu({
           )}
           {range && alert}
         </fieldset>
-        <label className="flex min-h-8 items-center gap-2 text-sm pointer-coarse:min-h-11">
-          <input
-            type="checkbox"
-            data-testid={IDS.hide}
-            className="size-4 accent-[#6d8cff]"
-            checked={hide}
-            onChange={(event) => setHide(event.target.checked)}
-          />
-          Hide results until I close it
-        </label>
+        <div className="grid">
+          <label className="flex min-h-8 items-center gap-2 text-sm pointer-coarse:min-h-11">
+            <input
+              type="checkbox"
+              data-testid={IDS.hide}
+              className="size-4 accent-[#6d8cff]"
+              aria-describedby={hideOffId}
+              checked={hide}
+              onChange={(event) => setHide(event.target.checked)}
+            />
+            Hide results until I close it
+          </label>
+          <p id={hideOffId} data-testid={IDS.hideOff} className="text-xs text-[#a3aec2]">
+            Hide results is off for Word cloud and Short text: they show as they arrive.
+          </p>
+        </div>
       </div>
     </Root>
   );

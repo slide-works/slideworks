@@ -55,6 +55,7 @@ vi.mock('../../openResponses/presenter/OpenResponseControlLive', () => ({
 }));
 vi.mock('../../quickPolls/useQuickPoll', () => ({
   useQuickPoll: () => ({ control: null, off: null, error: null }),
+  useQuickOpen: () => null,
 }));
 vi.mock('../../polls/presenter/PollPanel', () => ({ PollPanel: () => null }));
 vi.mock('../../openResponses/presenter/PresenterOpenPanel', () => ({

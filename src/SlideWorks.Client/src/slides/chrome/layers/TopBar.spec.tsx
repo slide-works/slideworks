@@ -75,7 +75,7 @@ test('renders nothing when the look says none', async ({ mount, page }) => {
 });
 
 test('hides on a title slide', async ({ mount, page }) => {
-  for (const layout of ['title', 'divider', 'close', 'join'] as const) {
+  for (const layout of ['title', 'divider', 'close', 'join', 'timer', 'wheel'] as const) {
     const component = await mount(slide(look('accent'), { layout, surface: 'dark', part: null }));
     await expect(page.getByTestId('top-bar')).toBeHidden();
     await component.unmount();

@@ -4,6 +4,7 @@ using SlideWorks.Core.Polls;
 using SlideWorks.Core.Polls.Quick;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Activity;
+using SlideWorks.WebApi.Features.OpenResponses;
 using SlideWorks.WebApi.Features.Polls;
 using SlideWorks.WebApi.Features.Polls.Data;
 using SlideWorks.WebApi.Features.QuickPolls.Contracts;
@@ -25,7 +26,7 @@ namespace SlideWorks.WebApi.Features.QuickPolls;
 //
 // Start also holds the live lock quick-poll:<deck id>, the arrival rule's, and reads the presenter's position inside it,
 // before any database lock: a move that lands after that read is seen by its own arrival, which then closes this poll.
-// Lock order: quick-poll, deck:<id>, poll:<id>, the round's.
+// Lock order: quick-poll, deck:<id>, poll:<id>, the round's (open-round:<id> for a word cloud or short text).
 //
 // Per request.
 [RegisterPerRequest(For = typeof(IQuickPolls))]
@@ -34,6 +35,10 @@ public class QuickPolls(
     PollReader reader,
     QuickPollRows rows,
     QuickPollViews views,
+    QuickOpenPolls openPolls,
+    OpenResponseControls openControls,
+    IWordCloudPublisher wordClouds,
+    IOpenTextPublisher openTexts,
     ILiveLocks locks,
     IPresentations presentations,
     IActivityLog activity,
@@ -70,7 +75,7 @@ public class QuickPolls(
                 throw new ConflictException(QuickPollRefusals.SLIDE_HAS_QUESTION);
             }
             replaced = await rows.CurrentAsync(session);
-            if (replaced != null && await IsOpenAsync(replaced))
+            if (replaced != null && await rows.IsOpenAsync(replaced))
             {
                 throw new ConflictException(QuickPollRefusals.QUICK_POLL_OPEN);
             }
@@ -82,20 +87,11 @@ public class QuickPolls(
                 // Before the new row is added: a session has one quick poll that is not dismissed.
                 await db.SaveChangesAsync();
             }
-            var poll = new Poll
-            {
-                Id = Guid.NewGuid(),
-                Kind = PollKind.Quick,
-                DeckId = deckId,
-                Pick = PollPick.One,
-                Results = content.Results,
-                Opens = PollOpens.Manual,
-                Privacy = PollPrivacy.Private,
-            };
+            var asksOpen = QuickOpenPolls.Asks(start.Preset);
             quick = new QuickPoll
             {
                 Id = Guid.NewGuid(),
-                PollId = poll.Id,
+                PollId = asksOpen ? null : Guid.NewGuid(),
                 DeckId = deckId,
                 SessionId = session,
                 AskedOnSlideId = slide.Id,
@@ -106,7 +102,16 @@ public class QuickPolls(
                 Typed = content.Typed,
                 StartedAt = now,
             };
-            db.AddRange(poll, quick, RoundOf(quick, number: 1, now));
+            db.Add(quick);
+            if (asksOpen)
+            {
+                await openPolls.LockAsync(deckId);
+                openPolls.Add(quick);
+            }
+            else
+            {
+                db.AddRange(PollOf(quick, content.Results), RoundOf(quick, number: 1, now));
+            }
             await db.SaveChangesAsync();
             await RecordAsync(deckId, $"started a quick poll on slide {start.Slide}");
             await transaction.CommitAsync();
@@ -127,7 +132,7 @@ public class QuickPolls(
             }
             finally
             {
-                await publisher.PublishAsync(deckId, start.Slide);
+                await PublishAsync(deckId, quick, start.Slide);
             }
         }
         return await ViewAsync(quick);
@@ -145,12 +150,17 @@ public class QuickPolls(
             quick.DismissedAt = clock.GetUtcNow();
         }
         await db.SaveChangesAsync();
-        var answered = (await rows.RoundsAsync(quick.Id))[^1].Final!.Answered;
+        var answered = await rows.AnsweredAsync(quick);
         await RecordAsync(deckId, QuickPollViews.ClosedSummary(await views.SlideNumberAsync(quick), answered));
     });
 
     public Task<QuickPollView> RevealAsync(string deckId, Guid quickId) => ChangeAsync(deckId, quickId, async quick =>
     {
+        if (QuickOpenPolls.Asks(quick.Preset))
+        {
+            // Its results always show as they arrive.
+            throw new ConflictException(await rows.IsOpenAsync(quick) ? QuickPollRefusals.ALREADY_VISIBLE : QuickPollRefusals.WRONG_PHASE);
+        }
         var round = await OpenRoundAsync(quick) ?? throw new ConflictException(QuickPollRefusals.WRONG_PHASE);
         var results = await db.Polls.Where(p => p.Id == quick.PollId).Select(p => p.Results).SingleAsync();
         if (PollVisibility.RoomSees(results, round.RevealedAt != null, closed: false))
@@ -164,6 +174,11 @@ public class QuickPolls(
     public Task<QuickPollView> NewRoundAsync(string deckId, Guid quickId) => ChangeAsync(deckId, quickId, async quick =>
     {
         await RequireClosedAsync(quick);
+        if (QuickOpenPolls.Asks(quick.Preset))
+        {
+            await openPolls.AddRoundAsync(quick);
+            return;
+        }
         var number = PollReader.NextNumber(await rows.RoundsAsync(quick.Id));
         db.PollRounds.Add(RoundOf(quick, number, clock.GetUtcNow()));
         await db.SaveChangesAsync();
@@ -178,7 +193,7 @@ public class QuickPolls(
 
     public Task<QuickPollView> SizeAsync(string deckId, Guid quickId, QuickPollSize size) => ChangeAsync(deckId, quickId, async quick =>
     {
-        if (!await IsOpenAsync(quick))
+        if (!await rows.IsOpenAsync(quick))
         {
             throw new ConflictException(QuickPollRefusals.WRONG_PHASE);
         }
@@ -199,6 +214,10 @@ public class QuickPolls(
             {
                 throw new ConflictException(QuickPollRefusals.WRONG_PHASE);
             }
+            if (QuickOpenPolls.Asks(quick.Preset))
+            {
+                await openPolls.LockAsync(deckId);
+            }
             await change(quick);
             await transaction.CommitAsync();
         }
@@ -215,7 +234,7 @@ public class QuickPolls(
             // A deleted slide has no number to publish the view of.
             else if (await views.SlideNumberAsync(quick) is { } slide)
             {
-                await publisher.PublishAsync(deckId, slide);
+                await PublishAsync(deckId, quick, slide);
             }
         }
         return await ViewAsync(quick);
@@ -226,27 +245,52 @@ public class QuickPolls(
         var stamp = await views.StampAsync();
         // The stored row, which another screen may have changed since this action committed.
         var stored = await db.QuickPolls.AsNoTracking().SingleAsync(q => q.Id == quick.Id);
-        return new QuickPollView(await views.OfAsync(stamp, stored));
+        if (!QuickOpenPolls.Asks(stored.Preset))
+        {
+            return new QuickPollView(await views.OfAsync(stamp, stored));
+        }
+        // From the row, not the slide: a dismissed one is no longer found there.
+        var at = new OpenQuestionAt(
+            QuickOpenPolls.KindOf(stored.Preset), stored.SlotsJson, await views.SlideNumberAsync(stored) ?? stored.AskedOnNumber,
+            SlideId: null, stored.Id, await openPolls.ResponseIdAsync(stored.Id));
+        return new QuickPollView(Open: await openControls.ViewOfAsync(await openControls.LocateAsync(stored.DeckId, at, stored.SessionId)));
     }
+
+    // The view of a quick poll that is not dismissed, on the event of its kind.
+    private Task PublishAsync(string deckId, QuickPoll quick, int slide) => quick.Preset switch
+    {
+        QuickPreset.Cloud => wordClouds.PublishAsync(deckId, slide, CancellationToken.None),
+        QuickPreset.Text => openTexts.PublishAsync(deckId, slide, CancellationToken.None),
+        _ => publisher.PublishAsync(deckId, slide),
+    };
 
     private Task LockPollsAsync(string deckId) => db.LockAsync(PollWrites.DeckLock(deckId));
 
     private async Task<Guid> LiveSessionAsync(string deckId)
         => await reader.LiveSessionAsync(deckId) ?? throw new ConflictException(QuickPollRefusals.NOT_LIVE);
 
-    // The quick poll's open round, tracked, or null.
+    // The quick poll's open poll round, tracked, or null.
     private async Task<PollRound?> OpenRoundAsync(QuickPoll quick)
         => (await rows.RoundsAsync(quick.Id)).SingleOrDefault(r => r.ClosedAt == null);
 
-    private async Task<bool> IsOpenAsync(QuickPoll quick) => await OpenRoundAsync(quick) != null;
-
     private async Task RequireClosedAsync(QuickPoll quick)
     {
-        if (await IsOpenAsync(quick))
+        if (await rows.IsOpenAsync(quick))
         {
             throw new ConflictException(QuickPollRefusals.WRONG_PHASE);
         }
     }
+
+    private static Poll PollOf(QuickPoll quick, PollResults results) => new()
+    {
+        Id = quick.PollId ?? throw new InvalidOperationException($"Quick poll {quick.Id} has no poll."),
+        Kind = PollKind.Quick,
+        DeckId = quick.DeckId,
+        Pick = PollPick.One,
+        Results = results,
+        Opens = PollOpens.Manual,
+        Privacy = PollPrivacy.Private,
+    };
 
     private static PollRound RoundOf(QuickPoll quick, int number, DateTimeOffset now) => new()
     {

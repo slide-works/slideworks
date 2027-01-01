@@ -1,5 +1,6 @@
 import type { PresenterView } from '../../api/types';
 import type { Countdown } from '../../countdown/types';
+import type { Wheel } from '../../wheel/types';
 import { PresenterThumb } from '../PresenterThumb';
 import { RoomScreen } from '../RoomScreen';
 
@@ -10,6 +11,7 @@ type Props = {
   black: boolean;
   // As RoomScreen takes it.
   countdown?: Countdown | null;
+  wheel?: Wheel | null;
   // The accessible names of the move buttons, naming where each goes ("Next: slide 9").
   nextName: string;
   previousName: string;
@@ -29,6 +31,7 @@ export function NowPanel({
   step,
   black,
   countdown,
+  wheel,
   nextName,
   previousName,
   onNext,
@@ -39,6 +42,10 @@ export function NowPanel({
   const total = view.slides.length;
   const steps = view.slides[slide - 1]?.steps ?? 0;
   const count = `${slide} / ${total}`;
+  // A wheel's one step is the spin, not a reveal.
+  const dots = view.slides[slide - 1]?.wheel
+    ? `Wheel, ${step > 0 ? 'shown' : 'not shown yet'}`
+    : `Reveal ${step} of ${steps}`;
   return (
     <section
       data-testid="presenter-now"
@@ -56,7 +63,7 @@ export function NowPanel({
       </h2>
 
       <div className="relative overflow-hidden rounded-lg ring-2 ring-[#8ea5ff]/60">
-        <RoomScreen deckId={view.id} slide={slide} countdown={countdown}>
+        <RoomScreen deckId={view.id} slide={slide} countdown={countdown} wheel={wheel}>
           <PresenterThumb view={view} slide={slide} step={step} />
         </RoomScreen>
         {black && (
@@ -124,7 +131,7 @@ export function NowPanel({
           </>
         )}
         {steps > 0 && (
-          <span className="flex gap-1" aria-label={`Reveal ${step} of ${steps}`} role="img">
+          <span className="flex gap-1" aria-label={dots} role="img">
             {Array.from({ length: steps }, (_, at) => (
               <i
                 key={at}

@@ -12,6 +12,15 @@ public sealed class QuickPollStrip(IPage page)
 
     public ILocator Result => Root.GetByTestId("quick-strip-result");
 
+    // A word cloud's words or a short text's answers: each one, its Hide or Restore, and the line while there is none.
+    public ILocator Entries => Root.GetByTestId("quick-strip-entries");
+
+    public ILocator Entry => Root.GetByTestId("quick-strip-entry");
+
+    public ILocator EntryToggle => Root.GetByTestId("quick-strip-entry-toggle");
+
+    public ILocator NoEntries => Root.GetByTestId("quick-strip-no-entries");
+
     public ILocator Close => Root.GetByTestId("quick-strip-close");
 
     public ILocator Reveal => Root.GetByTestId("quick-strip-reveal");

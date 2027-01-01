@@ -23,6 +23,9 @@ public sealed class DatabaseMigrator(ILogger<DatabaseMigrator> logger)
         if (!db.Database.IsNpgsql())
         {
             await db.Database.MigrateAsync(cancellationToken);
+            // EF turns WAL on only when it creates the file, and a restored database is a VACUUM INTO copy, which is not in WAL:
+            // there reads and writes block each other, and a backup holds up every write while it copies.
+            await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode = WAL", cancellationToken);
             return;
         }
 

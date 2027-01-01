@@ -98,7 +98,7 @@ public class QuickPollContractTests : PollTestFixture
         }
     }
 
-    [TestCase("""{"slide":1,"preset":"cloud"}""")]
+    [TestCase("""{"slide":1,"preset":"poll"}""")]
     [TestCase("""{"slide":1,"preset":1}""")]
     [TestCase("""{"slide":1}""")]
     [TestCase("""{"preset":"yesNo"}""")]
@@ -174,7 +174,7 @@ public class QuickPollContractTests : PollTestFixture
     {
         var poll = await SeedPollAsync();
         Log.Quick(poll.DeckId);
-        var quiz = Read<QuickPollView>("open.yesNo").Poll with { Question = QUIZ_QUESTION, Quick = null };
+        var quiz = Read<QuickPollView>("open.yesNo").Poll! with { Question = QUIZ_QUESTION, Quick = null };
         Factory.Services.GetRequiredService<FakeQuizViews>().SetControl(poll.DeckId, poll.OtherSlide, quiz);
 
         var view = await Client.GetFromJsonAsync<JsonElement>($"/api/decks/{poll.DeckId}/polls/{poll.OtherSlide}");
@@ -215,7 +215,7 @@ public class QuickPollContractTests : PollTestFixture
         controls.Count.ShouldBe(2);
         controls[0].Quick.ShouldBeNull();
         controls[1].Seq.ShouldBeGreaterThan(controls[0].Seq);
-        var expected = Read<QuickPollView>("dismissed").Poll with { Seq = controls[1].Seq, Slide = 9 };
+        var expected = Read<QuickPollView>("dismissed").Poll! with { Seq = controls[1].Seq, Slide = 9 };
         Same(Serialise(controls[1]), Serialise(expected));
     }
 

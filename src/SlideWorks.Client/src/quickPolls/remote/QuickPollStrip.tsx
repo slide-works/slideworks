@@ -3,10 +3,11 @@ import { useCalmAnnouncement } from '../../polls/guest/useCalmAnnouncement';
 import { OFF_LOOK, useStripFold } from '../../remote/speaker/StripFold';
 import { StripLine } from '../../remote/speaker/StripLine';
 import { presetName } from '../presenter/presets';
+import { QuickEntries } from '../presenter/QuickEntries';
 import { QuickPollSaveForm } from '../presenter/QuickPollSaveForm';
 import { QUICK_PANEL_TEST_IDS as FORM } from '../presenter/testIds';
 import { QUICK_POLL_TEST_IDS } from '../testIds';
-import { useQuickPoll, type QuickPollControlView } from '../useQuickPoll';
+import { useQuickPoll, type QuickPollValue } from '../useQuickPoll';
 import { leadingResult } from './leadingResult';
 import { QUICK_STRIP_TEST_IDS as IDS } from './testIds';
 
@@ -26,22 +27,28 @@ const TAP_GUARD_MS = 500;
 const ROOM_FOR_OPEN = '(min-height: 43.75rem)';
 const startsOpen = () => window.matchMedia(ROOM_FOR_OPEN).matches;
 
-// The phone remote's quick poll strip (SW-619 C7), in the poll strip's place while useQuickPoll has a control. It sits
+// The phone remote's quick poll strip (SW-619 C7), in the poll strip's place while useQuickPoll has one. It sits
 // in the strips' row, which is disabled while another phone has control. A failed call's message is the page's, over
 // Next, where it is on screen however far the strips are scrolled; while the save form is open it is the strip's, by the
 // field, and `onSaveForm` tells the page to leave it to the strip.
 export function QuickPollStrip({ deckId, onSaveForm }: StripProps) {
-  const { control } = useQuickPoll(deckId);
-  if (control === null) return null;
-  return <Strip deckId={deckId} onSaveForm={onSaveForm} control={control} />;
+  const { control, open } = useQuickPoll(deckId);
+  const current = control ?? open;
+  if (current === null) return null;
+  return <Strip deckId={deckId} onSaveForm={onSaveForm} current={current} />;
 }
 
 type StripProps = { deckId: string; onSaveForm(open: boolean): void };
 
-function Strip({ deckId, onSaveForm, control }: StripProps & { control: QuickPollControlView }) {
+type Current = NonNullable<QuickPollValue['control'] | QuickPollValue['open']>;
+
+function Strip({ deckId, onSaveForm, current }: StripProps & { current: Current }) {
   const quickPoll = useQuickPoll(deckId);
-  const { busy } = quickPoll;
-  const { phase, quick, question, answered } = control;
+  const { busy, control, open: words } = quickPoll;
+  const { phase, quick, number } = current;
+  const question = current.question!;
+  const answered = control === null ? words!.guests : control.answered;
+  const hidden = control !== null && !control.roomSeesCounts;
   const [roomy] = useState(startsOpen);
   const { open, toggle, rootClass } = useStripFold({ forceOpen: false, kept: roomy });
   const root = useRef<HTMLElement>(null);
@@ -49,7 +56,7 @@ function Strip({ deckId, onSaveForm, control }: StripProps & { control: QuickPol
   const focusInside = useRef(false);
   // The round Save as slide is asking a question for, so a new round drops the field.
   const [askingFor, setAskingFor] = useState<string | null>(null);
-  const round = `${quick.id}:${control.number}`;
+  const round = `${quick.id}:${number}`;
   const saveable = phase === 'closed' && quick.saved === 'none';
   const asking = saveable && askingFor === round;
 
@@ -109,7 +116,7 @@ function Strip({ deckId, onSaveForm, control }: StripProps & { control: QuickPol
 
   const count = `${answered} ${answered === 1 ? 'answer' : 'answers'}`;
   const announced = useCalmAnnouncement(count);
-  const result = leadingResult(control);
+  const result = control === null ? null : leadingResult(control);
 
   const button = (testId: string, label: string, look: string, act: () => unknown) => (
     <button
@@ -172,15 +179,15 @@ function Strip({ deckId, onSaveForm, control }: StripProps & { control: QuickPol
       />
       {open && (
         <div className="@container grid grid-cols-1 gap-2 px-2.5 pb-2.5 [@media(max-height:760px)]:gap-1 [@media(max-height:760px)]:px-1.5 [@media(max-height:760px)]:pb-1.5">
-          <p data-testid={IDS.result} className="flex flex-wrap items-baseline gap-x-2 text-xs">
-            <span className="line-clamp-2 min-w-0 wrap-anywhere text-slate-100">
-              {result.words}
-            </span>
-            {result.figure && <b className="tabular-nums">{result.figure}</b>}
-            {!control.roomSeesCounts && (
-              <span className="text-slate-400">· hidden from the room</span>
-            )}
-          </p>
+          {result !== null && (
+            <p data-testid={IDS.result} className="flex flex-wrap items-baseline gap-x-2 text-xs">
+              <span className="line-clamp-2 min-w-0 wrap-anywhere text-slate-100">
+                {result.words}
+              </span>
+              {result.figure && <b className="tabular-nums">{result.figure}</b>}
+              {hidden && <span className="text-slate-400">· hidden from the room</span>}
+            </p>
+          )}
           {asking ? (
             <div className="grid gap-2">
               {formError !== null && (
@@ -212,7 +219,7 @@ function Strip({ deckId, onSaveForm, control }: StripProps & { control: QuickPol
                   {button(IDS.size, quick.small ? 'Show it big' : 'Make it small', PLAIN, () =>
                     quickPoll.size(!quick.small),
                   )}
-                  {!control.roomSeesCounts && button(IDS.reveal, 'Reveal', PLAIN, quickPoll.reveal)}
+                  {hidden && button(IDS.reveal, 'Reveal', PLAIN, quickPoll.reveal)}
                 </>
               ) : (
                 <>
@@ -236,6 +243,23 @@ function Strip({ deckId, onSaveForm, control }: StripProps & { control: QuickPol
                 </>
               )}
             </div>
+          )}
+          {/* Under the buttons, so that a long list never pushes Close out of sight. */}
+          {words !== null && (
+            <QuickEntries
+              key={round}
+              entries={words.entries}
+              kind={words.kind}
+              testIds={IDS}
+              hide={quickPoll.hide}
+              restore={quickPoll.restore}
+              // As the strip appears or changes, a tap aimed elsewhere must not hide anything.
+              ignore={() => guarded.current === 'all'}
+              // A few rows: Previous and Next stay close under a long list.
+              listClass="max-h-[min(11rem,28dvh)] min-h-12 gap-1 overflow-y-auto overscroll-contain"
+              rowClass="text-sm"
+              buttonClass={`${PLAIN} min-h-11`}
+            />
           )}
         </div>
       )}

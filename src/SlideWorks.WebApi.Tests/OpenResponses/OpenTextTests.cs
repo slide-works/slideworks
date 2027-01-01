@@ -13,6 +13,7 @@ using SlideWorks.WebApi.Tests.Decks;
 using SlideWorks.WebApi.Tests.Mcp;
 using SlideWorks.WebApi.Tests.Realtime;
 using SlideWorks.WebApi.Tests.Support;
+using SlideWorks.WebApi.Tests.Support.Timing;
 
 namespace SlideWorks.WebApi.Tests.OpenResponses;
 
@@ -73,7 +74,7 @@ public class OpenTextTests : ApiTestFixture
         {
             response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
         }
-        var shown = await NextOpenTextAsync(second.NextAudienceAsync, 2);
+        var shown = await Clock.SteppedUntilAsync(NextOpenTextAsync(second.NextAudienceAsync, 2));
 
         shown.GetProperty("type").GetString().ShouldBe("openText");
         shown.GetProperty("revealed").GetBoolean().ShouldBeTrue();
@@ -93,8 +94,8 @@ public class OpenTextTests : ApiTestFixture
         {
             response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
         }
-        var audience = await NextOpenTextAsync(first.NextAudienceAsync, 3);
-        var presenter = await NextOpenTextAsync(owner.NextAudienceAsync, 3);
+        var audience = await Clock.SteppedUntilAsync(NextOpenTextAsync(first.NextAudienceAsync, 3));
+        var presenter = await Clock.SteppedUntilAsync(NextOpenTextAsync(owner.NextAudienceAsync, 3));
 
         audience.GetProperty("answers").GetArrayLength().ShouldBe(1);
         audience.GetProperty("answers")[0].GetProperty("number").GetInt32().ShouldBe(1);
@@ -161,7 +162,7 @@ public class OpenTextTests : ApiTestFixture
     }
 
     [Test]
-    public async Task Answer_WhenTheRevisionIsStale_ShouldRefuse()
+    public async Task Answer_WhenTheRevisionIsOld_ShouldStoreIt()
     {
         var room = await OpenRoomAsync();
         var guest = GuestCookie.NewId();
@@ -170,10 +171,9 @@ public class OpenTextTests : ApiTestFixture
 
         using var response = await PutAsync(room, guest, 0, "Replaced");
 
-        response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
-        (await response.Content.ReadAsStringAsync()).ShouldBe("""{"error":"stale"}""");
-        (await StoredAsync(room.RoundId)).Select(row => row.Text).ShouldBe(["Kept"]);
-        (await RevisionAsync(room.RoundId)).ShouldBe(1);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        (await StoredAsync(room.RoundId)).Select(row => row.Text).ShouldBe(["Replaced"]);
+        (await RevisionAsync(room.RoundId)).ShouldBe(2);
     }
 
     private async Task<Room> OpenRoomAsync()

@@ -62,6 +62,7 @@ public static class LayoutCatalogue
         PinLayout.Definition,
         QuizLayout.Definition,
         TimerLayout.Definition,
+        WheelLayout.Definition,
         CodeLayout.Definition,
     ];
 

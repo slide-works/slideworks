@@ -161,7 +161,7 @@ public static class AuthSetup
         context.ReplacePrincipal(SessionPrincipal.For(user, CookieAuthenticationDefaults.AuthenticationScheme));
     }
 
-    private static string KeysDirectory(IConfiguration configuration)
+    public static string KeysDirectory(IConfiguration configuration)
     {
         var dbPath = configuration["SLIDEWORKS_DB_PATH"] ?? "/data/slide-works.db";
         return Path.Combine(Path.GetDirectoryName(Path.GetFullPath(dbPath))!, "slide-works-keys");

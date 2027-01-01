@@ -6,11 +6,15 @@ import { HistoryButtons } from '../test-support/HistoryButtons';
 import { LocationProbe } from '../test-support/LocationProbe';
 import type { PresentationState } from '../presentation/types';
 import { presentationState, presenterView } from '../test-support/fixtures/presenting';
+import { landedWheel, readyWheel, spinningWith, WHEEL_KEY } from '../test-support/fixtures/wheel';
+import { SLIDE_WHEEL_TEST_IDS } from '../slides/wheel/testIds';
+import { WHEEL_SLIDE_TEST_IDS } from '../slides/layouts/wheelTestIds';
 import { deckPage, me } from '../test-support/fixtures/screens';
 import { stubApi } from '../test-support/stubApi';
 import { stubDeckHub, type StubPresentationOptions } from '../test-support/stubDeckHub';
 import { settle } from '../test-support/gate';
 import { PHONE, SIDEWAYS, SMALL_PHONE } from '../test-support/phone';
+import { WHEEL_PANEL_TEST_IDS } from '../wheel/presenter/testIds';
 
 const view = presenterView();
 const deckId = view.id;
@@ -32,9 +36,10 @@ async function openPresenter(
   page: Page,
   mount: (component: React.JSX.Element, options: typeof route) => Promise<unknown>,
   presentation: StubPresentationOptions = { state: paused() },
+  served = view,
 ) {
   const hub = await stubDeckHub(page, { presentation });
-  await stubApi(page, { '/api/me': { json: me }, [presenterPath]: { json: view } });
+  await stubApi(page, { '/api/me': { json: me }, [presenterPath]: { json: served } });
   await mount(<AppRoutes />, route);
   return hub;
 }
@@ -42,6 +47,19 @@ async function openPresenter(
 async function waitUntilLive(page: Page) {
   await expect(page.getByTestId('presenter-now')).toBeVisible();
   await expect(page.getByTestId('presenter-page')).toBeFocused();
+}
+
+// Slide 8 made a wheel slide. Without a key it is a template's own layout named `wheel`, which has no wheel.
+function wheelOnEight(wheel: { key: string } | undefined) {
+  const served = presenterView();
+  served.slides[7] = {
+    ...served.slides[7],
+    layout: 'wheel',
+    slots: { headline: 'Who goes first?', entries: ['Ploy', 'Noor', 'Mateo', 'Yuki'] },
+    steps: 1,
+    wheel,
+  } as (typeof served.slides)[number];
+  return served;
 }
 
 // Lets the page run its pending work, so a call it should not make has had its chance.
@@ -89,6 +107,100 @@ test('PresenterPage_WhenSlideHasReveals_ShouldStepThemAndShowTheNextReveal', asy
   await expect(page.getByTestId('presenter-position')).toHaveText('3.1 / 16');
   await expect(page.getByTestId('presenter-next-label')).toHaveText('reveal 2 of 4');
   expect(hub.updates).toEqual([{ slide: 3, step: 1, black: false, skipDeepDives: false }]);
+});
+
+test('PresenterPage_WhenNextIsTheWheelsStep_ShouldSayWhatItDoes', async ({ mount, page }) => {
+  const served = wheelOnEight({ key: WHEEL_KEY });
+  const state = paused({ slide: 8, step: 0, wheel: readyWheel() });
+  const hub = await openPresenter(page, mount, { state }, served);
+  await waitUntilLive(page);
+  const label = page.getByTestId('presenter-next-label');
+  const next = page.getByTestId('presenter-next-button');
+  await expect(label).toHaveText('spin the wheel');
+  await expect(next).toHaveAccessibleName('Next: spin the wheel');
+
+  // Back at step 0 with a pick, Next shows it and doesn't spin.
+  hub.pushState({ ...state, seq: 50, wheel: landedWheel() });
+  await expect(label).toHaveText('show the result');
+  await expect(next).toHaveAccessibleName('Next: show the result');
+
+  // From the slide after, Previous names the wheel's slide alone.
+  hub.pushState(paused({ seq: 51, slide: 9, step: 0 }));
+  await expect(page.getByTestId('presenter-count')).toHaveText('9 / 16');
+  await expect(page.getByTestId('presenter-previous')).toHaveAccessibleName(
+    `Previous: slide 8: ${served.slides[7].headline}`,
+  );
+});
+
+test('PresenterPage_WhenNextIsAStepOfTheWheel_ShouldDrawItWithTheRoomsWheel', async ({
+  mount,
+  page,
+}) => {
+  const served = wheelOnEight({ key: WHEEL_KEY });
+  // Mateo has been taken off and nothing is picked.
+  const state = paused({ slide: 8, step: 0, wheel: { ...readyWheel(), on: 3, off: [2] } });
+  const hub = await openPresenter(page, mount, { state }, served);
+  await waitUntilLive(page);
+  const picture = page.getByTestId('presenter-next');
+  const result = picture.getByTestId(SLIDE_WHEEL_TEST_IDS.result);
+  const picked = picture.getByTestId(SLIDE_WHEEL_TEST_IDS.picked);
+  const drawing = picture.getByTestId(WHEEL_SLIDE_TEST_IDS.drawing);
+  const outline = picture.getByTestId(SLIDE_WHEEL_TEST_IDS.outline);
+
+  await expect(picture.getByTestId(SLIDE_WHEEL_TEST_IDS.slice)).toHaveText([
+    'Ploy',
+    'Noor',
+    'Yuki',
+  ]);
+  await expect(result).toHaveText('3 on the wheel');
+  await expect(picked).toHaveCount(0);
+
+  // Back at step 0 while the room's wheel turns. Its spin outlasts the test.
+  hub.pushState({ ...state, seq: 50, wheel: spinningWith(60_000) });
+  await expect(result).toHaveText('Spinning');
+  await expect(drawing).toHaveAttribute('aria-label', 'Wheel, spinning');
+  await expect(picked).toHaveCount(0);
+  await expect(outline).toHaveCount(0);
+
+  hub.pushState({ ...state, seq: 51, wheel: landedWheel() });
+  await expect(picked).toHaveText('Noor');
+  await expect(drawing).toHaveAttribute('aria-label', 'Wheel, stopped on Noor');
+  await expect(outline).toHaveCount(1);
+});
+
+test('PresenterPage_WhenTheSlideHasAWheel_ShouldNotReadItsStepAsAReveal', async ({
+  mount,
+  page,
+}) => {
+  const served = wheelOnEight({ key: WHEEL_KEY });
+  const state = paused({ slide: 8, step: 0, wheel: readyWheel() });
+  const hub = await openPresenter(page, mount, { state }, served);
+  await waitUntilLive(page);
+  const now = page.getByTestId('presenter-now');
+  await expect(now.getByRole('img', { name: 'Wheel, not shown yet' })).toBeVisible();
+
+  hub.pushState({ ...state, seq: 50, step: 1, wheel: landedWheel() });
+  await expect(now.getByRole('img', { name: 'Wheel, shown' })).toBeVisible();
+  await expect(now.getByRole('img', { name: /^Reveal/ })).toHaveCount(0);
+});
+
+test('PresenterPage_WhenALayoutNamedWheelHasNoWheel_ShouldKeepARevealsWords', async ({
+  mount,
+  page,
+}) => {
+  const served = wheelOnEight(undefined);
+  const hub = await openPresenter(page, mount, { state: paused({ slide: 8, step: 0 }) }, served);
+  await waitUntilLive(page);
+  await expect(page.getByTestId('presenter-next-label')).toHaveText('reveal 1 of 1');
+  await expect(page.getByTestId('presenter-next-button')).toHaveAccessibleName(
+    'Next: reveal 1 of 1',
+  );
+
+  hub.pushState(paused({ seq: 50, slide: 9, step: 0 }));
+  await expect(page.getByTestId('presenter-count')).toHaveText('9 / 16');
+  await expect(page.getByTestId('presenter-previous')).toHaveAccessibleName(
+    `Previous: slide 8: ${served.slides[7].headline}, reveal 1`,
+  );
 });
 
 test('PresenterPage_WhenSkipDeepDivesOn_ShouldNameTheSkippedSlideInNext', async ({
@@ -567,4 +679,35 @@ test.describe('on a small tablet', () => {
       expect(hit).toBe('presenter-audience-reopen');
     }
   });
+});
+
+test('PresenterPage_WhenTheDeckHasAWheel_ShouldListWAndShowNoPanelElsewhere', async ({
+  mount,
+  page,
+}) => {
+  const wheeled = presenterView();
+  wheeled.slides[1] = {
+    ...wheeled.slides[1],
+    layout: 'wheel',
+    slots: { headline: 'Who goes first?', entries: ['Noor', 'Ben'] },
+  } as (typeof wheeled.slides)[number];
+  const hub = await openPresenter(page, mount, { state: paused() }, wheeled);
+  await waitUntilLive(page);
+
+  await expect(page.getByTestId(WHEEL_PANEL_TEST_IDS.panel)).toHaveCount(0);
+  await page.keyboard.press('w');
+  await page.keyboard.press('?');
+  await expect(page.getByTestId('keys-help-row').filter({ hasText: 'wheel' })).toHaveText(
+    'WSpin the wheel',
+  );
+  expect(hub.wheels).toEqual([]);
+});
+
+test('PresenterPage_WhenTheDeckHasNoWheel_ShouldNotListW', async ({ mount, page }) => {
+  await openPresenter(page, mount);
+  await waitUntilLive(page);
+
+  await page.keyboard.press('?');
+  await expect(page.getByTestId('keys-help-row').first()).toBeVisible();
+  await expect(page.getByTestId('keys-help-row').filter({ hasText: 'wheel' })).toHaveCount(0);
 });

@@ -11,6 +11,20 @@ public sealed class GuestQuickCard(IPage page)
 
     public ILocator Number => page.GetByTestId("quick-card-number");
 
+    public ILocator Cloud => page.GetByTestId("quick-card-cloud");
+
+    public ILocator Text => page.GetByTestId("quick-card-text");
+
+    // Inside Cloud or Text is that slide's own card (src/openResponses/testIds.ts), one of the two on screen: its
+    // question, its boxes (three for words, one for a text), its Send and what this phone has stored.
+    public ILocator OpenQuestion => Cloud.Or(Text).GetByTestId("open-response-question");
+
+    public ILocator OpenInputs => Cloud.Or(Text).GetByTestId("open-response-input");
+
+    public ILocator OpenSubmit => Cloud.Or(Text).GetByTestId("open-response-submit");
+
+    public ILocator OpenMine => Cloud.Or(Text).GetByTestId("open-response-mine");
+
     public ILocator Kind => page.GetByTestId("quick-card-kind");
 
     public ILocator Round => page.GetByTestId("quick-card-round");

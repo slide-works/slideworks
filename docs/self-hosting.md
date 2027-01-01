@@ -28,7 +28,9 @@ Every setting is an environment variable with the `SLIDEWORKS_` prefix, except `
 | `SLIDEWORKS_REDIS_CONNECTION` | No | A StackExchange.Redis connection string, such as `redis:6379,password=...,channelPrefix=slideworks`. Unset (the default) keeps live-talk state in the process. Set turns on shared live state and the SignalR backplane, so you can run more than one instance. It needs `SLIDEWORKS_DB_CONNECTION` and one of the two blob settings below. |
 | `SLIDEWORKS_BLOB_S3_CONNECTION` | No | Keeps uploaded files in an S3 bucket. Format and example under [Blob stores](#blob-stores). |
 | `SLIDEWORKS_BLOB_DB_CONNECTION` | No | An Npgsql connection string for a Postgres database that keeps uploaded files in a table it creates. Can be the app database. |
-| `SLIDEWORKS_DATA_PATH` | No | The data folder for uploaded files. Default `/data`. Used only while neither blob setting is set. Deck images are stored under `images/<deck id>/` and uploaded templates' files under `templates/<template id>/` (see [Uploaded templates](#uploaded-templates)) Profile photos are stored under `avatars/<user id>/`, and the files on pages under `page-files/` (see [playbooks.md](playbooks.md#files-on-a-page)). |
+| `SLIDEWORKS_DATA_PATH` | No | The data folder for uploaded files. Default `/data`. Used only while neither blob setting is set. Deck images are stored under `images/<deck id>/` and uploaded templates' files under `templates/<template id>/` (see [Uploaded templates](#uploaded-templates)) Profile photos are stored under `avatars/<user id>/`, the files on pages under `page-files/` (see [playbooks.md](playbooks.md#files-on-a-page)), and the files kept with a deck under `deck-files/<deck id>/`. |
+| `SLIDEWORKS_BACKUP_TEMP` | No | Where a [built-in backup](backups.md) and a restore build their temporary files. The folder must exist. Default: the system temp folder (`/tmp` in the container). |
+| `SLIDEWORKS_BACKUP_PG_DUMP` | No | The `pg_dump` a backup of a Postgres database runs. Default: the one on `PATH`, which the image provides. |
 | `SLIDEWORKS_SMTP_HOST` | For share emails | The SMTP server that sends the email a person gets when a deck is shared with them. Any SMTP server works. With no host set, no emails are sent: sharing still works and the person finds the deck under "Shared with you". See [Share email](#share-email). |
 | `SLIDEWORKS_SMTP_PORT` | No | The SMTP port, with STARTTLS. Default `587`. |
 | `SLIDEWORKS_SMTP_USERNAME` | No | The SMTP username, when the server needs one. |
@@ -109,21 +111,22 @@ One upgrade also changes stored data: it turns **Accent bar across the top** on,
 
 ### Storage
 
-- The database, the cookie keys, the images, the profile photos and the uploaded templates' files all live on the `/data` volume. Back it up as a unit. The runtime image has no `sqlite3`, so take a consistent copy while the app runs from a throwaway container that mounts the volume and a host folder. Compose prefixes the volume name with the project name, which is the folder name, so from `src/` the volume is `src_slide-works-data` (`docker volume ls` shows it). From `src/`:
+- The database, the cookie keys, the images, the profile photos, the uploaded templates' files, the files on pages and the files kept with decks all live on the `/data` volume. The best way to back them up is the built-in one: set it up on the admin **Backups** page, as [backups.md](backups.md) describes. It runs on a schedule, encrypts each backup, can send it to S3 or another disk, and works on Postgres too.
+- To copy a SQLite install by hand instead, back `/data` up as a unit. The runtime image has no `sqlite3`, so take a consistent copy while the app runs from a throwaway container that mounts the volume and a host folder. Compose prefixes the volume name with the project name, which is the folder name, so from `src/` the volume is `src_slide-works-data` (`docker volume ls` shows it). From `src/`:
 
   ```bash
   mkdir -p backup
   docker run --rm -v src_slide-works-data:/data -v "$PWD/backup":/backup alpine sh -c \
-    "apk add --no-cache sqlite >/dev/null && sqlite3 /data/slide-works.db '.backup /backup/slide-works.db' && cp -r /data/slide-works-keys /backup/ && for d in images templates avatars; do if [ -d /data/$d ]; then cp -r /data/$d /backup/; fi; done"
+    "apk add --no-cache sqlite >/dev/null && sqlite3 /data/slide-works.db '.backup /backup/slide-works.db' && cp -r /data/slide-works-keys /backup/ && for d in images templates avatars page-files deck-files; do if [ -d /data/$d ]; then cp -r /data/$d /backup/; fi; done"
   ```
 
-  That writes `backup/slide-works.db` plus copies of the cookie keys, any images, profile photos and template files, owned by root. `.backup` is safe while SlideWorks is writing; copying the `.db` file directly is not.
+  That writes `backup/slide-works.db` plus copies of the cookie keys, any images, profile photos, template files, page files and deck files, owned by root. `.backup` is safe while SlideWorks is writing; copying the `.db` file directly is not.
 - Keep `/data` on a local disk, such as a named Docker volume. Never bind-mount it onto a network share (NFS, SMB or 9p), because SQLite's locking corrupts the file there.
 - With SQLite, SlideWorks is a single instance: its live updates and rate limits are held in memory, so don't run two instances against one volume. To run more than one, see [Running more than one instance](#running-more-than-one-instance).
 
 ### Blob stores
 
-Uploaded files (deck images, template files, profile photos) go to one blob store. Keys are the same relative paths in all three (`images/<deck id>/<image id>`, `templates/<template id>/<asset id>`, `avatars/...`). The first setting that is set wins:
+Uploaded files (deck images, template files, profile photos, files on pages and files kept with a deck) go to one blob store. Keys are the same relative paths in all three (`images/<deck id>/<image id>`, `templates/<template id>/<asset id>`, `avatars/...`, `page-files/...`, `deck-files/<deck id>/...`). The first setting that is set wins:
 
 | Order | Setting | Store |
 |---|---|---|
@@ -282,10 +285,11 @@ People can upload templates: fonts, logos, title art, custom layouts and whole b
   cleaned up and can be deleted while that instance is stopped.
 - **Back them up with the database.** A deck draws with its template's files, so a database restored without them has
   decks whose fonts, logos and art are missing. Back up the store you use, and restore it with the database:
-  - Data folder (single instance): the `templates`, `images` and `avatars` folders. The backup command under
-    [Storage](#storage) copies them with the database.
-  - S3: the bucket, with its own versioning or replication. Back up the database separately.
-  - Postgres blob store: the `slideworks_blob` table, which a dump of the database includes.
+  - Data folder (single instance): the `templates`, `images`, `avatars`, `page-files` and `deck-files` folders. [Built-in
+    backups](backups.md) and the command under [Storage](#storage) copy them with the database.
+  - S3: the bucket, with its own versioning or replication. Built-in backups copy the database, not these files.
+  - Postgres blob store: the `slideworks_blob` table. Built-in backups include it. A dump of the app database includes
+    it only when the table is in that database.
 - **The app never deletes a template's stored file.** A published version's files must stay for as long as a deck is pinned to that
   version, so the only files removed are the ones of an upload that failed. An archived template keeps its files.
   Each template's use is bounded by the limits below, but total disk use has no cap: monitor it.
@@ -685,13 +689,13 @@ Ask the agent for a deck, for example: "Make a 10-slide deck on why small batche
 
 | Tool | What it does |
 |---|---|
-| `list_layouts`, `list_blocks` | The 40 layouts, their slots and limits, and the inline blocks. `detail` `compact` leaves the schema out: each slot is a short `{name, kind, required, max}` entry, and the icon names and blocks are listed once. Icon, emphasis and callout schemas are shared in `$defs` on the full response |
+| `list_layouts`, `list_blocks` | The 41 layouts, their slots and limits, and the inline blocks. `detail` `compact` leaves the schema out: each slot is a short `{name, kind, required, max}` entry, and the icon names and blocks are listed once. Icon, emphasis and callout schemas are shared in `$defs` on the full response |
 | `create_deck` | Creates a deck with a title and optional parts. `like` copies another deck you own: its template, palette and colours, logo, chrome, draft mark and talk length |
 | `add_slide`, `update_slide`, `move_slide`, `delete_slide`, `set_notes` | Change slides. The server checks each slide against its layout and names the field that broke. A poll slide can take its settings in the same call, including a free-text or word-cloud question (`answers` `text` or `cloud`, with no options). A `scales`, `ranking`, `points`, `grid`, `guess` or `pin` slide takes `results` and `opens` the same way, and a `guess` slide also `answer`, its real number. Polls and questions also take `limit`, a [time limit](audience.md) in seconds. A `quiz` slide needs `quiz`, with its correct answers ([audience.md](audience.md#quiz)). A poll slide with a round open can't be deleted or given another layout, and its options can't shrink or change order, until the poll is closed. A question slide with a round open can't be deleted or given another layout either, and only its wording can change ([audience.md](audience.md#editing-a-question)) |
 | `update_poll` | Changes a poll slide's settings: one pick or up to some, when the room sees the counts, the correct answer, when it opens, and whether answers are choices, free text or a word cloud. On a `scales`, `ranking`, `points`, `grid`, `guess` or `pin` slide, only when results show and when it opens, and on a `guess` slide the real number. All of them take `limit`, the time limit (0 removes it). Refused while a round is open, except a change of `limit` alone. Refused on a quiz slide |
 | `add_poll_option` | Appends an option to a poll slide, up to 8. Allowed while a round is open, and the phones show it at once. Polls only |
 | `open_poll`, `close_poll` | Opens or closes a poll or question slide's round on a deck a person has taken live. They need edit access; revealing counts, showing the answer and starting a new round stay with the presenter. Refused on a quiz slide, which only the presenter runs |
-| `get_poll_results` | A poll or question slide's rounds for each time the deck went live: the option texts each round ran with (kept when the options change later), answered, joined, response rate (capped at 1) and the count per option. Each round says whether it is still open (then its numbers are live). Never who picked what. A question's round has its `type`, `settings` and `results` instead of a count per option. A quiz slide gives its leaderboard and each question's totals ([audience.md](audience.md#what-is-kept-and-who-can-read-it)). The slide's [quick polls](audience.md#quick-polls) somebody answered come as `quickPolls`; leave `slide` out for those of the whole deck |
+| `get_poll_results` | A poll or question slide's rounds for each time the deck went live: the option texts each round ran with (kept when the options change later), answered, joined, response rate (capped at 1) and the count per option. Each round says whether it is still open (then its numbers are live). Never who picked what. A question's round has its `type`, `settings` and `results` instead of a count per option. A quiz slide gives its leaderboard and each question's totals ([audience.md](audience.md#what-is-kept-and-who-can-read-it)). The slide's [quick polls](audience.md#quick-polls) somebody answered come as `quickPolls`, a word cloud's rounds with their words and a short text's with its first 200 texts, hidden ones left out; leave `slide` out for those of the whole deck |
 | `update_qa` | Changes a deck's audience Q&A settings, live or not: questions open, closed or off, review first, names allowed, reactions, and where a shown question appears (any slide or the Q&A slide). With a slide number it sets that slide's own questions and reactions switches instead. Answers with the settings as a sentence and as fields |
 | `get_questions` | The questions the room asked, for each time the deck went live, newest session first: the text, the name the asker chose to show, the state (waiting, open, answered or hidden), the votes and when it was asked, with the session's counts. `state` keeps one state. It reads stored questions, so past sessions still show when questions are off. Never who asked or upvoted. Approving, hiding, answering and showing stay with the presenter |
 | `upload_image` | Returns a one-time upload URL for a PNG, JPEG, WebP or GIF of up to 10 MB |

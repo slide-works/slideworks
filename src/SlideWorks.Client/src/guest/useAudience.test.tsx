@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../api/client';
 import { captionLine, captionsState } from '../test-support/fixtures/captions';
 import { audienceState, guestView } from '../test-support/fixtures/guestStates';
+import { guestWheel, spinningWith } from '../test-support/fixtures/wheel';
 import type { AudienceState } from './audienceEvents';
 import { NO_SESSION, TOO_MANY_ATTEMPTS, type GuestView } from './guestView';
 import {
@@ -825,5 +826,68 @@ describe('useAudience language', () => {
       await act(async () => latest.setListening(true));
       expect(fake.connection.invoke).toHaveBeenCalledWith('SetListening', '482913', true);
     });
+  });
+});
+
+describe('useAudience wheel', () => {
+  const spinning = (leftMs: number, over: Partial<AudienceState> = {}, id?: number) =>
+    audienceState({ seq: 51, wheel: spinningWith(leftMs, guestWheel(), id), ...over });
+  const showAgain = () =>
+    act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+  const spin = () => latest.state.wheel?.spin;
+  const left = () => spin()!.clock.closesAt - spin()!.clock.now;
+
+  it('stamps a pushed spin', async () => {
+    await push(spinning(5_000));
+
+    expect(typeof spin()?.clock.receivedAt).toBe('number');
+  });
+
+  it('gives the same spin, restamped, after a reconnect in the middle of it', async () => {
+    await push(spinning(5_000));
+    const before = spin()!;
+    fake.connection.invoke.mockResolvedValue(spinning(3_000));
+
+    await act(async () => void fake.handlers.reconnected());
+    await flush();
+
+    expect([spin()!.id, left()]).toEqual([before.id, 3_000]);
+    expect(spin()!.clock.receivedAt).toBeGreaterThanOrEqual(before.clock.receivedAt);
+  });
+
+  it('takes only the clock from a refresh with the same seq', async () => {
+    await push(spinning(5_000));
+    const held = latest.state;
+    const fresh = spinning(2_000);
+    fresh.wheel = { ...fresh.wheel!, on: 1, before: ['Alex Chen'] };
+    fake.get.mockResolvedValue({ ...initial, state: { ...fresh, viewers: 99 } });
+
+    await showAgain();
+    await flush();
+
+    expect(left()).toBe(2_000);
+    expect({ ...latest.state, wheel: { ...latest.state.wheel, spin: undefined } }).toEqual({
+      ...held,
+      wheel: { ...held.wheel, spin: undefined },
+    });
+  });
+
+  it('lands a spin that a refresh with the same seq no longer has, and reads no more', async () => {
+    await push(spinning(5_000));
+    fake.get.mockResolvedValue({
+      ...initial,
+      state: audienceState({ seq: 51, wheel: { ...guestWheel(), spin: undefined } }),
+    });
+
+    await showAgain();
+    await flush();
+    expect(latest.state.wheel).toBeDefined();
+    expect(spin()).toBeUndefined();
+
+    const reads = fake.get.mock.calls.length;
+    expect(reads).toBeGreaterThan(0);
+    await showAgain();
+    await flush();
+    expect(fake.get.mock.calls.length).toBe(reads);
   });
 });

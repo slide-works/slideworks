@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { PollScreen } from '../../slides/PollContext';
 import { QuickBars } from './QuickBars';
 import { QuickNumber } from './QuickNumber';
@@ -33,22 +34,41 @@ function ChoiceBars({
   );
 }
 
-// The big form, over the slide: what is asked, the results and the state.
-export function QuickCard({
+// The big form over the slide: what is asked, the results in `children` and the state. `drawn` is what the results are
+// of, so that a new round or poll draws its own.
+export function QuickShell({
   screen,
-  quick,
+  kind,
+  question,
+  drawn,
+  note,
+  spoken = false,
+  type,
+  children,
 }: {
   screen: PollScreen;
-  quick: NonNullable<PollScreen['quick']>;
+  kind: string;
+  question: string;
+  drawn: string;
+  note?: ReactNode;
+  // The results are read out: words and answers. Counts are not.
+  spoken?: boolean;
+  // A word cloud's or short text's event type, on the card.
+  type?: string;
+  children: ReactNode;
 }) {
-  const { preset, question } = quick;
   const open = screen.phase === 'open';
-  const kind = preset === 'rating' || preset === 'number' ? KINDS[preset] : 'Pick one';
   const card = useFitCard();
   return (
     <>
       <div className={styles.scrim} />
-      <section ref={card} data-testid={IDS.card} className={styles.card} aria-label="Quick poll">
+      <section
+        ref={card}
+        data-testid={IDS.card}
+        data-kind={type}
+        className={styles.card}
+        aria-label="Quick poll"
+      >
         <p data-testid={IDS.kind} className={styles.kind}>
           Quick poll · {kind}
         </p>
@@ -60,19 +80,13 @@ export function QuickCard({
         {/* A screen reader gets the question and the state, not every count. */}
         {/* Keyed, so that a new round or poll draws its own bars and the old ones don't drain into it. */}
         <div
-          key={JSON.stringify([screen.number, preset, question, quick.options])}
+          key={drawn}
           data-results=""
           data-empty={screen.answered === 0 ? '' : undefined}
           className={styles.results}
-          aria-hidden="true"
+          aria-hidden={spoken ? undefined : true}
         >
-          {preset === 'rating' ? (
-            <QuickRating screen={screen} />
-          ) : preset === 'number' ? (
-            <QuickNumber screen={screen} />
-          ) : (
-            <ChoiceBars screen={screen} quick={quick} />
-          )}
+          {children}
         </div>
         <div className={styles.foot}>
           <p data-testid={IDS.state} data-phase={screen.phase} className={styles.state}>
@@ -81,10 +95,7 @@ export function QuickCard({
           <p data-testid={IDS.answered}>
             <b>{written(screen.answered)}</b> {answersWord(screen.answered)}
           </p>
-          {/* A number's body says it itself. */}
-          {screen.counts === null && preset !== 'number' && preset !== 'rating' ? (
-            <p data-testid={IDS.hiddenNote}>Results show when the poll closes</p>
-          ) : null}
+          {note}
           {open ? (
             <p data-testid={IDS.prompt} className={styles.prompt}>
               Answer on your phone
@@ -93,5 +104,38 @@ export function QuickCard({
         </div>
       </section>
     </>
+  );
+}
+
+// A preset's big form.
+export function QuickCard({
+  screen,
+  quick,
+}: {
+  screen: PollScreen;
+  quick: NonNullable<PollScreen['quick']>;
+}) {
+  const { preset, question } = quick;
+  return (
+    <QuickShell
+      screen={screen}
+      kind={preset === 'rating' || preset === 'number' ? KINDS[preset] : 'Pick one'}
+      question={question}
+      drawn={JSON.stringify([screen.number, preset, question, quick.options])}
+      // A number's body says it itself.
+      note={
+        screen.counts === null && preset !== 'number' && preset !== 'rating' ? (
+          <p data-testid={IDS.hiddenNote}>Results show when the poll closes</p>
+        ) : null
+      }
+    >
+      {preset === 'rating' ? (
+        <QuickRating screen={screen} />
+      ) : preset === 'number' ? (
+        <QuickNumber screen={screen} />
+      ) : (
+        <ChoiceBars screen={screen} quick={quick} />
+      )}
+    </QuickShell>
   );
 }

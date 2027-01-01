@@ -4,14 +4,21 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
-import { api } from '../api/client';
+import { ApiError, api } from '../api/client';
 import { AUDIENCE_EVENT_METHOD, isAudienceEvent } from '../guest/audienceEvents';
 import { useLiveSessionContext } from '../live/LiveSessionProvider';
 import { useDeckConnection } from '../realtime/useDeckConnection';
 import { useJoin } from '../slides/JoinContext';
+import {
+  PollScreenProvider,
+  usePollScreenSource,
+  type PollScreenSource,
+} from '../slides/PollContext';
+import { RETRY_DELAYS_MS, usePresenterSlide } from '../slides/PollScreenLive';
 import { useSlideNumber } from '../slides/slideNumber';
 import { receivedClock } from '../time/received';
 import type { OpenResponseControlView } from './types';
@@ -63,6 +70,7 @@ export function screenOfControl(slide: number, view: OpenResponseControlView): R
     revealed: view.revealed,
     guests: view.guests,
     ...(view.clock ? { clock: view.clock } : {}),
+    ...(view.quick ? { quick: view.quick, question: view.question } : {}),
   };
   const shown = view.entries.filter((entry) => !entry.hidden);
   return view.kind === 'word-cloud'
@@ -78,17 +86,63 @@ export function screenOfControl(slide: number, view: OpenResponseControlView): R
       };
 }
 
+// A quick word cloud or short text over the presenter's slide (SW-619 C6, C11), as the poll screen that draws its
+// overlay; null for a slide's own. `event` has its hidden entries left out already.
+export function quickScreenOf(event: RoomEvent): PollScreenSource {
+  const { quick } = event;
+  if (quick === undefined || quick.dismissed) return null;
+  return {
+    slide: event.slide,
+    screen: {
+      phase: event.phase,
+      number: event.number,
+      answered: event.guests,
+      counts: null,
+      answerShown: false,
+      correct: null,
+      pick: 'one',
+      max: null,
+      ...(event.clock ? { clock: event.clock } : {}),
+      quick: {
+        preset: quick.preset,
+        typed: quick.typed,
+        small: quick.small,
+        question: event.question!,
+        options: [],
+        open: event,
+      },
+    },
+  };
+}
+
+const withoutQuick = (
+  held: ReadonlyMap<number, RoomEvent>,
+  drop: (id: string) => boolean,
+): ReadonlyMap<number, RoomEvent> => {
+  const kept = [...held].filter(([, event]) => !event.quick || !drop(event.quick.id));
+  return kept.length === held.size ? held : new Map(kept);
+};
+
 // The word-cloud and open-text slides' live screen in the player and the audience window (SW-8 D6), inside JoinProvider.
 // For a person who can present the deck, while the live session confirms them and the deck is live, it watches the deck's
 // audience (WatchAudience, again after every reconnect), reads GET /api/decks/{id}/slides/{slide}/response for each slide
 // a layout marked after each watch and when a slide is marked, and follows wordCloud and openText. Each slide keeps its
 // newest round. Anyone else, and a page outside a JoinProvider, get null.
+//
+// A quick word cloud or short text lies over whatever slide the presenter is on (SW-619), so it also reads that slide
+// after each watch, a plain slide too, and gives a quick one to the poll screen, over the poll screen above it. A
+// dismissed one is dropped by id, however late a copy of it lands (C3).
 export function OpenResponseScreenLive({ deckId, owner, children }: OpenResponseScreenLiveProps) {
   const inJoin = useJoin() !== null;
   const listening = owner && deckId !== '' && inJoin;
   const session = useLiveSessionContext();
   const active = listening && session.liveView !== null && session.live;
   const connection = useDeckConnection();
+  const presenterSlide = usePresenterSlide(deckId, listening);
+  // The quick polls dismissed while this page has followed the deck, and the watch whose read of the presenter's slide
+  // has been answered.
+  const dismissed = useRef(new Set<string>());
+  const readForWatch = useRef(0);
   const [screens, setScreens] = useState<ReadonlyMap<number, RoomEvent>>(new Map());
   // How many times WatchAudience has succeeded on this connection: each success reads the marked slides again, since
   // events sent while offline are lost.
@@ -96,12 +150,23 @@ export function OpenResponseScreenLive({ deckId, owner, children }: OpenResponse
   const [marked, setMarked] = useState<ReadonlyMap<number, number>>(new Map());
 
   const apply = useCallback((event: RoomEvent) => {
+    const id = event.quick?.id;
+    if (id !== undefined) {
+      if (event.quick!.dismissed) {
+        dismissed.current.add(id);
+        setScreens((held) => withoutQuick(held, (other) => other === id));
+        return;
+      }
+      if (dismissed.current.has(id)) return;
+    }
     const shown = shownOf(event);
-    setScreens((held) =>
-      held.has(shown.slide) && !newerRound(shown, held.get(shown.slide)!)
+    setScreens((held) => {
+      // Rounds order the copies of one thing only: another quick poll's round 1 takes the place of a round 2.
+      const current = held.get(shown.slide);
+      return current && current.quick?.id === id && !newerRound(shown, current)
         ? held
-        : new Map(held).set(shown.slide, shown),
-    );
+        : new Map(held).set(shown.slide, shown);
+    });
   }, []);
 
   // A new deck or a live session starting or ending starts from nothing, and no read comes before the next watch.
@@ -115,6 +180,8 @@ export function OpenResponseScreenLive({ deckId, owner, children }: OpenResponse
 
   useEffect(() => {
     if (!active) return;
+    dismissed.current = new Set();
+    readForWatch.current = 0;
     const stopEvents = connection.on(AUDIENCE_EVENT_METHOD, (event: unknown) => {
       if (isAudienceEvent(event) && (event.type === 'wordCloud' || event.type === 'openText'))
         apply(receivedClock(event));
@@ -122,6 +189,8 @@ export function OpenResponseScreenLive({ deckId, owner, children }: OpenResponse
     let gone = false;
     // A refusal means this viewer can't present the deck: nothing is read and the slide shows no entries.
     const stopUp = connection.onUp(() => {
+      // A quick poll may have been dismissed while the connection was down.
+      setScreens((held) => withoutQuick(held, () => true));
       connection.invoke('WatchAudience', deckId).then(
         () => {
           if (!gone) setWatched((count) => count + 1);
@@ -160,6 +229,48 @@ export function OpenResponseScreenLive({ deckId, owner, children }: OpenResponse
     };
   }, [active, deckId, slides, watched, apply]);
 
+  // The presenter's slide, once for each watch: a marked one is read above.
+  const isMarked = presenterSlide !== null && marked.has(presenterSlide);
+  useEffect(() => {
+    if (!active || watched === 0 || presenterSlide === null) return;
+    if (readForWatch.current === watched) return;
+    if (isMarked) {
+      readForWatch.current = watched;
+      return;
+    }
+    let gone = false;
+    let retries = 0;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    const read = () => {
+      api
+        .get<OpenResponseControlView>(
+          `/api/decks/${encodeURIComponent(deckId)}/slides/${presenterSlide}/response`,
+        )
+        .then(
+          (view) => {
+            if (gone) return;
+            readForWatch.current = watched;
+            apply(screenOfControl(presenterSlide, receivedClock(view)));
+          },
+          (failure: unknown) => {
+            if (gone) return;
+            // A 404 says the slide has nothing to read.
+            if (failure instanceof ApiError && failure.status === 404) {
+              readForWatch.current = watched;
+              return;
+            }
+            if (retries < RETRY_DELAYS_MS.length)
+              retryTimer = setTimeout(read, RETRY_DELAYS_MS[retries++]);
+          },
+        );
+    };
+    read();
+    return () => {
+      gone = true;
+      clearTimeout(retryTimer);
+    };
+  }, [active, deckId, presenterSlide, isMarked, watched, apply]);
+
   const mark = useCallback((slide: number) => {
     setMarked((held) => new Map(held).set(slide, (held.get(slide) ?? 0) + 1));
     return () =>
@@ -177,7 +288,15 @@ export function OpenResponseScreenLive({ deckId, owner, children }: OpenResponse
     [listening, mark, active, screens],
   );
 
-  return <ScreenContext value={value}>{children}</ScreenContext>;
+  const outer = usePollScreenSource();
+  const current = active && presenterSlide !== null ? (screens.get(presenterSlide) ?? null) : null;
+  const quick = useMemo(() => (current === null ? null : quickScreenOf(current)), [current]);
+
+  return (
+    <ScreenContext value={value}>
+      <PollScreenProvider source={quick ?? outer}>{children}</PollScreenProvider>
+    </ScreenContext>
+  );
 }
 
 const NO_MARK = () => () => undefined;

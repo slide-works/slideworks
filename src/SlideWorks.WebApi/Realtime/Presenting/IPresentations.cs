@@ -32,6 +32,10 @@ public interface IPresentations
     // phone that does not hold control.
     Task<PresentationState> SetCountdownAsync(string connectionId, string deckId, CountdownRequest request);
 
+    // SW-623 C4 SetWheel, refused as SetCountdown is. A key that isn't the slide on screen, or a command that changes
+    // nothing, returns the state as it is.
+    Task<PresentationState> SetWheelAsync(string connectionId, string deckId, WheelRequest request);
+
     // SW-614 C7 ReportCountdownSound: whether this window's browser blocks the chime. NOT_PRESENTING unless this
     // connection joined; a phone needs no control.
     Task<PresentationState> ReportCountdownSoundAsync(string connectionId, string deckId, bool blocked);
@@ -79,6 +83,10 @@ public interface IPresentations
     // screen, and a countdown that is not that slide's and has no time to count ends (SW-614 C4). A change goes out as any
     // other does. Otherwise, and for a deck without a presentation, it does nothing.
     Task ToLiveCountdownAsync(string deckId);
+
+    // Go live, only for the call that opens the live session, right after ToLiveCountdownAsync: every wheel is forgotten
+    // (SW-623 C4).
+    Task ToLiveWheelsAsync(string deckId);
 
     // Play again (C7), after the new run is committed: a presentation that is still on this slide and on one of these steps,
     // the winners', goes to the slide's step 0, as any other change does. Otherwise, and for a deck without a presentation,

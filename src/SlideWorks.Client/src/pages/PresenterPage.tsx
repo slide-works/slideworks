@@ -63,6 +63,10 @@ import { QaPanel } from '../qa/presenter/QaPanel';
 import { QuestionsToolBar } from '../qa/presenter/QuestionsToolBar';
 import { useDeckRealtime } from '../realtime/useDeckRealtime';
 import { JoinProvider } from '../slides/JoinContext';
+import { WheelPanel } from '../wheel/presenter/WheelPanel';
+import { useWheelCommands } from '../wheel/presenter/useWheelCommands';
+import { stepWords, wheelView } from '../wheel/presenterView';
+import { useSpin } from '../wheel/useSpin';
 
 type Load =
   | { kind: 'loading' }
@@ -95,6 +99,8 @@ const PRESENTER_KEYS: KeyRow[] = [
 ];
 // Listed only for a deck with a timer.
 const COUNTDOWN_KEY_ROW: KeyRow = ['C', 'Start or pause the countdown'];
+// Listed only for a deck with a wheel.
+const WHEEL_KEY_ROW: KeyRow = ['W', 'Spin the wheel'];
 
 const MOVE_FAILED = "Couldn't move the presentation. Check your connection and try again.";
 const TIMER_FAILED = "Couldn't change the timer. Check your connection and try again.";
@@ -170,6 +176,21 @@ function PresenterWindow() {
   const toggleCountdown = countdownRequest
     ? () => countdownCommands.send(countdownRequest)
     : undefined;
+  const wheelCommands = useWheelCommands(presentation.setWheel, status === 'live');
+  const wheelSpin = useSpin(state?.wheel);
+  // Null: the slide on screen is not a wheel.
+  const wheel = state?.wheel
+    ? wheelView({
+        wheel: state.wheel,
+        entries: entriesOf(view, state.slide),
+        spinning: wheelSpin.spinning,
+        connected: status === 'live',
+      })
+    : null;
+  const hasWheel = view?.slides.some((slide) => slide.layout === 'wheel') ?? false;
+  // W is the Spin button: nothing while that is off.
+  const spinButton = wheel?.buttons.find((button) => button.command === 'spin' && button.enabled);
+  const spinWheel = spinButton ? () => wheelCommands.send(spinButton) : undefined;
   const closeOverview = useCallback(() => setOverviewOpen(false), []);
   const closePhone = useCallback(() => setPhoneOpen(false), []);
   const reopenAudience = useCallback(() => {
@@ -191,6 +212,7 @@ function PresenterWindow() {
           toggleOverview: () => setOverviewOpen((open) => !open),
           questions: () => setQuestionsOpen((open) => !open),
           countdown: toggleCountdown,
+          spinWheel,
           help: () => setKeysShown(true),
           close: () => {
             setOverviewOpen(false);
@@ -207,6 +229,8 @@ function PresenterWindow() {
   useFocusOnPanelClose(questionsOpen, questionsButton);
   // The countdown's panel goes with its last button, after Clear: focus that was on it goes back to the window.
   useFocusOnPanelClose(countdown !== null, mainRef);
+  // The wheel's goes when the talk leaves its slide.
+  useFocusOnPanelClose(wheel !== null, mainRef);
 
   if (load.kind === 'notFound' || status === 'refused') {
     return (
@@ -353,6 +377,7 @@ function PresenterWindow() {
               countdown={
                 countdown && { running: countdownRunning, testId: COUNTDOWN_PANEL_TEST_IDS.panel }
               }
+              wheel={wheel !== null}
               notes={
                 notesShown && (
                   <NotesPanel
@@ -374,6 +399,7 @@ function PresenterWindow() {
                   step={state.step}
                   black={state.black}
                   countdown={state.countdown ?? null}
+                  wheel={state.wheel ?? null}
                   nextName={controls.nextName}
                   previousName={controls.previousName}
                   onNext={controls.keys.next}
@@ -387,6 +413,7 @@ function PresenterWindow() {
                   preview={controls.preview}
                   deepDivesAhead={controls.deepDivesAhead}
                   skipDeepDives={state.skipDeepDives}
+                  wheel={state.wheel ?? null}
                 />
               }
               panels={
@@ -400,6 +427,14 @@ function PresenterWindow() {
                     <PresenterPollPlace deckId={id} overlayOpen={overviewOpen || phoneOpen} />
                   </QuizShowProvider>
                   <PresenterOpenPanel deckId={id} overlayOpen={overviewOpen || phoneOpen} />
+                  {wheel && (
+                    <WheelPanel
+                      view={wheel}
+                      busy={wheelCommands.busy}
+                      error={wheelCommands.errorFor(wheel)}
+                      onCommand={wheelCommands.send}
+                    />
+                  )}
                   {countdown && (
                     <CountdownPanel
                       view={countdown}
@@ -481,20 +516,28 @@ function PresenterWindow() {
         />
         <TypedSlide digits={typed} className={typedSlideClass(tablet)} />
         {keysShown && (
-          <KeysDialog
-            rows={hasTimer ? withCountdownKey(PRESENTER_KEYS) : PRESENTER_KEYS}
-            onClose={() => setKeysShown(false)}
-          />
+          <KeysDialog rows={keyRows(hasTimer, hasWheel)} onClose={() => setKeysShown(false)} />
         )}
       </main>
     </JoinProvider>
   );
 }
 
-// C's row goes after Q's.
-function withCountdownKey(rows: KeyRow[]): KeyRow[] {
-  const at = rows.findIndex(([keys]) => keys === 'Q') + 1;
-  return [...rows.slice(0, at), COUNTDOWN_KEY_ROW, ...rows.slice(at)];
+// C's row and W's go after Q's.
+function keyRows(timer: boolean, wheel: boolean): KeyRow[] {
+  const at = PRESENTER_KEYS.findIndex(([keys]) => keys === 'Q') + 1;
+  return [
+    ...PRESENTER_KEYS.slice(0, at),
+    ...(timer ? [COUNTDOWN_KEY_ROW] : []),
+    ...(wheel ? [WHEEL_KEY_ROW] : []),
+    ...PRESENTER_KEYS.slice(at),
+  ];
+}
+
+// The entries of the slide on screen, in list order. A template's own `wheel` layout may have none of ours.
+function entriesOf(view: PresenterView | null, slide: number): readonly string[] {
+  const shown = view?.slides[slide - 1];
+  return shown?.layout === 'wheel' && Array.isArray(shown.slots.entries) ? shown.slots.entries : [];
 }
 
 // The live poll, open-response and Q&A controls for the presenter's slide, over the Now preview and the panels.
@@ -522,8 +565,9 @@ function PresenterControls({
 
 // A quick poll's panel takes the poll panel's place while it is on the presenter's slide (SW-619 C7).
 function PresenterPollPlace({ deckId, overlayOpen }: { deckId: string; overlayOpen: boolean }) {
-  return useQuickPoll(deckId).control ? (
-    <QuickPollPanel deckId={deckId} />
+  const quick = useQuickPoll(deckId);
+  return quick.control || quick.open ? (
+    <QuickPollPanel deckId={deckId} overlayOpen={overlayOpen} />
   ) : (
     <PollPanel deckId={deckId} overlayOpen={overlayOpen} />
   );
@@ -532,9 +576,9 @@ function PresenterPollPlace({ deckId, overlayOpen }: { deckId: string; overlayOp
 // The page's message line. A quick poll's failure shows here too, unless the open Ask the room menu or the quick
 // poll's panel draws it.
 function PresenterError({ deckId, message }: { deckId: string; message: string }) {
-  const { control, error } = useQuickPoll(deckId);
+  const { control, open, error } = useQuickPoll(deckId);
   const ask = useAsk();
-  const shown = message || (ask?.open || control ? null : error);
+  const shown = message || (ask?.open || control || open ? null : error);
   if (!shown) return null;
   return (
     <p
@@ -667,16 +711,20 @@ function usePresenterControls(
     timer: (cmd) => runTimer(cmd),
     preview,
     deepDivesAhead: deepDivesAhead(pos, deepDives),
-    nextName: nextNameOf(view, preview),
+    nextName: nextNameOf(view, preview, state.wheel),
     previousName:
       previous === pos ? 'Previous: this is the start' : `Previous: ${placeOf(view, previous)}`,
   };
 }
 
-function nextNameOf(view: PresenterView, preview: ReturnType<typeof nextPreview>): string {
+function nextNameOf(
+  view: PresenterView,
+  preview: ReturnType<typeof nextPreview>,
+  wheel: PresentationState['wheel'],
+): string {
   switch (preview.kind) {
     case 'step':
-      return `Next: reveal ${preview.step} of ${view.slides[preview.slide - 1]?.steps ?? preview.step}`;
+      return `Next: ${stepWords(view.slides[preview.slide - 1], preview.step, wheel)}`;
     case 'slide':
       return `Next: ${placeOf(view, { slide: preview.slide, step: 0 })}`;
     case 'end':
@@ -684,11 +732,13 @@ function nextNameOf(view: PresenterView, preview: ReturnType<typeof nextPreview>
   }
 }
 
-// "slide 9: The difference is when the customer gets to answer", or "slide 3, reveal 4".
+// "slide 9: The difference is when the customer gets to answer", or "slide 3, reveal 4". A wheel's step is not a
+// reveal, so its slide is named alone.
 function placeOf(view: PresenterView, pos: Position): string {
   const headline = view.slides[pos.slide - 1]?.headline;
   const slide = headline ? `slide ${pos.slide}: ${headline}` : `slide ${pos.slide}`;
-  return pos.step > 0 ? `${slide}, reveal ${pos.step}` : slide;
+  const reveals = pos.step > 0 && !view.slides[pos.slide - 1]?.wheel;
+  return reveals ? `${slide}, reveal ${pos.step}` : slide;
 }
 
 // Focuses the window once it can be driven, so its keys work without a click.

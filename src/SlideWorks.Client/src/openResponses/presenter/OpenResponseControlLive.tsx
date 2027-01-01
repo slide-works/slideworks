@@ -1,5 +1,6 @@
-import { useMemo, type ReactNode } from 'react';
-import { OpenResponseControlContext, useOpenResponseControl } from './useOpenResponseControl';
+import { useContext, useMemo, type ReactNode } from 'react';
+import { QuickPollContext, useQuickOpenSource } from '../../quickPolls/useQuickPoll';
+import { OpenResponseControlContext, useOpenResponseSource } from './useOpenResponseControl';
 
 export type OpenResponseControlLiveProps = {
   deckId: string;
@@ -9,8 +10,15 @@ export type OpenResponseControlLiveProps = {
 };
 
 // Holds the presenter hook for the presenter window and the phone remote. Children read it with useOpenResponsePanel.
+// Under PollControlLive it also gives useQuickPoll a quick word cloud or short text (SW-619).
 export function OpenResponseControlLive({ deckId, slide, children }: OpenResponseControlLiveProps) {
-  const value = useOpenResponseControl(deckId, slide);
+  const { value, quick } = useOpenResponseSource(deckId, slide);
   const source = useMemo(() => ({ deckId, value }), [deckId, value]);
-  return <OpenResponseControlContext value={source}>{children}</OpenResponseControlContext>;
+  const outer = useContext(QuickPollContext);
+  const quickSource = useQuickOpenSource(outer?.deckId === deckId ? outer : null, quick);
+  return (
+    <OpenResponseControlContext value={source}>
+      <QuickPollContext value={quickSource ?? outer}>{children}</QuickPollContext>
+    </OpenResponseControlContext>
+  );
 }

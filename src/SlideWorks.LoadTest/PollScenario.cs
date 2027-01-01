@@ -76,7 +76,8 @@ public sealed class PollScenario(LoadOptions options, HttpClient http) : ILoadSc
                 $"Starting the quick poll answered {(int)response.StatusCode} {await response.Content.ReadAsStringAsync()}. Is --slide a slide with no question of its own, and no quick poll open?");
         }
         var started = await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
-        _quick = started.GetProperty("poll").GetProperty("quick").GetProperty("id").GetString();
+        var view = started.GetProperty(LoadOptions.AsksOpen(options.Quick) ? "open" : "poll");
+        _quick = view.GetProperty("quick").GetProperty("id").GetString();
     }
 
     private HttpRequestMessage OwnerPost(string path)

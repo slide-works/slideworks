@@ -1,20 +1,24 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using SlideWorks.Core.OpenResponses;
 using SlideWorks.Core.Polls;
 using SlideWorks.Core.Polls.Quick;
 using SlideWorks.WebApi.Data;
+using SlideWorks.WebApi.Features.OpenResponses.Data;
 using SlideWorks.WebApi.Features.Polls;
 using SlideWorks.WebApi.Features.Polls.Data;
 using SlideWorks.WebApi.Features.QuickPolls.Data;
 using SlideWorks.WebApi.Infrastructure.Database;
 using PollWrites = SlideWorks.WebApi.Features.Polls.Polls;
+using SlideWorks.WebApi.Realtime;
 
 namespace SlideWorks.WebApi.Tests.Support;
 
 // Writes quick poll rows straight to the database, for tests only (SW-619 C1), so a server task can test against a quick
 // poll without another task's code: the quick poll with its poll, its rounds, and its dismissed and saved states. Guests'
 // answers to a round are PollRowSeed's (AnswerAsync for a choice, ValuesAsync for a rating or a number). A round is closed
-// by the app's own RoundClosing. Stamps come from the app's clock. Nothing is published.
+// by the app's own RoundClosing. A word cloud or short text has an open-response record instead of a poll, with its own
+// rounds and entries. Stamps come from the app's clock. Nothing is published.
 public sealed class QuickPollSeed(IServiceProvider services)
 {
     // A current quick poll with no round yet, asked on the deck's live slide at that 1-based number.
@@ -33,20 +37,22 @@ public sealed class QuickPollSeed(IServiceProvider services)
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var content = QuickPresets.Of(preset, question, options, lowest, highest);
         var slideId = await db.Slides.Where(s => s.DeckId == deckId && s.DeletedAt == null && s.Position == slide - 1).Select(s => s.Id).SingleAsync();
-        var poll = new Poll
+        var open = preset is QuickPreset.Cloud or QuickPreset.Text;
+        var results = hideResults ? PollResults.AfterClose : content.Results;
+        var poll = open ? null : new Poll
         {
             Id = Guid.NewGuid(),
             Kind = PollKind.Quick,
             DeckId = deckId,
             Pick = PollPick.One,
-            Results = hideResults ? PollResults.AfterClose : content.Results,
+            Results = results,
             Opens = PollOpens.Manual,
             Privacy = PollPrivacy.Private,
         };
         var quick = new QuickPoll
         {
             Id = Guid.NewGuid(),
-            PollId = poll.Id,
+            PollId = poll?.Id,
             DeckId = deckId,
             SessionId = sessionId,
             AskedOnSlideId = slideId,
@@ -57,7 +63,16 @@ public sealed class QuickPollSeed(IServiceProvider services)
             Typed = content.Typed,
             StartedAt = Now(scope),
         };
-        db.AddRange(poll, quick);
+        db.Add(quick);
+        if (poll is not null)
+        {
+            db.Add(poll);
+        }
+        else
+        {
+            var kind = preset == QuickPreset.Cloud ? OpenResponseKind.WordCloud : OpenResponseKind.OpenText;
+            db.Add(new OpenResponse { Id = Guid.NewGuid(), DeckId = deckId, QuickPollId = quick.Id, Kind = kind });
+        }
         await db.SaveChangesAsync();
         return quick;
     }
@@ -101,6 +116,61 @@ public sealed class QuickPollSeed(IServiceProvider services)
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
         return round;
+    }
+
+    // The next round of a quick word cloud or short text, open. The one before it must be closed.
+    public async Task<OpenRound> OpenRoundAsync(Guid quickId)
+    {
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var quick = await db.QuickPolls.AsNoTracking().SingleAsync(q => q.Id == quickId);
+        var responseId = await db.OpenResponses.Where(r => r.QuickPollId == quickId).Select(r => r.Id).SingleAsync();
+        var numbers = await db.OpenRounds.Where(r => r.OpenResponseId == responseId).Select(r => r.Number).ToListAsync();
+        var round = new OpenRound
+        {
+            Id = Guid.NewGuid(),
+            OpenResponseId = responseId,
+            SessionId = quick.SessionId,
+            Number = numbers.Count == 0 ? 1 : numbers.Max() + 1,
+            OpenedAt = Now(scope),
+        };
+        db.OpenRounds.Add(round);
+        await db.SaveChangesAsync();
+        return round;
+    }
+
+    // One word or answer a guest sent in an open round. position is the word's place in the guest's send.
+    public async Task<OpenEntry> EntryAsync(Guid roundId, string guestId, string text, bool hidden = false, int position = 0)
+    {
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var last = await db.OpenEntries.Where(e => e.RoundId == roundId).MaxAsync(e => (long?)e.Arrival);
+        var entry = new OpenEntry
+        {
+            Id = Guid.NewGuid(),
+            RoundId = roundId,
+            GuestId = guestId,
+            Position = position,
+            Text = text,
+            TextKey = OpenTextRules.KeyOf(text),
+            HiddenAt = hidden ? Now(scope) : null,
+            Arrival = (last ?? 0) + 1,
+        };
+        db.OpenEntries.Add(entry);
+        await db.SaveChangesAsync();
+        return entry;
+    }
+
+    // JoinedAtClose is the roster's count, as a real close stores it.
+    public async Task CloseOpenRoundAsync(Guid roundId)
+    {
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var round = await db.OpenRounds.SingleAsync(r => r.Id == roundId);
+        round.ClosedAt = Now(scope);
+        round.JoinedAtClose = await scope.ServiceProvider.GetRequiredService<IAudienceRoster>().CountAsync(round.SessionId.ToString());
+        round.Revision++;
+        await db.SaveChangesAsync();
     }
 
     // Dismisses the quick poll. Its open round is left open: close it first where that matters.

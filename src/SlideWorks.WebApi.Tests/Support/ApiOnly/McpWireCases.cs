@@ -10,7 +10,7 @@ public static class McpWireCases
     // Tools whose case asserts a specific error, with the reason each cannot succeed. At most 5 (a decision the owner can overturn); each needs a reason.
     public static IReadOnlyDictionary<string, string> ExpectedErrorOnly { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        // None: every tool succeeds against seeded state, a live deck and a draft template.
+        ["run_backup"] = "A run needs saved settings, a destination and a temporary folder no other host sweeps. BackupToolTests runs one for real.",
     };
 
     public static IReadOnlyDictionary<string, McpWireCase> All { get; } = new Dictionary<string, McpWireCase>(StringComparer.Ordinal)
@@ -78,6 +78,10 @@ public static class McpWireCases
 
         // Translation log (the admin's agent)
         ["get_translation_log"] = new(_ => Task.FromResult("{}"), Caller: TestUser.Ada),
+
+        // Backups (the admin's agent)
+        ["backup_status"] = new(_ => Task.FromResult("{}"), Caller: TestUser.Ada),
+        ["run_backup"] = new(_ => Task.FromResult("{}"), ErrorContains: "Save the backup settings first.", Caller: TestUser.Ada),
 
         // Sharing and presenting
         ["set_sharing"] = Plain(c => Json(new { deck = c.Deck, level = "named", viewers = new[] { "alex@team.example" } })),
@@ -170,6 +174,12 @@ public static class McpWireCases
         ["try_page"] = Plain(async c => Json(new { page = await MadePageAsync(c), text = "Say it anew.", template = "talk" })),
         ["update_page"] = Plain(async c => Json(new { page = await MadePageAsync(c), purpose = "Changed." })),
         ["delete_page"] = Plain(async c => Json(new { page = await MadePageAsync(c) })),
+
+        // Deck files: update and remove act on a file uploaded first.
+        ["upload_deck_file"] = Plain(c => Json(new { deck = c.Deck, name = "worksheet.pdf" })),
+        ["list_deck_files"] = Plain(c => Json(new { deck = c.Deck })),
+        ["update_deck_file"] = Plain(async c => Json(new { file = await MadeDeckFileAsync(c), note = "Changed." })),
+        ["remove_deck_file"] = Plain(async c => Json(new { file = await MadeDeckFileAsync(c) })),
     };
 
     // One person can't have two folders with the same name, and the cases share a database.
@@ -207,6 +217,14 @@ public static class McpWireCases
             text = "Say it plainly.",
         });
         return made.GetProperty("page").GetProperty("id").GetString()!;
+    }
+
+    // What an agent does before it names a deck's file: uploads one. A name of its own, as the cases share a deck.
+    private static async Task<string> MadeDeckFileAsync(McpWireContext context)
+    {
+        var started = await context.SetUpAsync("upload_deck_file", new { deck = context.Deck, name = $"wire-{Guid.NewGuid():N}.txt" });
+        var uploaded = await context.PutAsync(started.GetProperty("upload_url").GetString()!, "wire");
+        return uploaded.GetProperty("file").GetString()!;
     }
 
     // What an agent does before it reads a file: makes a page, uploads a file by the address it is given and saves it.

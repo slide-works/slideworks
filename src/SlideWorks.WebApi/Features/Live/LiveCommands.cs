@@ -67,6 +67,8 @@ public class LiveCommands(
             await presentations.ToQuizStartAsync(deckId);
             // Timers that ran in a rehearsal start by themselves again.
             await presentations.ToLiveCountdownAsync(deckId);
+            // Nobody picked in a rehearsal stays picked.
+            await presentations.ToLiveWheelsAsync(deckId);
         }
         var (sessionId, opened) = open == null ? await OpenAsync(deckId) : (open.Value, false);
         if (opened)

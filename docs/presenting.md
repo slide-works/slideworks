@@ -1,6 +1,6 @@
 # Presenting
 
-This page is for the person giving the talk: the presenter window on the laptop, the audience window on the projector, the phone remote, the keys, quick polls, deep dives, the talk length and what happens when the Wi-Fi drops.
+This page is for the person giving the talk: the presenter window on the laptop, the audience window on the projector, the phone remote, the keys, quick polls, deep dives, the wheel, the talk length and what happens when the Wi-Fi drops.
 
 ## Starting a talk
 
@@ -54,6 +54,7 @@ On a foldable held **half open** on a table, with the fold across the screen, th
 | D | Skip deep dives |
 | T | Reset the timer |
 | C | Start or pause the [countdown](#countdown-timers), in a deck with a timer |
+| W | [Spin the wheel](#spin-the-wheel), on a wheel slide |
 | Esc | Close the overview or the open dialog |
 | ? | The list of keys |
 
@@ -71,6 +72,7 @@ The presenter window also has P, R, A and H for polls, word clouds and open answ
 | B or . | Blackout, while the deck is live |
 | P | Presenter view (the owner's player only) |
 | C | Start or pause the countdown (the owner's player, in a deck with a timer) |
+| W | Spin the wheel, on a wheel slide (the audience window while it follows the talk, and the owner's player) |
 | ? | The list of keys |
 
 No key works while you are typing in a field or a dialog is open. You can drive from the audience window's own screen if you have to. If the screen is black and no presenter window or phone is connected any more (closed, reloaded or crashed), the window says so: press B to bring the slide back. A crash is noticed after about half a minute.
@@ -87,20 +89,24 @@ A quick poll asks the room something on their phones without a poll slide. Press
 | 4 | Rating, 1 to 5 stars |
 | 5 | A / B / C / D, or your own four words of up to 60 characters |
 | 6 | A number, from 0 to 100 unless you change the range |
+| 7 | Word cloud: each guest sends up to three words of up to 25 characters |
+| 8 | Short text: each guest answers in up to 200 characters |
 
-The result lies over the slide on the big screen, and the slide itself doesn't change. A number stays hidden until you close the poll. The others show answers as they arrive, unless you tick **Hide results until I close it**.
+The result lies over the slide on the big screen, and the slide itself doesn't change. A number stays hidden until you close the poll. The others show answers as they arrive, unless you tick **Hide results until I close it**. A word cloud and a short text always show them as they arrive, so **Hide results** is off for those two.
 
-In the presenter window, **P** opens the menu and 1 to 6 start a poll. Esc closes the menu. While the poll is open, P closes it. While a result is showing, P does nothing.
+In the presenter window, **P** opens the menu and 1 to 8 start a poll. Esc closes the menu. While the poll is open, P closes it. While a result is showing, P does nothing.
 
 **Ask the room** is off on a slide with its own question (a poll, a question type, a quiz, a word cloud or an open question), while the deck isn't live, and while a quick poll or its result is showing.
 
 While the poll is open you can **Close poll**, **Reveal results** if they are hidden, or **Make it small** (**Show it big** brings it back). After you close it, the final result stays up and you can go **Back to the slide**, ask it again with **New round**, or **Save as slide**. Earlier rounds are kept.
 
+For a word cloud or short text, the presenter window's panel and the phone remote's strip also list what the room sent. **Hide** takes an entry off the screen and **Restore** puts it back, and **H** hides the focused entry. A hidden word comes back if someone sends it again. While your pointer or finger is on the list, its order stays as it is.
+
 Moving to another slide closes a quick poll and keeps its answers. So does ending the talk. Coming back to the slide doesn't reopen it. Revealing the slide's next step, blacking out the screen and the countdown don't count as moving. A poll that closes with no answers in any round is dropped.
 
 ### Saving a quick poll as a slide
 
-A closed poll with answers can become a `poll`, `scales` or `guess` slide with the same texts, placed after the slide you asked it on. It opens when you reach it. A poll you asked without a question needs one now. A save during the talk waits until the talk ends, so the new slide never turns up in front of the room. The answers stay with the talk they came from.
+A closed poll with answers can become a slide, placed after the slide you asked it on. It is a `poll`, `scales`, `guess`, `word-cloud` or `open-text` slide with the same texts, and it opens when you reach it. A poll you asked without a question needs one now. A save during the talk waits until the talk ends, so the new slide never turns up in front of the room. The answers stay with the talk they came from.
 
 After the talk, the deck page has a **Quick polls from your last talk** card under Activity, for people who can present the deck. It shows the last talk's kept polls (those somebody answered) and can save them. It is absent if that talk had none. Older talks' polls are not on the page; an agent that can edit the deck reads them all with `get_poll_results`.
 
@@ -124,6 +130,41 @@ A slide can carry a timer, such as 25 minutes for group work. An agent sets it (
 - If the server restarts, the first window to rejoin brings the countdown back with the time it had left. Neither its slide nor the slide on screen starts again by itself.
 - With the chime on, the big screen plays two soft notes at zero, on any slide and behind a blackout. Phones and the presenter window stay silent. A browser may block sound until you click or press a key in that window (in your own player, click the middle: a click near either side also moves the slide): the presenter window's panel then says **The big screen can’t play the chime yet. Click on it once.** On the phone remote the folded strip shows a small sound blocked icon, and the open strip has the same sentence. A player that is counting by itself says **Click once so the chime can play.**
 
+## Spin the wheel
+
+A [wheel slide](layouts.md#the-wheel-slide) picks one name or topic at random. The server makes the pick, so the big screen, your screens and guests' phones all stop on the same one. A spin takes five seconds, and none of them names the result before it ends.
+
+### Spinning
+
+- **Next** spins a wheel that has no result yet, and the next **Next** moves on. This works from the keys, a clicker, a swipe, the phone remote and the native app. **Next** while the wheel is still turning moves on, and the pick counts.
+- **W**, **Spin** and a click on the wheel spin it too, also after it has a result (**Spin again**). The click works on the big screen and in your own player, wherever **W** works there, and there it doesn't move the slide. You can't click the wheel on the slide shown in the presenter window or on the phone remote.
+- The presenter window's panel and the phone remote's strip have **Spin**, **Keep Noor in** or **Take Noor off** for the last pick (**it** for an entry of more than 20 characters), and **Put all back**. The native app has no buttons for the wheel; the [phone remote](#the-phone-remote) in a browser does. The remote's open strip also has **Who is on the wheel** (see [Who comes off](#who-comes-off)). A phone without control sees the strip's one line and no buttons.
+- Going back from a spun wheel takes two presses. The first stays on the slide with the result still showing, and **Next** from there moves the step forward again without spinning. Coming back to a spun wheel shows its result.
+- Two presses made before the first is answered spin once.
+- While a window is reconnecting, its wheel buttons are off.
+
+### Who comes off
+
+- By default the entry picked comes off at the next spin, and its result stays on screen until then. A slide with `"after": "keep"` leaves it on. **Keep Noor in** or **Take Noor off** changes that for the last pick. With two names left, the next spin takes the last pick off first, so the wheel turns with one name on it and the room can see who it will be.
+- The presenter window lists every entry with a tick, and **Who is on the wheel** in the phone remote's open strip opens the same list. Press a name to take it off the wheel or to put it back; the last pick has nothing to press. A phone without control doesn't have the list.
+- A spin needs at least two entries on the wheel. **Put all back** returns every entry, forgets the picks and leaves the wheel unspun.
+
+### How long picks last
+
+Each wheel keeps its own picks until **Go live**, or until no window or phone has been connected for 2 hours. **Go live** clears every wheel, so nobody picked in a rehearsal stays picked. Picks aren't saved after the talk, and the slide shows only the last pick and, under **Before**, the four picked before it, so for a raffle, write the winners down. Without Redis, a restart or a deploy starts the wheels again: the slide comes back with the whole wheel and no result.
+
+If someone edits a wheel's entries during the talk, your screens catch up when the room next comes to the wheel, or at the next press that changes it. Until then a screen may fade the wrong slice. Entries that were off stay off by name.
+
+### Playing a deck on your own
+
+In your own player, or that of a deck you can edit, while the deck isn't live, **Next**, **W** and a click spin the wheel too. The picks stay in that page: reloading it, or going live, starts the wheels again.
+
+If a spin fails, for example because the connection dropped or no answer came within 10 seconds, the player shows a message and stays on the slide. Press **Next** again to move on, so a failed spin doesn't hold up the talk. **W** or a click tries the spin again, and so does **Next** if you leave the slide and come back.
+
+A translated deck played in one of its other languages shows the translated entries on the slices. The result and **Before** beside the wheel show each name in the deck's main language. Guests' phones get the picked name in their own language.
+
+In the player of someone who can't edit the deck, such as a reviewer or anyone with the link, the whole wheel stands still and **Next** goes straight past it.
+
 ## The phone remote
 
 Open the phone remote from the Present menu's **Control from your phone** item, or go to `/remote` on the phone while signed in as the owner.
@@ -145,11 +186,11 @@ The phone and the laptop share one state. Pressing a key or button on either one
 - When the connection returns, the presenter window and the audience window catch up to the latest state.
 - The phone shows **Reconnecting** and rejoins when the page becomes visible again, for example after the screen was locked.
 - If every window leaves while the server keeps running, the presentation is kept in memory for 2 hours. Reopening a window within that time resumes it where it was.
-- If the server restarts, its memory is empty. The first window to rejoin recreates the presentation from its own last position and timer.
+- Without Redis, if the server restarts, its memory is empty. The first window to rejoin recreates the presentation from its own last position and timer.
 
 ## Limits
 
-- Don't deploy or roll back in the middle of a talk with a countdown. A server from before countdowns rewrites the stored presentation without it, so the countdown disappears and timers that already ran start again.
-- The presentation state lives in one server process and is not shared between instances. Running two instances needs a shared bridge first.
+- Don't deploy or roll back in the middle of a talk with a countdown or a wheel. A server from before countdowns rewrites the stored presentation without the countdown, so it disappears and timers that already ran start again. Where Redis keeps that state, a server from before wheels drops the picks the same way.
+- Without Redis the presentation state lives in one server process, so run one instance. To run more, see [Running more than one instance](self-hosting.md#running-more-than-one-instance).
 - Two very quick presses on two devices can collapse into one move, because each press sends the absolute position and the last one wins.
 - The presenter window can't make the audience window fullscreen; press **F** in the audience window itself.

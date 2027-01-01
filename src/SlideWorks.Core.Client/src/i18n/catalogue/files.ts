@@ -16,6 +16,7 @@ import questions from './source/questions.json' with { type: 'json' };
 import quiz from './source/quiz.json' with { type: 'json' };
 import screen from './source/screen.json' with { type: 'json' };
 import time from './source/time.json' with { type: 'json' };
+import wheel from './source/wheel.json' with { type: 'json' };
 
 import de from './de.json' with { type: 'json' };
 import es from './es.json' with { type: 'json' };
@@ -48,6 +49,7 @@ export const sourceFiles = [
   quiz,
   screen,
   time,
+  wheel,
 ];
 
 export const languageFiles: Record<string, Record<string, string>> = {

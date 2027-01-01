@@ -29,6 +29,8 @@ import { QUICK_POLL_REFUSAL_MESSAGES } from '../messages';
 import { QUICK_PANEL_TEST_IDS as FORM } from '../presenter/testIds';
 import { QUICK_POLL_TEST_IDS } from '../testIds';
 import { QUICK_STRIP_TEST_IDS as IDS } from './testIds';
+import { quickOpenControl } from '../../test-support/fixtures/quickOpenStates';
+import { openEntries, stubQuickOpen } from '../../test-support/stubQuickOpen';
 
 // SW-619's quick poll strip on the phone remote: C5's actions in each state, and Save as slide (C9).
 
@@ -557,4 +559,129 @@ test.describe('the tap guard', () => {
       await page.mouse.up();
     }
   });
+});
+
+// SW-619 C11: the same strip for a word cloud and short text.
+async function openWords(page: Page, mount: unknown, view: ReturnType<typeof quickOpenControl>) {
+  await page.clock.install({ time: 0 });
+  const quick = await quickPollHarness(page, { screen: 'remote' });
+  const words = await stubQuickOpen(page, quick, view);
+  await (mount as Mount)(<AppRoutes />, quick.route);
+  await quick.ready();
+  // A small phone has no room for the strip open: the line opens it.
+  await by(page, IDS.fold).click();
+  return { quick, words };
+}
+
+test.describe('a word cloud on a small phone', () => {
+  test.use(SMALL_PHONE);
+
+  for (const [sample, actions] of [
+    ['open', [IDS.close, IDS.size]],
+    ['closed', [IDS.back, IDS.newRound, IDS.save]],
+  ] as const)
+    test(`each state of C5 shows only its own actions, with no Reveal: words ${sample}`, async ({
+      mount,
+      page,
+    }) => {
+      await openWords(page, mount, quickOpenControl('cloud', sample));
+      await expect(by(page, IDS.entry)).toHaveCount(3);
+      for (const id of actions) await expectTouchSize(by(page, id));
+      for (const id of ACTIONS.filter((other) => !(actions as readonly string[]).includes(other)))
+        await expect(by(page, id)).toHaveCount(0);
+      await expect(by(page, IDS.result)).toHaveCount(0);
+      await expectNoSidewaysScroll(page);
+    });
+
+  test('a hidden word stays, marked, and focus stays on its button', async ({ mount, page }) => {
+    const { words } = await openWords(page, mount, quickOpenControl('cloud'));
+    const row = by(page, IDS.entry).filter({ hasText: 'Excited' });
+    const toggle = row.getByTestId(IDS.entryToggle);
+    await expectTouchSize(toggle);
+    await page.clock.runFor(600);
+    await toggle.click();
+    await expect(toggle).toHaveText('Restore');
+    await expect(toggle).toBeFocused();
+    await expect(row).toContainText('Hidden');
+    expect(words.changes.map((change) => change.action)).toEqual(['hide']);
+  });
+
+  test('a refused hide says why over Next', async ({ mount, page }) => {
+    const { words } = await openWords(page, mount, quickOpenControl('cloud'));
+    words.refuseChange();
+    await page.clock.runFor(600);
+    await by(page, IDS.entry).first().getByTestId(IDS.entryToggle).click();
+    await expect(page.getByTestId('speaker-error')).toHaveText('That changed on another screen.');
+  });
+
+  test('200 answers leave Next on screen', async ({ mount, page }) => {
+    const view = quickOpenControl('text');
+    await openWords(page, mount, { ...view, guests: 200, entries: openEntries(200, 'text') });
+    await expect(by(page, IDS.entry)).toHaveCount(200);
+    await expect(page.getByRole('button', { name: /^Next/ })).toBeInViewport({ ratio: 1 });
+  });
+});
+
+test.describe('a finger on the list', () => {
+  test.use({ ...SMALL_PHONE, hasTouch: true });
+
+  test('a tap where an arriving answer has moved the rows hides nothing else', async ({
+    mount,
+    page,
+  }) => {
+    const view = quickOpenControl('text');
+    const { words } = await openWords(page, mount, {
+      ...view,
+      guests: 2,
+      entries: openEntries(2, 'text'),
+    });
+    // The click that opened the strip left the mouse where the list is now, and a phone has none.
+    await page.mouse.move(0, 0);
+    const rows = by(page, IDS.entry);
+    await expect(rows).toHaveText([/answer2/, /answer1/]);
+    await page.clock.runFor(600);
+    await pauseClock(page);
+    const aimed = rows.filter({ hasText: 'answer2' }).getByTestId(IDS.entryToggle);
+    // The first row, which is in view: a list this short clips the ones further down.
+    await expect(aimed).toBeInViewport({ ratio: 0.9 });
+    const box = (await aimed.boundingBox())!;
+
+    words.set({ guests: 3, entries: openEntries(3, 'text') });
+    await expect(rows).toHaveCount(3);
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    await page.clock.runFor(100);
+    expect(words.changes).toEqual([]);
+
+    // Once the rows have settled a tap counts, and it names the row it lands on. The row aimed at is a place lower now,
+    // far enough from the first tap that the browser doesn't count the two as a double one.
+    await page.clock.runFor(1_100);
+    await page.clock.resume();
+    await aimed.tap();
+    await expect(aimed).toHaveText('Restore');
+    expect(words.changes.map((change) => change.number)).toEqual([2]);
+
+    // The tap leaves its focus on the button, which holds nothing back.
+    words.set({ guests: 4, entries: openEntries(4, 'text') });
+    await expect(rows).toHaveCount(4);
+  });
+});
+
+test('a refused hide is said in place of an older message of the page', async ({ mount, page }) => {
+  await page.clock.install({ time: 0 });
+  const quick = await quickPollHarness(page, { screen: 'remote' });
+  const words = await stubQuickOpen(page, quick, quickOpenControl('cloud'));
+  await page.route(`**/api/decks/${quick.deckId}/live/look`, (route) =>
+    route.fulfill({ status: 500, json: { error: 'no' } }),
+  );
+  await (mount as Mount)(<AppRoutes />, quick.route);
+  await quick.ready();
+  await page.getByTestId('speaker-join-bar').click();
+  await expect(page.getByTestId('speaker-error')).toContainText("Couldn't change the join code");
+  if ((await by(page, IDS.entry).count()) === 0) await by(page, IDS.fold).click();
+  await page.clock.runFor(600);
+
+  words.refuseChange();
+  await by(page, IDS.entry).first().getByTestId(IDS.entryToggle).click();
+
+  await expect(page.getByTestId('speaker-error')).toHaveText('That changed on another screen.');
 });

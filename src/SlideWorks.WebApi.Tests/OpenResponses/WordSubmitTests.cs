@@ -197,20 +197,18 @@ public class WordSubmitTests : ApiTestFixture
     }
 
     [Test]
-    public async Task Submit_WhenTheRevisionIsStale_ShouldRefuseAndKeepTheRows()
+    public async Task Submit_WhenTheRevisionIsOld_ShouldStoreTheWords()
     {
         var guest = GuestCookie.NewId();
         var seeded = await SeedAsync(live: true, open: true, revision: 5, guestId: guest, joined: true, (guest, "Kept"));
         using var anonymous = ClientFor(TestUser.Anonymous);
-        var before = await RowsAsync(seeded.RoundId);
 
         using var response = await anonymous.SendAsync(Words(seeded.Code, guest, seeded.RoundId, 4, "New"));
 
-        response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
-        (await response.Content.ReadAsStringAsync()).ShouldBe("""{"error":"stale"}""");
-        (await RowsAsync(seeded.RoundId)).Select(row => row.Id).ShouldBe(before.Select(row => row.Id));
-        (await RowsAsync(seeded.RoundId)).Single().Text.ShouldBe("Kept");
-        (await RevisionAsync(seeded.RoundId)).ShouldBe(5);
+        var body = await response.Content.ReadAsStringAsync();
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, body);
+        (await RowsAsync(seeded.RoundId)).Single().Text.ShouldBe("New");
+        (await RevisionAsync(seeded.RoundId)).ShouldBe(6);
     }
 
     [Test]

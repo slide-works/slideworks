@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.Core.Polls;
 using SlideWorks.Core.Qa;
+using SlideWorks.Core.Wheels;
 using SlideWorks.WebApi.Features.Polls.Contracts;
 using SlideWorks.WebApi.Realtime;
 using SlideWorks.WebApi.Realtime.Presenting;
@@ -120,6 +121,31 @@ public class AudienceFramePrivacyTests : ApiTestFixture
                 .ShouldBe(["here", "state", "limitMs", "warnMs", "label", "clock"], ignoreOrder: true);
             frame.GetProperty("current").GetProperty("timer").EnumerateObject().Select(p => p.Name)
                 .ShouldBe(["limitMs", "warnMs", "label"], ignoreOrder: true);
+        }
+    }
+
+    // A wheel on screen (SW-623 C5): no key, no picked, stays or canSpin.
+    [Test]
+    public async Task Frame_WhenAWheelIsOnScreen_ShouldHoldNoPresenterMember()
+    {
+        var deck = await SharingApi.CreateDeckAsync(Client, "Private title");
+        var wheel = new AudienceWheel(4, 3, [2], new WheelPick(1, "Noor"), ["Ploy"],
+            new WheelSpin(1_798_300_000_000, new RoundClock(long.MaxValue, 5_000, 1_798_300_000_000), -0.2));
+        var state = new AudienceState(deck, 46, AudiencePhase.Live, SlideOf(), 7, null, null, null, Wheel: wheel);
+        Factory.Services.GetRequiredService<FakeAudienceSessions>().Set("123459", deck, "s4", AudiencePhase.Live);
+        Factory.Services.GetRequiredService<FakeAudienceRelay>().Set(state);
+        await using var guest = await GuestClient.ConnectAsync(Factory);
+        var bus = Factory.Services.GetRequiredService<IAudienceEvents>();
+
+        var joined = await guest.Connection.InvokeAsync<JsonElement>("JoinAudience", "123459");
+        await bus.PublishAsync(state with { Group = AudienceSlideGroups.Name(deck, "en") });
+        var pushed = await guest.NextAudienceAsync();
+
+        foreach (var frame in new[] { joined, pushed })
+        {
+            var sent = frame.GetProperty("wheel");
+            sent.GetProperty("last").GetProperty("name").GetString().ShouldBe("Noor");
+            sent.EnumerateObject().Select(p => p.Name).ShouldBe(["total", "on", "off", "last", "before", "spin"], ignoreOrder: true);
         }
     }
 

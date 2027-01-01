@@ -21,11 +21,9 @@ namespace SlideWorks.WebApi.Features.OpenResponses;
 // phone saw, and refused by OpenTextRules, before anything is written. One row per guest, at position 0. Its wall number
 // is 1-based in arrival order (OpenEntry.Arrival, which an update leaves alone), so sending again keeps the number.
 [RegisterPerRequest]
-public class OpenAnswers(AppDbContext db, IAudienceSessions sessions, OpenResponseLimiter limiter, IOpenTextPublisher publisher, GuestSlideLanguage languages, TimeProvider clock)
+public class OpenAnswers(AppDbContext db, OpenQuestions questions, IAudienceSessions sessions, OpenResponseLimiter limiter, IOpenResponsePump pump, GuestSlideLanguage languages, TimeProvider clock)
 {
-    private const string LAYOUT = "open-text";
-
-    // Whether this slide is the open-text one the guest GET should read here. A code with no live session is left to the
+    // Whether an open-text question, a slide's or a quick poll's, is what the guest GET should read here. A code with no live session is left to the
     // word-cloud GET, which answers no_session for either layout.
     public async Task<bool> IsOpenTextAsync(string code, int slide, CancellationToken cancellationToken)
     {
@@ -34,11 +32,7 @@ public class OpenAnswers(AppDbContext db, IAudienceSessions sessions, OpenRespon
         {
             return false;
         }
-        var layout = await db.Slides.AsNoTracking()
-            .Where(s => s.DeckId == found.DeckId && s.DeletedAt == null && s.Position == slide - 1)
-            .Select(s => s.Layout)
-            .SingleOrDefaultAsync(cancellationToken);
-        return layout == LAYOUT;
+        return await questions.AtAsync(found.DeckId, slide, cancellationToken) is { Kind: OpenResponseKind.OpenText };
     }
 
     public async Task<GuestResponseView> ViewAsync(string code, int slide, string? guestId, string? language, CancellationToken cancellationToken)
@@ -54,12 +48,16 @@ public class OpenAnswers(AppDbContext db, IAudienceSessions sessions, OpenRespon
         var arrived = clock.GetUtcNow();
         var seated = await SeatAsync(code, guestId, cancellationToken);
         limiter.Take(guestId, code, slide);
+        if (await OpenRoundChecks.QuickRoundDismissedAsync(db, seated.DeckId, seated.SessionId, request.Round, cancellationToken) == true)
+        {
+            throw new ConflictException(OpenRoundChecks.WRONG_PHASE);
+        }
         var round = await RoundAsync(seated, slide, null, cancellationToken);
         await OpenRoundChecks.RequireInTimeAsync(db, seated.DeckId, seated.SessionId, request.Round, arrived, cancellationToken);
-        var ranOut = await OpenRoundChecks.NamedRoundTimedOutAsync(db, seated.DeckId, slide, OpenResponseKind.OpenText, seated.SessionId, request.Round, arrived, cancellationToken);
+        var ranOut = await OpenRoundChecks.NamedRoundTimedOutAsync(db, await questions.OnSlideAsync(seated.DeckId, slide, cancellationToken), OpenResponseKind.OpenText, seated.SessionId, request.Round, arrived, cancellationToken);
         if (!ranOut)
         {
-            OpenRoundChecks.RequireCurrent(ViewOf(round, guestId), request.Round, request.Revision, limited: round.ClosesAt != null);
+            OpenRoundChecks.RequireCurrent(ViewOf(round, guestId), request.Round);
         }
         OpenRoundChecks.RequireValid(OpenTextRules.Check(request.Text));
         var text = OpenTextRules.Collapse(request.Text);
@@ -67,8 +65,8 @@ public class OpenAnswers(AppDbContext db, IAudienceSessions sessions, OpenRespon
         {
             throw new ConflictException(OpenRoundChecks.WRONG_PHASE);
         }
-        await StoreAsync(seated.DeckId, roundId, guestId, text, request.Revision, arrived, cancellationToken);
-        await publisher.PublishAsync(seated.DeckId, slide, cancellationToken);
+        await StoreAsync(seated.DeckId, roundId, guestId, text, arrived, cancellationToken);
+        pump.Mark(seated.DeckId, slide, OpenResponseKind.OpenText);
         return new StoredText(text);
     }
 
@@ -82,15 +80,11 @@ public class OpenAnswers(AppDbContext db, IAudienceSessions sessions, OpenRespon
         {
             return null;
         }
-        var layout = await db.Slides.AsNoTracking()
-            .Where(s => s.DeckId == deckId && s.DeletedAt == null && s.Position == slide - 1)
-            .Select(s => s.Layout)
-            .SingleOrDefaultAsync(cancellationToken);
-        if (layout != LAYOUT)
+        if (await questions.AtAsync(deckId, slide, cancellationToken) is not { Kind: OpenResponseKind.OpenText } at)
         {
             return null;
         }
-        var round = await RoundAsync(new Seat(deckId, Guid.Parse(found.SessionId)), slide, null, cancellationToken);
+        var round = await RoundAsync(new Seat(deckId, Guid.Parse(found.SessionId)), at, null, cancellationToken);
         var answers = AnswersOf(round);
         WallAnswer[] audience = [.. answers.Where(answer => !answer.Hidden).Select(answer => answer with { Hidden = false })];
         var ends = ClockOf(round);
@@ -120,24 +114,22 @@ public class OpenAnswers(AppDbContext db, IAudienceSessions sessions, OpenRespon
 
     private async Task<LoadedRound> RoundAsync(Seat seated, int slide, string? language, CancellationToken cancellationToken)
     {
-        var row = await db.Slides.AsNoTracking()
-            .Where(s => s.DeckId == seated.DeckId && s.DeletedAt == null && s.Position == slide - 1)
-            .SingleOrDefaultAsync(cancellationToken);
-        if (row is null || row.Layout != LAYOUT)
+        if (await questions.AtAsync(seated.DeckId, slide, cancellationToken) is not { Kind: OpenResponseKind.OpenText } at)
         {
             throw new ConflictException(OpenRoundChecks.WRONG_PHASE);
         }
-        var question = QuestionOf((await languages.MergeAsync(row, language)).Slots.GetRawText());
-        var responseId = await db.OpenResponses.AsNoTracking()
-            .Where(r => r.SlideId == row.Id && r.Kind == OpenResponseKind.OpenText)
-            .Select(r => (Guid?)r.Id)
-            .SingleOrDefaultAsync(cancellationToken);
-        if (responseId is null)
-        {
-            return new LoadedRound(null, OpenResponsePhase.Draft, 1, 0, question, [], null, null);
-        }
+        return await RoundAsync(seated, at, language, cancellationToken);
+    }
+
+    private async Task<LoadedRound> RoundAsync(Seat seated, OpenQuestionAt at, string? language, CancellationToken cancellationToken)
+    {
+        // A slide's question is read in the guest's language. A quick poll's shows as typed, and may be blank.
+        var question = at.SlideId is { } slideId
+            ? QuestionOf((await languages.MergeAsync(await db.Slides.AsNoTracking().SingleAsync(s => s.Id == slideId, cancellationToken), language)).Slots.GetRawText())
+            : TypedQuestionOf(at.SlotsJson);
         var round = await db.OpenRounds.AsNoTracking()
-            .Where(r => r.OpenResponseId == responseId && r.SessionId == seated.SessionId)
+            .Where(r => r.OpenResponseId == at.ResponseId && r.SessionId == seated.SessionId
+                && db.OpenResponses.Any(o => o.Id == r.OpenResponseId && o.Kind == OpenResponseKind.OpenText))
             .OrderByDescending(r => r.Number)
             .FirstOrDefaultAsync(cancellationToken);
         if (round is null)
@@ -158,16 +150,12 @@ public class OpenAnswers(AppDbContext db, IAudienceSessions sessions, OpenRespon
         return [.. entries.Select(entry => new LoadedAnswer(entry.Id, entry.GuestId, entry.Text, entry.Hidden))];
     }
 
-    private async Task StoreAsync(string deckId, Guid roundId, string guestId, string text, int revision, DateTimeOffset arrived, CancellationToken cancellationToken)
+    private async Task StoreAsync(string deckId, Guid roundId, string guestId, string text, DateTimeOffset arrived, CancellationToken cancellationToken)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await db.LockAsync(OpenResponseControls.RoundLock(deckId), cancellationToken);
         var round = await db.OpenRounds.SingleAsync(r => r.Id == roundId, cancellationToken);
         await OpenRoundChecks.RequireStorableAsync(sessions, deckId, round, arrived);
-        if (round.ClosesAt == null && round.Revision != revision)
-        {
-            throw new ConflictException(OpenRoundChecks.STALE);
-        }
         var entry = await db.OpenEntries.SingleOrDefaultAsync(e => e.RoundId == roundId && e.GuestId == guestId && e.Position == 0, cancellationToken);
         if (entry is null)
         {
@@ -239,13 +227,14 @@ public class OpenAnswers(AppDbContext db, IAudienceSessions sessions, OpenRespon
     }
 
     private static string QuestionOf(string slotsJson)
+        => TypedQuestionOf(slotsJson) is { Length: > 0 } text
+            ? text
+            : throw new InvalidOperationException("An open-text slide is stored without its question.");
+
+    private static string TypedQuestionOf(string slotsJson)
     {
         using var document = JsonDocument.Parse(slotsJson);
-        if (document.RootElement.TryGetProperty("question", out var question) && question.GetString() is { Length: > 0 } text)
-        {
-            return text;
-        }
-        throw new InvalidOperationException("An open-text slide is stored without its question.");
+        return document.RootElement.TryGetProperty("question", out var question) ? question.GetString() ?? "" : "";
     }
 
     private sealed record Seat(string DeckId, Guid SessionId);

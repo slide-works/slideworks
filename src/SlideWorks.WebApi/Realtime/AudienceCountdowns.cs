@@ -26,7 +26,8 @@ public static class AudienceCountdowns
         return new AudienceCountdown(here, countdown.State, countdown.LimitMs, countdown.WarnMs, label, countdown.Clock, countdown.LeftMs);
     }
 
-    // Moves the activity's times and the countdown's clock to the moment of sending. closesAt is absolute, so it stays.
+    // Moves the activity's times and the countdown's and the wheel's clocks to the moment of sending. closesAt is absolute,
+    // so it stays. A spin with no time left is left off.
     public static AudienceState Restamp(AudienceState state, DateTimeOffset now)
         => state with
         {
@@ -34,5 +35,13 @@ public static class AudienceCountdowns
             Countdown = state.Countdown is { Clock: { } clock } countdown
                 ? countdown with { Clock = RoundClocks.Restamp(clock, now) }
                 : state.Countdown,
+            Wheel = state.Wheel is { Spin: { } spin } wheel
+                ? wheel with { Spin = StillSpinning(spin, now) }
+                : state.Wheel,
         };
+
+    private static WheelSpin? StillSpinning(WheelSpin spin, DateTimeOffset now)
+        => now.ToUnixTimeMilliseconds() < spin.Clock.ClosesAt
+            ? spin with { Clock = spin.Clock with { Now = now.ToUnixTimeMilliseconds() } }
+            : null;
 }

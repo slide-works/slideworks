@@ -13,6 +13,9 @@ import type { PresentationState, PresentationUpdate } from '../presentation/type
 import { usePresentation, type Presentation } from '../presentation/usePresentation';
 import { CountdownStrip } from '../countdown/remote/CountdownStrip';
 import type { CountdownCommand } from '../countdown/types';
+import { WHEEL_FAILED } from '../wheel/presenter/useWheelCommands';
+import { WheelStrip } from '../wheel/remote/WheelStrip';
+import type { WheelCommand } from '../wheel/types';
 import { useLiveSessionContext } from '../live/LiveSessionProvider';
 import { useDeckRealtime } from '../realtime/useDeckRealtime';
 import { JoinProvider } from '../slides/JoinContext';
@@ -248,10 +251,10 @@ function SpeakerMode({
   const [error, setError] = useState('');
   // A quick poll's call starting is a new action: what failed before it must not stand in front of why it is refused.
   // Not one from the sheet, which shows its own refusal over the page: what failed behind it has not been seen yet.
-  const [wasSending, setWasSending] = useState(false);
-  if (wasSending !== quick.busy) {
-    setWasSending(quick.busy);
-    if (quick.busy && !asking) setError('');
+  const [seenStarted, setSeenStarted] = useState(quick.started);
+  if (seenStarted !== quick.started) {
+    setSeenStarted(quick.started);
+    if (!asking) setError('');
   }
   const slidesRef = useRef<HTMLButtonElement>(null);
   const nextRef = useRef<HTMLButtonElement>(null);
@@ -290,7 +293,9 @@ function SpeakerMode({
           previous.slide,
         );
   const nextButtonLabel =
-    preview.kind === 'end' ? null : withHeadline(nextLabel(view, preview), preview.slide);
+    preview.kind === 'end'
+      ? null
+      : withHeadline(nextLabel(view, preview, state.wheel ?? null), preview.slide);
   const shown = view.slides[state.slide - 1];
   const part = shown?.part ? (view.parts[shown.part - 1]?.name ?? null) : null;
   // The sheet is only open while live: a jump while reconnecting would go nowhere.
@@ -418,6 +423,19 @@ function SpeakerMode({
     [setCountdown],
   );
 
+  // The same for the wheel's strip (useWheelCommands).
+  const { setWheel } = presentation;
+  const pressWheel = useCallback(
+    (command: WheelCommand, key: string, index?: number) => {
+      return setWheel(command, key, index).catch((error: unknown) => {
+        // Not SEND_FAILED: a spin the server took can still fail on the way back.
+        setError(WHEEL_FAILED);
+        throw error;
+      });
+    },
+    [setWheel],
+  );
+
   const openSheet = () => {
     focusAfter.current = 'sheet';
     setSheetOpen(true);
@@ -510,9 +528,10 @@ function SpeakerMode({
               </div>
             )}
             {/* A foldable's cover screen is wide and short: a narrower slide leaves room for the notes. */}
-            {/* With a countdown between two other strips there is a second row of them: a short upright screen gives it
-                the room from the slide, as much as its height asks, so two lines of notes stay in view. */}
-            <div className="relative mx-auto w-full pointer-coarse:[@media(orientation:portrait)_and_(min-width:440px)_and_(max-width:599px)_and_(max-height:700px)]:max-w-[calc(75dvh-90px)] [@media(orientation:portrait)_and_(max-height:712px)]:[main:has(fieldset>section~.countdown-strip~section)_&]:max-w-[max(14rem,calc(178dvh-870px))]">
+            {/* With a countdown between two other strips, or a wheel among three or more, there is a second row of them: a
+                short upright screen gives it the room from the slide, as much as its height asks, so two lines of notes
+                stay in view. */}
+            <div className="relative mx-auto w-full pointer-coarse:[@media(orientation:portrait)_and_(min-width:440px)_and_(max-width:599px)_and_(max-height:700px)]:max-w-[calc(75dvh-90px)] [@media(orientation:portrait)_and_(max-height:712px)]:[main:has(fieldset>:is(section~.countdown-strip~section,.wheel-strip~section~section,section~.wheel-strip~section,section~section~.wheel-strip))_&]:max-w-[max(14rem,calc(178dvh-870px))]">
               <FoldSwitchBar
                 to="window"
                 changed={unfolded}
@@ -525,6 +544,7 @@ function SpeakerMode({
                 step={state.step}
                 black={state.black}
                 countdown={state.countdown ?? null}
+                wheel={state.wheel ?? null}
               />
             </div>
             <NextRow
@@ -533,6 +553,7 @@ function SpeakerMode({
               preview={preview}
               deepDives={deepDives}
               skipDeepDives={skip}
+              wheel={state.wheel ?? null}
             />
           </div>
           {/* Beside the slide, the status line's row is empty on this side unless the banner is in it. */}
@@ -542,7 +563,7 @@ function SpeakerMode({
             {/* While another phone holds control, nothing here may change the talk: a disabled fieldset disables
                   every button inside it, the Q&A sheet's too. */}
             <StripRow disabled={other !== null}>
-              {quick.control ? (
+              {quick.control || quick.open ? (
                 <QuickPollStrip deckId={id} onSaveForm={setSaveForm} />
               ) : (
                 <QuizShowProvider
@@ -562,6 +583,14 @@ function SpeakerMode({
                 connected={canDrive}
                 onPress={() => setError('')}
                 setCountdown={pressCountdown}
+              />
+              <WheelStrip
+                wheel={state.wheel ?? null}
+                entries={wheelEntries(view, state.slide)}
+                connected={canDrive}
+                readOnly={other !== null}
+                onPress={() => setError('')}
+                setWheel={pressWheel}
               />
               <QaStrip deckId={id} />
             </StripRow>
@@ -614,4 +643,10 @@ function SpeakerMode({
       )}
     </main>
   );
+}
+
+// The entries of the slide on screen, in list order. A template's own `wheel` layout may have none of ours.
+function wheelEntries(view: PresenterView, slide: number): readonly string[] {
+  const shown = view.slides[slide - 1];
+  return shown?.layout === 'wheel' && Array.isArray(shown.slots.entries) ? shown.slots.entries : [];
 }

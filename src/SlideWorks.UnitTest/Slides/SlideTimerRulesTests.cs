@@ -285,7 +285,7 @@ public class SlideTimerRulesTests
     [Test]
     public void LAYOUTS_WhenABuiltInRequiresAHeadline_ShouldHoldItOrExceptIt()
     {
-        string[] exceptions = ["close"];
+        string[] exceptions = ["close", "wheel"];
         var headed = LayoutCatalogue.Layouts
             .Where(layout => layout.Slots.Fields.Any(field => field.Name == "headline" && field.Required))
             .Select(layout => layout.Name);

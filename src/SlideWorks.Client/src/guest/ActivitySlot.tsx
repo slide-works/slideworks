@@ -7,8 +7,11 @@ import { PollAnswerLive, type PollBarsSeen } from '../polls/guest/PollAnswerLive
 import { PollCard } from '../polls/guest/PollCard';
 import { QuestionAnswerLive } from '../questions/guest/QuestionAnswerLive';
 import { QuickCard } from '../quickPolls/guest/QuickCard';
+import { isOpenPreset } from '../quickPolls/presets';
 import { QuizCard } from '../quiz/guest/QuizCard';
 import { quizName } from '../quiz/guest/texts';
+import { WheelCard } from '../wheel/guest/WheelCard';
+import type { Wheel } from '../wheel/types';
 import type { PollActivity } from '../polls/types';
 import { useAudiencePolls } from './AudiencePollsContext';
 import { GUEST_TEST_IDS } from './testIds';
@@ -31,6 +34,8 @@ export type ActivitySlotProps = {
   qaSlide?: boolean;
   // The slide on screen's own countdown, when it has nothing to answer: its card stands in for the waiting card.
   countdown?: Countdown;
+  // The wheel of the slide on screen, with the slide's headline: its card stands in for the waiting card.
+  wheel?: { wheel: Wheel; headline?: string };
   // The counts a poll's card shows, for the slide above it.
   onPollBars?(bars: PollBarsSeen | null): void;
   // Whether the guest has anything picked on a poll's card.
@@ -42,7 +47,7 @@ export type ActivitySlotProps = {
 // The card below the mirrored slide: it fills the space under the progress. A poll on screen takes it over with its
 // card (SW-6 V6), a question's when the activity has an `ask`, the quiz's when it has a `quiz`, or the quick poll's
 // when it has `quick`; a poll's and a question's get the audience connection's poll channel from GuestLive. Any other slide shows the countdown's card while
-// its own countdown goes, else SW-5's waiting card.
+// its own countdown goes, a wheel slide the wheel's, else SW-5's waiting card.
 export function ActivitySlot({
   code,
   activity,
@@ -51,6 +56,7 @@ export function ActivitySlot({
   slide,
   qaSlide,
   countdown,
+  wheel,
   onPollBars,
   onPollPicked,
   questionScroll = 'own',
@@ -83,8 +89,12 @@ export function ActivitySlot({
         <section
           data-testid={GUEST_TEST_IDS.activity}
           aria-label={t('Poll')}
-          // A Rating or Number is laid out as a question, a choice as a poll.
-          className={`flex flex-1 flex-col ${activity.ask && questionScroll === 'page' ? '' : 'min-h-0'}`}
+          // A Rating, Number, word cloud or short text is laid out as a question, a choice as a poll.
+          className={`flex flex-1 flex-col ${
+            (activity.ask || isOpenPreset(activity.quick.preset)) && questionScroll === 'page'
+              ? ''
+              : 'min-h-0'
+          }`}
         >
           <QuickCard
             code={code}
@@ -156,6 +166,7 @@ export function ActivitySlot({
       </section>
     );
   if (countdown) return <CountdownCard countdown={countdown} presenter={presenter} />;
+  if (wheel) return <WheelCard {...wheel} presenter={presenter} />;
   return (
     <section
       data-testid={GUEST_TEST_IDS.activity}

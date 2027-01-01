@@ -6,8 +6,6 @@ import {
   usePresenterOpenKeys,
   usePresenterPollKeys,
 } from '../../presentation/presenter/usePresenterKeys';
-import { englishT } from '@slideworks/core/i18n';
-import { openResponseErrorSentence } from '../errors';
 import { stubOpenResponses } from '../stubOpenResponses';
 import type { GuestResponseView, OpenResponseControlView } from '../types';
 import { OpenResponseControlLive } from './OpenResponseControlLive';
@@ -328,11 +326,11 @@ test('Panel_WhenHideFails_ShouldShowTheSentence', async () => {
   await until(
     () =>
       document.querySelector(`[data-testid="${IDS.error}"]`)?.textContent ===
-      openResponseErrorSentence('no_entry', englishT),
+      'That entry is no longer there.',
   );
 
   expect(document.querySelector(`[data-testid="${IDS.error}"]`)?.textContent).toBe(
-    openResponseErrorSentence('no_entry', englishT),
+    'That entry is no longer there.',
   );
   expect(document.activeElement).toBe(document.querySelector(`[data-testid="${IDS.hide(1)}"]`));
 });

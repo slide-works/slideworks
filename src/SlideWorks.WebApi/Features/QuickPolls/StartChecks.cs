@@ -24,6 +24,10 @@ public static class StartChecks
     // The content of a body the preset can take, else a BadRequestException.
     public static QuickContent ContentOf(StartQuickPoll start)
     {
+        if (start.HideResults && start.Preset is QuickPreset.Cloud or QuickPreset.Text)
+        {
+            throw new BadRequestException("hideResults: not on a word cloud or short text");
+        }
         if (start.Question?.Trim().Length > MAX_QUESTION)
         {
             throw new BadRequestException($"question: at most {MAX_QUESTION} characters");

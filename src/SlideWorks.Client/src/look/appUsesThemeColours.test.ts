@@ -27,6 +27,8 @@ const MAY_USE_LITERALS = [
   'quiz/',
   'remote/',
   'test-support/',
+  'wheel/presenter/',
+  'wheel/remote/',
   'checks/contrast.ts',
   'components/Avatar.tsx',
   'live/LiveChip.tsx',

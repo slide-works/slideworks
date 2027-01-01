@@ -1,10 +1,13 @@
 // The quick poll's card on a guest's phone (quickPolls/guest), mirrored by Pages/GuestQuickCard.cs. Per-option ids take
 // the option's 0-based position, the same index as `picks`; a star's id takes its value.
 export const QUICK_CARD_TEST_IDS = {
-  // The root of each body, one of the three on screen
+  // The root of each body, one of them on screen
   choice: 'quick-card-choice',
   rating: 'quick-card-rating',
   number: 'quick-card-number',
+  // Or a word cloud's or short text's root, around that slide's card (openResponses/testIds.ts has its ids)
+  cloud: 'quick-card-cloud',
+  text: 'quick-card-text',
 
   // "Quick poll · Pick one"
   kind: 'quick-card-kind',

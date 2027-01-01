@@ -14,6 +14,7 @@ import { TABLET_SIZES } from '../../test-support/tabletSizes';
 import { QUICK_POLL_REFUSAL_MESSAGES } from '../messages';
 import { QUICK_POLL_TEST_IDS } from '../testIds';
 import { ASK_MENU_TEST_IDS as IDS, askOptionTestId, askPresetTestId } from './testIds';
+import { stubQuickOpen } from '../../test-support/stubQuickOpen';
 
 // SW-619's Ask the room menu in the presenter window (C7, and C2's words for refusals).
 
@@ -406,5 +407,48 @@ test.describe('on a tablet', () => {
     await openSheet(page);
     await fontsLoaded(page);
     await expect(page).toHaveScreenshot('ask-sheet-tablet.png');
+  });
+});
+
+for (const [key, preset] of [
+  ['7', 'cloud'],
+  ['8', 'text'],
+] as const)
+  test(`P then ${key} starts a quick ${preset}, with Hide results left out`, async ({
+    mount,
+    page,
+  }) => {
+    const quick = await quickPollHarness(page, { screen: 'presenter' });
+    const words = await stubQuickOpen(page, quick);
+    await (mount as Mount)(<AppRoutes />, quick.route);
+    await quick.ready();
+    await openByKey(page);
+    await expect(page.getByTestId(IDS.hideOff)).toHaveText(
+      'Hide results is off for Word cloud and Short text: they show as they arrive.',
+    );
+    await expect(page.getByTestId(IDS.hide)).toHaveAccessibleDescription(
+      /^Hide results is off for Word cloud and Short text/,
+    );
+    await expect(page.getByTestId(askPresetTestId(preset))).toHaveAccessibleDescription(
+      /^Hide results is off for Word cloud and Short text/,
+    );
+    await page.getByTestId(IDS.hide).check();
+    await page.getByTestId(IDS.presets).focus();
+    await page.keyboard.press(key);
+    await expect(page.getByTestId(QUICK_POLL_TEST_IDS.panel)).toBeFocused();
+    await expect(menu(page)).toHaveCount(0);
+    expect(words.starts).toEqual([{ preset, slide: PLAIN_SLIDE }]);
+  });
+
+test.describe('on a short laptop window', () => {
+  test.use({ viewport: { width: 1280, height: 600 } });
+
+  test('every one of the eight presets can be reached', async ({ mount, page }) => {
+    await open(page, mount);
+    await openByKey(page);
+    for (const preset of ['yesNo', 'number', 'cloud', 'text']) {
+      await page.getByTestId(askPresetTestId(preset)).scrollIntoViewIfNeeded();
+      await expect(page.getByTestId(askPresetTestId(preset))).toBeInViewport({ ratio: 1 });
+    }
   });
 });
