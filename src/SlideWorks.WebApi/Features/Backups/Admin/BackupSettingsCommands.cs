@@ -78,12 +78,19 @@ public class BackupSettingsCommands(
         var probing = Task.Run(() => ProbeAsync(destination, token), token);
         try
         {
-            return await probing.WaitAsync(token);
+            return await await Task.WhenAny(probing, UntilCancelledAsync(token));
         }
         catch (Exception) when (deadline.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
             return new BackupTestView(false, TEST_TIMED_OUT);
         }
+    }
+
+    // Never answers: it only ends, as cancelled, with the token.
+    private static async Task<BackupTestView> UntilCancelledAsync(CancellationToken cancellationToken)
+    {
+        await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+        throw new OperationCanceledException(cancellationToken);
     }
 
     private async Task<BackupTestView> ProbeAsync(BackupDestinationConfig destination, CancellationToken cancellationToken)
