@@ -42,9 +42,16 @@ public static class BackupStatusWords
         return next is { } at ? $"First backup {Next(dates, at, now)}, or back up now." : string.Empty;
     }
 
-    public static string Ok(IDisplayDates dates, bool enabled, DateTimeOffset lastSuccess, DateTimeOffset? next, DateTimeOffset now)
+    public static string Ok(
+        IDisplayDates dates, bool enabled, DateTimeOffset lastSuccess, int missing, DateTimeOffset? next, DateTimeOffset now)
     {
-        var last = $"Last backup {Ago(dates, lastSuccess)}.";
+        var without = missing switch
+        {
+            0 => string.Empty,
+            1 => ", with 1 uploaded file missing",
+            _ => string.Create(CultureInfo.InvariantCulture, $", with {missing} uploaded files missing"),
+        };
+        var last = $"Last backup {Ago(dates, lastSuccess)}{without}.";
         if (!enabled)
         {
             return Join(last, "The schedule is off.");

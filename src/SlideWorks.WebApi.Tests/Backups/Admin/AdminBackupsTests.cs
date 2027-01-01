@@ -136,12 +136,16 @@ public class AdminBackupsTests : AdminBackupsFixture
         (await StatusAsync()).ShouldBe(("neverRun", detail, true));
     }
 
-    [TestCase(true, "Last backup 7 h ago. Next one tomorrow at 09:00.")]
-    [TestCase(false, "Last backup 7 h ago. The schedule is off.")]
-    public async Task View_WhenTheLastRunSucceeded_ShouldSayOk(bool enabled, string detail)
+    [TestCase(true, 0, "Last backup 7 h ago. Next one tomorrow at 09:00.")]
+    [TestCase(false, 0, "Last backup 7 h ago. The schedule is off.")]
+    [TestCase(true, 1, "Last backup 7 h ago, with 1 uploaded file missing. Next one tomorrow at 09:00.")]
+    [TestCase(false, 1, "Last backup 7 h ago, with 1 uploaded file missing. The schedule is off.")]
+    [TestCase(true, 3, "Last backup 7 h ago, with 3 uploaded files missing. Next one tomorrow at 09:00.")]
+    [TestCase(false, 3, "Last backup 7 h ago, with 3 uploaded files missing. The schedule is off.")]
+    public async Task View_WhenTheLastRunSucceeded_ShouldSayOk(bool enabled, int missing, string detail)
     {
         await SaveSettingsAsync(enabled);
-        await AddRunAsync(BackupRunState.Succeeded, TimeSpan.FromHours(7));
+        await AddRunAsync(BackupRunState.Succeeded, TimeSpan.FromHours(7), missing: missing);
 
         (await StatusAsync()).ShouldBe(("ok", detail, true));
     }

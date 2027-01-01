@@ -113,7 +113,7 @@ public class AdminBackupViews(
             BackupPageState.Overdue => BackupStatusWords.Overdue(dates, lastSuccess?.StartedAt),
             BackupPageState.NeverRun => BackupStatusWords.NeverRun(dates, saved!.Enabled, cron.Next(saved.Cron, now), now),
             BackupPageState.Ok => BackupStatusWords.Ok(
-                dates, saved!.Enabled, lastSuccess!.StartedAt, cron.Next(saved.Cron, now), now),
+                dates, saved!.Enabled, lastSuccess!.StartedAt, lastSuccess.FilesMissing ?? 0, cron.Next(saved.Cron, now), now),
             _ => throw new ArgumentOutOfRangeException(nameof(state), state, null),
         };
     }
