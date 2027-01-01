@@ -67,7 +67,7 @@ While the deck is live, a guest's phone counts the slide's [countdown](presentin
 
 While the deck is live, a [wheel slide](presenting.md#spin-the-wheel) turns on a guest's phone as it does on the big screen.
 
-- The card under the slide says **Not spun yet** and who spins the wheel, then **Spinning…**, then **Picked** and the entry, with the picks before it or **The first pick**. A poll, question, quiz or quick poll takes the card's place, and so the wheel's.
+- The card under the slide says **Not spun yet** and who spins the wheel, then **Spinning…**, then **Picked** and the entry, with the picks before it or **The first pick**. If there is something to answer, such as a quick poll, its card shows instead.
 - A phone held sideways has no card: the slide shows the result.
 - A screen reader hears the pick once, as the wheel stops.
 - The picked name and the slice's text are in the guest's language. The names under **Before** are in the deck's main language.
