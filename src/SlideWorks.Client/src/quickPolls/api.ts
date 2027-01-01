@@ -1,4 +1,5 @@
 import { api } from '../api/client';
+import { countUse } from '../usage/usage';
 import type { QuickPollItem, QuickPollList, QuickPollView, StartQuickPoll } from './types';
 
 // The presenter's quick poll routes (SW-619 C2). A refusal is an ApiError with status 409 and a QUICK_POLL_REFUSALS code
@@ -13,8 +14,11 @@ function act<T>(deckId: string, quickId: string, action: string, body?: object):
   return api.post<T>(`${quickPollsPath(deckId)}/${encodeURIComponent(quickId)}/${action}`, body);
 }
 
-export const startQuickPoll = (deckId: string, start: StartQuickPoll) =>
-  api.post<QuickPollView>(quickPollsPath(deckId), start);
+export async function startQuickPoll(deckId: string, start: StartQuickPoll) {
+  const started = await api.post<QuickPollView>(quickPollsPath(deckId), start);
+  countUse('quick_poll.started');
+  return started;
+}
 
 export const closeQuickPoll = (deckId: string, quickId: string) =>
   act<QuickPollView>(deckId, quickId, 'close');

@@ -31,6 +31,7 @@ test('sub-nav on the people page marks People and leaves the count off when nobo
     'Translations',
     'Team directory',
     'Backups',
+    'Usage counts',
   ]);
   await expect(nav(page).getByRole('link', { name: 'People' })).toHaveAttribute(
     'aria-current',

@@ -5,6 +5,7 @@ import type { CaptionsState } from '../captions/types';
 import { AUDIENCE_EVENT_METHOD, isAudienceEvent } from '../guest/audienceEvents';
 import { useDeckConnection } from '../realtime/useDeckConnection';
 import type { ReadingInCount } from '../guest/audienceEvents';
+import { countUse } from '../usage/usage';
 import { acceptJoinedCount } from './joinedRevision';
 import type { LiveView } from './liveView';
 
@@ -192,6 +193,7 @@ export function useLiveSession(deckId: string, initial: LiveView | null): LiveSe
     () =>
       run(async () => {
         const view = await api.post<LiveView>(liveUrl(deckId));
+        countUse('talk.started');
         latest.current += 1;
         setCaptionsState(null);
         setLiveView(view);

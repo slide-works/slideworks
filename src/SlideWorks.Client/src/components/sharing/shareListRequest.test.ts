@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PersonEntry } from './PersonRow';
 import type { ShareListValue } from './ShareList';
-import { isShareListError, shareListRequest } from './shareListRequest';
+import { isShareListError, shareListRequest, sharesMore } from './shareListRequest';
 
 const OWNER = 'Sam@team.example';
 const person = (email: string): PersonEntry => ({
@@ -64,5 +64,21 @@ describe('shareListRequest', () => {
     expect(isShareListError('people: up to 50 people and teams can be on the list')).toBe(true);
     expect(isShareListError('teams: no team directory is set up')).toBe(true);
     expect(isShareListError('This is the only admin.')).toBe(false);
+  });
+
+  it('SharesMore_WhenTheSaveLetsSomeoneNewIn_ShouldBeTrueOnlyThen', () => {
+    const at = (level: 'private' | 'named' | 'link', ...emails: string[]) => ({
+      level,
+      people: emails.map(person),
+      teams: [],
+    });
+    expect(sharesMore(at('private'), at('link'))).toBe(true);
+    expect(sharesMore(at('named', 'a@t.example'), at('link', 'a@t.example'))).toBe(true);
+    expect(sharesMore(at('named', 'a@t.example'), at('named', 'b@t.example'))).toBe(true);
+    expect(sharesMore(at('named'), { ...at('named'), teams: value('').teams })).toBe(true);
+
+    expect(sharesMore(at('link'), at('private'))).toBe(false);
+    expect(sharesMore(at('named', 'A@t.example'), at('named', 'a@t.example'))).toBe(false);
+    expect(sharesMore(at('link', 'a@t.example'), at('named'))).toBe(false);
   });
 });

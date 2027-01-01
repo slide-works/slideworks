@@ -417,6 +417,10 @@ export type TeamPeopleView = { id: string; name: string; total: number; people: 
 export type TeamOverlapRequest = { teams: string[]; emails: string[] };
 export type TeamOverlapView = { overlap: { team: string; email: string }[] };
 
+// GET and PUT /api/admin/usage (SW-2307): the admin's switch for usage counts. lockedOff: the server's own setting turns
+// them off, whatever the switch says.
+export type AdminUsageView = { on: boolean; lockedOff: boolean; collector: string };
+
 // GET /api/admin/directory (admin-directory.json). Every sentence-like value is worded by the server.
 export type AdminDirectoryView = {
   state: 'off' | 'waiting' | 'running' | 'ok' | 'failed';

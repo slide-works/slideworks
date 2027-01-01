@@ -7,6 +7,7 @@ import { JoinCodePage } from './guest/JoinCodePage';
 import { AdminBackupsPage } from './pages/AdminBackupsPage';
 import { AdminDirectoryPage } from './pages/AdminDirectoryPage';
 import { AdminTranslationsPage } from './pages/AdminTranslationsPage';
+import { AdminUsagePage } from './pages/AdminUsagePage';
 import { AdminUsersPage } from './pages/AdminUsersPage';
 import { AppPairPage } from './pages/AppPairPage';
 import { CardPage } from './pages/CardPage';
@@ -134,6 +135,7 @@ const routes: RouteObject[] = [
       { path: 'admin/translations/log/:runId', element: <TranslationLogTalkPage /> },
       { path: 'admin/directory', element: <AdminDirectoryPage /> },
       { path: 'admin/backups', element: <AdminBackupsPage /> },
+      { path: 'admin/usage', element: <AdminUsagePage /> },
       { path: 'oauth/consent', element: <ConsentPage /> },
       { path: '*', element: <Navigate to="/decks" replace /> },
     ],
