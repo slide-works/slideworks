@@ -283,7 +283,12 @@ export function FeedbackThreadRow({
           >
             {thread.replies.map((reply) => (
               <li key={reply.id} data-testid={feedbackReplyTestId(reply.id)}>
-                <ReplyRow reply={reply} canEdit={canEdit} onApprove={onApprove} onReject={onReject} />
+                <ReplyRow
+                  reply={reply}
+                  canEdit={canEdit}
+                  onApprove={onApprove}
+                  onReject={onReject}
+                />
               </li>
             ))}
           </ul>

@@ -72,11 +72,7 @@ export function SlideDetails({
     <div className="grid grid-cols-1 items-start gap-4 text-meta wrap-anywhere sm:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
       {canComment ? (
         <div className="panel grid grid-cols-1">
-          <div
-            role="tablist"
-            aria-label="Slide details"
-            className="flex border-b border-edge"
-          >
+          <div role="tablist" aria-label="Slide details" className="flex border-b border-edge">
             <button
               type="button"
               role="tab"
@@ -110,9 +106,7 @@ export function SlideDetails({
               )}
             </button>
           </div>
-          <div className="p-4">
-            {tab === 'notes' ? notesContent : feedback}
-          </div>
+          <div className="p-4">{tab === 'notes' ? notesContent : feedback}</div>
         </div>
       ) : (
         <section className="panel grid grid-cols-1 gap-3 p-4">

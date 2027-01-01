@@ -12,8 +12,14 @@ test('SlideDetails_WhenCanComment_ShouldShowNotesTabActiveByDefaultAndFeedbackBe
   await mount(<SlideDetails slide={slide} findings={[]} canComment feedback={FEEDBACK_STUB} />);
   await expect(page.getByTestId('selected-notes')).toBeVisible();
   await expect(page.getByTestId('feedback-stub')).toHaveCount(0);
-  await expect(page.getByTestId('slide-details-tab-notes')).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByTestId('slide-details-tab-feedback')).toHaveAttribute('aria-selected', 'false');
+  await expect(page.getByTestId('slide-details-tab-notes')).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(page.getByTestId('slide-details-tab-feedback')).toHaveAttribute(
+    'aria-selected',
+    'false',
+  );
 
   await page.getByTestId('slide-details-tab-feedback').click();
   await expect(page.getByTestId('feedback-stub')).toBeVisible();

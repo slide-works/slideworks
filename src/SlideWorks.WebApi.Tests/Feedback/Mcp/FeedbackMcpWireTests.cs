@@ -82,6 +82,7 @@ public class FeedbackMcpWireTests : ApiTestFixture
         using var alex = ClientFor(TestUser.Alex);
         var created = await PostOkAsync(Client, deck, new { slide = 1, body = "Can we make this chart bigger?" }); // owner: auto-approved
         var commentId = CommentId(created, 0, 0).GetString()!;
+        Clock.Advance(TimeSpan.FromSeconds(1)); // distinct CreatedAt per thread, so oldest-first order is unambiguous
         var pending = await PostOkAsync(alex, deck, new { slide = 1, body = "Pending one." }); // named viewer: pending
         var pendingId = CommentId(pending, 0, 1).GetString()!;
 

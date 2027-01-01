@@ -220,7 +220,9 @@ test('screenshot: reply pending shown to viewer', async ({ mount, page }) => {
   await mount(
     row({ thread: thread({ replies: [reply({ approvalStatus: 'pending' })] }), canEdit: false }),
   );
-  await expect(page.getByTestId(feedbackReplyStatusTestId(REPLY_ID))).toContainText('Waiting for approval');
+  await expect(page.getByTestId(feedbackReplyStatusTestId(REPLY_ID))).toContainText(
+    'Waiting for approval',
+  );
   await expect(page).toHaveScreenshot();
 });
 
@@ -228,11 +230,15 @@ test('screenshot: reply rejected with reason', async ({ mount, page }) => {
   await mount(
     row({
       thread: thread({
-        replies: [reply({ approvalStatus: 'rejected', rejectionReason: 'Already cited in the notes' })],
+        replies: [
+          reply({ approvalStatus: 'rejected', rejectionReason: 'Already cited in the notes' }),
+        ],
       }),
     }),
   );
-  await expect(page.getByTestId(feedbackReplyStatusTestId(REPLY_ID))).toHaveText('Not taken: Already cited in the notes');
+  await expect(page.getByTestId(feedbackReplyStatusTestId(REPLY_ID))).toHaveText(
+    'Not taken: Already cited in the notes',
+  );
   await expect(page).toHaveScreenshot();
 });
 
