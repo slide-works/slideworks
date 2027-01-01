@@ -9,6 +9,9 @@ public sealed class SlideWheel(ILocator slide)
 
     public ILocator Slices => slide.GetByTestId("wheel-slice");
 
+    // The light line round the picked slice, once the wheel has stopped
+    public ILocator Outline => slide.GetByTestId("wheel-outline");
+
     public ILocator Pointer => slide.GetByTestId("wheel-pointer");
 
     // The count, "Spinning", or the pick
