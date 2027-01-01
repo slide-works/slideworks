@@ -2,7 +2,9 @@ import { expect, test } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
 import { AppRoutes } from '../../AppRoutes';
 import type { PresenterSlide } from '../../api/types';
+import { COUNTDOWN_PANEL_TEST_IDS } from '../../countdown/presenter/testIds';
 import type { PresentationState } from '../../presentation/types';
+import { runningWith } from '../../test-support/fixtures/countdown';
 import { presenterView } from '../../test-support/fixtures/presenting';
 import {
   landedWheel,
@@ -11,7 +13,6 @@ import {
   spinningWheel,
   WHEEL_KEY,
 } from '../../test-support/fixtures/wheel';
-import { settle } from '../../test-support/gate';
 import { openPresenterWindow, presenterWindowRoute } from '../../test-support/openPresenterWindow';
 import { fontsLoaded } from '../../test-support/phone';
 import { TABLET_SIZES } from '../../test-support/tabletSizes';
@@ -164,7 +165,7 @@ for (const { name, row, chip, count, big, buttons, on, note } of rows) {
     await mount(panel(row));
     await expect(page.getByTestId(IDS.heading)).toHaveText('Wheel');
     await expect(page.getByTestId(IDS.chip)).toHaveText(chip);
-    await expect(page.locator('[aria-live="polite"]')).toHaveText(chip);
+    await expect(page.locator('[aria-live="polite"]')).toHaveText(`${chip}${big}`);
     await expect(page.getByTestId(IDS.count)).toHaveText(count);
     await expect(page.getByTestId(IDS.big)).toHaveText(big);
     await expect(page.getByTestId(IDS.note)).toHaveText(note);
@@ -272,6 +273,7 @@ test('PresenterWindow_WhenWIsPressedWhileItCannotSpin_ShouldSendNothing', async 
   // While someone types.
   push({ wheel: ready(FOUR) });
   await expect(page.getByTestId(IDS.chip)).toHaveText('Ready');
+  for (const held of ['Control', 'Meta', 'Alt']) await page.keyboard.press(`${held}+w`);
   await page.evaluate(() => {
     const field = document.body.appendChild(document.createElement('input'));
     field.id = 'typing';
@@ -303,8 +305,9 @@ test('PresenterWindow_WhileTheWheelSpins_ShouldTellNothingOfThePick', async ({ m
   push({ wheel: picking(1) });
   await expect(page.getByTestId(IDS.chip)).toHaveText('Spinning');
   const forNoor = await everything();
-  push({ wheel: picking(3) });
-  await settle(page, 300);
+  // The blackout comes in the same state, so it shows that this one has been drawn.
+  push({ wheel: picking(3), black: true });
+  await expect(page.getByTestId('presenter-tool-black')).toHaveAttribute('aria-pressed', 'true');
   expect(await everything()).toBe(forNoor);
 
   // It does tell, once the wheel has stopped.
@@ -385,6 +388,64 @@ test('PresenterWindow_WhenAFocusedButtonGoes_ShouldFocusSpinOrThePanel', async (
   push({ wheel: { ...ready(FOUR), on: 1, canSpin: false } });
   await expect(page.getByTestId(IDS.reset)).toHaveCount(0);
   await expect(page.getByTestId(IDS.panel)).toBeFocused();
+});
+
+// A key held down: its first press does the button's work, focus moves on, and the repeats land on the button there.
+for (const [name, id, command] of [
+  ['Keep', IDS.keepIn, { command: 'keepIn', key: WHEEL_KEY, index: 1 }],
+  ['PutAllBack', IDS.reset, { command: 'reset', key: WHEEL_KEY }],
+] as const) {
+  test(`PresenterWindow_WhenEnterIsHeldOn${name}_ShouldNotSpin`, async ({ mount, page }) => {
+    const { hub } = await open(mount, page, { wheel: landedWheel() });
+    hub.setWheelReply(ready(FOUR));
+    await page.getByTestId(id).focus();
+
+    await page.keyboard.down('Enter');
+    await expect(page.getByTestId(id)).toHaveCount(0);
+    await expect(page.getByTestId(IDS.spin)).toBeFocused();
+    await page.keyboard.down('Enter');
+    await page.keyboard.up('Enter');
+    // A later key that does go out, so anything sent before it has arrived.
+    await page.keyboard.press('b');
+
+    await expect.poll(() => hub.updates.length).toBe(1);
+    expect(hub.wheels).toEqual([command]);
+  });
+}
+
+test('PresenterWindow_WhenSpaceIsHeldAsFocusMovesToSpin_ShouldNotSpin', async ({ mount, page }) => {
+  const { hub, push } = await open(mount, page);
+  await page.getByTestId(IDS.tick).nth(1).focus();
+  await page.keyboard.down(' ');
+  // The spin lands on the tick under the key, which stops being a button.
+  push({ wheel: landedWheel() });
+  await expect(page.getByTestId(IDS.spin)).toBeFocused();
+  await page.keyboard.down(' ');
+  await page.keyboard.up(' ');
+  await page.keyboard.press('b');
+
+  await expect.poll(() => hub.updates.length).toBe(1);
+  expect(hub.wheels).toEqual([]);
+
+  // A press of its own still spins.
+  await page.keyboard.press(' ');
+  await expect.poll(() => hub.wheels).toEqual([spin]);
+});
+
+test('PresenterWindow_WhenTheWheelLands_ShouldReadOutTheNameOnce', async ({ mount, page }) => {
+  await page.clock.install();
+  const { push } = await open(mount, page);
+  const panelRegion = page.getByTestId(IDS.panel).locator('[aria-live]');
+  push({ wheel: spinningWheel() });
+  await expect(panelRegion).toHaveText('Spinning…');
+
+  await page.clock.fastForward(5000);
+
+  await expect(panelRegion).toHaveText('LandedNoor');
+  // No other part of the window reads it out as well.
+  await expect(
+    page.locator('[aria-live], [role=alert], [role=status]').filter({ hasText: 'Noor' }),
+  ).toHaveCount(1);
 });
 
 test('PresenterWindow_WhenNextFromElsewhereTakesThePanelUnderThePointer_ShouldSendNothing', async ({
@@ -501,6 +562,32 @@ test.describe('on a tablet', () => {
     expect((await page.getByTestId(IDS.tick).first().boundingBox())!.height).toBeGreaterThanOrEqual(
       44,
     );
+  });
+
+  test('PresenterWindow_WhenTheCountdownIsBelowTheWheel_ShouldLeadDownToIt', async ({
+    mount,
+    page,
+  }) => {
+    const { push } = await open(mount, page, { entries: FIFTY, longNotes: true });
+    await fontsLoaded(page);
+    push({ wheel: ready(FIFTY), countdown: runningWith(90_000) });
+    const countdown = page.getByTestId(COUNTDOWN_PANEL_TEST_IDS.panel);
+    await expect(countdown).toHaveCount(1);
+    await expect(countdown).not.toBeInViewport();
+    const lead = page.getByTestId('presenter-panel-open');
+    await expect(lead).toHaveText('Countdown running ↓');
+    // At the bottom of the box, clear of Spin.
+    await expect(lead).toBeInViewport({ ratio: 1 });
+    const spinBox = (await page.getByTestId(IDS.spin).boundingBox())!;
+    expect((await lead.boundingBox())!.y).toBeGreaterThan(spinBox.y + spinBox.height);
+
+    await lead.focus();
+    await page.keyboard.press('Enter');
+
+    await expect(page.getByTestId(COUNTDOWN_PANEL_TEST_IDS.heading)).toBeInViewport();
+    await expect(countdown).toBeFocused();
+    await expect(lead).toHaveCount(0);
+    await expect(page.getByTestId('presenter-notes')).toBeInViewport({ ratio: 1 });
   });
 
   test('screenshot: WheelPanel in the window on a tablet', async ({ mount, page }) => {

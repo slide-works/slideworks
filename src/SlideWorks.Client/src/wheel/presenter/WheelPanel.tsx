@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import type { WheelButton, WheelView } from '../presenterView';
 import type { WheelRequest } from '../types';
+import { ignoreHeldPress } from './ignoreHeldPress';
 import { WHEEL_PANEL_TEST_IDS as IDS } from './testIds';
 import { wheelButtonId } from './useWheelCommands';
 import { WheelTicks } from './WheelTicks';
@@ -72,6 +73,7 @@ export function WheelPanel({ view, busy, error, onCommand }: Props) {
       data-testid={IDS.panel}
       aria-label="Wheel"
       tabIndex={-1}
+      onKeyDown={ignoreHeldPress}
       onFocus={(event) => {
         focused.current = (event.target as HTMLElement).dataset.button ?? '';
       }}
@@ -94,25 +96,35 @@ export function WheelPanel({ view, busy, error, onCommand }: Props) {
         Wheel
       </h2>
       <div className="grid gap-2.5 rounded-lg border border-[#1f2937] bg-[#111827] px-4 py-3">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <span aria-live="polite">
-            <span
-              data-testid={IDS.chip}
-              className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold tracking-[0.08em] uppercase forced-colors:border forced-colors:border-[CanvasText] ${TONES[view.chip] ?? 'bg-white/5'}`}
-            >
-              {view.chip}
+        {/* The chip and the big line are read out, so a screen reader hears who was picked; the count isn't. The grids
+            keep it on the chip's line all the same. */}
+        <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2.5">
+          <div
+            aria-live="polite"
+            className="col-span-2 col-start-1 row-span-2 row-start-1 grid grid-cols-subgrid grid-rows-subgrid items-center"
+          >
+            <span className="col-start-1 row-start-1">
+              <span
+                data-testid={IDS.chip}
+                className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold tracking-[0.08em] uppercase forced-colors:border forced-colors:border-[CanvasText] ${TONES[view.chip] ?? 'bg-white/5'}`}
+              >
+                {view.chip}
+              </span>
             </span>
-          </span>
+            <p
+              data-testid={IDS.big}
+              className="col-span-2 row-start-2 min-w-0 text-3xl font-bold wrap-anywhere"
+            >
+              {view.big}
+            </p>
+          </div>
           <span
             data-testid={IDS.count}
-            className="ml-auto min-w-0 text-xs wrap-anywhere text-[#94a3b8]"
+            className="col-start-2 row-start-1 min-w-0 justify-self-end text-right text-xs wrap-anywhere text-[#94a3b8]"
           >
             {view.count}
           </span>
         </div>
-        <p data-testid={IDS.big} className="min-w-0 text-3xl font-bold wrap-anywhere">
-          {view.big}
-        </p>
         <div className="flex flex-wrap gap-2">{view.buttons.map(button)}</div>
         {error !== '' && (
           <p

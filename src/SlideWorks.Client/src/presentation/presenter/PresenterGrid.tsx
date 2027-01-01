@@ -66,7 +66,29 @@ export function PresenterGrid({
           : countdown?.running
             ? { name: 'Countdown running', testId: countdown.testId }
             : null;
-  const scrolledPast = usePanelsWatch(panelsBox, tablet !== null, running?.testId ?? null);
+  const outOfSight = usePanelsWatch(panelsBox, tablet !== null, running?.testId ?? null);
+  // Below the box only the countdown is led to, and only under the wheel's panel, which alone is tall enough to push it
+  // there (SW-623).
+  const below = outOfSight === 'below' && wheel && running?.testId === countdown?.testId;
+  const back = outOfSight === 'above' || below ? running : null;
+  const wayBack = back !== null && (
+    <div className={below ? PANEL_OPEN.rowBelow : PANEL_OPEN.row}>
+      <button
+        type="button"
+        data-testid="presenter-panel-open"
+        className={below ? PANEL_OPEN.buttonBelow : PANEL_OPEN.button}
+        onClick={(event) => {
+          const box = panelsBox.current!;
+          const panel = box.querySelector<HTMLElement>(`[data-testid="${back.testId}"]`)!;
+          // The button goes: focus it had is left on the panel, not on the page.
+          if (document.activeElement === event.currentTarget) panel.focus({ preventScroll: true });
+          scrollToTop(box, panel);
+        }}
+      >
+        {back.name} <span aria-hidden="true">{below ? '↓' : '↑'}</span>
+      </button>
+    </div>
+  );
   // Every part keeps one parent and only changes its place: drawn anew, the notes would scroll back to the top.
   return (
     <div className={classes.box}>
@@ -77,29 +99,10 @@ export function PresenterGrid({
             {next}
           </div>
           <div ref={panelsBox} className={classes.panels}>
-            {/* A way back to the open round. It takes no height, so nothing moves when it comes or goes. */}
-            {running !== null && scrolledPast && (
-              <div className={PANEL_OPEN.row}>
-                <button
-                  type="button"
-                  data-testid="presenter-panel-open"
-                  className={PANEL_OPEN.button}
-                  onClick={(event) => {
-                    const box = panelsBox.current!;
-                    const panel = box.querySelector<HTMLElement>(
-                      `[data-testid="${running.testId}"]`,
-                    )!;
-                    // The button goes: focus it had is left on the panel, not on the page.
-                    if (document.activeElement === event.currentTarget)
-                      panel.focus({ preventScroll: true });
-                    scrollToTop(box, panel);
-                  }}
-                >
-                  {running.name} <span aria-hidden="true">↑</span>
-                </button>
-              </div>
-            )}
+            {/* A way to the open round. It takes no height, so nothing moves when it comes or goes. */}
+            {!below && wayBack}
             {panels}
+            {below && wayBack}
           </div>
         </div>
         {notes && <div className={classes.notes}>{notes}</div>}
@@ -138,13 +141,14 @@ function scrollToTop(box: HTMLElement, part: Element) {
 }
 
 // Watches a tablet's box of panels. It keeps the question being read in place when what is above it goes or comes
-// (Safari has no scroll anchoring), and says whether the panel testId names is wholly above the box's top edge.
+// (Safari has no scroll anchoring), and says whether the panel testId names is wholly above the box's top edge or
+// wholly below its bottom edge.
 function usePanelsWatch(
   box: RefObject<HTMLDivElement | null>,
   tablet: boolean,
   testId: string | null,
 ) {
-  const [past, setPast] = useState(false);
+  const [outside, setOutside] = useState<'above' | 'below' | null>(null);
   // Read by the watcher, which must live on when the panel goes: that is when the question has to be held.
   const watched = useRef(testId);
   const lookAgain = useRef(() => {});
@@ -160,10 +164,10 @@ function usePanelsWatch(
         watched.current === null
           ? null
           : panels.querySelector(`[data-testid="${watched.current}"]`);
-      setPast(
-        panel !== null &&
-          panel.getBoundingClientRect().bottom <= panels.getBoundingClientRect().top + 0.5,
-      );
+      if (panel === null) return setOutside(null);
+      const at = panel.getBoundingClientRect();
+      const { top, bottom } = panels.getBoundingClientRect();
+      setOutside(at.bottom <= top + 0.5 ? 'above' : at.top >= bottom - 0.5 ? 'below' : null);
     };
     const look = () => {
       place = placeIn(panels);
@@ -230,7 +234,7 @@ function usePanelsWatch(
     watched.current = testId;
     lookAgain.current();
   }, [testId]);
-  return testId !== null && past;
+  return testId === null ? null : outside;
 }
 
 // The question rows from the first one in view down, each with how far below the box's top it is.
