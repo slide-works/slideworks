@@ -60,7 +60,7 @@ export function StatusCard({
       )}
       <p
         data-testid={IDS.filesNote}
-        className={`basis-full rounded-md px-3 py-2 max-sm:order-2 ${view.files.included ? 'bg-panel-2' : 'bg-warn-soft text-warn'}`}
+        className={`min-w-0 basis-full rounded-md px-3 py-2 wrap-anywhere max-sm:order-2 ${view.files.included ? 'bg-panel-2' : 'bg-warn-soft text-warn'}`}
       >
         {view.files.note}
       </p>
