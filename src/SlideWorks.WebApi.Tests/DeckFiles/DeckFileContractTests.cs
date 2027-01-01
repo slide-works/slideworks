@@ -3,7 +3,6 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using SlideWorks.WebApi.Features.DeckFiles;
@@ -24,9 +23,6 @@ namespace SlideWorks.WebApi.Tests.DeckFiles;
 [TestFixture]
 public class DeckFileContractTests : ApiTestFixture
 {
-    // The id the link stub's sample names.
-    private const string FILE = "df_3kLm9QpXa2Bz";
-
     // Every route under /api/decks/{id}/files: its name, method, path, success status and the sample member it answers.
     private static readonly (string Name, string Method, string Path, HttpStatusCode Status, string? Sample)[] ROUTES =
     [
@@ -76,13 +72,16 @@ public class DeckFileContractTests : ApiTestFixture
     [Test]
     public async Task Files_WhenAnAddressIsUsed_ShouldMatchItsSampleWithNoSignIn()
     {
-        using var anonymous = ClientFor(TestUser.Anonymous);
+        var deck = await SharingApi.CreateDeckAsync(Client);
+        await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
+        var started = await DeckFileAgent.StartAsync(agent, new { deck, name = "worksheet.pdf" });
 
-        using var uploaded = await anonymous.PutAsync("/api/deck-files/uploads/sample-upload", new ByteArrayContent([1, 2, 3]));
-        using var downloaded = await anonymous.GetAsync("/api/deck-files/downloads/sample-download");
+        using var uploaded = await DeckFileAgent.PutAsync(Factory, started, "sample file");
+        var listed = (await SlideCalls.OkAsync(agent, "list_deck_files", new { deck })).GetProperty("files")[0];
+        using var downloaded = await DeckFileAgent.GetAsync(Factory, listed);
 
         uploaded.StatusCode.ShouldBe(HttpStatusCode.OK, await uploaded.Content.ReadAsStringAsync());
-        await ShouldBeSampleAsync(uploaded, "uploaded");
+        ShouldHaveTheShapeOf(await uploaded.Content.ReadAsStringAsync(), "uploaded");
         downloaded.StatusCode.ShouldBe(HttpStatusCode.OK);
         ShouldBeADownload(downloaded);
     }
@@ -141,18 +140,19 @@ public class DeckFileContractTests : ApiTestFixture
     public async Task Tools_WhenCalled_ShouldMatchTheirSamples()
     {
         var deck = await SharingApi.CreateDeckAsync(Client);
+        var (file, _) = await SeedAsync(deck, TestUser.Sam);
         await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
 
         var upload = await SlideCalls.OkAsync(agent, "upload_deck_file", new { deck, name = "worksheet.pdf" });
         var list = await SlideCalls.OkAsync(agent, "list_deck_files", new { deck });
-        var update = await SlideCalls.OkAsync(agent, "update_deck_file", new { file = FILE, note = "" });
-        var remove = await SlideCalls.OkAsync(agent, "remove_deck_file", new { file = FILE });
+        var update = await SlideCalls.OkAsync(agent, "update_deck_file", new { file });
+        var remove = await SlideCalls.OkAsync(agent, "remove_deck_file", new { file });
 
-        upload.GetProperty("file").GetString().ShouldBe(FILE);
-        ShouldBeSample(upload.GetRawText(), "uploadDeckFile");
-        ShouldBeSample(list.GetRawText(), "listDeckFiles");
-        ShouldBeSample(update.GetRawText(), "updateDeckFile");
-        ShouldBeSample(remove.GetRawText(), "removeDeckFile");
+        remove.GetProperty("file").GetString().ShouldBe(file);
+        ShouldHaveTheShapeOf(upload.GetRawText(), "uploadDeckFile");
+        ShouldHaveTheShapeOf(list.GetRawText(), "listDeckFiles");
+        ShouldHaveTheShapeOf(update.GetRawText(), "updateDeckFile");
+        ShouldHaveTheShapeOf(remove.GetRawText(), "removeDeckFile");
     }
 
     [TestCase("full")]
@@ -250,21 +250,11 @@ public class DeckFileContractTests : ApiTestFixture
         response.Headers.GetValues("Content-Security-Policy").ShouldBe(["default-src 'none'; sandbox"]);
     }
 
-    private static async Task ShouldBeSampleAsync(HttpResponseMessage response, string member)
-        => ShouldBeSample(await response.Content.ReadAsStringAsync(), member);
-
     // The sample's members and their kinds; the values are the seeded rows'.
     private static void ShouldHaveTheShapeOf(string json, string member)
     {
         var sample = JsonDocument.Parse(File.ReadAllText(Path.Combine(JsonShape.ScreensDirectory(), "deck-files.json"))).RootElement.GetProperty(member);
         JsonShape.AssertMatches(JsonDocument.Parse(json).RootElement, sample, member, member == "detail" ? "file.note" : "note");
-    }
-
-    private static void ShouldBeSample(string json, string member)
-    {
-        var sample = JsonNode.Parse(File.ReadAllText(Path.Combine(JsonShape.ScreensDirectory(), "deck-files.json")))![member];
-        sample.ShouldNotBeNull(member);
-        JsonNode.DeepEquals(JsonNode.Parse(json), sample).ShouldBeTrue($"{member}: {json}");
     }
 
     // What the controllers, the tools and get_deck pass to and from the services, seen through services swapped in on the test host.
