@@ -6,6 +6,7 @@ import { LiveSessionProvider } from '../live/LiveSessionProvider';
 import type { PresentationState } from '../presentation/types';
 import { JoinProvider } from '../slides/JoinContext';
 import { presentationState } from '../test-support/fixtures/presenting';
+import { guestView } from '../test-support/fixtures/guestStates';
 import { deckPlay } from '../test-support/fixtures/screens';
 import { landedWheel, readyWheel, WHEEL_KEY } from '../test-support/fixtures/wheel';
 import { gate } from '../test-support/gate';
@@ -251,8 +252,11 @@ test('Player_WhenTheSpinFails_ShouldSayItAndLetNextSpinAgain', async ({ mount, p
   await holdClock(page);
   const spins = await stubSpins(page);
   spins.how.fail = true;
-  await stubDeckHub(page);
+  // The hub answers the chip's watch of the joined count, whose failure would otherwise take the error's place.
+  await stubDeckHub(page, { audience: { state: guestView('live').state } });
   await page.route(`**/api/decks/${deck.id}/live`, (route) => route.fulfill({ json: notLive }));
+  // The chip reads the live view as it mounts, and a read that succeeds clears the error, so it is waited for.
+  const read = page.waitForResponse(`**/api/decks/${deck.id}/live`);
   await mountPlayer(
     mount,
     page,
@@ -260,6 +264,9 @@ test('Player_WhenTheSpinFails_ShouldSayItAndLetNextSpinAgain', async ({ mount, p
       <WheelPlayer deck={deck} />
     </LiveSessionProvider>,
   );
+
+  await (await read).finished();
+  await tick(page);
 
   await page.keyboard.press('ArrowRight');
   await expect.poll(() => spins.sent.length).toBe(1);

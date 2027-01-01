@@ -51,8 +51,7 @@ function Probe({ enabled }: { enabled: boolean }) {
   return null;
 }
 
-const render = (enabled = true) =>
-  act(async () => root.render(createElement(Probe, { enabled })));
+const render = (enabled = true) => act(async () => root.render(createElement(Probe, { enabled })));
 const answer = (call: number, wheel: Wheel) => act(async () => calls[call]!.resolve(wheel));
 
 async function press(how: 'next' | 'spin', slide = 2) {
