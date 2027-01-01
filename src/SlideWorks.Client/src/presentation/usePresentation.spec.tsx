@@ -557,6 +557,25 @@ for (const [message, shown] of [
   });
 }
 
+test('usePresentation setWheel sends the command and the key, and an index only when given', async ({
+  mount,
+  page,
+}) => {
+  const hub = await stubDeckHub(page, { presentation: { state: presentationState() } });
+  await mount(<PresentationHarness deckId={deckId} />);
+  await expect(status(page)).toHaveText('live');
+
+  await page.getByTestId('wheel-spin').click();
+  // Index 0 is given, so it is sent.
+  await page.getByTestId('wheel-take-off').click();
+
+  await expect.poll(() => hub.wheels.length).toBe(2);
+  expect(hub.wheels).toStrictEqual([
+    { command: 'spin', key: 'slide-key' },
+    { command: 'takeOff', key: 'slide-key', index: 0 },
+  ]);
+});
+
 test('usePresentation resumes a running countdown with what is left now, not when it arrived', async ({
   mount,
   page,

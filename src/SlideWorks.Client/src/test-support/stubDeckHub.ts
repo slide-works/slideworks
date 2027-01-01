@@ -6,6 +6,7 @@ import type { AudienceEvent, AudienceState } from '../guest/audienceEvents';
 import type { OpenTextEvent, WordCloudEvent } from '../openResponses/types';
 import type { PollActivity, PollTally } from '../polls/types';
 import type { Countdown, CountdownRequest } from '../countdown/types';
+import type { WheelRequest } from '../wheel/types';
 import type { PresentationState, PresentationUpdate, TimerCommand } from '../presentation/types';
 import type { QaRoom, QuestionTally } from '../qa/types';
 import { DECK_NOT_FOUND } from '../realtime/hubErrors';
@@ -141,6 +142,7 @@ export async function stubDeckHub(
   const timers: TimerCommand[] = [];
   const countdowns: CountdownRequest[] = [];
   const soundReports: boolean[] = [];
+  const wheels: WheelRequest[] = [];
   // What SetCountdown's next answers carry: undefined leaves the state's countdown as it is, null takes it away.
   let countdownNext: Countdown | null | undefined;
   const takeControls: string[] = [];
@@ -277,6 +279,11 @@ export async function stubDeckHub(
         if (presentation?.holdCountdowns) heldCountdowns.push(apply);
         else apply();
       },
+    }),
+    // Recorded and answered with the state as it is.
+    SetWheel: presenting({
+      record: (args) => wheels.push(args[1] as WheelRequest),
+      answer: (_, reply) => reply.result(current),
     }),
     // Recorded and answered with the state as it is: a test that wants soundBlocked puts it in the countdown.
     ReportCountdownSound: presenting({
@@ -515,6 +522,8 @@ export async function stubDeckHub(
     timers,
     // Each SetCountdown's request, in order, failed ones included.
     countdowns,
+    // Each SetWheel's request, in order, failed ones included.
+    wheels,
     // Each ReportCountdownSound's blocked, in order.
     soundReports,
     // The countdown SetCountdown answers with and broadcasts from now on; null for none. Left alone, the state's own.

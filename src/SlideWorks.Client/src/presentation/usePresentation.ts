@@ -8,6 +8,7 @@ import {
   RETRY_DELAYS_MS,
   type DeckConnectionLease,
 } from '../realtime/useDeckConnection';
+import type { WheelCommand, WheelRequest } from '../wheel/types';
 import type {
   PresentationJoined,
   PresentationResume,
@@ -47,6 +48,9 @@ export interface Presentation {
   setCountdown(command: CountdownCommand, key: string): Promise<void>;
   // Says whether this window's browser blocks the chime (SW-614 C7). As timer.
   reportCountdownSound(blocked: boolean): Promise<void>;
+  // Spins or changes the wheel of the slide with this key; index names the entry, for the commands about one (C4). As
+  // timer.
+  setWheel(command: WheelCommand, key: string, index?: number): Promise<void>;
   // Who holds control of the talk (D41): null until the hub has said. Only a phone is ever subject to it.
   control: PresentationControl | null;
   // Makes this phone the holder at once, no prompt. Rejects when the server or the connection fails.
@@ -302,6 +306,14 @@ export function usePresentation(
     [call],
   );
 
+  const setWheel = useCallback(
+    (command: WheelCommand, key: string, index?: number) => {
+      const request: WheelRequest = { command, key, ...(index !== undefined && { index }) };
+      return call('SetWheel', request);
+    },
+    [call],
+  );
+
   const takeControl = useCallback(async () => {
     const lease = leaseRef.current;
     if (!live.current || !lease) return;
@@ -318,6 +330,7 @@ export function usePresentation(
     timer,
     setCountdown,
     reportCountdownSound,
+    setWheel,
     control,
     takeControl,
   };

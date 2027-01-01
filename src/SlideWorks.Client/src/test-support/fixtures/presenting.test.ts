@@ -27,7 +27,7 @@ import { sampleDeck } from './screens';
 const keys = <T>(table: Record<keyof T, true>) => Object.keys(table).sort();
 const sorted = (value: object) => Object.keys(value).sort();
 
-const STATE = keys<Omit<PresentationState, 'countdown'>>({
+const STATE = keys<Omit<PresentationState, 'countdown' | 'wheel'>>({
   deckId: true,
   epoch: true,
   seq: true,
