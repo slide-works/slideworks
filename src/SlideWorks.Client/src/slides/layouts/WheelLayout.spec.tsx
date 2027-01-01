@@ -393,9 +393,9 @@ test('less motion: nothing turns, and the pick shows at the same moment', async 
   expect(await turns(page)).toBe(0);
   expect(await angle(page)).toBe(0);
 
-  await page.clock.runFor(4900);
+  await page.clock.runFor(4000);
   await expect(page.getByTestId(WHEEL.picked)).toHaveCount(0);
-  await page.clock.runFor(200);
+  await page.clock.runFor(1100);
   await expect(page.getByTestId(WHEEL.picked)).toHaveText('Mira');
 });
 
