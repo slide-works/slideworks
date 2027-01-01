@@ -215,6 +215,19 @@ public class WheelRulesTests
     }
 
     [Test]
+    public void Reset_WhenEveryMarkedEntryWasRemoved_ShouldStillClear()
+    {
+        var state = WheelRules.New(Four) with { Off = [Mark(3)] };
+        var edited = new WheelFacts(["Ben", "Noor"], false);
+
+        var result = Apply(state, edited, WheelCommand.Reset);
+
+        result.Changed.ShouldBeTrue();
+        result.State.Total.ShouldBe(2);
+        result.State.Off.ShouldBeEmpty();
+    }
+
+    [Test]
     public void Apply_WhenTheEntriesWereEdited_ShouldFollowTheNames()
     {
         var state = new WheelState(

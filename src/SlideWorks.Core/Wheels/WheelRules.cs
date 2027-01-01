@@ -39,7 +39,8 @@ public static class WheelRules
             WheelCommand.KeepIn => current is { Last: not null, Stays: false } ? current with { Stays = true } : null,
             WheelCommand.TakeOff => TakeOff(current, facts, index),
             WheelCommand.PutBack => PutBack(current, index),
-            WheelCommand.Reset => current is { Off.Count: 0, Last: null, Before.Count: 0 } ? null : New(facts),
+            // Against the state as kept, so that marks for entries since removed can still be cleared.
+            WheelCommand.Reset => state is { Off.Count: 0, Last: null, Before.Count: 0 } ? null : New(facts),
             _ => null,
         };
         return after is null ? new Result(state, false) : new Result(after, true);
