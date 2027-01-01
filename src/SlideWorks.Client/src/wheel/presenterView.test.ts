@@ -88,7 +88,7 @@ describe('each row of the table', () => {
     const shown = view({ wheel: { ...landed, stays: true } });
     expect(shown.chip).toBe('Landed');
     expect(shown.note).toBe('W spins · Noor stays on the wheel');
-    expect(shown.buttons).toEqual([again, button('takeOff', 'Take Noor off', true, 1), putAllBack]);
+    expect(shown.buttons).toEqual([again, button('takeOff', 'Take Noor off'), putAllBack]);
   });
 
   const alone = wheel({ on: 1, off: [0, 1, 3], canSpin: false });
@@ -110,6 +110,25 @@ describe('each row of the table', () => {
     expect(shown.strip).toBe('Wheel · Noor');
     expect(shown.note).toBe('Only Noor is left, so there is nothing to spin');
     expect(shown.buttons).toEqual([spinOff, putAllBack]);
+  });
+
+  test('one left that the shorter list no longer has', () => {
+    const shown = view({ wheel: alone, entries: ['Ben', 'Noor'] });
+    expect(shown.chip).toBe('One left');
+    expect(shown.note).toBe('Put some back to spin');
+  });
+
+  test('one left with no entries loaded', () => {
+    expect(view({ wheel: alone, entries: [] }).note).toBe('Put some back to spin');
+  });
+
+  test('one left, the last pick renamed since: the note and the big line agree', () => {
+    const shown = view({
+      wheel: { ...alone, off: [0, 2, 3], last: noor },
+      entries: ['Ben', 'Nour', 'Ploy', 'Mateo'],
+    });
+    expect(shown.big).toBe('Noor');
+    expect(shown.note).toBe('Only Noor is left, so there is nothing to spin');
   });
 
   test('none on', () => {
@@ -171,6 +190,10 @@ describe('a button names the entry', () => {
   test('as it above 20', () => {
     expect(labels(`${twenty}t`, false)).toBe('Keep it in');
     expect(labels(`${twenty}t`, true)).toBe('Take it off');
+    const long = { index: 1, name: `${twenty}t` };
+    expect(view({ wheel: { ...landed, stays: true, last: long } }).buttons[1]).toEqual(
+      button('takeOff', 'Take it off'),
+    );
   });
 });
 

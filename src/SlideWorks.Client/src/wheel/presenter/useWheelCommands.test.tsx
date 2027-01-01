@@ -78,6 +78,24 @@ test('different buttons go one after the other', async () => {
   expect(setWheel.mock.calls[1]).toEqual(['takeOff', KEY, 1]);
 });
 
+test('the same button for another slide is another button', async () => {
+  const other: WheelRequest = { command: 'spin', key: 'bbbb' };
+  await press(spin, other);
+  expect(commands.busy).toEqual([wheelButtonId(spin), wheelButtonId(other)]);
+  await answer(0);
+  expect(setWheel.mock.calls).toEqual([
+    ['spin', KEY, undefined],
+    ['spin', 'bbbb', undefined],
+  ]);
+});
+
+test('the Take off button and the tick of the same entry wait apart', async () => {
+  const button: WheelRequest = { command: 'takeOff', key: KEY };
+  await press(button, takeOff(0));
+  expect(commands.busy).toHaveLength(2);
+  expect(wheelButtonId(button)).not.toBe(wheelButtonId(takeOff(0)));
+});
+
 test('after a failure the message stays until a call works', async () => {
   expect(commands.errorFor(viewOf(KEY))).toBe('');
   await press(spin);
