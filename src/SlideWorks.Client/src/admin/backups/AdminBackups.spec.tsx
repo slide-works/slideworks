@@ -283,6 +283,7 @@ test('AdminBackups_WhenBackUpNowStartsOne_ShouldShowItRunning', async ({ mount, 
 
 test('AdminBackups_WhenBackUpNowIsRefused_ShouldSayWhyAndReadAgain', async ({ mount, page }) => {
   const error = 'A backup is already running.';
+  await page.clock.install();
   const served = await serve(page, healthy);
   await page.route(`${API}/run`, (call) => {
     served.view = running;
@@ -294,6 +295,12 @@ test('AdminBackups_WhenBackUpNowIsRefused_ShouldSayWhyAndReadAgain', async ({ mo
 
   await expect(page.getByTestId(IDS.cardError)).toHaveText(error);
   await expect(page.getByTestId(IDS.pill)).toHaveText('Backing up');
+
+  // The sentence goes with the run it was about.
+  served.view = healthy;
+  await page.clock.runFor(5000);
+  await expect(page.getByTestId(IDS.pill)).toHaveText('Healthy');
+  await expect(page.getByTestId(IDS.cardError)).toHaveCount(0);
 });
 
 test('AdminBackups_WhenTesting_ShouldSendTheDraftAndDropTheResultOnAChange', async ({
@@ -411,6 +418,10 @@ test('AdminBackups_WhenThereAreRuns_ShouldSayHowEachWent', async ({ mount, page 
     'The upload failed: the bucket refused it.',
   ]);
   await expect(rows.nth(3).getByRole('cell').nth(4)).toHaveText('310, 1 missing');
+  await expect(rows.nth(3).getByRole('cell').nth(4)).toHaveClass(/text-warn/);
+  await expect(rows.nth(1).getByRole('cell').nth(4)).not.toHaveClass(/text-warn/);
+  // Muted ink, which is 5.9:1 on the panel.
+  await expect(rows.nth(4)).toHaveCSS('color', 'rgb(91, 100, 116)');
   await expect(rows.nth(4).getByRole('cell').nth(1)).toHaveText('Done, deleted since');
   await expect(rows.nth(5).getByRole('cell').nth(0)).toHaveText('just nowAn admin');
 });
@@ -445,6 +456,240 @@ test('the app routes /admin/backups to the backups page', async ({ mount, page }
   await mount(<AppRoutes />, route);
 
   await expect(page.getByTestId(IDS.pill)).toHaveText('Healthy');
+});
+
+test('AdminBackups_WhenTheServiceAddressIsBlank_ShouldNeitherSaveNorTest', async ({
+  mount,
+  page,
+}) => {
+  await serve(page, amazon);
+  const tested: unknown[] = [];
+  await page.route(`${API}/test`, (call) => {
+    tested.push(call.request().postDataJSON());
+    return call.fulfill({ json: { ok: true, message: 'It works.' } });
+  });
+  await mount(<AdminBackupsPage />, route);
+
+  await page.getByLabel('Service', { exact: true }).selectOption('other');
+  const address = page.getByLabel('Service address');
+  for (const blank of ['', '   ']) {
+    await address.fill(blank);
+    await expect(address).toHaveAccessibleDescription('Enter the service address.');
+    await expect(address).toHaveAttribute('aria-invalid', 'true');
+    await expect(page.getByTestId(IDS.save)).toBeDisabled();
+    await expect(page.getByTestId(IDS.test)).toBeDisabled();
+    await page.getByTestId(IDS.test).press('Enter');
+  }
+
+  await address.fill('https://s3.example.com');
+  await expect(page.getByTestId(IDS.save)).toBeEnabled();
+  await page.getByTestId(IDS.test).press('Enter');
+  await expect(page.getByTestId(IDS.testResult)).toHaveText('It works.');
+  expect(tested).toHaveLength(1);
+});
+
+test('AdminBackups_WhenTestingByKeyboard_ShouldKeepFocusAndAskOnce', async ({ mount, page }) => {
+  await serve(page, healthy);
+  const held: Route[] = [];
+  await page.route(`${API}/test`, (call) => void held.push(call));
+  await mount(<AdminBackupsPage />, route);
+  const button = page.getByTestId(IDS.test);
+
+  await button.press('Enter');
+  await expect(button).toBeDisabled();
+  await expect(button).toBeFocused();
+  await page.keyboard.press('Enter');
+
+  await held[0].fulfill({ json: { ok: true, message: 'It works.' } });
+  await expect(button).toBeEnabled();
+  await expect(button).toBeFocused();
+  expect(held).toHaveLength(1);
+});
+
+test('AdminBackups_WhenBackingUpByKeyboard_ShouldKeepFocusAndStartOnce', async ({
+  mount,
+  page,
+}) => {
+  await serve(page, healthy);
+  let started = 0;
+  await page.route(`${API}/run`, (call) => {
+    started += 1;
+    return call.fulfill({ json: running });
+  });
+  await mount(<AdminBackupsPage />, route);
+  const button = page.getByTestId(IDS.runNow);
+
+  await button.press('Enter');
+  await expect(page.getByTestId(IDS.pill)).toHaveText('Backing up');
+  await expect(button).toBeDisabled();
+  await expect(button).toBeFocused();
+  await page.keyboard.press('Enter');
+
+  expect(started).toBe(1);
+});
+
+test('AdminBackups_WhenSavedByKeyboard_ShouldMoveFocusToTheSavedLine', async ({ mount, page }) => {
+  await serve(page, healthy);
+  await mount(<AdminBackupsPage />, route);
+
+  await page.getByLabel('Bucket').fill('other-bucket');
+  await page.getByTestId(IDS.save).press('Enter');
+
+  const saved = page.getByRole('status').filter({ hasText: 'Saved 2026-12-11' });
+  await expect(saved).toBeFocused();
+});
+
+test('AdminBackups_WhenARefusalIsLong_ShouldNotCoverTheFields', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  const error = 'The bucket refused the request. '.repeat(30);
+  await stubApi(page, { '/api/me': { json: admin } });
+  await page.route(API, (call) =>
+    call.request().method() === 'PUT'
+      ? call.fulfill({ status: 400, json: { error } })
+      : call.fulfill({ json: amazon }),
+  );
+  await mount(<AdminBackupsPage />, route);
+  await fontsLoaded(page);
+
+  await page.getByLabel('Bucket').fill('other-bucket');
+  await page.getByTestId(IDS.save).press('Enter');
+  await expect(page.getByTestId(IDS.saveError)).toBeFocused();
+
+  // A field at the foot of the window is what the Save bar would cover.
+  const field = page.getByLabel('Keep the last');
+  await field.evaluate((element) => element.scrollIntoView({ block: 'end' }));
+  await field.focus();
+  const covered = await field.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) !== element;
+  });
+  expect(covered).toBe(false);
+});
+
+test('AdminBackups_WhenTheFormHasChanges_ShouldSayARunUsesTheSavedSettings', async ({
+  mount,
+  page,
+}) => {
+  await serve(page, healthy);
+  const held: Route[] = [];
+  await page.route(API, (call) =>
+    call.request().method() === 'PUT' ? void held.push(call) : call.fallback(),
+  );
+  await mount(<AdminBackupsPage />, route);
+  const button = page.getByTestId(IDS.runNow);
+  await expect(button).toBeEnabled();
+  await expect(page.getByTestId(IDS.usesSaved)).toHaveCount(0);
+
+  await page.getByLabel('Bucket').fill('other-bucket');
+  await expect(page.getByTestId(IDS.usesSaved)).toHaveText('Uses the saved settings');
+  await expect(button).toHaveAccessibleDescription('Uses the saved settings');
+
+  await page.getByTestId(IDS.save).click();
+  await expect(button).toBeDisabled();
+  await held[0].fulfill({ json: healthy });
+  await expect(button).toBeEnabled();
+  await expect(page.getByTestId(IDS.usesSaved)).toHaveCount(0);
+});
+
+test('AdminBackups_WhenLocked_ShouldAskForTheSecretKeyAgain', async ({ mount, page }) => {
+  await serve(page, { ...amazon, state: 'locked', canRun: false });
+  await mount(<AdminBackupsPage />, route);
+
+  await expect(page.getByLabel('Secret key')).toHaveAttribute('placeholder', 'Type it again');
+});
+
+// A read that is still out when a save is answered.
+async function saveWhileAReadIsOut(page: Page) {
+  await page.clock.install();
+  const held: Route[] = [];
+  let reads = 0;
+  await stubApi(page, { '/api/me': { json: admin } });
+  await page.route(API, async (call) => {
+    if (call.request().method() === 'PUT') await call.fulfill({ json: healthy });
+    else if (++reads === 1) await call.fulfill({ json: running });
+    else held.push(call);
+  });
+  return {
+    async save() {
+      await expect(page.getByTestId(IDS.pill)).toHaveText('Backing up');
+      await page.clock.runFor(5000);
+      await expect.poll(() => held).toHaveLength(1);
+      await page.getByLabel('Bucket').fill('other-bucket');
+      await page.getByTestId(IDS.save).click();
+      await expect(page.getByTestId(IDS.pill)).toHaveText('Healthy');
+      return held[0];
+    },
+  };
+}
+
+// Time for the page to have handled an answer.
+const settle = (page: Page) => page.evaluate(() => new Promise(requestAnimationFrame));
+
+test('AdminBackups_WhenAReadAnswersAfterASave_ShouldKeepWhatTheSaveAnswered', async ({
+  mount,
+  page,
+}) => {
+  const race = await saveWhileAReadIsOut(page);
+  await mount(<AdminBackupsPage />, route);
+  const read = await race.save();
+
+  const answered = page.waitForEvent('requestfinished', (request) => request === read.request());
+  await read.fulfill({ json: { ...running, detail: 'From before the save.' } });
+  await answered;
+  await page.clock.runFor(100);
+  await settle(page);
+
+  await expect(page.getByTestId(IDS.detail)).toHaveText(healthy.detail);
+});
+
+test('AdminBackups_WhenAReadFailsAfterASave_ShouldNotSayItCannotBeReached', async ({
+  mount,
+  page,
+}) => {
+  const race = await saveWhileAReadIsOut(page);
+  await mount(<AdminBackupsPage />, route);
+  const read = await race.save();
+
+  const failed = page.waitForEvent('requestfailed', (request) => request === read.request());
+  await read.abort('connectionrefused');
+  await failed;
+  await page.clock.runFor(100);
+  await settle(page);
+
+  await expect(page.getByTestId(IDS.cardError)).toHaveCount(0);
+});
+
+test('AdminBackups_WhenATestAnswersAfterTheDestinationChanged_ShouldDropIt', async ({
+  mount,
+  page,
+}) => {
+  await serve(page, adminBackupsFolder);
+  const held: Route[] = [];
+  await page.route(`${API}/test`, (call) => void held.push(call));
+  await mount(<AdminBackupsPage />, route);
+
+  await page.getByTestId(IDS.test).click();
+  await expect.poll(() => held).toHaveLength(1);
+  await page.getByLabel('Folder on the server').fill('/mnt/share/other');
+  await held[0].fulfill({ json: { ok: true, message: 'It works.' } });
+
+  await expect(page.getByTestId(IDS.test)).toBeEnabled();
+  await expect(page.getByTestId(IDS.testResult)).toHaveText('');
+});
+
+test('AdminBackups_WhenHinting_ShouldSayThePassphraseLengthAndTheOtherServices', async ({
+  mount,
+  page,
+}) => {
+  await serve(page, healthy);
+  await mount(<AdminBackupsPage />, route);
+
+  await expect(page.getByLabel('New passphrase')).toHaveAccessibleDescription(
+    '12 to 256 characters.',
+  );
+  await expect(page.getByLabel('Service', { exact: true })).toHaveAccessibleDescription(
+    'Choose Another S3 service for MinIO, Cloudflare R2 and the like.',
+  );
 });
 
 // The Save bar sticks to the foot of the window: a window as tall as the page draws it where it belongs.

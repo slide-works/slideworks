@@ -23,7 +23,7 @@ export function PassphraseFields({
         </p>
       )}
       <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
-        <Field label="New passphrase">
+        <Field label="New passphrase" hint="12 to 256 characters.">
           {(control) => (
             <input
               {...control}

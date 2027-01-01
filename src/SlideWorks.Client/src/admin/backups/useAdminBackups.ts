@@ -13,6 +13,8 @@ import {
 
 export const ADMIN_BACKUPS_API = '/api/admin/backups';
 const POLL_MS = 5000;
+// The server's words for a run refused because of another one. They stop being true when that run ends.
+const ALREADY_RUNNING = 'A backup is already running.';
 
 const sentence = (error: unknown) => (error instanceof ApiError ? error.message : UNREACHABLE);
 
@@ -44,12 +46,17 @@ export function useAdminBackups() {
       const view = await api.get<AdminBackupsView>(ADMIN_BACKUPS_API);
       if (before !== applied.current) return;
       setReadError(null);
+      if (view.state !== 'running') {
+        setRunError((now) => (now === ALREADY_RUNNING ? null : now));
+      }
       setState((now) =>
         now.kind === 'loaded'
           ? { ...now, view }
           : { kind: 'loaded', view, saved: draftFrom(view), draft: draftFrom(view) },
       );
     } catch (error) {
+      // A read that began before a save or a run says nothing about how things are now.
+      if (before !== applied.current) return;
       setReadError(sentence(error));
       setState((now) =>
         now.kind === 'loaded'

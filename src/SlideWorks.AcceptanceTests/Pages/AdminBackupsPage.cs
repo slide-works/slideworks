@@ -22,6 +22,8 @@ public sealed class AdminBackupsPage(IPage page)
 
     public ILocator SaveFirst => page.GetByTestId("admin-backups-save-first");
 
+    public ILocator UsesSaved => page.GetByTestId("admin-backups-uses-saved");
+
     public ILocator RunNow => page.GetByTestId("admin-backups-run-now");
 
     public ILocator CardError => page.GetByTestId("admin-backups-card-error");

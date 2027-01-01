@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import type { AdminBackupsView } from '../../api/types';
 import { ADMIN_BACKUPS_TEST_IDS as IDS } from './testIds';
 
@@ -17,14 +18,22 @@ export function StatusCard({
   view,
   starting,
   error,
+  unsaved,
+  saving,
   onRunNow,
 }: {
   view: AdminBackupsView;
   starting: boolean;
   error: string | null;
+  unsaved: boolean;
+  saving: boolean;
   onRunNow(): void;
 }) {
   const pill = PILLS[view.state];
+  const off = !view.canRun || starting || saving;
+  // A run never takes what is typed and not yet saved.
+  const usesSaved = unsaved && view.canRun;
+  const noteId = useId();
   return (
     <div data-testid={IDS.card} className="panel flex flex-wrap items-center gap-2 p-4 text-meta">
       <h2 className="text-lg font-bold tracking-tight text-ink">Backups</h2>
@@ -40,12 +49,19 @@ export function StatusCard({
             Save the settings first
           </span>
         )}
+        {usesSaved && (
+          <span id={noteId} data-testid={IDS.usesSaved} className="text-ink-muted">
+            Uses the saved settings
+          </span>
+        )}
+        {/* Off, but still focusable: disabling the focused button would drop focus to the page. */}
         <button
           type="button"
           data-testid={IDS.runNow}
           className="btn-ghost"
-          disabled={!view.canRun || starting}
-          onClick={onRunNow}
+          aria-disabled={off || undefined}
+          aria-describedby={usesSaved ? noteId : undefined}
+          onClick={() => !off && onRunNow()}
         >
           Back up now
         </button>

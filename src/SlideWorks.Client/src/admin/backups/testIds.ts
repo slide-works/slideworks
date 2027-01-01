@@ -10,6 +10,7 @@ export const ADMIN_BACKUPS_TEST_IDS = {
   filesNote: 'admin-backups-files-note',
   saveFirst: 'admin-backups-save-first',
   runNow: 'admin-backups-run-now',
+  usesSaved: 'admin-backups-uses-saved',
   cardError: 'admin-backups-card-error',
   s3Choice: 'admin-backups-choose-s3',
   folderChoice: 'admin-backups-choose-folder',

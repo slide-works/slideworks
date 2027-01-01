@@ -38,14 +38,10 @@ export function RecentBackups({ runs }: { runs: BackupRunView[] }) {
           <tbody>
             {runs.map((run, index) => (
               <Fragment key={index}>
-                <tr data-testid={IDS.run} className={run.deleted ? 'text-ink-faint' : undefined}>
+                <tr data-testid={IDS.run} className={run.deleted ? 'text-ink-muted' : undefined}>
                   <td className={`${CELL} whitespace-nowrap`}>
                     {run.at}
-                    <span
-                      className={`block text-xs ${run.deleted ? 'text-ink-faint' : 'text-ink-muted'}`}
-                    >
-                      {startedBy(run)}
-                    </span>
+                    <span className="block text-xs text-ink-muted">{startedBy(run)}</span>
                   </td>
                   <td className={`${CELL} ${run.result === 'failed' ? 'text-bad' : ''}`}>
                     {RESULTS[run.result]}
@@ -53,7 +49,9 @@ export function RecentBackups({ runs }: { runs: BackupRunView[] }) {
                   </td>
                   <td className={CELL}>{run.took}</td>
                   <td className={CELL}>{run.size}</td>
-                  <td className={CELL}>{run.files}</td>
+                  <td className={`${CELL} ${run.files?.includes('missing') ? 'text-warn' : ''}`}>
+                    {run.files}
+                  </td>
                   <td className={CELL}>{run.passphrase}</td>
                 </tr>
                 {run.message !== null && (

@@ -15,15 +15,28 @@ export function AdminBackupsPage() {
   const { state, saving, saveError, change } = backups;
   const { dialog } = useLeaveGuard({ unsaved: backups.changed, busy: saving, what: 'page' });
   const refusal = useRef<HTMLParagraphElement>(null);
+  const savedLine = useRef<HTMLSpanElement>(null);
+  const submitted = useRef(false);
 
-  // The fields are off while the save runs: focus moves to the refusal once they are back.
+  // The fields and Save are off while the save runs: once it has answered, focus moves to the refusal or to the Saved
+  // line.
   useEffect(() => {
-    if (!saving && saveError !== null) refusal.current?.focus();
+    if (saving || !submitted.current) return;
+    submitted.current = false;
+    if (saveError === null) {
+      savedLine.current?.focus();
+    } else {
+      refusal.current?.focus();
+      // Focusing alone can leave it under the Save bar.
+      refusal.current?.scrollIntoView({ block: 'nearest' });
+    }
   }, [saving, saveError]);
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (backups.savable && !saving) backups.save();
+    if (!backups.savable || saving) return;
+    submitted.current = true;
+    backups.save();
   }
 
   return (
@@ -50,6 +63,8 @@ export function AdminBackupsPage() {
             view={state.view}
             starting={backups.starting}
             error={backups.cardError}
+            unsaved={backups.changed}
+            saving={saving}
             onRunNow={backups.runNow}
           />
           <form noValidate onSubmit={submit}>
@@ -73,23 +88,28 @@ export function AdminBackupsPage() {
                 change={change}
               />
             </fieldset>
+            {/* Outside the sticky bar: a long one would cover the fields. */}
+            {saveError !== null && (
+              <p
+                ref={refusal}
+                role="alert"
+                tabIndex={-1}
+                data-testid={IDS.saveError}
+                className="mt-4 scroll-mb-20 text-meta wrap-anywhere text-bad outline-none"
+              >
+                {saveError}
+              </p>
+            )}
             <div className="sticky bottom-0 z-20 flex flex-wrap items-center justify-end gap-2 bg-ground py-3">
-              {saveError !== null && (
-                <p
-                  ref={refusal}
-                  role="alert"
-                  tabIndex={-1}
-                  data-testid={IDS.saveError}
-                  className="basis-full text-meta wrap-anywhere text-bad outline-none"
-                >
-                  {saveError}
-                </p>
-              )}
-              {state.view.settings !== null && (
-                <span data-testid={IDS.saved} className="mr-auto text-meta text-ink-muted">
-                  Saved {state.view.settings.saved}
-                </span>
-              )}
+              <span
+                ref={savedLine}
+                role="status"
+                tabIndex={-1}
+                data-testid={IDS.saved}
+                className="mr-auto rounded-sm text-meta text-ink-muted focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                {state.view.settings !== null && `Saved ${state.view.settings.saved}`}
+              </span>
               <button
                 type="submit"
                 data-testid={IDS.save}

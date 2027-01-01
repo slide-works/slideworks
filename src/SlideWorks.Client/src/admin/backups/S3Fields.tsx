@@ -1,5 +1,5 @@
 import type { BackupRegionView } from '../../api/types';
-import type { BackupDraft } from './backupDraft';
+import { addressMissing, type BackupDraft } from './backupDraft';
 import { Field } from './Field';
 import { ADMIN_BACKUPS_TEST_IDS as IDS } from './testIds';
 
@@ -7,18 +7,24 @@ export function S3Fields({
   draft,
   regions,
   hasSecretKey,
+  locked,
   change,
 }: {
   draft: BackupDraft;
   regions: BackupRegionView[];
   hasSecretKey: boolean;
+  locked: boolean;
   change(part: Partial<BackupDraft>): void;
 }) {
   // A saved region the server no longer lists still shows as itself.
   const unlisted = draft.region !== '' && !regions.some((region) => region.code === draft.region);
+  const noAddress = addressMissing(draft);
   return (
     <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
-      <Field label="Service">
+      <Field
+        label="Service"
+        hint="Choose Another S3 service for MinIO, Cloudflare R2 and the like."
+      >
         {(control) => (
           <select
             {...control}
@@ -57,19 +63,22 @@ export function S3Fields({
           <Field
             label="Service address"
             hint={
-              /^\s*http:/i.test(draft.endpointUrl) ? (
+              noAddress ? (
+                <span className="text-bad">Enter the service address.</span>
+              ) : /^\s*http:/i.test(draft.endpointUrl) ? (
                 <span className="text-warn">
                   Keys and backups&apos; names are sent unencrypted over http.
                 </span>
               ) : undefined
             }
-            hintTestId={IDS.httpWarning}
+            hintTestId={noAddress ? undefined : IDS.httpWarning}
           >
             {(control) => (
               <input
                 {...control}
                 data-testid={IDS.endpoint}
                 type="url"
+                aria-invalid={noAddress || undefined}
                 className="field w-full"
                 value={draft.endpointUrl}
                 onChange={(event) => change({ endpointUrl: event.target.value })}
@@ -145,7 +154,9 @@ export function S3Fields({
             className="field w-full"
             placeholder={
               hasSecretKey && draft.accessKeyId !== ''
-                ? 'Saved. Type a new one to replace it'
+                ? locked
+                  ? 'Type it again'
+                  : 'Saved. Type a new one to replace it'
                 : undefined
             }
             value={draft.secretKey}

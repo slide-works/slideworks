@@ -1,5 +1,5 @@
 import type { AdminBackupsView, BackupTestView } from '../../api/types';
-import type { BackupDraft } from './backupDraft';
+import { addressMissing, type BackupDraft } from './backupDraft';
 import { FolderFields } from './FolderFields';
 import { S3Fields } from './S3Fields';
 import { ADMIN_BACKUPS_TEST_IDS as IDS } from './testIds';
@@ -25,6 +25,7 @@ export function DestinationForm({
   testResult: BackupTestView | null;
   onTest(): void;
 }) {
+  const off = testing || addressMissing(draft);
   return (
     <div className="panel grid grid-cols-1 gap-3 p-4">
       <h3 className="text-sm font-bold text-ink">Where backups go</h3>
@@ -51,6 +52,7 @@ export function DestinationForm({
           draft={draft}
           regions={view.regions}
           hasSecretKey={view.settings?.destination.s3?.hasSecretKey ?? false}
+          locked={view.state === 'locked'}
           change={change}
         />
       ) : (
@@ -61,8 +63,8 @@ export function DestinationForm({
           type="button"
           data-testid={IDS.test}
           className="btn-ghost"
-          disabled={testing}
-          onClick={onTest}
+          aria-disabled={off || undefined}
+          onClick={() => !off && onTest()}
         >
           Test connection
         </button>

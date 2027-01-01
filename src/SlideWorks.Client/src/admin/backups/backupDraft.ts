@@ -48,6 +48,11 @@ export function draftFrom({ settings, schedule }: AdminBackupsView): BackupDraft
   };
 }
 
+// A blank address would be sent as Amazon S3, so another service without one is neither saved nor tested.
+export function addressMissing(draft: BackupDraft): boolean {
+  return draft.provider === 's3' && draft.service === 'other' && draft.endpointUrl.trim() === '';
+}
+
 export function destinationOf(draft: BackupDraft): BackupDestinationInput {
   if (draft.provider === 'folder') {
     return { provider: 'folder', s3: null, folder: { path: draft.folderPath } };
@@ -62,15 +67,20 @@ export function destinationOf(draft: BackupDraft): BackupDestinationInput {
       prefix: draft.prefix,
       forcePathStyle: other && draft.forcePathStyle,
       accessKeyId: draft.accessKeyId === '' ? null : draft.accessKeyId,
-      // No access key ID clears the saved secret; nothing typed keeps it.
-      secretKey: draft.accessKeyId === '' ? '' : draft.secretKey || null,
+      // With nothing typed, no access key ID clears the saved secret and an ID keeps it. A secret typed without an ID
+      // is sent, for the server to refuse.
+      secretKey: draft.secretKey || (draft.accessKeyId === '' ? '' : null),
     },
     folder: null,
   };
 }
 
-// A number of backups that isn't a whole number counts as none, which the server refuses in its own words.
-const keepOf = (text: string) => (Number.isInteger(Number(text)) ? Number(text) : 0);
+// The server reads a 32-bit number. Anything else counts as none, which it refuses in its own words.
+const MOST_KEPT = 2147483647;
+const keepOf = (text: string) => {
+  const keep = Number(text);
+  return Number.isInteger(keep) && keep >= 0 && keep <= MOST_KEPT ? keep : 0;
+};
 
 export function requestOf(draft: BackupDraft): BackupSettingsInput {
   return {
@@ -93,6 +103,7 @@ export function isChanged(draft: BackupDraft, saved: BackupDraft): boolean {
 export function canSave(draft: BackupDraft, saved: BackupDraft, first: boolean): boolean {
   return (
     isChanged(draft, saved) &&
+    !addressMissing(draft) &&
     draft.passphrase === draft.passphraseAgain &&
     !(first && draft.passphrase === '')
   );
