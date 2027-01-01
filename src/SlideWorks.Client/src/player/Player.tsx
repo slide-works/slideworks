@@ -27,6 +27,7 @@ import { usePresenterTablet } from '../presentation/presenter/presenterLayout';
 import type { PresentationUpdate } from '../presentation/types';
 import { useJoin } from '../slides/JoinContext';
 import type { SlideDeck } from '../slides/slots';
+import type { Wheel, WheelCommand } from '../wheel/types';
 import { BackToDeckLink } from './BackToDeckLink';
 import { Blackout } from './Blackout';
 import { FeedbackButton } from './FeedbackButton';
@@ -63,6 +64,11 @@ export type AudienceControl = {
   setCountdown?(command: CountdownCommand, key: string): void;
   // Says whether this window can play the chime (SW-614 C7). Left out while the connection has not joined.
   reportCountdownSound?(blocked: boolean): void;
+  // The wheel of the presentation's slide (SW-623 C7): undefined while not joined, null when it isn't a wheel.
+  wheel?: Wheel | null;
+  setWheel?(command: WheelCommand, key: string, index?: number): void;
+  // No other presenter window and no phone is connected: undefined while not joined.
+  alone?: boolean;
   // The owner's live player only: the newest position asked for and not yet answered, so a move is computed from it
   // and not from the last state (two presses inside one round trip are two moves), or null when there is none.
   latest?(): PlayerPosition | null;
@@ -127,18 +133,24 @@ export function Player({
   const session = useLiveSessionContext();
   const live = session.live;
   const ownPosition = useRef<PlayerPosition>(FIRST_POSITION);
-  const isQuiz = useCallback(
-    (slide: number) => deck.slides[slide - 1]?.layout === 'quiz',
+  // The moves the live drive waits for an answer to: onto a quiz or a wheel, and the step that spins a wheel.
+  const waits = useCallback(
+    (from: PlayerPosition, to: PlayerPosition) => {
+      const layout = deck.slides[to.slide - 1]?.layout;
+      if (from.slide !== to.slide) return layout === 'quiz' || layout === 'wheel';
+      return layout === 'wheel' && from.step === 0 && to.step === 1;
+    },
     [deck.slides],
   );
   const hasTimer = deck.slides.some((slide) => slide.timer !== undefined);
+  const opens = hasTimer || deck.slides.some((slide) => slide.layout === 'wheel');
   const liveDrive = useLiveDrive(
     deck.id,
     live && !audience,
     ownPosition,
     session.reportError,
-    isQuiz,
-    hasTimer,
+    waits,
+    opens,
   );
   const control = audience ?? liveDrive;
   const navigation = usePlayerNavigation(

@@ -11,20 +11,30 @@ import { COUNTDOWN_FAILED } from '../countdown/CountdownSource';
 import type { CountdownCommand } from '../countdown/types';
 import type { AudienceControl } from '../player/Player';
 import type { PlayerPosition } from '../player/parseHash';
-import type { PresentationState, PresentationUpdate } from '../presentation/types';
+import type {
+  PresentationConnection,
+  PresentationState,
+  PresentationUpdate,
+} from '../presentation/types';
 import { clientId, usePresentation } from '../presentation/usePresentation';
+import type { WheelCommand } from '../wheel/types';
 
 const PUBLISH_FAILED = 'Guests may not be following: could not publish your position.';
+export const WHEEL_FAILED = "Couldn't change the wheel. Check your connection and try again.";
 const SLOW_JOIN_MS = 1000;
 const REFUSED = 'Guests cannot follow: the presentation refused this player.';
+
+// No other presenter window and no phone is connected: this player is the only one that can drive the talk.
+function isAlone(connected: PresentationConnection[]): boolean {
+  return !connected.some((c) => c.role !== 'audience' && c.clientId !== clientId());
+}
 
 // Nobody else drives it and nothing has moved since it started (the timer starts on the first move): the one case
 // where the player's own position may become the talk's. Anything else is somebody's talk, even with nobody connected
 // right now (a window reloading, a phone asleep, a talk left idle), so the player adopts it.
 function isUntouchedAndAlone(state: PresentationState): boolean {
-  const others = state.connected.some((c) => c.role !== 'audience' && c.clientId !== clientId());
   return (
-    !others &&
+    isAlone(state.connected) &&
     state.timer.state === 'notStarted' &&
     state.slide === 1 &&
     state.step === 0 &&
@@ -39,14 +49,15 @@ function isUntouchedAndAlone(state: PresentationState): boolean {
 //   its position and moves its view to it
 // - a presentation nobody is connected to and nothing has moved (the one Go live just started): the player's own
 //   position is where the talk starts, published once; the black screen and skip setting stay as the state has them.
-//   In a deck with a timer that one move says it is the opening (SW-614 C4)
+//   In a deck with a timer or a wheel that one move says it is the opening (SW-614 C4)
 // - a join that is not answered within a second freezes the moves and shows a Connecting notice: until then a press
 //   moves the view as before, and the seed reads it
 // - after a reconnect the player adopts the state it finds and publishes nothing, and its moves are frozen meanwhile
-// One exception: a move from another slide onto a quiz slide lands on the step the quiz was left at, not the one sent
-// (SW-11 C7). Until the hub answers it, its target isn't drawn (from the slide after, that is the winners) and further moves
-// are ignored (worked out from the target, they would take the quiz from where it was left to there). A failure or a lost
-// connection ends the wait.
+// Exceptions: the moves the caller says to wait for. A move from another slide onto a quiz slide lands on the step the
+// quiz was left at, not the one sent (SW-11 C7), and so does one onto a wheel; on a wheel the move from step 0 to 1 spins
+// it (SW-623 C10). Until the hub answers such a move, its target isn't drawn (from the slide after a quiz, that is the
+// winners) and further moves are ignored (worked out from the target, they would take the quiz from where it was left
+// to there, or leave a wheel before its spin). A failure or a lost connection ends the wait.
 // While not active it joins nothing and returns undefined, so the player keeps its own position as before.
 // seed holds the player's own position (it changes with every render, so a ref), read once for the first publish.
 //
@@ -58,8 +69,8 @@ export function useLiveDrive(
   active: boolean,
   seed: RefObject<PlayerPosition>,
   onError: (message: string) => void,
-  isQuiz: (slide: number) => boolean,
-  hasTimer: boolean,
+  waits: (from: PlayerPosition, to: PlayerPosition) => boolean,
+  opens: boolean,
 ): AudienceControl | undefined {
   const presentation = usePresentation(active ? deckId : '', 'presenter', 'Player');
   const {
@@ -68,6 +79,7 @@ export function useLiveDrive(
     update,
     setCountdown: command,
     reportCountdownSound: reportSound,
+    setWheel: commandWheel,
   } = presentation;
   // True once the player has decided whether to adopt the state or seed it; false until then and after End.
   const [decided, setDecided] = useState(false);
@@ -83,7 +95,7 @@ export function useLiveDrive(
   const [inFlight, setInFlight] = useState(0);
   if (inFlight === 0 && target !== null) setTarget(null);
 
-  // The position drawn while a move onto a quiz is unanswered: the one it was made from. The ref is for the key handlers.
+  // The position drawn while a move that is waited for is unanswered: the one it was made from. The ref is for the key handlers.
   const enteringRef = useRef<PlayerPosition | null>(null);
   const [entering, setEntering] = useState<PlayerPosition | null>(null);
   if (entering !== null && status !== 'live') setEntering(null);
@@ -126,7 +138,7 @@ export function useLiveDrive(
     (to: PresentationUpdate): Promise<void> => {
       if (enteringRef.current !== null) return Promise.resolve();
       const from = targetRef.current ?? stateRef.current;
-      const entry = from !== null && from.slide !== to.slide && isQuiz(to.slide) ? from : null;
+      const entry = from !== null && waits(from, to) ? from : null;
       if (entry !== null) {
         enteringRef.current = entry;
         setEntering(entry);
@@ -139,7 +151,7 @@ export function useLiveDrive(
         .catch(() => onError(PUBLISH_FAILED))
         .finally(() => {
           if (entry !== null && enteringRef.current === entry) {
-            // The answer's state says where the quiz is: the target that was sent is not it.
+            // The answer's state says where the room is: the target that was sent is not it.
             enteringRef.current = null;
             setEntering(null);
             targetRef.current = null;
@@ -149,7 +161,7 @@ export function useLiveDrive(
           setInFlight(inFlightRef.current);
         });
     },
-    [update, onError, isQuiz],
+    [update, onError, waits],
   );
 
   // Adopt the state: somebody else's talk (adjusted while rendering).
@@ -173,9 +185,9 @@ export function useLiveDrive(
       step: ownStep,
       black: state.black,
       skipDeepDives: state.skipDeepDives,
-      ...(hasTimer && { opening: true }),
+      ...(opens && { opening: true }),
     });
-  }, [active, decided, status, state, seed, publish, hasTimer]);
+  }, [active, decided, status, state, seed, publish, opens]);
 
   const send = useCallback(
     (to: PresentationUpdate) => {
@@ -196,6 +208,15 @@ export function useLiveDrive(
     (blocked: boolean) => void reportSound(blocked).catch(() => undefined),
     [reportSound],
   );
+
+  const setWheel = useCallback(
+    (name: WheelCommand, key: string, index?: number) => {
+      commandWheel(name, key, index).catch(() => onError(WHEEL_FAILED));
+    },
+    [commandWheel, onError],
+  );
+  const wheel = state ? (state.wheel ?? null) : undefined;
+  const alone = state ? isAlone(state.connected) : undefined;
 
   const black = state?.black ?? false;
   const skipDeepDives = state?.skipDeepDives ?? false;
@@ -220,6 +241,9 @@ export function useLiveDrive(
       settled: position?.slide === answered?.slide,
       setCountdown,
       reportCountdownSound: live ? reportCountdownSound : undefined,
+      wheel: decided ? wheel : undefined,
+      setWheel,
+      alone: decided ? alone : undefined,
     };
   }, [
     active,
@@ -239,5 +263,8 @@ export function useLiveDrive(
     countdown,
     setCountdown,
     reportCountdownSound,
+    wheel,
+    setWheel,
+    alone,
   ]);
 }
