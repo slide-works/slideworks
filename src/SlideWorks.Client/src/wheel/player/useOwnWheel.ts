@@ -1,0 +1,121 @@
+// The wheels of the owner's player while the deck isn't live and it follows nothing (C10): the server picks (C6), and
+// only this page holds each wheel's state, so a reload starts them all afresh.
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { spinWheel } from '../api';
+import { receivedWheel } from '../received';
+import type { SlideWheel, Wheel } from '../types';
+
+type Slide = { wheel?: SlideWheel };
+
+// Slides are numbered from 1.
+export type OwnWheel = {
+  // The step a wheel slide is come to at (C4): 1 with a last pick, else 0. Undefined for any other slide.
+  entryStep(slide: number): number | undefined;
+  wheelAt(slide: number): Wheel | null;
+  // Next from step 0. Null where it is an ordinary step. Otherwise the step is to be taken when this answers true: it
+  // answers false for a press while an answer is on its way, and for a call that failed or was forgotten.
+  next(slide: number): Promise<boolean> | null;
+  // W or a click. Nothing while the wheel turns or an answer is on its way. Answers true when the wheel was spun.
+  spin(slide: number): Promise<boolean>;
+};
+
+type Wheels = ReadonlyMap<string, Wheel>;
+
+const NONE: Wheels = new Map();
+
+function turning({ spin }: Wheel): boolean {
+  if (!spin) return false;
+  const { closesAt, now, receivedAt } = spin.clock;
+  return closesAt - now > performance.now() - receivedAt;
+}
+
+export function useOwnWheel(
+  deckId: string,
+  slides: readonly Slide[],
+  enabled: boolean,
+  // Called for a spin that failed.
+  onFailed: () => void,
+): OwnWheel | undefined {
+  const [wheels, setWheels] = useState(NONE);
+  // Going live forgets what was spun alone.
+  if (!enabled && wheels !== NONE) setWheels(NONE);
+  // The same as wheels, and the keys with a call on its way, read by a press before the next render.
+  const held = useRef(NONE);
+  const asking = useRef(new Set<string>());
+  // Moves on each time the wheels are forgotten, so that a late answer is dropped.
+  const round = useRef(0);
+  useLayoutEffect(() => {
+    if (enabled) return;
+    round.current += 1;
+    held.current = NONE;
+    asking.current = new Set();
+  }, [enabled]);
+
+  const keyAt = useCallback((slide: number) => slides[slide - 1]?.wheel?.key, [slides]);
+
+  // Null when the call failed or its answer is no longer wanted.
+  const ask = useCallback(
+    async (key: string): Promise<Wheel | null> => {
+      const asked = round.current;
+      const last = held.current.get(key);
+      asking.current.add(key);
+      try {
+        const answer = await spinWheel(deckId, key, {
+          off: last?.off ?? [],
+          picked: last?.picked ?? [],
+          last: last?.last ?? null,
+          before: last?.before ?? [],
+        });
+        if (asked !== round.current) return null;
+        const { wheel } = receivedWheel({ wheel: answer });
+        held.current = new Map(held.current).set(key, wheel);
+        setWheels(held.current);
+        return wheel;
+      } catch {
+        if (asked === round.current) onFailed();
+        return null;
+      } finally {
+        if (asked === round.current) asking.current.delete(key);
+      }
+    },
+    [deckId, onFailed],
+  );
+
+  const entryStep = useCallback(
+    (slide: number) => {
+      const key = keyAt(slide);
+      if (!enabled || key === undefined) return undefined;
+      return wheels.get(key)?.last ? 1 : 0;
+    },
+    [enabled, keyAt, wheels],
+  );
+  const wheelAt = useCallback(
+    (slide: number) => wheels.get(keyAt(slide) ?? '') ?? null,
+    [keyAt, wheels],
+  );
+  const next = useCallback(
+    (slide: number) => {
+      const key = keyAt(slide);
+      if (key === undefined) return null;
+      if (asking.current.has(key)) return Promise.resolve(false);
+      if (held.current.get(key)?.last) return null;
+      return ask(key).then((wheel) => wheel !== null);
+    },
+    [keyAt, ask],
+  );
+  const spin = useCallback(
+    (slide: number) => {
+      const key = keyAt(slide);
+      const wheel = held.current.get(key ?? '');
+      if (key === undefined || asking.current.has(key) || (wheel && turning(wheel)))
+        return Promise.resolve(false);
+      return ask(key).then((answer) => answer?.spin !== undefined);
+    },
+    [keyAt, ask],
+  );
+
+  return useMemo(
+    () => (enabled ? { entryStep, wheelAt, next, spin } : undefined),
+    [enabled, entryStep, wheelAt, next, spin],
+  );
+}

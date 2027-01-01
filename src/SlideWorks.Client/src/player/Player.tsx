@@ -27,7 +27,10 @@ import { usePresenterTablet } from '../presentation/presenter/presenterLayout';
 import type { PresentationUpdate } from '../presentation/types';
 import { useJoin } from '../slides/JoinContext';
 import type { SlideDeck } from '../slides/slots';
+import { useOwnWheel } from '../wheel/player/useOwnWheel';
+import { WHEEL_FAILED } from '../wheel/presenter/useWheelCommands';
 import type { Wheel, WheelCommand } from '../wheel/types';
+import { WheelSourceProvider, type WheelSource } from '../wheel/WheelSource';
 import { BackToDeckLink } from './BackToDeckLink';
 import { Blackout } from './Blackout';
 import { FeedbackButton } from './FeedbackButton';
@@ -88,6 +91,7 @@ function playerKeys(can: {
   black: boolean;
   presenterView: boolean;
   countdown: boolean;
+  wheel: boolean;
 }): KeyRow[] {
   const rows: (KeyRow | false)[] = [
     ['→ · Page Down · Space', 'Next'],
@@ -98,6 +102,7 @@ function playerKeys(can: {
     can.black && ['B · .', 'Black screen'],
     can.presenterView && ['P', 'Presenter view'],
     can.countdown && ['C', 'Start or pause the countdown'],
+    can.wheel && ['W', 'Spin the wheel'],
     ['?', 'This list'],
   ];
   return rows.filter((row) => row !== false);
@@ -116,7 +121,12 @@ export function Player({
   notice?: ReactNode;
 }) {
   const root = useRef<HTMLElement>(null);
-  const stepCounts = useMemo(() => deck.slides.map((slide) => slide.steps), [deck.slides]);
+  // A wheel has no step for someone who can't spin it (SW-623 C10): Next goes past it.
+  const passesWheels = !deck.isOwner && !audience;
+  const stepCounts = useMemo(
+    () => deck.slides.map((slide) => (passesWheels && slide.wheel ? 0 : slide.steps)),
+    [deck.slides, passesWheels],
+  );
   // What every slide knows about the deck, with the look from the play view.
   const slideDeck = useMemo<SlideDeck>(
     () => ({
@@ -153,11 +163,21 @@ export function Player({
     opens,
   );
   const control = audience ?? liveDrive;
+  // The owner's player with no live session and following nothing counts and spins by itself (SW-614 C7, SW-623 C10).
+  // The join knows that a deck is live before the live session has answered, so nothing runs here that the room's own
+  // would take over.
+  const join = useJoin();
+  const roomLive = live || join?.live === true;
+  const alone = deck.isOwner && !audience && !roomLive;
+  const { reportError } = session;
+  const spinFailed = useCallback(() => reportError(WHEEL_FAILED), [reportError]);
+  const ownWheel = useOwnWheel(deck.id, deck.slides, alone, spinFailed);
   const navigation = usePlayerNavigation(
     stepCounts,
     control?.position ? { position: control.position, live: control.live } : null,
+    ownWheel?.entryStep,
   );
-  const { position } = navigation;
+  const { position, spun } = navigation;
   // A layout effect, so it runs before the live drive reads this on the same commit. A plain effect runs after that
   // read, and a move made as the join landed would be published as the position from before it.
   useLayoutEffect(() => {
@@ -170,7 +190,17 @@ export function Player({
   // While live, every move is the presentation's: the keys and the control bar ask for it and render the answer.
   const moves = useMemo(() => {
     if (control?.frozen) return { next: noop, previous: noop, first: noop, last: noop, jump: noop };
-    if (!control?.live) return navigation;
+    if (!control?.live) {
+      if (!ownWheel) return navigation;
+      // Next from step 0 of a wheel spins it, and takes its step when the server has answered.
+      const next = () => {
+        const { slide, step } = position;
+        const spin = step === 0 ? ownWheel.next(slide) : null;
+        if (spin) void spin.then((taken) => taken && spun(slide));
+        else navigation.next();
+      };
+      return { ...navigation, next };
+    }
     const { black, skipDeepDives, send, latest } = control;
     // From the newest position asked for, so a press inside the last one's round trip goes on from it.
     const from = () => latest?.() ?? position;
@@ -189,7 +219,7 @@ export function Player({
         if (n >= 1 && n <= stepCounts.length) go({ slide: n, step: 0 });
       },
     };
-  }, [control, navigation, position, stepCounts, deepDives]);
+  }, [control, navigation, position, stepCounts, deepDives, ownWheel, spun]);
   const { next, previous, first, last, jump } = moves;
   // B or . in the audience window or the owner's live player blacks the room out and brings it back, as it does in the
   // presenter window, so a screen left black by a window that has gone can be brought back. It keeps the position the
@@ -202,14 +232,10 @@ export function Player({
   const driven = audience?.driven ?? false;
   const countdown = control?.countdown;
   const settled = control?.settled ?? true;
-  // The owner's player with no live session and following nothing counts by itself (SW-614 C7). The join knows that a
-  // deck is live before the live session has answered, so nothing runs here that the room's countdown would take over.
-  const join = useJoin();
-  const roomLive = live || join?.live === true;
   const own = useOwnCountdown(
     deck.slides,
     position,
-    deck.isOwner && !audience && !roomLive,
+    alone,
     // An audience window that is still joining has no position yet, and may turn out to be refused.
     roomLive || Boolean(audience?.position),
   );
@@ -234,6 +260,32 @@ export function Player({
       if (request) setCountdown(request.command, request.key);
     };
   }, [hasTimer, own, control, deck.slides, position.slide]);
+
+  // W or a click on the player's own wheel.
+  const spinOwn = useMemo(() => {
+    if (!ownWheel) return undefined;
+    const { slide } = position;
+    return () => void ownWheel.spin(slide).then((done) => done && spun(slide));
+  }, [ownWheel, position, spun]);
+  // And on the presentation's, while a press would reach it.
+  const spinRoom = useMemo(() => {
+    if (!control?.setWheel || !control.live || control.frozen) return undefined;
+    const { setWheel, wheel } = control;
+    return () => {
+      if (wheel?.key) setWheel('spin', wheel.key);
+    };
+  }, [control]);
+  const hasWheel = deck.slides.some((slide) => slide.wheel !== undefined);
+  const wheelSpin = hasWheel ? (spinOwn ?? spinRoom) : undefined;
+  // What a wheel slide draws, and whether a click on it spins: alone it always does, and in a talk only while no
+  // presenter window and no phone is there to do it.
+  const roomWheel = control?.wheel;
+  const clickSpinsRoom = control?.alone ? spinRoom : undefined;
+  const wheelSource = useMemo<WheelSource | undefined>(() => {
+    if (ownWheel) return { wheel: ownWheel.wheelAt(position.slide), spin: spinOwn };
+    if (roomWheel === undefined) return undefined;
+    return { wheel: roomWheel, spin: clickSpinsRoom };
+  }, [ownWheel, position.slide, spinOwn, roomWheel, clickSpinsRoom]);
 
   const fullscreen = useSyncExternalStore(subscribeFullscreen, isFullscreen);
   const toggleFullscreen = useCallback(() => {
@@ -275,6 +327,7 @@ export function Player({
       fullscreen: toggleFullscreen,
       black,
       countdown: countdownToggle,
+      wheel: wheelSpin,
     }),
     [
       next,
@@ -287,6 +340,7 @@ export function Player({
       toggleFullscreen,
       black,
       countdownToggle,
+      wheelSpin,
     ],
   );
   const typed = usePlayerKeys(keyActions, position.slide);
@@ -330,13 +384,15 @@ export function Player({
         {/* One relative box for the stage and its cover, so the black screen covers the slide and never the control bar. */}
         <div className="relative flex min-h-0 flex-1 flex-col">
           <CountdownSourceProvider source={countdownSource}>
-            <PlayerStage
-              deck={deck}
-              slideDeck={slideDeck}
-              position={position}
-              onNext={driven ? noop : next}
-              onPrevious={driven ? noop : previous}
-            />
+            <WheelSourceProvider source={wheelSource}>
+              <PlayerStage
+                deck={deck}
+                slideDeck={slideDeck}
+                position={position}
+                onNext={driven ? noop : next}
+                onPrevious={driven ? noop : previous}
+              />
+            </WheelSourceProvider>
           </CountdownSourceProvider>
           {/* Over the stage's black margin and no part of it, so the slide stays in the middle and a tap here moves
               nothing. With large text it reaches over the slide, so its ground is solid. It is put off where the bar or
@@ -446,6 +502,7 @@ export function Player({
             black: black !== undefined,
             presenterView: canPresent,
             countdown: countdownToggle !== undefined,
+            wheel: wheelSpin !== undefined,
           })}
           onClose={() => setKeysShown(false)}
         />
