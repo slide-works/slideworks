@@ -118,8 +118,11 @@ describe('wheel texts', () => {
   test.each([
     ['en', 1, '1 on the wheel', 'Wheel with 1 entry'],
     ['en', 4997, '4,997 on the wheel', 'Wheel with 4,997 entries'],
-    ['de', 1, '1 auf dem Rad', 'Glücksrad mit 1 Eintrag'],
-    ['de', 4997, '4.997 auf dem Rad', 'Glücksrad mit 4.997 Einträgen'],
+    ['de', 1, '1 auf dem Glücksrad', 'Glücksrad mit 1 Eintrag'],
+    ['de', 4997, '4.997 auf dem Glücksrad', 'Glücksrad mit 4.997 Einträgen'],
+    ['fr', 1, '1 sur la roue', 'Roue avec 1 entrée'],
+    // French groups thousands with a narrow no-break space.
+    ['fr', 4997, '4\u202f997 sur la roue', 'Roue avec 4\u202f997 entrées'],
   ] as const)(
     'Counts_WhenLanguageIs_%s_AndThereAre_%i_ShouldWriteTheNumberItsWay',
     (language, n, onTheWheel, withEntries) => {

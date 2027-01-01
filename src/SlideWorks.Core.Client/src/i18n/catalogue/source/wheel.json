@@ -8,7 +8,7 @@
   "keys": {
     "Before": "On a slide, the small heading over the names or topics picked before this one, newest first (up to 4). One short word.",
     "Before: {names}": "Phone card once the wheel stops, under the result; {names} is the earlier picks, people or topics in any script, joined with commas. 1 to 3 lines.",
-    "Not spun yet": "On a slide and on the phone’s card, large, before the first spin: the wheel has not turned. About 20 characters a line, 2 lines at most.",
+    "Not spun yet": "On the phone’s card only, not on a slide, large, before the first spin: the wheel has not turned. About 20 characters a line, 2 lines at most.",
     "Picked": "Small label above the result, on a slide and on the phone’s card. The result under it is a person’s name or a topic, so it must fit both: no gender. One short word or two.",
     "Picked: {name}": "Read once by a screen reader on the phone when the wheel stops; {name} is a person or a topic in any script, no gender or ending on it. Not shown.",
     "Spinning": "On a slide, where the result comes, while the wheel turns. One short word.",
@@ -17,7 +17,7 @@
     "Wheel": "Accessible name of the wheel’s card on a guest’s phone. Not shown. The wheel is a spinning wheel that picks one entry at random.",
     "Wheel, spinning": "Accessible name of the wheel on a slide while it turns. Not shown.",
     "Wheel, stopped on {name}": "Accessible name of the wheel on a slide once it stops; {name} is a person or a topic, no gender or ending on it. Not shown.",
-    "{n, plural, one {# on the wheel} other {# on the wheel}}": "On a slide, above the result; # is how many entries (people or topics) are on the wheel, 1 to 5,000. The number is drawn bold. About 24 characters.",
+    "{n, plural, one {# on the wheel} other {# on the wheel}}": "On a slide; # is how many entries (people or topics) are on the wheel, 1 to 5,000. Until the first spin it stands in the result’s place, not above a result; after that it is above the result. The number is drawn bold. About 24 characters.",
     "{n, plural, one {Wheel with # entry} other {Wheel with # entries}}": "Accessible name of a wheel on a slide that has not spun; # is how many entries it has. Not shown.",
     "{name} spins the wheel": "Phone card before the first spin, under Not spun yet. {name} is the presenter’s full name, any script or direction; no gender or ending on it. 1 or 2 lines."
   }
