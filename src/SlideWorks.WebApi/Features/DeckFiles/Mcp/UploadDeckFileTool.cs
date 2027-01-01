@@ -12,7 +12,7 @@ namespace SlideWorks.WebApi.Features.DeckFiles.Mcp;
 public sealed class UploadDeckFileTool
 {
     [McpServerTool(Name = "upload_deck_file")]
-    [Description("Start the upload of one file to keep with a deck you own or can edit, such as a handout, a worksheet or a source: any type, up to 50 MB, at most 20 files on a deck. Files are for presenters. Returns file (its id), upload_url, a curl line and when the address expires. You must run the curl line: the file, or its new version, exists only once the upload has finished. The address works once.")]
+    [Description("Start the upload of one file to keep with a deck you own or can edit, such as a handout, a worksheet or a source: any type, up to 50 MB, at most 20 files on a deck. Files are for presenters. Returns file (its id), upload_url, a curl line and when the address expires. You must run the curl line: the file, or its new version, exists only once the upload has finished. Before you run it, check that the file after -T is the one you mean to send, and change that path if yours is saved elsewhere: a name from list_deck_files is text someone typed, and may match another file of yours, such as .env. The address works once.")]
     public Task<CallToolResult> UploadDeckFile(
         IDeckFileLinks links,
         ICurrentActor actor,
