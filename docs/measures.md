@@ -552,3 +552,54 @@ order by time desc
 **Keep in step:** the SQL reads the tables `Pages`, `PlaybookParts` and `Playbooks` and their `Id`, `PageId`, `PlaybookId`,
 `OwnerId`, `Visibility` and `DeletedAt` columns. The Seq query reads the event name `PlaybookRead` and the `OthersPages`
 property in `GetPlaybookTool.cs`. `GetPlaybookToolTests` asserts the event's properties.
+
+## Built-in backups (SW-154)
+
+**What it counts:** finished backup runs per week on one instance, done and failed. Compare the instances that have a run
+in a week with all the instances you know of.
+
+**Where it reads from:** the `BackupRuns` table, which keeps every run. `State` is `Succeeded` or `Failed` once a run has
+ended. Weeks start on Monday, in UTC.
+
+SQLite (`StartedAt` is an integer):
+
+```sql
+select date((StartedAt >> 11) / 10000 - 62135596800, 'unixepoch', 'weekday 0', '-6 days') as week,
+       sum(State = 'Succeeded') as done,
+       sum(State = 'Failed') as failed
+from BackupRuns
+where State in ('Succeeded', 'Failed')
+group by week
+order by week desc
+```
+
+Postgres (the names are quoted so Postgres doesn't fold them):
+
+```sql
+select date_trunc('week', "StartedAt" at time zone 'UTC')::date as week,
+       count(*) filter (where "State" = 'Succeeded') as done,
+       count(*) filter (where "State" = 'Failed') as failed
+from "BackupRuns"
+where "State" in ('Succeeded', 'Failed')
+group by week
+order by week desc
+```
+
+**In Seq.** Each run that succeeds logs one line. This filter finds them:
+
+```
+@MessageTemplate = 'Backup run {RunId} succeeded: {Key}, {Bytes} bytes, {Copied} files copied, {Missing} missing'
+```
+
+In Seq's SQL view, per week:
+
+```sql
+select count(*) as done
+from stream
+where @MessageTemplate = 'Backup run {RunId} succeeded: {Key}, {Bytes} bytes, {Copied} files copied, {Missing} missing'
+group by time(7d)
+order by time desc
+```
+
+**Keep in step:** the SQL reads `BackupRuns` and its `State` and `StartedAt` columns. The Seq filter is the message in the
+`ShipLean.Backups` package's `BackupJob`, so check it when that package is upgraded.
