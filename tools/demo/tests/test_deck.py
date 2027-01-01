@@ -3,6 +3,7 @@ import pathlib
 import re
 import sys
 import unittest
+from unittest import mock
 
 DEMO = pathlib.Path(__file__).resolve().parents[1]
 LAYOUTS = DEMO.parents[1] / "src" / "contracts" / "layouts"
@@ -151,36 +152,57 @@ class AnswerTests(unittest.TestCase):
             mcp.read_answer("add_slide", stream)
 
 
-class RefusedSlideTests(unittest.TestCase):
-    """make_deck names the slide the app refused, and starts no talk."""
+class StubAgent:
+    """Answers as the app does, and refuses the layout named in refuses."""
 
-    def test_names_the_slide(self):
-        calls = []
+    refuses = None
 
-        class Stub:
-            def __init__(self, url, name):
-                self.url = url
+    def __init__(self, url, name):
+        self.url = url
+        StubAgent.calls = []
 
-            def sign_in(self, email, password):
-                pass
+    def sign_in(self, email, password):
+        pass
 
-            def connect(self):
-                pass
+    def connect(self):
+        pass
 
-            def api(self, method, path, body=None):
-                calls.append((method, path))
-                return {"decks": [{"id": "old", "title": deck.TITLE}]}
+    def upload(self, url, content, content_type):
+        pass
 
-            def tool(self, name, arguments):
-                if arguments.get("layout") == "scales":
-                    raise mcp.Refused("add_slide: scales.question: required")
-                return {"deck": "new"}
+    def api(self, method, path, body=None):
+        self.calls.append((method, path))
+        return {"decks": [{"id": "old", "title": deck.TITLE}, {"id": "other", "title": "Someone's talk"}],
+                "code": "123456", "joinUrl": "http://app/j/123456"}
 
-        real, deck.Agent = deck.Agent, Stub
-        self.addCleanup(setattr, deck, "Agent", real)
+    def tool(self, name, arguments):
+        if name == "add_slide" and arguments["layout"] == self.refuses:
+            raise mcp.Refused(f"add_slide: {self.refuses}.question: required")
+        return {"deck": "new", "uploadUrl": "http://app/upload", "image": "img_1"}
+
+
+class MakeDeckTests(unittest.TestCase):
+    def make(self, refuses=None):
+        with mock.patch.object(deck, "Agent", StubAgent), mock.patch.object(deck, "draw_board", lambda: b""), \
+                mock.patch.object(StubAgent, "refuses", refuses):
+            return deck.make_deck("http://app", "sam@example.com", "x")
+
+    def test_a_refusal_names_the_slide_and_starts_no_talk(self):
         with self.assertRaisesRegex(mcp.Refused, r"^slide 3 \(scales\): add_slide: scales.question: required$"):
-            deck.make_deck("http://app", "sam@example.com", "x")
-        self.assertFalse([path for _, path in calls if path.endswith("/live")])
+            self.make(refuses="scales")
+        self.assertFalse([path for _, path in StubAgent.calls if path.endswith("/live")])
+
+    def test_ends_the_talk_of_an_earlier_demo_deck_only_then_goes_live(self):
+        self.make()
+        self.assertEqual([("DELETE", "/api/decks/old/live"), ("POST", "/api/decks/new/live")],
+                         [call for call in StubAgent.calls if call[1].endswith("/live")])
+
+    def test_says_where_the_deck_is_and_what_is_on_each_slide(self):
+        made = self.make()
+        self.assertEqual({"url", "deck", "code", "joinUrl", "presenterUrl", "slides"}, set(made))
+        self.assertEqual("http://app/decks/new/present", made["presenterUrl"])
+        self.assertEqual({"number": 3, "layout": "scales", "title": "How ready are we for the next one?"},
+                         made["slides"][2])
 
 
 if __name__ == "__main__":

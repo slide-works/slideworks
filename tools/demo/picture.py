@@ -3,11 +3,12 @@
 WIDTH, HEIGHT = 1920, 1080
 ALT = "A product board with five columns: Ideas, Ready, Building, Review and Shipped. Review holds the most cards."
 
+# None of these cards is an option on another slide: a room can't vote on building what already shipped.
 COLUMNS = [
-    ("Ideas", "#8c97ad", ["Gift cards", "Group bookings", "Weekly digest"]),
-    ("Ready", "#7b95ff", ["Saved trips", "Calendar sync"]),
-    ("Building", "#fbbf24", ["Faster search", "Team accounts"]),
-    ("Review", "#fb923c", ["Refund flow", "New sign-up", "Price alerts", "Map view", "Seat picker"]),
+    ("Ideas", "#8c97ad", ["Loyalty points", "Trip notes", "Shared lists"]),
+    ("Ready", "#7b95ff", ["Saved trips", "Reminders"]),
+    ("Building", "#fbbf24", ["New home page", "Invoices"]),
+    ("Review", "#fb923c", ["Refund flow", "New sign-up", "Seat picker", "Help centre", "Photo upload"]),
     ("Shipped", "#4ade80", ["Dark mode", "Receipts"]),
 ]
 

@@ -47,7 +47,7 @@ SLIDES = [
         "image": {"alt": ALT}}},
     {"layout": "word-cloud", "slots": {"question": "Our team in one word?"}},
     {"layout": "open-text", "slots": {"question": "What should we stop doing?"}},
-    {"layout": "timer", "timer": {"minutes": 3}, "slots": {
+    {"layout": "timer", "timer": {"minutes": 1}, "slots": {
         "headline": "Talk in pairs",
         "instruction": "Agree on the one thing we must finish this quarter.",
         "done": "Time's up. Who wants to go first?"}},
