@@ -1,8 +1,6 @@
 # Backups
 
-SlideWorks can back itself up on a schedule. Each run writes one encrypted file to an S3 bucket or to a folder. This page covers what is in it, how to set it up and how to restore it on a new server.
-
-The schedule, destination and passphrase are set on the admin **Backups** page. There is no restore button: you restore from the command line, with the commands under [Restore](#restore).
+SlideWorks can back itself up on a schedule. Each run writes one encrypted file to an S3 bucket or to a folder. The schedule, destination and passphrase are set on the admin **Backups** page. There is no restore button: you restore from the command line, with the commands under [Restore](#restore).
 
 ## What is in a backup
 
@@ -13,8 +11,8 @@ The schedule, destination and passphrase are set on the admin **Backups** page. 
 | Uploaded files in the data folder | Yes: everything under `images/`, `templates/`, `avatars/` and `page-files/` |
 | Uploaded files in a Postgres blob database of their own | Yes, the same four folders |
 | Uploaded files in the app's own Postgres database | Yes, as part of the database |
-| Uploaded files in S3 | **No.** See [Files in S3](#files-in-s3). |
-| Environment variables, `.env` and the compose file | **No.** Keep a copy somewhere else. |
+| Uploaded files in S3 | No. See [Files in S3](#files-in-s3). |
+| Environment variables, `.env` and the compose file | No. Keep a copy somewhere else. |
 | Previews, picture drafts, drawn pictures and half-finished uploads | No |
 | Logs, translation models, live-talk state in Redis | No |
 
@@ -86,7 +84,7 @@ For an S3-compatible server, choose **Another S3 service** and give its address 
 
 ### A folder
 
-A folder is only worth it on another disk or another machine, such as a mounted share. The app runs in a container as user `1654`, so mount the share into it and make one folder inside the share for the backups. Add the mount under the `slide-works` service's `volumes`:
+Use a folder on another disk or another machine, such as a mounted share, so that the backups don't die with the server. The app runs in a container as user `1654`, so mount the share into it and make one folder inside the share for the backups. Add the mount under the `slide-works` service's `volumes`:
 
 ```yaml
       - /mnt/share:/backups
@@ -98,7 +96,7 @@ sudo chown 1654:1654 /mnt/share/slideworks
 docker compose up -d
 ```
 
-On the page, the folder is then `/backups/slideworks`. Use a folder inside the share, not the mount point: when the share isn't mounted, the folder is missing and the run fails, where the empty mount point would have taken the backup onto the local disk. SlideWorks never creates the folder itself. Only SlideWorks should be able to write there.
+On the page, the folder is then `/backups/slideworks`. Use a folder inside the share, not the mount point: when the share isn't mounted, the folder is missing and the run fails. An empty mount point would have taken the backup onto the local disk. SlideWorks never creates the folder itself. Only SlideWorks should be able to write there.
 
 ### Disk space during a run
 
@@ -135,7 +133,9 @@ mkdir -p "$HOME/slideworks-restore" && cd "$HOME/slideworks-restore"
 | Postgres: a server of the same version as the old one, or newer | The dump may not restore. |
 | A new, empty prefix, bucket or folder for later backups | The restored server would delete the old server's backups (step 8). |
 
-**Trying a restore while the real server still runs?** The restored database holds the live server's destination, passphrase and list of backups. Switch the schedule off as shown in step 5 and don't press **Back up now** until you have set a new destination: a run from the copy counts the live backups as its own and deletes the oldest. Don't give the copy the live `SLIDEWORKS_BLOB_S3_CONNECTION` either. Restoring and using the copy would write into the live files. Use a copy of that bucket.
+### A test restore
+
+This applies when the real server is still running. The restored database holds the live server's destination, passphrase and list of backups. Switch the schedule off as shown in step 5 and don't press **Back up now** until you have set a new destination: a run from the copy counts the live backups as its own and deletes the oldest. Don't give the copy the live `SLIDEWORKS_BLOB_S3_CONNECTION` either. Restoring and using the copy would write into the live files. Use a copy of that bucket.
 
 ### 1. Set up, but don't start
 
