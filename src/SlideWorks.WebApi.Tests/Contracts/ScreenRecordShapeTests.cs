@@ -262,6 +262,24 @@ public class ScreenRecordShapeTests : ApiTestFixture
         JsonShape.AssertMatches(json, "admin-backups.json", ScreenShapes.AdminBackups);
         SameJson(json, example).ShouldBeTrue(Differs(json, example));
         JsonShape.AssertMatches(Serialise(view with { Settings = null, Runs = [] }), "admin-backups.json", ScreenShapes.AdminBackups);
+        // Amazon's own S3 has no endpoint address.
+        var destination = view.Settings!.Destination;
+        destination.S3!.EndpointUrl.ShouldNotBeNull();
+        var amazon = destination with { S3 = destination.S3 with { EndpointUrl = null } };
+        JsonShape.AssertMatches(
+            Serialise(view with { Settings = view.Settings with { Destination = amazon } }), "admin-backups.json", ScreenShapes.AdminBackups);
+    }
+
+    [Test]
+    public void AdminBackupsFolder_ShouldMatchContract()
+    {
+        var example = Example("admin-backups-folder.json");
+        var view = example.Deserialize<AdminBackupsView>(AppJsonOptions())!;
+
+        var json = Serialise(view);
+
+        JsonShape.AssertMatches(json, "admin-backups-folder.json", ScreenShapes.AdminBackupsFolder);
+        SameJson(json, example).ShouldBeTrue(Differs(json, example));
     }
 
     [Test]

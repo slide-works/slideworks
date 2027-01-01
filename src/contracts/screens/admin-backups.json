@@ -7,7 +7,7 @@
     "enabled": true,
     "destination": {
       "provider": "s3",
-      "s3": { "region": "eu-west-1", "endpointUrl": null, "bucket": "example-backups", "prefix": "slideworks/", "forcePathStyle": false, "accessKeyId": "AKIAEXAMPLE", "hasSecretKey": true },
+      "s3": { "region": "us-east-1", "endpointUrl": "https://s3.example.com", "bucket": "example-backups", "prefix": "slideworks/", "forcePathStyle": true, "accessKeyId": "AKIAEXAMPLE", "hasSecretKey": true },
       "folder": null
     },
     "keep": 14,
@@ -15,7 +15,7 @@
     "saved": "2026-12-11"
   },
   "schedule": { "cron": "0 2 * * *", "error": null, "text": "At 02:00", "next": ["tomorrow at 09:00", "2027-01-03 09:00 UTC+07"] },
-  "regions": [ { "code": "eu-west-1", "name": "Europe (Ireland)" } ],
+  "regions": [ { "code": "eu-west-1", "name": "Europe (Ireland)" }, { "code": "us-east-1", "name": "US East (N. Virginia)" } ],
   "runs": [
     { "at": "just now", "scheduled": false, "by": "Sam Rivera", "result": "running", "took": null, "size": null, "files": null, "passphrase": 1, "deleted": false, "message": null },
     { "at": "7 h ago", "scheduled": true, "by": null, "result": "done", "took": "12 s", "size": "48 MB", "files": "312", "passphrase": 1, "deleted": false, "message": null },

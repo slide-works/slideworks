@@ -115,6 +115,12 @@ public static class ScreenShapes
         ],
     };
 
+    // The other cases (admin-backups-folder.json): a folder, a bad schedule and files that are in S3, so not counted.
+    public static readonly JsonShapeOptions AdminBackupsFolder = new()
+    {
+        NullablePaths = ["settings", "settings.destination.s3", "schedule.text", "runs[].by", "runs[].size", "runs[].files", "runs[].message"],
+    };
+
     public static readonly JsonShapeOptions Profile = new() { NullablePaths = ["identity.avatar.pictureUrl", "identity.colour", "account.timeZone", "agents[].lastUsedLabel"] };
 
     public static readonly JsonShapeOptions Me = new() { NullablePaths = ["pictureUrl", "avatar.pictureUrl", "timeZone"] };
@@ -674,6 +680,7 @@ public static class ScreenShapes
         "item-sharing.json" => ItemSharing,
         "admin-directory.json" => AdminDirectory,
         "admin-backups.json" => AdminBackups,
+        "admin-backups-folder.json" => AdminBackupsFolder,
         "deck-cover.json" => DeckCover,
         "deck-feedback.json" => Feedback,
         "profile.json" => Profile,

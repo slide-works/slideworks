@@ -67,6 +67,7 @@ import { LAYOUT_SLOTS } from './layoutSlots';
 import {
   SAMPLE_SLOTS,
   adminBackups,
+  adminBackupsFolder,
   adminDirectory,
   adminUsers,
   card,
@@ -967,6 +968,17 @@ describe('screen JSON examples', () => {
       expect.arrayContaining(['running', 'done', 'failed']),
     );
     for (const run of adminBackups.runs) expect(sorted(run)).toEqual(BACKUP_RUN);
+  });
+
+  it('admin-backups-folder.json matches AdminBackupsView', () => {
+    expect(sorted(adminBackupsFolder)).toEqual(ADMIN_BACKUPS);
+    expect(sorted(adminBackupsFolder.files)).toEqual(BACKUP_FILES);
+    expect(sorted(adminBackupsFolder.settings!)).toEqual(BACKUP_SETTINGS);
+    expect(sorted(adminBackupsFolder.settings!.destination)).toEqual(BACKUP_DESTINATION);
+    expect(sorted(adminBackupsFolder.settings!.destination.folder!)).toEqual(['path']);
+    expect(sorted(adminBackupsFolder.schedule)).toEqual(BACKUP_SCHEDULE);
+    expect(adminBackupsFolder.runs.length).toBeGreaterThan(0);
+    for (const run of adminBackupsFolder.runs) expect(sorted(run)).toEqual(BACKUP_RUN);
   });
 
   it('admin-directory.json matches AdminDirectoryView', () => {
