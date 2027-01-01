@@ -29,23 +29,39 @@ public class AdminUsage(
 
     public async Task<AdminUsageView> SetAsync(SetUsageRequest request, CancellationToken cancellationToken)
     {
-        if (await ChangeAsync(request.On, cancellationToken) == 0)
+        if (await ChangeAsync(request.On, cancellationToken) == 0 && !await FirstAnswerAsync(request.On, cancellationToken))
         {
-            db.UsageSettings.Add(new UsageSettingsRow { On = request.On, ChangedAt = time.GetUtcNow(), ChangedByUserId = actor.PresenterId });
-            try
-            {
-                await db.SaveChangesAsync(cancellationToken);
-            }
-            catch (DbUpdateException error) when (db.IsUniqueViolation(error, KEY))
-            {
-                // Another admin gave the first answer in between: change that row.
-                await ChangeAsync(request.On, cancellationToken);
-            }
+            await ChangeAsync(request.On, cancellationToken);
         }
         logger.LogInformation("Feature counts turned {On} by {UserId}", request.On ? "on" : "off", actor.PresenterId);
         await reader.ReadAsync(cancellationToken);
         await TellOtherPodsAsync();
         return await GetAsync(cancellationToken);
+    }
+
+    // The notice may be on a page that was open while another admin turned the counts off: that answer stands.
+    public async Task<AdminUsageView> AcknowledgeAsync(CancellationToken cancellationToken)
+    {
+        if (!await db.UsageSettings.AnyAsync(cancellationToken))
+        {
+            await FirstAnswerAsync(true, cancellationToken);
+        }
+        return await GetAsync(cancellationToken);
+    }
+
+    // False when another admin gave the first answer in between.
+    private async Task<bool> FirstAnswerAsync(bool on, CancellationToken cancellationToken)
+    {
+        db.UsageSettings.Add(new UsageSettingsRow { On = on, ChangedAt = time.GetUtcNow(), ChangedByUserId = actor.PresenterId });
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateException error) when (db.IsUniqueViolation(error, KEY))
+        {
+            return false;
+        }
     }
 
     private Task<int> ChangeAsync(bool on, CancellationToken cancellationToken)

@@ -822,10 +822,7 @@ public abstract class AppDbContext(DbContextOptions options) : DbContext(options
         });
     }
 
-    // SW-943's translation engine rows (K8): the one settings row and the language-pair overrides. A pair is stored once with
-    // LangA < LangB by ordinal (SQLite's default BINARY collation compares the same way), and at most one live override (no
-    // RemovedAt) exists per pair, so two concurrent adds can't both land. People are never deleted and override rows are only
-    // ever soft-deleted, so every foreign key is Restrict.
+    // SW-2307: the admin's answer about usage counts, at most one row.
     private static void ConfigureUsage(ModelBuilder modelBuilder)
         => modelBuilder.Entity<UsageSettingsRow>(usage =>
         {
@@ -836,6 +833,10 @@ public abstract class AppDbContext(DbContextOptions options) : DbContext(options
             usage.HasOne<User>().WithMany().HasForeignKey(u => u.ChangedByUserId).OnDelete(DeleteBehavior.Restrict);
         });
 
+    // SW-943's translation engine rows (K8): the one settings row and the language-pair overrides. A pair is stored once with
+    // LangA < LangB by ordinal (SQLite's default BINARY collation compares the same way), and at most one live override (no
+    // RemovedAt) exists per pair, so two concurrent adds can't both land. People are never deleted and override rows are only
+    // ever soft-deleted, so every foreign key is Restrict.
     private static void ConfigureTranslationEngine(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<TranslationEngineSettingsRow>(settings =>

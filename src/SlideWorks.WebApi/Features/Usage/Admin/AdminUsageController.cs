@@ -22,4 +22,11 @@ public class AdminUsageController(AdminUsage usage) : ApiControllerBase
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status403Forbidden)]
     public Task<AdminUsageView> Put(SetUsageRequest request, CancellationToken cancellationToken) => usage.SetAsync(request, cancellationToken);
+
+    // OK on the notice. It never changes an answer an admin has already given.
+    [HttpPost("notice")]
+    [ProducesResponseType<AdminUsageView>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status403Forbidden)]
+    public Task<AdminUsageView> AcknowledgeNotice(CancellationToken cancellationToken) => usage.AcknowledgeAsync(cancellationToken);
 }

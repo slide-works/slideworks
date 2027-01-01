@@ -22,6 +22,7 @@ public static class UsageSwitchTests
 
             var (admin, person, waiting) = (await MeAsync(ada), await MeAsync(Client), await MeAsync(pending));
 
+            (await ada.GetFromJsonAsync<JsonElement>(ADMIN)).GetProperty("on").GetBoolean().ShouldBeTrue();
             admin.GetProperty("usageNotice").GetBoolean().ShouldBeTrue();
             person.GetProperty("usageNotice").GetBoolean().ShouldBeFalse();
             person.GetProperty("usage").GetProperty("collector").GetString().ShouldBe(NoFindingsSent.COLLECTOR);
@@ -36,6 +37,7 @@ public static class UsageSwitchTests
 
             (await Client.GetAsync(ADMIN)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
             (await Client.PutAsJsonAsync(ADMIN, new { on = false })).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+            (await Client.PostAsync($"{ADMIN}/notice", null)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
             (await anonymous.GetAsync(ADMIN)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         }
     }
@@ -48,8 +50,6 @@ public static class UsageSwitchTests
         [Test]
         public async Task Put_WhenTurnedOffAndOn_ShouldChangeMeAtOnceAndEndTheNotice()
         {
-            (await Client.GetFromJsonAsync<JsonElement>(ADMIN)).GetProperty("on").GetBoolean().ShouldBeTrue();
-
             var off = await Client.PutAsJsonAsync(ADMIN, new { on = false });
             off.StatusCode.ShouldBe(HttpStatusCode.OK);
             (await off.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("on").GetBoolean().ShouldBeFalse();
@@ -61,12 +61,41 @@ public static class UsageSwitchTests
             me.GetProperty("usageNotice").GetBoolean().ShouldBeFalse();
         }
 
+        // The notice was still open on another page when the counts were turned off.
+        [Test]
+        public async Task AcknowledgeNotice_WhenTheCountsWereTurnedOff_ShouldLeaveThemOff()
+        {
+            (await Client.PutAsJsonAsync(ADMIN, new { on = false })).EnsureSuccessStatusCode();
+
+            var answer = await Client.PostAsync($"{ADMIN}/notice", null);
+
+            answer.StatusCode.ShouldBe(HttpStatusCode.OK);
+            (await answer.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("on").GetBoolean().ShouldBeFalse();
+            (await MeAsync(Client)).GetProperty("usage").ValueKind.ShouldBe(JsonValueKind.Null);
+        }
+
         [Test]
         public async Task Put_WhenOnIsMissing_ShouldReturn400()
         {
             var refused = await Client.PutAsJsonAsync(ADMIN, new { });
 
             refused.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        }
+    }
+
+    [TestFixture]
+    public class Acknowledged : ApiTestFixture
+    {
+        protected override TestUser SignedInAs => TestUser.Ada;
+
+        [Test]
+        public async Task AcknowledgeNotice_WhenNobodyHasAnswered_ShouldEndTheNoticeAndKeepSending()
+        {
+            (await Client.PostAsync($"{ADMIN}/notice", null)).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+            var me = await MeAsync(Client);
+            me.GetProperty("usageNotice").GetBoolean().ShouldBeFalse();
+            me.GetProperty("usage").ValueKind.ShouldBe(JsonValueKind.Object);
         }
     }
 
