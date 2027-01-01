@@ -189,10 +189,10 @@ class WhichQuestion(unittest.TestCase):
 class NotJoined(unittest.TestCase):
     def test_a_guest_who_has_not_joined_sends_nothing(self):
         guest = hub.Guest("http://127.0.0.1:1", "123456", 0, "0" * 32)
-        with mock.patch.object(hub.urllib.request, "urlopen") as sent:
+        with mock.patch.object(hub, "_app") as app:
             with self.assertRaises(hub.Lost):
                 guest.call("PUT", "/poll/answer", {})
-        sent.assert_not_called()
+        app.open.assert_not_called()
 
 
 if __name__ == "__main__":

@@ -7,8 +7,10 @@ Prints READY and the presenter's address, and writes the deck's addresses and sl
 """
 import argparse
 import json
+import os
 import sys
 
+from local import is_local, not_local, one_line
 from mcp import Agent, Refused
 from picture import ALT, draw_board
 
@@ -73,13 +75,30 @@ def main():
     for name in ("--url", "--email", "--password", "--out"):
         parser.add_argument(name, required=True)
     args = parser.parse_args()
+    if not is_local(args.url):
+        sys.exit(not_local(args.url))
     try:
+        check_writable(args.out)
         made = make_deck(args.url, args.email, args.password)
+        with open(args.out, "w", encoding="utf-8") as out:
+            json.dump(made, out, indent=2)
     except Refused as refused:
-        sys.exit(str(refused))
-    with open(args.out, "w", encoding="utf-8") as out:
-        json.dump(made, out, indent=2)
+        sys.exit(one_line(refused))
+    except OSError as error:
+        sys.exit(one_line(f"--out can't be written: {error}"))
+    except Exception as error:
+        # Nobody is watching the run, so whatever else goes wrong is one line too.
+        sys.exit(one_line(f"No deck was made: {type(error).__name__}: {error}"))
     print("READY", made["presenterUrl"])
+
+
+def check_writable(path):
+    """Raises OSError when the file can't be written. Leaves an earlier file as it was, and no empty one behind."""
+    new = not os.path.exists(path)
+    with open(path, "a", encoding="utf-8"):
+        pass
+    if new:
+        os.remove(path)
 
 
 def make_deck(url, email, password):
@@ -114,7 +133,12 @@ def make_deck(url, email, password):
 def add_slide(agent, deck, slide):
     if "image" in slide["slots"]:
         upload = agent.tool("upload_image", {"deck": deck, "name": "product-board.png", "contentType": "image/png"})
-        agent.upload(upload["uploadUrl"], draw_board(), "image/png")
+        try:
+            picture = draw_board()
+        except Exception as error:
+            # Playwright's own errors, or Playwright not being there at all.
+            raise Refused(f"the picture can't be drawn: {type(error).__name__}: {error}") from error
+        agent.upload(upload["uploadUrl"], picture, "image/png")
         image = {**slide["slots"]["image"], "image": upload["image"]}
         slide = {**slide, "slots": {**slide["slots"], "image": image}}
     agent.tool("add_slide", {"deck": deck, **slide})

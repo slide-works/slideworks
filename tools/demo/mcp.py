@@ -4,6 +4,7 @@ Signing in and connecting the agent do what AgentOAuthClient.cs does in the acce
 """
 import base64
 import hashlib
+import http.client
 import http.cookiejar
 import json
 import re
@@ -12,18 +13,15 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from local import NoRedirects, is_local, not_local
+
 # Nothing listens here: the code is read from the address the app answers with.
 CALLBACK = "http://127.0.0.1:33418/callback"
 SCOPE = "decks"
 
 
 class Refused(Exception):
-    """The app said no. The message holds what was asked and the app's own words."""
-
-
-class _NoRedirects(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *args, **kwargs):
-        return None
+    """The app said no, or gave no usable answer. The message holds what was asked and the app's own words."""
 
 
 class Agent:
@@ -33,8 +31,8 @@ class Agent:
         self._token = None
         # The person's browser has the session cookie. Their agent has none: the app refuses a cookie without an Origin.
         self._browser = urllib.request.build_opener(
-            urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()), _NoRedirects())
-        self._agent = urllib.request.build_opener(_NoRedirects())
+            urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()), NoRedirects())
+        self._agent = urllib.request.build_opener(NoRedirects())
 
     def sign_in(self, email, password):
         self.api("POST", "/api/signin/password", {"email": email, "password": password, "returnTo": "/"})
@@ -89,7 +87,7 @@ class Agent:
             "POST", server["token_endpoint"], form, {"Content-Type": "application/x-www-form-urlencoded"})
         if status != 200:
             raise Refused(f"token: {status} {body}")
-        self._token = json.loads(body)["access_token"]
+        self._token = _read_json("token", body)["access_token"]
 
     def api(self, method, path, body=None):
         """One call to the app's own API. A write carries the app's Origin, as its own pages do."""
@@ -115,30 +113,42 @@ class Agent:
         status, _, text = self._send(method, url, data, headers, sender)
         if status >= 300:
             raise Refused(f"{method} {urllib.parse.urlsplit(url).path}: {status} {text}")
-        return json.loads(text) if text else None
+        return _read_json(f"{method} {urllib.parse.urlsplit(url).path}", text) if text else None
 
     def _send(self, method, url, data=None, headers=None, sender=None):
+        # Checked on every call: the app's own answers name the addresses to sign in and upload at.
+        if not is_local(url):
+            raise Refused(not_local(url))
         request = urllib.request.Request(url, data=data, headers=headers or {}, method=method)
         try:
-            with (sender or self._agent).open(request, timeout=60) as response:
-                return response.status, response.headers, response.read().decode()
-        except urllib.error.HTTPError as error:
-            return error.code, error.headers, error.read().decode()
-        except urllib.error.URLError as error:
-            raise Refused(f"{method} {url}: {error.reason}") from error
+            try:
+                answer = (sender or self._agent).open(request, timeout=60)
+            except urllib.error.HTTPError as error:
+                answer = error
+            with answer:
+                return answer.status, answer.headers, answer.read().decode(errors="replace")
+        except (OSError, http.client.HTTPException) as error:
+            raise Refused(f"{method} {url}: {getattr(error, 'reason', None) or error or type(error).__name__}") from error
 
 
 def read_answer(name, text):
     """What a tools/call response says: its last data line when it is an event stream."""
     lines = [line[len("data:"):] for line in text.splitlines() if line.startswith("data:")]
-    message = json.loads(lines[-1] if lines else text)
+    message = _read_json(name, lines[-1] if lines else text)
     if "error" in message:
         raise Refused(f"{name}: {message['error']['message']}")
     result = message["result"]
     said = "".join(block.get("text", "") for block in result.get("content", []))
     if result.get("isError"):
         raise Refused(f"{name}: {said}")
-    return result.get("structuredContent") or json.loads(said)
+    return result.get("structuredContent") or _read_json(name, said)
+
+
+def _read_json(asked, text):
+    try:
+        return json.loads(text)
+    except ValueError as error:
+        raise Refused(f"{asked}: the answer isn't JSON: {text[:200]!r}") from error
 
 
 _MCP_HEADERS = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
