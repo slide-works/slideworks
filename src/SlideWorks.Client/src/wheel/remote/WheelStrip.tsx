@@ -86,10 +86,10 @@ export function WheelStrip({ wheel, entries, connected, readOnly, onPress, setWh
     [IDS.fold, view.key],
     [IDS.who, view.key],
   ]);
-  for (const { label, enabled, ...request } of shown)
+  for (const button of shown)
     commands.set(
-      request.command,
-      `${wheelButtonId(request)} ${request.command === 'spin' ? spinning : label}`,
+      button.command,
+      `${wheelButtonId(button)} ${button.command === 'spin' ? spinning : button.label}`,
     );
   for (const { index, press } of ticks)
     if (press) commands.set(`tick-${index}`, `${wheelButtonId(press)} ${entries[index]}`);
