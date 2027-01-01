@@ -23,7 +23,7 @@ internal static class DeckFileSamples
     public static readonly DeckFileDetail Detail = new(
         Worksheet,
         [
-            new DeckFileVersionView(2, "1.2 MB", "Claude, for you", ActorKind.Agent, true, "2 min ago", true),
+            new DeckFileVersionView(2, "1.2 MB", "Claude", ActorKind.Agent, true, "2 min ago", true),
             new DeckFileVersionView(1, "1.1 MB", "Alex Chen", ActorKind.Person, false, "Yesterday", false),
         ]);
 

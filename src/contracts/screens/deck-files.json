@@ -11,7 +11,7 @@
   "detail": {
     "file": { "id": "df_3kLm9QpXa2Bz", "name": "worksheet.pdf", "kind": "PDF", "size": "1.2 MB", "audience": false, "note": "One copy for each table.", "slides": [{ "id": "6f1d2c3b-0000-4000-8000-000000000003", "number": 3 }], "version": 2 },
     "versions": [
-      { "number": 2, "size": "1.2 MB", "actor": "Claude, for you", "actorKind": "agent", "isMe": true, "atLabel": "2 min ago", "inUse": true },
+      { "number": 2, "size": "1.2 MB", "actor": "Claude", "actorKind": "agent", "isMe": true, "atLabel": "2 min ago", "inUse": true },
       { "number": 1, "size": "1.1 MB", "actor": "Alex Chen", "actorKind": "person", "isMe": false, "atLabel": "Yesterday", "inUse": false }
     ]
   },

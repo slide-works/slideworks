@@ -16,6 +16,7 @@ export type DeckFileView = {
 
 export type DeckFilesView = { items: DeckFileView[]; max: number; bytesMax: number };
 
+// actor is the raw name, such as Claude: the screen words "You" and "Claude, for you" from actor, actorKind and isMe.
 export type DeckFileVersion = {
   number: number;
   size: string;
