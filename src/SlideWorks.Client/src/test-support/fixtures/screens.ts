@@ -13,6 +13,7 @@ import adminTranslationsTryJson from '@contracts/screens/admin-translations-try.
 import adminUsersJson from '@contracts/screens/admin-users.json' with { type: 'json' };
 import cardJson from '@contracts/screens/card.json' with { type: 'json' };
 import consentJson from '@contracts/screens/consent.json' with { type: 'json' };
+import deckFilesJson from '@contracts/screens/deck-files.json' with { type: 'json' };
 import deckPageJson from '@contracts/screens/deck-page.json' with { type: 'json' };
 import deckPrintJson from '@contracts/screens/deck-print.json' with { type: 'json' };
 import deckPlayJson from '@contracts/screens/deck-play.json' with { type: 'json' };
@@ -54,7 +55,15 @@ import type { AdminTranslationsView, TranslationTryResult } from '../../admin/tr
 import { DEFAULT_QA_TITLE } from '../../slides/layouts/qaTitle';
 import type { LayoutName, Slots } from '../../slides/slots';
 import { LAYOUT_SLOTS } from './layoutSlots';
+import type { DeckFileDetail, DeckFilesView, DeckFileView } from '../../deckFiles/types';
 import type { JsonView, Widen } from './widen';
+
+// deck-files.json holds one member per answer; these are the ones the client reads.
+type DeckFilesSample = {
+  files: DeckFilesView;
+  file: DeckFileView;
+  detail: DeckFileDetail;
+};
 
 export const me = meJson satisfies Widen<MeView> as MeView;
 export const adminUsers = adminUsersJson satisfies Widen<AdminUsersView> as AdminUsersView;
@@ -82,6 +91,7 @@ export const flatLibrary: DecksLibraryView = {
   folders: [],
 };
 export const deckPage = deckPageJson satisfies JsonView<DeckPageView> as DeckPageView;
+export const deckFiles = deckFilesJson satisfies Widen<DeckFilesSample> as DeckFilesSample;
 export const deckPlay = deckPlayJson satisfies JsonView<DeckPlayView> as DeckPlayView;
 type JsonDeckPrint = {
   [K in keyof DeckPrintView]: K extends 'deck' ? JsonView<DeckPlayView> : Widen<DeckPrintView[K]>;

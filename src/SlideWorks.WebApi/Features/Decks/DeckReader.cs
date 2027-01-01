@@ -4,6 +4,7 @@ using SlideWorks.Core.Look;
 using SlideWorks.Core.Qa;
 using SlideWorks.Core.Translations;
 using SlideWorks.WebApi.Data;
+using SlideWorks.WebApi.Features.DeckFiles;
 using SlideWorks.WebApi.Features.Decks.Mcp;
 using SlideWorks.WebApi.Features.Decks.Views;
 using SlideWorks.WebApi.Features.Live;
@@ -35,7 +36,8 @@ public class DeckReader(
     TranslationsSummary translationsSummary,
     TranslationMerge merge,
     IDeckSources sources,
-    DeckQueries queries)
+    DeckQueries queries,
+    IDeckFileViews deckFiles)
 {
     public const string NOT_FOUND = "Deck not found";
 
@@ -109,11 +111,12 @@ public class DeckReader(
         var settings = await qa.SettingsAsync(deckId);
         var reactions = await ReactionsAsync(slides);
         var translationsView = translationSettings.Enabled ? await translationsSummary.ForDeckAsync(deckId) : null;
+        var files = await deckFiles.BySlideAsync(deckId);
         IReadOnlyList<LineView>? LinesOf(Slide slide) =>
             translated is null ? null : TranslationMerge.For(slide, template, translationSettings, translated).Lines;
         return summary
-            ? GetDeckSummary.From(deck, standing, slides, template, url, settings, reactions, translationsView, LinesOf)
-            : GetDeckResult.From(deck, standing, slides, template, url, settings, reactions, translationsView, LinesOf);
+            ? GetDeckSummary.From(deck, standing, slides, template, url, settings, reactions, translationsView, LinesOf, files)
+            : GetDeckResult.From(deck, standing, slides, template, url, settings, reactions, translationsView, LinesOf, files);
     }
 
     // Each session's reaction totals per slide of this deck, newest session first. The totals are rows of the Q&A feature,

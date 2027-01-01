@@ -6,7 +6,8 @@ using SlideWorks.WebApi.Features.Templates;
 
 namespace SlideWorks.WebApi.Features.Decks.Views;
 
-// One slide on the deck page, notes included (the page is the owner's). Number is 1-based. Headline is the slide's
+// One slide on the deck page, notes included (the page is the owner's). Id is the slide's own, which is how the browser
+// names it when it links a file. Number is 1-based. Headline is the slide's
 // one-line name in the list: its headline slot where the layout has one, title.title, divider.title, quiz.title, a
 // question layout's question, "Join" for the join slide, or the first 80 characters of quote.quote or of statement.statement
 // on one line; null only when the layout has no text that fits. Link is root-relative:
@@ -14,6 +15,7 @@ namespace SlideWorks.WebApi.Features.Decks.Views;
 // prefix while DeepDive is set (D16). Surface is the surface the slide is drawn on, "light" or "dark" (K6).
 // Template is the deck's resolved template, which finds the layout.
 public sealed record DeckPageSlide(
+    Guid Id,
     int Number,
     string Layout,
     int? Part,
@@ -39,6 +41,7 @@ public sealed record DeckPageSlide(
         var number = slide.Position + 1;
         var slots = SlideJson.Slots(slide);
         return new DeckPageSlide(
+            slide.Id,
             number,
             slide.Layout,
             slide.Part,

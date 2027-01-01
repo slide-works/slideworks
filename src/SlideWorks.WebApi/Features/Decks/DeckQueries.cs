@@ -1,5 +1,6 @@
 using Agoda.IoC.Core;
 using Microsoft.EntityFrameworkCore;
+using SlideWorks.WebApi.Features.DeckFiles;
 using SlideWorks.Core;
 using SlideWorks.Core.Look;
 using SlideWorks.WebApi.Data;
@@ -39,6 +40,7 @@ public class DeckQueries(
     JoinViews joinViews,
     IDeckLooks looks,
     ITemplates templates,
+    IDeckFileViews deckFiles,
     IStoredSlideChecks storedChecks,
     IDisplayDates dates,
     IDeckSources sources,
@@ -98,7 +100,8 @@ public class DeckQueries(
             deck.TalkMinutes,
             users[deck.OwnerId].Name,
             avatars.For(users[deck.OwnerId]),
-            isOwner ? await DecksInsideAsync(deckId) : []);
+            isOwner ? await DecksInsideAsync(deckId) : [],
+            await deckFiles.ForDeckAsync(deckId));
     }
 
     // Where one deck the caller can open stands for them: what get_deck and the deck page say beyond its content.
@@ -208,8 +211,12 @@ public class DeckQueries(
             ? new Dictionary<string, NamedGrant>(StringComparer.Ordinal)
             : await sources.NamedToAsync(actor.Email);
         var namedIds = named.Keys.ToList();
-        var own = await ReadDecksAsync(db.Decks.Where(d => d.OwnerId == presenterId));
-        var shared = await ReadDecksAsync(db.Decks.Where(d => namedIds.Contains(d.Id) && d.OwnerId != presenterId));
+        var own = await ReadDecksAsync(db.Decks.Where(d => d.OwnerId == presenterId), db.ActivityEntries);
+        // A deck's files are its editors' business, and one shared with the caller may be theirs only to read: its latest
+        // change is the latest that isn't about a file.
+        var shared = await ReadDecksAsync(
+            db.Decks.Where(d => namedIds.Contains(d.Id) && d.OwnerId != presenterId),
+            db.ActivityEntries.Where(e => !e.Summary.StartsWith(DeckFileWrites.ACTIVITY_PREFIX)));
         var reach = await sources.ReachAsync([.. own.Concat(shared).Select(d => d.Id)]);
         var ownIds = own.Select(d => d.Id).ToHashSet(StringComparer.Ordinal);
         var library = shared.Select(d => d.Id).Concat(ownIds).ToHashSet(StringComparer.Ordinal);
@@ -258,7 +265,7 @@ public class DeckQueries(
                 .ToList());
     }
 
-    private async Task<IReadOnlyList<ReadDeck>> ReadDecksAsync(IQueryable<Deck> decks)
+    private async Task<IReadOnlyList<ReadDeck>> ReadDecksAsync(IQueryable<Deck> decks, IQueryable<ActivityEntryRow> entries)
     {
         var listedTeams = ListedTeams();
         return await decks.AsNoTracking()
@@ -277,7 +284,7 @@ public class DeckQueries(
                 db.Slides.Count(s => s.DeckId == d.Id && s.DeletedAt == null),
                 db.DeckViewers.Count(v => v.DeckId == d.Id),
                 listedTeams.Count(g => g.DeckId == d.Id),
-                db.ActivityEntries.Where(e => e.DeckId == d.Id).OrderByDescending(e => e.At).ThenByDescending(e => e.Id).FirstOrDefault()))
+                entries.Where(e => e.DeckId == d.Id).OrderByDescending(e => e.At).ThenByDescending(e => e.Id).FirstOrDefault()))
             .ToListAsync();
     }
 

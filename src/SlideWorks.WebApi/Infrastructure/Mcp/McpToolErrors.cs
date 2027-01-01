@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using ModelContextProtocol.Protocol;
+using SlideWorks.WebApi.Features.DeckFiles;
 using SlideWorks.WebApi.Features.Pages;
 using SlideWorks.WebApi.Features.Playbooks;
 using SlideWorks.WebApi.Features.Templates;
@@ -11,7 +12,7 @@ namespace SlideWorks.WebApi.Infrastructure.Mcp;
 // goes in structuredContent; any other kind (an array, a number, a string, null) goes as text only, because the MCP spec
 // types structuredContent as an object and clients built on the TypeScript SDK refuse the whole result otherwise. So a
 // tool that lists things returns a wrapper object, such as { decks: [...] }, to get structured content. A BadRequestException, NotFoundException, ConflictException, TooManyRequestsException,
-// TemplateRefusedException, PlaybookRefusedException or PageRefusedException goes back as a tool result with isError: true and the same message the
+// TemplateRefusedException, PlaybookRefusedException, PageRefusedException or DeckFileRefusedException goes back as a tool result with isError: true and the same message the
 // API would give. RunWithText is Run for a tool whose text content is Markdown, with the same catches. Anything else is a bug, and the SDK reports it as one.
 public static class McpToolErrors
 {
@@ -72,6 +73,10 @@ public static class McpToolErrors
         catch (TooManyRequestsException tooMany)
         {
             return Refusal(tooMany.Message);
+        }
+        catch (DeckFileRefusedException refused)
+        {
+            return Refusal(refused.Message);
         }
         catch (TemplateRefusedException refused)
         {

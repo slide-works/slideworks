@@ -22,3 +22,22 @@ as built, commenting on a slide (`CanCommentAsync`). Viewing and editing answer 
 
 Test the "waiting for approval" row over HTTP with `TestUser.NewPending()`. A unit test of the access method alone can
 pin the wrong answer.
+
+## A deck's files
+
+Adding, changing, removing and downloading a deck's files (`/api/decks/{id}/files`) all need edit access. A caller who
+can't view the deck gets 404, and one who can view but not edit it gets 403 `not_editor`.
+
+| Caller | May they use the deck's files? |
+|---|---|
+| The deck's owner | Yes |
+| The owner of the deck's parent | Yes |
+| Named on the deck with write access | Yes, unless the deck is private |
+| Named on the deck with read access | No, 403 |
+| Named through a team | The same as by name, with the team's access |
+| Named on the deck's parent, or through a team there (parent not private) | With write access yes, even when the deck itself is private. With read access no, 403 |
+| Named, but the deck is private and no parent lets them in | No, 404 |
+| Signed in with only the link | No, 403 |
+| Not signed in | No, 401 |
+| Signed in and waiting for approval | No, the same refusal as the deck page |
+| An agent working for someone who can edit | Not on these routes. The file tools follow the same rule as its person |
