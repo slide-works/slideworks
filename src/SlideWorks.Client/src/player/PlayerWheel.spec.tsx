@@ -278,7 +278,7 @@ async function aloneWithChip(mount: Parameters<typeof mountPlayer>[0], page: Pag
   return spins;
 }
 
-test('Player_WhenTheSpinFails_ShouldSayItAndLetNextGoOn', async ({ mount, page }) => {
+test('Player_WhenTheSpinFails_ShouldSayItAndLetOneNextGoOn', async ({ mount, page }) => {
   const spins = await aloneWithChip(mount, page);
   spins.how.fail = true;
 
@@ -288,11 +288,37 @@ test('Player_WhenTheSpinFails_ShouldSayItAndLetNextGoOn', async ({ mount, page }
   await onSlide(page, 2, 0);
 
   await page.keyboard.press('ArrowRight');
-  await onSlide(page, 2, 1);
-  await shows(page, UNSPUN);
-  await page.keyboard.press('ArrowRight');
   await onSlide(page, 3);
   expect(spins.sent).toHaveLength(1);
+
+  // Coming back, Next tries the spin again.
+  spins.how.fail = false;
+  await page.keyboard.press('ArrowLeft');
+  await onSlide(page, 2);
+  await page.keyboard.press('ArrowRight');
+  await onSlide(page, 2, 1);
+  expect(spins.sent).toHaveLength(2);
+});
+
+test('Player_WhenASpinFailsOnTheLastSlide_ShouldStayOnItAtNext', async ({ mount, page }) => {
+  await holdClock(page);
+  const spins = await stubSpins(page);
+  spins.how.fail = true;
+  await mountPlayer(mount, page, <Player deck={{ ...deck, slides: deck.slides.slice(0, 2) }} />);
+  const answered = page.waitForResponse('**/spin');
+  await page.keyboard.press('ArrowRight');
+  await (await answered).finished();
+  await tick(page);
+
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+
+  await onSlide(page, 2, 0);
+  expect(spins.sent).toHaveLength(1);
+  // W still tries again.
+  spins.how.fail = false;
+  await page.keyboard.press('w');
+  await onSlide(page, 2, 1);
 });
 
 for (const how of ['W', 'AClick'] as const) {
@@ -338,7 +364,7 @@ test('Player_WhenASpinIsUnansweredFor10s_ShouldFailItAndDropTheLateAnswer', asyn
   await onSlide(page, 2, 0);
   await expect(page.getByText(FAILED)).toBeVisible();
   await page.keyboard.press('ArrowRight');
-  await onSlide(page, 2, 1);
+  await onSlide(page, 3);
   expect(spins.sent).toHaveLength(1);
 });
 
@@ -561,3 +587,18 @@ for (const who of ['window', 'owner'] as const) {
     expect(hub.updates).toEqual([]);
   });
 }
+
+test('Player_WhenTheOwnersLiveSpinFails_ShouldDropTheMessageAfterOneThatWorks', async ({
+  mount,
+  page,
+}) => {
+  const hub = await follow(mount, page, 'owner', []);
+  hub.fail('SetWheel', 'no');
+  await page.keyboard.press('w');
+  await expect(page.getByText(FAILED)).toBeVisible();
+
+  await page.keyboard.press('w');
+
+  await expect.poll(() => hub.wheels).toEqual([spinCommand, spinCommand]);
+  await expect(page.getByText(FAILED)).toHaveCount(0);
+});

@@ -22,6 +22,7 @@ import type { WheelCommand } from '../wheel/types';
 
 const PUBLISH_FAILED = 'Guests may not be following: could not publish your position.';
 const SLOW_JOIN_MS = 1000;
+const keepError = () => {};
 const REFUSED = 'Guests cannot follow: the presentation refused this player.';
 
 // No other presenter window and no phone is connected: this player is the only one that can drive the talk.
@@ -57,7 +58,8 @@ function isUntouchedAndAlone(state: PresentationState): boolean {
 // quiz was left at, not the one sent (SW-11 C7), and so does one onto a wheel; on a wheel the move from step 0 to 1 spins
 // it (SW-623 C10). Until the hub answers such a move, its target isn't drawn (from the slide after a quiz, that is the
 // winners) and further moves are ignored (worked out from the target, they would take the quiz from where it was left
-// to there, or leave a wheel before its spin). A failure or a lost connection ends the wait.
+// to there, or leave a wheel before its spin). A failure or a lost connection ends the wait. The seed's own move is the
+// one whose target stays drawn: the player is there already, and the state still has the slide Go live started on.
 // While not active it joins nothing and returns undefined, so the player keeps its own position as before.
 // seed holds the player's own position (it changes with every render, so a ref), read once for the first publish.
 //
@@ -71,6 +73,8 @@ export function useLiveDrive(
   onError: (message: string) => void,
   waits: (from: PlayerPosition, to: PlayerPosition) => boolean,
   opens: boolean,
+  // Takes a wheel command's failure message away again once a later one succeeds.
+  clearError: (message: string) => void = keepError,
 ): AudienceControl | undefined {
   const presentation = usePresentation(active ? deckId : '', 'presenter', 'Player');
   const {
@@ -95,7 +99,8 @@ export function useLiveDrive(
   const [inFlight, setInFlight] = useState(0);
   if (inFlight === 0 && target !== null) setTarget(null);
 
-  // The position drawn while a move that is waited for is unanswered: the one it was made from. The ref is for the key handlers.
+  // The position drawn while a move that is waited for is unanswered: the one it was made from, or for the seed's move
+  // its target. The ref, always the one it was made from, is for the key handlers.
   const enteringRef = useRef<PlayerPosition | null>(null);
   const [entering, setEntering] = useState<PlayerPosition | null>(null);
   if (entering !== null && status !== 'live') setEntering(null);
@@ -135,13 +140,13 @@ export function useLiveDrive(
   }, [inFlight, status, slide, step]);
 
   const publish = useCallback(
-    (to: PresentationUpdate): Promise<void> => {
+    (to: PresentationUpdate, seeding = false): Promise<void> => {
       if (enteringRef.current !== null) return Promise.resolve();
       const from = targetRef.current ?? stateRef.current;
       const entry = from !== null && waits(from, to) ? from : null;
       if (entry !== null) {
         enteringRef.current = entry;
-        setEntering(entry);
+        setEntering(seeding ? { slide: to.slide, step: to.step } : entry);
       }
       targetRef.current = { slide: to.slide, step: to.step };
       setTarget(targetRef.current);
@@ -180,13 +185,16 @@ export function useLiveDrive(
     const { slide: ownSlide, step: ownStep } = seed.current;
     setDecided(true);
     if (ownSlide === state.slide && ownStep === state.step) return;
-    void publish({
-      slide: ownSlide,
-      step: ownStep,
-      black: state.black,
-      skipDeepDives: state.skipDeepDives,
-      ...(opens && { opening: true }),
-    });
+    void publish(
+      {
+        slide: ownSlide,
+        step: ownStep,
+        black: state.black,
+        skipDeepDives: state.skipDeepDives,
+        ...(opens && { opening: true }),
+      },
+      true,
+    );
   }, [active, decided, status, state, seed, publish, opens]);
 
   const send = useCallback(
@@ -211,12 +219,14 @@ export function useLiveDrive(
 
   const setWheel = useCallback(
     (name: WheelCommand, key: string, index?: number) => {
-      commandWheel(name, key, index).catch(() => onError(WHEEL_FAILED));
+      commandWheel(name, key, index).then(
+        () => clearError(WHEEL_FAILED),
+        () => onError(WHEEL_FAILED),
+      );
     },
-    [commandWheel, onError],
+    [commandWheel, onError, clearError],
   );
   const wheel = state ? (state.wheel ?? null) : undefined;
-  const alone = state ? isAlone(state.connected) : undefined;
 
   const black = state?.black ?? false;
   const skipDeepDives = state?.skipDeepDives ?? false;
@@ -243,7 +253,6 @@ export function useLiveDrive(
       reportCountdownSound: live ? reportCountdownSound : undefined,
       wheel: decided ? wheel : undefined,
       setWheel,
-      alone: decided ? alone : undefined,
     };
   }, [
     active,
@@ -265,6 +274,5 @@ export function useLiveDrive(
     reportCountdownSound,
     wheel,
     setWheel,
-    alone,
   ]);
 }

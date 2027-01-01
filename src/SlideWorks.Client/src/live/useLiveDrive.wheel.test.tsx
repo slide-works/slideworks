@@ -3,8 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AudienceControl } from '../player/Player';
 import type { PlayerPosition } from '../player/parseHash';
-import type { PresentationConnection } from '../presentation/types';
-import { clientId, type Presentation } from '../presentation/usePresentation';
+import type { Presentation } from '../presentation/usePresentation';
 import { presentationState } from '../test-support/fixtures/presenting';
 import type { Wheel } from '../wheel/types';
 import { WHEEL_FAILED } from '../wheel/presenter/useWheelCommands';
@@ -22,9 +21,12 @@ vi.mock('../presentation/usePresentation', async (importOriginal) => ({
 const update = vi.fn<Presentation['update']>();
 const setWheel = vi.fn<Presentation['setWheel']>();
 const onError = vi.fn();
-// The step that spins the wheel of slide 8 is the one move waited for.
+const clearError = vi.fn();
+// Slide 4 is a quiz and slide 8 a wheel. Waited for: a move onto either, and the step that spins the wheel.
 const waits = (from: PlayerPosition, to: PlayerPosition) =>
-  from.slide === 8 && to.slide === 8 && from.step === 0 && to.step === 1;
+  from.slide !== to.slide
+    ? to.slide === 4 || to.slide === 8
+    : to.slide === 8 && from.step === 0 && to.step === 1;
 const seed = { current: { slide: 8, step: 0 } };
 const wheel: Wheel = { key: 'wheel-key', total: 3, on: 3, off: [], before: [] };
 
@@ -32,7 +34,7 @@ let root: Root;
 let drive: AudienceControl | undefined;
 
 function Probe() {
-  const control = useLiveDrive('deck', true, seed, onError, waits, true);
+  const control = useLiveDrive('deck', true, seed, onError, waits, true, clearError);
   useEffect(() => {
     drive = control;
   });
@@ -62,11 +64,6 @@ beforeEach(() => {
 
 afterEach(() => act(() => root.unmount()));
 
-const connection = (
-  role: PresentationConnection['role'],
-  id: string = role,
-): PresentationConnection => ({ clientId: id, role, label: role });
-
 describe('useLiveDrive wheel', () => {
   it('ends the wait when the connection drops, so the next press after it works', async () => {
     await show();
@@ -88,7 +85,6 @@ describe('useLiveDrive wheel', () => {
     present({ status: 'connecting', state: null });
     await show();
     expect(drive?.wheel).toBeUndefined();
-    expect(drive?.alone).toBeUndefined();
 
     present();
     await show();
@@ -99,21 +95,73 @@ describe('useLiveDrive wheel', () => {
     expect(drive?.wheel).toBeNull();
   });
 
-  it.each([
-    ['this player only', [connection('presenter', clientId())], true],
-    ['another big screen', [connection('presenter', clientId()), connection('audience')], true],
-    [
-      'a second presenter window',
-      [connection('presenter', clientId()), connection('presenter')],
-      false,
-    ],
-    ['a phone', [connection('presenter', clientId()), connection('phone')], false],
-  ])('says whether it is alone with %s', async (_, connected, alone) => {
-    present({ state: presentationState({ slide: 8, step: 0, connected }) });
+  describe.each([
+    ['quiz', 4],
+    ['wheel', 8],
+  ])('going live on a %s', (_, own) => {
+    // The state Go live starts: slide 1, which nobody has moved.
+    const started = presentationState({
+      slide: 1,
+      step: 0,
+      connected: [],
+      timer: { state: 'notStarted', elapsedMs: 0 },
+    });
+    let answer: { resolve(): void; reject(): void };
 
+    const goLive = async () => {
+      update.mockReturnValue(
+        new Promise((resolve, reject) => {
+          answer = { resolve: () => resolve(), reject: () => reject(new Error('gone')) };
+        }),
+      );
+      seed.current = { slide: own, step: 0 };
+      present({ state: started });
+      await show();
+    };
+
+    afterEach(() => {
+      seed.current = { slide: 8, step: 0 };
+    });
+
+    it('draws the player’s own slide until the opening move is answered', async () => {
+      await goLive();
+      expect(update).toHaveBeenCalledExactlyOnceWith({ ...to(own), opening: true });
+      expect(drive?.position).toEqual({ slide: own, step: 0 });
+      // It is still waited for.
+      await act(async () => drive!.send(to(9)));
+      expect(update).toHaveBeenCalledTimes(1);
+
+      present({ state: presentationState({ slide: own, step: 1, connected: [] }) });
+      await act(async () => answer.resolve());
+      await show();
+
+      expect(drive?.position).toEqual({ slide: own, step: 1 });
+    });
+
+    it.each(['refused', 'failed'] as const)(
+      'draws the state’s once the opening move is %s',
+      async (how) => {
+        await goLive();
+
+        // A refusal answers with the state as it was.
+        await act(async () => (how === 'failed' ? answer.reject() : answer.resolve()));
+
+        expect(drive?.position).toEqual({ slide: 1, step: 0 });
+        expect(onError).toHaveBeenCalledTimes(how === 'failed' ? 1 : 0);
+      },
+    );
+  });
+
+  it('takes a failed command’s message away after one that succeeds', async () => {
+    setWheel.mockRejectedValueOnce(new Error('gone'));
     await show();
+    await act(async () => drive!.setWheel!('spin', 'wheel-key'));
+    expect(onError).toHaveBeenCalledExactlyOnceWith(WHEEL_FAILED);
+    expect(clearError).not.toHaveBeenCalled();
 
-    expect(drive?.alone).toBe(alone);
+    await act(async () => drive!.setWheel!('spin', 'wheel-key'));
+
+    expect(clearError).toHaveBeenCalledExactlyOnceWith(WHEEL_FAILED);
   });
 
   it('sends a command and reports nothing when it succeeds', async () => {

@@ -70,8 +70,6 @@ export function AudienceFollower({ deck }: { deck: DeckPlayView }) {
   const black = state?.black ?? false;
   const skipDeepDives = state?.skipDeepDives ?? false;
   const driven = state?.connected.some((c) => c.role !== 'audience') ?? false;
-  // This window is no presenter and no phone, so any of those is someone else driving.
-  const alone = state ? !driven : undefined;
   const live = status === 'live';
   // Stable between the clock's ticks, so the player's key handlers aren't rebuilt every second.
   const audience = useMemo<AudienceControl | undefined>(
@@ -90,7 +88,6 @@ export function AudienceFollower({ deck }: { deck: DeckPlayView }) {
             reportCountdownSound: live ? reportCountdownSound : undefined,
             wheel,
             setWheel,
-            alone,
           },
     [
       refused,
@@ -106,7 +103,6 @@ export function AudienceFollower({ deck }: { deck: DeckPlayView }) {
       reportCountdownSound,
       wheel,
       setWheel,
-      alone,
     ],
   );
 

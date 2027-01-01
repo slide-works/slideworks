@@ -8,6 +8,8 @@ export type FollowedPosition = { position: PlayerPosition; live: boolean };
 export type PlayerNavigation = {
   position: PlayerPosition;
   next(): void;
+  // Next as from the slide's last step, whatever the step is now.
+  leave(): void;
   previous(): void;
   first(): void;
   last(): void;
@@ -108,6 +110,12 @@ export function usePlayerNavigation(
     });
   }, [stepCounts, total, entryStep]);
 
+  const leave = useCallback(() => {
+    setPosition((current) =>
+      current.slide < total ? arrival(current.slide + 1, 0, entryStep) : current,
+    );
+  }, [total, entryStep]);
+
   const previous = useCallback(() => {
     setPosition(({ slide, step }) => {
       if (step > 0) return { slide, step: step - 1 };
@@ -142,7 +150,7 @@ export function usePlayerNavigation(
   );
 
   return useMemo(
-    () => ({ position, next, previous, first, last, jump, spun }),
-    [position, next, previous, first, last, jump, spun],
+    () => ({ position, next, leave, previous, first, last, jump, spun }),
+    [position, next, leave, previous, first, last, jump, spun],
   );
 }

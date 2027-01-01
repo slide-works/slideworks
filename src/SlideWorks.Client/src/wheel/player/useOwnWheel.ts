@@ -14,12 +14,14 @@ export type OwnWheel = {
   entryStep(slide: number): number | undefined;
   // The slide's wheel, spun or not, as a presentation's state has it (C3). Null for a slide that isn't a wheel.
   wheelAt(slide: number): Wheel | null;
-  // Next from step 0. Null where it is an ordinary step. Otherwise the step is to be taken when this answers true: it
-  // answers false for a press while an answer is on its way, and for a call that failed or was forgotten. The first
-  // Next after a failed spin is an ordinary step too, so a wheel that can't be spun doesn't hold the talk.
-  next(slide: number): Promise<boolean> | null;
+  // Next from step 0. Null where it is an ordinary step, and 'leave' after a failed spin: Next then goes on past the
+  // slide, so a wheel that can't be spun doesn't hold the talk. Otherwise the step is to be taken when this answers
+  // true: it answers false for a press while an answer is on its way, and for a call that failed or was forgotten.
+  next(slide: number): Promise<boolean> | 'leave' | null;
   // W or a click. Nothing while the wheel turns or an answer is on its way. Answers true when the wheel was spun.
   spin(slide: number): Promise<boolean>;
+  // The player is on another slide: a failure is forgotten, so Next there or back here tries the spin again.
+  moved(): void;
 };
 
 type Wheels = ReadonlyMap<string, Wheel>;
@@ -64,7 +66,7 @@ export function useOwnWheel(
   // The same as wheels, and the keys with a call on its way, read by a press before the next render.
   const held = useRef(NONE);
   const asking = useRef(new Set<string>());
-  // The keys whose last spin failed and that Next has not been past since.
+  // The keys whose last spin failed, until one is answered or the player changes slide.
   const failed = useRef(new Set<string>());
   // Moves on each time the wheels are forgotten, so that a late answer is dropped.
   const round = useRef(0);
@@ -134,7 +136,8 @@ export function useOwnWheel(
       const key = keyAt(slide);
       if (key === undefined) return null;
       if (asking.current.has(key)) return Promise.resolve(false);
-      if (failed.current.delete(key) || held.current.get(key)?.last) return null;
+      if (failed.current.has(key)) return 'leave';
+      if (held.current.get(key)?.last) return null;
       return ask(key).then((wheel) => wheel !== null);
     },
     [keyAt, ask],
@@ -150,8 +153,10 @@ export function useOwnWheel(
     [keyAt, ask],
   );
 
+  const moved = useCallback(() => failed.current.clear(), []);
+
   return useMemo(
-    () => (enabled ? { entryStep, wheelAt, next, spin } : undefined),
-    [enabled, entryStep, wheelAt, next, spin],
+    () => (enabled ? { entryStep, wheelAt, next, spin, moved } : undefined),
+    [enabled, entryStep, wheelAt, next, spin, moved],
   );
 }

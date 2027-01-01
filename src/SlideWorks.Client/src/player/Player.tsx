@@ -70,8 +70,6 @@ export type AudienceControl = {
   // The wheel of the presentation's slide (SW-623 C7): undefined while not joined, null when it isn't a wheel.
   wheel?: Wheel | null;
   setWheel?(command: WheelCommand, key: string, index?: number): void;
-  // No other presenter window and no phone is connected: undefined while not joined.
-  alone?: boolean;
   // The owner's live player only: the newest position asked for and not yet answered, so a move is computed from it
   // and not from the last state (two presses inside one round trip are two moves), or null when there is none.
   latest?(): PlayerPosition | null;
@@ -161,6 +159,7 @@ export function Player({
     session.reportError,
     waits,
     opens,
+    session.clearError,
   );
   const control = audience ?? liveDrive;
   // The owner's player with no live session and following nothing counts and spins by itself (SW-614 C7, SW-623 C10).
@@ -184,6 +183,10 @@ export function Player({
   useLayoutEffect(() => {
     ownPosition.current = position;
   }, [position]);
+  const forgetFailedSpins = ownWheel?.moved;
+  useLayoutEffect(() => {
+    forgetFailedSpins?.();
+  }, [position.slide, forgetFailedSpins]);
   const deepDives = useMemo(
     () => new Set(slideDeck.deepDives.map((dive) => dive.number)),
     [slideDeck.deepDives],
@@ -197,7 +200,8 @@ export function Player({
       const next = () => {
         const { slide, step } = position;
         const spin = step === 0 ? ownWheel.next(slide) : null;
-        if (spin) void spin.then((taken) => taken && spun(slide));
+        if (spin === 'leave') navigation.leave();
+        else if (spin) void spin.then((taken) => taken && spun(slide));
         else navigation.next();
       };
       return { ...navigation, next };

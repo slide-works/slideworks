@@ -58,12 +58,12 @@ const render = (enabled = true) => act(async () => root.render(createElement(Pro
 const answer = (call: number, wheel: Wheel) => act(async () => calls[call]!.resolve(wheel));
 
 async function press(how: 'next' | 'spin', slide = 2) {
-  let result: Promise<boolean> | null = null;
+  let result: ReturnType<OwnWheel['next']> = null;
   await act(async () => {
     result = own![how](slide);
   });
   // Wrapped, so that awaiting the press doesn't wait for its answer.
-  return { result: result as Promise<boolean> | null };
+  return { result: result as ReturnType<OwnWheel['next']> };
 }
 
 beforeEach(async () => {
@@ -153,16 +153,18 @@ describe('useOwnWheel', () => {
 
   const fail = (call: number) => act(async () => calls[call]!.reject());
 
-  it('reports a failed call once, and takes the next Next as a plain step', async () => {
+  it('reports a failed call once, and has Next leave the slide until the player moves', async () => {
     const { result: first } = await press('next');
     await fail(0);
 
     await expect(first).resolves.toBe(false);
     expect(onFailed).toHaveBeenCalledTimes(1);
     expect(onAnswered).not.toHaveBeenCalled();
-    expect((await press('next')).result).toBeNull();
+    expect((await press('next')).result).toBe('leave');
+    expect((await press('next')).result).toBe('leave');
     expect(calls).toHaveLength(1);
-    // Only the one Next: coming back to the wheel, Next spins it again.
+    // On another slide: coming back to the wheel, Next spins it again.
+    act(() => own!.moved());
     await press('next');
     expect(calls).toHaveLength(2);
   });
@@ -193,7 +195,7 @@ describe('useOwnWheel', () => {
     await answer(0, answered('a', 'Ben'));
     expect(onAnswered).not.toHaveBeenCalled();
     expect(own!.wheelAt(2)).toEqual(unspun('a'));
-    expect((await press('next')).result).toBeNull();
+    expect((await press('next')).result).toBe('leave');
   });
 
   it('forgets a failed spin when disabled', async () => {
