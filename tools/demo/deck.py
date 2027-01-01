@@ -123,7 +123,8 @@ def make_deck(url, email, password):
         "url": agent.url,
         "deck": deck,
         "code": live["code"],
-        "joinUrl": live["joinUrl"],
+        # The app's own join address may be the real join site's (SLIDEWORKS_JOIN_URL), and no phone here may open that.
+        "joinUrl": f"{agent.url}/j/{live['code']}",
         "presenterUrl": f"{agent.url}/decks/{deck}/present",
         "slides": [{"number": number, "layout": slide["layout"], "title": slide_title(slide)}
                    for number, slide in enumerate(SLIDES, 1)],

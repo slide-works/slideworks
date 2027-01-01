@@ -178,7 +178,7 @@ class StubAgent:
     def api(self, method, path, body=None):
         self.calls.append((method, path))
         return {"decks": [{"id": "old", "title": deck.TITLE}, {"id": "other", "title": "Someone's talk"}],
-                "code": "123456", "joinUrl": "http://app/j/123456"}
+                "code": "123456", "joinUrl": "https://join.example/123456"}
 
     def tool(self, name, arguments):
         if name == "add_slide" and arguments["layout"] == self.refuses:
@@ -214,6 +214,10 @@ class MakeDeckTests(unittest.TestCase):
         self.assertEqual("http://app/decks/new/present", made["presenterUrl"])
         self.assertEqual({"number": 3, "layout": "scales", "title": "How ready are we for the next one?"},
                          made["slides"][2])
+
+    def test_the_join_address_is_on_this_copy_even_when_the_slides_print_the_join_sites(self):
+        # StubAgent answers as an app with SLIDEWORKS_JOIN_URL set: a film that opened that would be on the real site.
+        self.assertEqual("http://app/j/123456", self.make()["joinUrl"])
 
 
 class LocalOnlyTests(unittest.TestCase):
