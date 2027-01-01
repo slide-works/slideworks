@@ -5,6 +5,7 @@
 import type { AvatarView } from '@slideworks/core/me';
 import type { CustomLayoutView } from '../slides/custom/layoutTree';
 import type { SlideTimer } from '../countdown/types';
+import type { SlideWheel } from '../wheel/types';
 import type { LayoutName, Slots } from '../slides/slots';
 import type { LookArt, LookExtra, LookFont, LookLogos, LookOrnament, TopBar } from './look';
 import type { DeckPart } from './parts';
@@ -250,6 +251,8 @@ export type DeckPlaySlide = WithSlots<{
   steps: number;
   // Left off when the slide has no timer.
   timer?: SlideTimer;
+  // Left off when the slide isn't a wheel, and on a guest's slide.
+  wheel?: SlideWheel;
 }>;
 
 // How the room reaches a deck (SW-5 J1), on the play view, the deck page and the render page. code is the deck's
@@ -728,6 +731,8 @@ export type PresenterSlide = WithSlots<{
   headline: string | null;
   // Left off when the slide has no timer.
   timer?: SlideTimer;
+  // Left off when the slide isn't a wheel, and on a guest's slide.
+  wheel?: SlideWheel;
 }>;
 
 export type PresenterView = {

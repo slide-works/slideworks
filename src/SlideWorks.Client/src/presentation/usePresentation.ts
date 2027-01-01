@@ -8,6 +8,7 @@ import {
   RETRY_DELAYS_MS,
   type DeckConnectionLease,
 } from '../realtime/useDeckConnection';
+import { correctedSpin, receivedWheel } from '../wheel/received';
 import type { WheelCommand, WheelRequest } from '../wheel/types';
 import type {
   PresentationJoined,
@@ -82,6 +83,9 @@ function newer(next: PresentationState, last: PresentationState | undefined): bo
   return last === undefined || next.epoch !== last.epoch || next.seq > last.seq;
 }
 
+// Every state is stamped as it arrives: its countdown's clock and its wheel's spin's.
+const receivedState = (state: PresentationState) => receivedWheel(receivedCountdown(state));
+
 // Whole milliseconds, as the server's elapsedMs is (P1): performance.now() has a fraction, and resume sends this value
 // to the hub, which can't bind a fraction to its long.
 function elapsedAt(applied: Applied | null, now: number): number {
@@ -147,9 +151,21 @@ export function usePresentation(
     const apply = (state: PresentationState) => {
       if (gone || state.deckId !== deckId || !newer(state, last.current?.state)) return;
       const at = performance.now();
-      last.current = { state: receivedCountdown(state), at };
+      last.current = { state: receivedState(state), at };
       setApplied(last.current);
       setNow(at);
+    };
+
+    // A rejoin can answer under the seq already held. Landing sends nothing, so a page that slept through the end of a
+    // spin hears it only here; nothing but the spin's clock is taken.
+    const rejoined = (state: PresentationState) => {
+      const held = last.current;
+      if (!held || newer(state, held.state)) return apply(state);
+      if (state.epoch !== held.state.epoch || state.seq !== held.state.seq) return;
+      const corrected = correctedSpin(held.state, receivedState(state));
+      if (corrected === held.state) return;
+      last.current = { ...held, state: corrected };
+      setApplied(last.current);
     };
 
     const resume = (): PresentationResume | null => {
@@ -207,7 +223,7 @@ export function usePresentation(
       clearTimeout(retry);
       retry = undefined;
       failures = 0;
-      apply(joined.state);
+      rejoined(joined.state);
       const at = performance.now();
       setClock({ minutes: joined.clockMinutes, at });
       setNow(at);
@@ -287,7 +303,7 @@ export function usePresentation(
       // The broadcast carries the same state; whichever comes first applies.
       if (state.deckId !== deckId || !newer(state, last.current?.state)) return;
       const at = performance.now();
-      last.current = { state: receivedCountdown(state), at };
+      last.current = { state: receivedState(state), at };
       setApplied(last.current);
       setNow(at);
     },

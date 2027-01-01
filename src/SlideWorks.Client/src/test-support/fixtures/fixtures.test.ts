@@ -231,7 +231,7 @@ const JOIN = keys<JoinView>({
   hostLabel: true,
   live: true,
 });
-const DECK_PLAY_SLIDE = keys<Omit<DeckPlaySlide, 'timer'>>({
+const DECK_PLAY_SLIDE = keys<Omit<DeckPlaySlide, 'timer' | 'wheel'>>({
   number: true,
   layout: true,
   part: true,

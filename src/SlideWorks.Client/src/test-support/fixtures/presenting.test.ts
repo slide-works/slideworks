@@ -55,7 +55,7 @@ const PRESENTER = keys<PresenterView>({
   remoteUrl: true,
   screenCaptions: true,
 });
-const PRESENTER_SLIDE = keys<Omit<PresenterSlide, 'timer'>>({
+const PRESENTER_SLIDE = keys<Omit<PresenterSlide, 'timer' | 'wheel'>>({
   number: true,
   layout: true,
   part: true,

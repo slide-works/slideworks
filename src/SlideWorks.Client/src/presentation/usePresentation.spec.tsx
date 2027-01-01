@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
 import { COUNTDOWN_KEY, pausedCountdown, runningWith } from '../test-support/fixtures/countdown';
 import { presentationState } from '../test-support/fixtures/presenting';
+import { landedWheel, readyWheel, spinningWheel } from '../test-support/fixtures/wheel';
 import { PresentationHarness } from '../test-support/PresentationHarness';
 import { stubDeckHub } from '../test-support/stubDeckHub';
 import type { PresentationState } from './types';
@@ -597,4 +598,46 @@ test('usePresentation resumes a running countdown with what is left now, not whe
   expect(Number.isInteger(left)).toBe(true);
   expect(resume.countdown).not.toHaveProperty('clock');
   expect(resume.countdown).toMatchObject({ key: COUNTDOWN_KEY, state: 'running', setMs: 1500000 });
+});
+
+const wheel = (page: Page) => page.getByTestId('wheel');
+const wheelStamped = (page: Page) => page.getByTestId('wheel-stamped');
+
+test('usePresentation stamps a wheel’s spin from a join, a push and the answer to a call', async ({
+  mount,
+  page,
+}) => {
+  const hub = await stubDeckHub(page, {
+    presentation: { state: presentationState({ wheel: spinningWheel() }) },
+  });
+  await mount(<PresentationHarness deckId={deckId} />);
+  await expect(wheel(page)).toHaveText('3 on, spinning');
+  await expect(wheelStamped(page)).toHaveText('number');
+
+  hub.pushState(presentationState({ wheel: readyWheel(), seq: 43 }));
+  await expect(wheel(page)).toHaveText('4 on, still');
+  hub.pushState(presentationState({ wheel: spinningWheel(), seq: 44 }));
+  await expect(wheelStamped(page)).toHaveText('number');
+
+  await page.getByTestId('wheel-spin').click();
+  await expect.poll(() => hub.wheels.length).toBe(1);
+  await expect(wheelStamped(page)).toHaveText('number');
+});
+
+test('usePresentation lands a spin when a rejoin answers the same seq without it', async ({
+  mount,
+  page,
+}) => {
+  const hub = await stubDeckHub(page, {
+    presentation: { state: presentationState({ wheel: spinningWheel(), seq: 42 }) },
+  });
+  await mount(<PresentationHarness deckId={deckId} />);
+  await expect(wheel(page)).toHaveText('3 on, spinning');
+
+  // Not newer, so the window ignores the push; the stub answers the next join with it.
+  hub.pushState(presentationState({ wheel: { ...landedWheel(), on: 2 }, seq: 42 }));
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+
+  // The spin is over, and nothing else was taken.
+  await expect(wheel(page)).toHaveText('3 on, still');
 });
