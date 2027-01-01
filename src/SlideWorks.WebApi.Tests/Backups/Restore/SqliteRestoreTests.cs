@@ -5,8 +5,6 @@ using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 using ShipLean.Backups;
-using ShipLean.Backups.Runs;
-using ShipLean.Backups.Schedule;
 using SlideWorks.WebApi.Features.Backups;
 using SlideWorks.WebApi.Features.Blobs;
 using SlideWorks.WebApi.Tests.Identity;
@@ -51,7 +49,7 @@ public class SqliteRestoreTests
         var archive = Path.Combine(restore, "backup.tar");
         await RestoreSeed.DecryptAsync(downloaded, archive);
         await RestoreSeed.UnpackAsync(archive, restore);
-        var root = RestoreSeed.NewFolder();
+        var root = Folder("server");
         var data = Directory.CreateDirectory(Path.Combine(root, "data")).FullName;
         var database = Path.Combine(data, "slide-works.db");
         Copy(Path.Combine(restore, "folders", "slide-works-keys"), Path.Combine(data, "slide-works-keys"));
@@ -74,10 +72,12 @@ public class SqliteRestoreTests
 
         var admin = server.WithCookie(cookie);
         await RestoreSeed.ShouldServeAsync(admin, seeded);
+        // The restored copy was a rollback-journal file, on which reads and writes block each other.
+        (await ScalarAsync(database, "PRAGMA journal_mode")).ShouldBe("wal");
         var saved = await server.Services.GetRequiredService<IBackupSettings>().ReadAsync(default);
         saved!.SecretsReadable.ShouldBeTrue();
         saved.Passphrase.ShouldBe(RestoreSeed.PASSPHRASE);
-        await ShouldCloseTheRunAndStartNoneAsync(server, commands);
+        await RestoreSeed.ShouldCloseTheRunAndStartNoneAsync(server, commands);
         var view = await admin.GetFromJsonAsync<JsonElement>(RestoreSeed.ROUTE);
         view.GetProperty("state").GetString().ShouldNotBeOneOf("running", "locked");
         view.GetProperty("canRun").GetBoolean().ShouldBeTrue();
@@ -160,42 +160,6 @@ public class SqliteRestoreTests
         var decks = long.Parse(await ScalarAsync(database, "SELECT count(*) FROM \"Decks\" WHERE \"Title\" LIKE 'Deck %'"));
         decks.ShouldBeGreaterThanOrEqualTo(atCopyStart);
         decks.ShouldBeLessThanOrEqualTo(written);
-    }
-
-    // The restored row of the run that made the backup is closed by the package, and with the schedule switched off no
-    // run follows, even days past the next scheduled time.
-    private static async Task ShouldCloseTheRunAndStartNoneAsync(RestoreSeed.Server server, SqlCommandCounter commands)
-    {
-        var runs = server.Services.GetRequiredService<IBackupRunStore>();
-        int Looks() => commands.Texts.Count(sql => sql.Contains("\"BackupSettings\"", StringComparison.Ordinal));
-        async Task NextLookAsync()
-        {
-            var before = Looks();
-            await Bounded.UntilAsync(
-                () =>
-                {
-                    server.Clock.Advance(BackupScheduleService.PollInterval);
-                    return Task.FromResult(Looks() > before);
-                },
-                "the schedule's next look");
-        }
-
-        server.Clock.Advance(TimeSpan.FromDays(2));
-        await Bounded.UntilAsync(
-            async () =>
-            {
-                server.Clock.Advance(BackupScheduleService.PollInterval);
-                return (await runs.RecentAsync(5, default)).All(run => run.State != BackupRunState.Running);
-            },
-            "the restored run to be closed");
-        for (var look = 0; look < 5; look++)
-        {
-            await NextLookAsync();
-        }
-
-        var only = (await runs.RecentAsync(5, default)).ShouldHaveSingleItem();
-        only.State.ShouldBe(BackupRunState.Failed);
-        only.Error.ShouldBe(AbandonedRuns.Error);
     }
 
     private async Task<(int Seeded, IReadOnlyList<string> Entries, IReadOnlyList<string> Found)> FilesInTheArchiveAsync(

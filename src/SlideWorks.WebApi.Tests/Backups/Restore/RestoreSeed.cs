@@ -11,6 +11,9 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
+using ShipLean.Backups;
+using ShipLean.Backups.Runs;
+using ShipLean.Backups.Schedule;
 using SlideWorks.WebApi.Features.Backups;
 using SlideWorks.WebApi.Tests.Support;
 using SlideWorks.WebApi.Tests.Support.ApiOnly;
@@ -252,6 +255,42 @@ public static class RestoreSeed
         }
 
         return names;
+    }
+
+    // The restored row of the run that made the backup is closed by the package, and with the schedule switched off no
+    // run follows, even days past the next scheduled time.
+    public static async Task ShouldCloseTheRunAndStartNoneAsync(RestoreSeed.Server server, SqlCommandCounter commands)
+    {
+        var runs = server.Services.GetRequiredService<IBackupRunStore>();
+        int Looks() => commands.Texts.Count(sql => sql.Contains("\"BackupSettings\"", StringComparison.Ordinal));
+        async Task NextLookAsync()
+        {
+            var before = Looks();
+            await Bounded.UntilAsync(
+                () =>
+                {
+                    server.Clock.Advance(BackupScheduleService.PollInterval);
+                    return Task.FromResult(Looks() > before);
+                },
+                "the schedule's next look");
+        }
+
+        server.Clock.Advance(TimeSpan.FromDays(2));
+        await Bounded.UntilAsync(
+            async () =>
+            {
+                server.Clock.Advance(BackupScheduleService.PollInterval);
+                return (await runs.RecentAsync(5, default)).All(run => run.State != BackupRunState.Running);
+            },
+            "the restored run to be closed");
+        for (var look = 0; look < 5; look++)
+        {
+            await NextLookAsync();
+        }
+
+        var only = (await runs.RecentAsync(5, default)).ShouldHaveSingleItem();
+        only.State.ShouldBe(BackupRunState.Failed);
+        only.Error.ShouldBe(AbandonedRuns.Error);
     }
 
     public static string Hash(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes));

@@ -102,7 +102,9 @@ public class PostgresRestoreTests
     {
         await ExecuteAsync(database, "UPDATE \"BackupSettings\" SET \"Enabled\" = false");
         var later = new FakeTimeProvider(lost.At.AddHours(1));
-        using var server = new RestoreSeed.Server(RestoreSeed.NewFolder(), later, Storage(database, files));
+        var commands = new SqlCommandCounter();
+        using var server = new RestoreSeed.Server(
+            RestoreSeed.NewFolder(), later, Storage(database, files), configure: commands.AddTo);
 
         using (var stranger = await server.Anonymous().GetAsync("/api/me"))
         {
@@ -114,6 +116,7 @@ public class PostgresRestoreTests
         var saved = await server.Services.GetRequiredService<IBackupSettings>().ReadAsync(default);
         saved!.SecretsReadable.ShouldBeTrue();
         saved.Enabled.ShouldBeFalse();
+        await RestoreSeed.ShouldCloseTheRunAndStartNoneAsync(server, commands);
         var view = await admin.GetFromJsonAsync<JsonElement>(RestoreSeed.ROUTE);
         view.GetProperty("state").GetString().ShouldNotBeOneOf("running", "locked");
         view.GetProperty("canRun").GetBoolean().ShouldBeTrue();
