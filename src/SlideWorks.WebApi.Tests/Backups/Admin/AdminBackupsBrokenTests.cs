@@ -14,6 +14,9 @@ public class AdminBackupsBrokenTests : AdminBackupsFixture
     private readonly BrokenDestinations _destinations = new();
     private CapturingLoggerProvider _logs = null!;
 
+    [TearDown]
+    public void DisposeLogs() => _logs.Dispose();
+
     protected override void Configure(IServiceCollection services)
     {
         services.Replace(ServiceDescriptor.Singleton<IBackupDestinationFactory>(_destinations));
