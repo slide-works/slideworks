@@ -153,6 +153,145 @@ namespace SlideWorks.WebApi.Migrations.Postgres
                     b.ToTable("ActivityEntries");
                 });
 
+            modelBuilder.Entity("SlideWorks.WebApi.Features.Backups.BackupRunRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<long?>("DatabaseBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("DatabaseObjectKey")
+                        .HasColumnType("text");
+
+                    b.Property<string>("DestinationId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Error")
+                        .HasColumnType("text");
+
+                    b.Property<long?>("FilesBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<int?>("FilesCopied")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("FilesMissing")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("FinishedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Host")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("PassphraseGeneration")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("PrunedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RequestedBy")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset?>("ScheduledFor")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Trigger")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "State" }, "IX_BackupRuns_OneQueued")
+                        .IsUnique()
+                        .HasFilter("\"State\" = 'Queued'");
+
+                    b.HasIndex(new[] { "State" }, "IX_BackupRuns_OneRunning")
+                        .IsUnique()
+                        .HasFilter("\"State\" = 'Running'");
+
+                    b.HasIndex(new[] { "ScheduledFor" }, "IX_BackupRuns_ScheduledFor")
+                        .IsUnique()
+                        .HasFilter("\"ScheduledFor\" IS NOT NULL");
+
+                    b.ToTable("BackupRuns", (string)null);
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.Backups.BackupSettingsRow", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Cron")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("FolderPath")
+                        .HasColumnType("text");
+
+                    b.Property<int>("KeepCount")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Passphrase")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("PassphraseGeneration")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("PassphraseSetAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("S3AccessKeyId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("S3Bucket")
+                        .HasColumnType("text");
+
+                    b.Property<string>("S3EndpointUrl")
+                        .HasColumnType("text");
+
+                    b.Property<bool?>("S3ForcePathStyle")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("S3Prefix")
+                        .HasColumnType("text");
+
+                    b.Property<string>("S3Region")
+                        .HasColumnType("text");
+
+                    b.Property<string>("S3SecretKey")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("BackupSettings", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_BackupSettings_Id", "\"Id\" = 1");
+                        });
+                });
+
             modelBuilder.Entity("SlideWorks.WebApi.Features.DeckFiles.Data.DeckFile", b =>
                 {
                     b.Property<string>("Id")

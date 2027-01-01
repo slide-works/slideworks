@@ -37,7 +37,7 @@ SlideWorks is open source under the [MIT licence](LICENSE), and anyone can run i
 - [docs.slideworks.app](https://docs.slideworks.app) is the user and admin guide.
 - [Issues](https://github.com/slide-works/slideworks/issues) is the place for bugs and ideas.
 
-To run your own server, follow the [quickstart](https://docs.slideworks.app/start/quickstart/). [docs/self-hosting.md](docs/self-hosting.md) lists every setting and covers connecting an agent.
+To run your own server, follow the [quickstart](https://docs.slideworks.app/start/quickstart/). [docs/self-hosting.md](docs/self-hosting.md) lists every setting and covers connecting an agent. A server can back itself up on a schedule, to S3 or a folder: [docs/backups.md](docs/backups.md).
 
 ## Run it locally
 
