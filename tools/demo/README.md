@@ -53,7 +53,7 @@ demo-python tools/demo/guests.py --deck demo-deck.json --guests 30 --seconds 20
 - **The big screen:** `<url>/d/<deck>?present`, 1920x1080, in a browser signed in as the same account. It follows the presenter.
 - **A guest's phone:** `joinUrl`, at phone size, not signed in. It is one guest more than `--guests`.
 - **The presenter window:** `presenterUrl`, signed in. Move on with `presenter-next-button`. It can stay out of the film.
-- A question shows 0 answers for the first half second or so after it comes up, and the first answers follow at once. Start the clip there to see them arrive.
+- The first answers come within a second of the presenter moving on. To show them arrive, start the clip 0.3 seconds after the move: both screens are drawn by then, and the count is still 0.
 
 ## The guests
 
