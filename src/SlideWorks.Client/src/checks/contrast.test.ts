@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { SLIDE_WHEEL_TEST_IDS } from '../slides/wheel/testIds';
 import { canvasOf } from './canvas';
 import { contrast } from './contrast';
 
@@ -110,6 +111,25 @@ test('notes text on a gradient instead of measuring it', () => {
   const found = run(frame);
   expect(found).toHaveLength(1);
   expect(found[0]).toMatchObject({ rule: 'textOnImage', severity: 'note' });
+});
+
+test('notes no name on a wheel of 50, and still the text beside it', () => {
+  const svg = (tag: string) => document.createElementNS('http://www.w3.org/2000/svg', tag);
+  const wheel = svg('svg');
+  for (let i = 1; i <= 50; i++) {
+    const slice = svg('g');
+    slice.setAttribute('data-testid', SLIDE_WHEEL_TEST_IDS.slice);
+    const name = svg('text');
+    name.textContent = `Name ${i}`;
+    boxes.set(name, [100, 100, 600, 160]);
+    slice.append(name);
+    wheel.append(slice);
+  }
+  const frame = frameOf({ backgroundImage: `linear-gradient(${grey(0)}, ${grey(40)})` }, [
+    wheel,
+    textEl('Who goes next?', { color: grey(255), fontSize: '64px' }),
+  ]);
+  expect(run(frame).map((f) => f.where)).toEqual(['text "Who goes next?"']);
 });
 
 test('notes text over an image', () => {

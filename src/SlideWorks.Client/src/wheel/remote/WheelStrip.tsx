@@ -219,7 +219,7 @@ export function WheelStrip({ wheel, entries, connected, readOnly, onPress, setWh
           {listOpen && (
             // A long list scrolls here, so the notes under the strip stay within reach.
             <div ref={list} data-testid={IDS.ticks} className="max-h-[40dvh] overflow-y-auto p-0.5">
-              <WheelTicks ticks={ticks} busy={busy} onPress={press} />
+              <WheelTicks ticks={ticks} busy={busy} onPress={press} keepMarkRoom />
             </div>
           )}
         </div>

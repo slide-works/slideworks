@@ -8,6 +8,8 @@ type Props = {
   // From useWheelCommands.
   busy: readonly string[];
   onPress(request: WheelRequest): void;
+  // True on the phone remote, where a name mustn't move under a finger.
+  keepMarkRoom?: boolean;
 };
 
 const TICK =
@@ -23,18 +25,18 @@ const TONES: Readonly<Record<WheelTick['state'], string>> = {
   off: 'border-[#334155] text-[#94a3b8] line-through',
 };
 
-// A name that is off keeps the room of its "✓ ", so taking it off doesn't move the names after it under a finger. The
-// mark is drawn by CSS and never shown, so it is in no text and no accessible name.
+// With keepMarkRoom, a name that is off keeps the room of its "✓ ", so taking it off doesn't move the names after it.
+// The mark is drawn by CSS and never shown, so it is in no text and no accessible name.
 const MARK_ROOM = 'before:invisible before:content-[attr(data-mark)]';
 
 // One tick per entry, in list order (SW-623 C9): a press takes an entry off the wheel or puts it back. A tick's
 // data-button says which entry it is, for a screen that hands focus back.
-export function WheelTicks({ ticks, busy, onPress }: Props) {
+export function WheelTicks({ ticks, busy, onPress, keepMarkRoom }: Props) {
   return (
     <ul data-testid={IDS.ticks} className="flex flex-wrap gap-1.5">
       {ticks.map(({ index, label, state, enabled, press }) => {
         const words = (
-          <span data-mark="✓ " className={state === 'on' ? undefined : MARK_ROOM}>
+          <span data-mark="✓ " className={keepMarkRoom && state !== 'on' ? MARK_ROOM : undefined}>
             {label}
           </span>
         );

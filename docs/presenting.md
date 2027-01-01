@@ -145,7 +145,7 @@ A [wheel slide](layouts.md#the-wheel-slide) picks one name or topic at random. T
 
 ### Who comes off
 
-- By default the entry picked comes off at the next spin, and its result stays on screen until then. A slide with `"after": "keep"` leaves it on. **Keep Noor in** or **Take Noor off** changes that for the last pick.
+- By default the entry picked comes off at the next spin, and its result stays on screen until then. A slide with `"after": "keep"` leaves it on. **Keep Noor in** or **Take Noor off** changes that for the last pick. With two names left, the next spin takes the last pick off first, so the wheel turns with one name on it and the room can see who it will be.
 - The presenter window lists every entry with a tick, and **Who is on the wheel** in the phone remote's open strip opens the same list. Press a name to take it off the wheel or to put it back; the last pick has nothing to press. A phone without control doesn't have the list.
 - A spin needs at least two entries on the wheel. **Put all back** returns every entry, forgets the picks and leaves the wheel unspun.
 
