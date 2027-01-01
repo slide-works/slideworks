@@ -21,7 +21,13 @@ public sealed class SilentDestinations(Silence silence) : IBackupDestinationFact
         }
 
         _reached.SetResult();
-        return silence == Silence.HeedingTheToken ? _never.Task.WaitAsync(cancellationToken) : _never.Task;
+        return silence == Silence.HeedingTheToken ? GiveUpAsync(cancellationToken) : _never.Task;
+    }
+
+    private static async Task<BackupProbeResult> GiveUpAsync(CancellationToken cancellationToken)
+    {
+        await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+        throw new OperationCanceledException(cancellationToken);
     }
 
     private ValueTask Dispose()

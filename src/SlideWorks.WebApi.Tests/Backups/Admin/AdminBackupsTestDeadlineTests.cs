@@ -23,16 +23,20 @@ public class AdminBackupsTestDeadlineTests(Silence silence) : AdminBackupsFixtur
     public async Task Test_WhenTheDestinationNeverAnswers_ShouldSaySoAfterThirtySeconds()
     {
         var asking = Admin.PostAsJsonAsync($"{ROUTE}/test", S3Destination());
-        await _destinations.Reached.WaitAsync(TimeSpan.FromSeconds(30));
+        await InTimeAsync(_destinations.Reached);
 
         Clock.Advance(TimeSpan.FromSeconds(29));
         asking.IsCompleted.ShouldBeFalse();
         Clock.Advance(TimeSpan.FromSeconds(1));
 
-        // The limit is the test's own, so that a missing deadline fails here rather than hangs.
-        var answer = await JsonAsync(await asking.WaitAsync(TimeSpan.FromSeconds(30)));
+        await InTimeAsync(asking);
+        var answer = await JsonAsync(await asking);
         answer.GetProperty("ok").GetBoolean().ShouldBeFalse();
         answer.GetProperty("message").GetString()
             .ShouldBe("The destination didn't answer within 30 seconds. Check the address and try again.");
     }
+
+    // The limit is the test's own, so that a missing deadline fails here rather than hangs.
+    private static async Task InTimeAsync(Task task) =>
+        (await Task.WhenAny(task, Task.Delay(TimeSpan.FromSeconds(30)))).ShouldBe(task);
 }
