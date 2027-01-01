@@ -13,6 +13,8 @@ import type { PresentationState, PresentationUpdate } from '../presentation/type
 import { usePresentation, type Presentation } from '../presentation/usePresentation';
 import { CountdownStrip } from '../countdown/remote/CountdownStrip';
 import type { CountdownCommand } from '../countdown/types';
+import { WheelStrip } from '../wheel/remote/WheelStrip';
+import type { WheelCommand } from '../wheel/types';
 import { useLiveSessionContext } from '../live/LiveSessionProvider';
 import { useDeckRealtime } from '../realtime/useDeckRealtime';
 import { JoinProvider } from '../slides/JoinContext';
@@ -418,6 +420,18 @@ function SpeakerMode({
     [setCountdown],
   );
 
+  // The same for the wheel's strip (useWheelCommands).
+  const { setWheel } = presentation;
+  const pressWheel = useCallback(
+    (command: WheelCommand, key: string, index?: number) => {
+      return setWheel(command, key, index).catch((error: unknown) => {
+        setError(SEND_FAILED);
+        throw error;
+      });
+    },
+    [setWheel],
+  );
+
   const openSheet = () => {
     focusAfter.current = 'sheet';
     setSheetOpen(true);
@@ -525,6 +539,7 @@ function SpeakerMode({
                 step={state.step}
                 black={state.black}
                 countdown={state.countdown ?? null}
+                wheel={state.wheel ?? null}
               />
             </div>
             <NextRow
@@ -562,6 +577,13 @@ function SpeakerMode({
                 connected={canDrive}
                 onPress={() => setError('')}
                 setCountdown={pressCountdown}
+              />
+              <WheelStrip
+                wheel={state.wheel ?? null}
+                connected={canDrive}
+                readOnly={other !== null}
+                onPress={() => setError('')}
+                setWheel={pressWheel}
               />
               <QaStrip deckId={id} />
             </StripRow>
