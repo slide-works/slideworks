@@ -10,7 +10,7 @@ public static class McpWireCases
     // Tools whose case asserts a specific error, with the reason each cannot succeed. At most 5 (a decision the owner can overturn); each needs a reason.
     public static IReadOnlyDictionary<string, string> ExpectedErrorOnly { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        // None: every tool succeeds against seeded state, a live deck and a draft template.
+        ["run_backup"] = "A run needs saved settings, a destination and a temporary folder no other host sweeps. BackupToolTests runs one for real.",
     };
 
     public static IReadOnlyDictionary<string, McpWireCase> All { get; } = new Dictionary<string, McpWireCase>(StringComparer.Ordinal)
@@ -78,6 +78,10 @@ public static class McpWireCases
 
         // Translation log (the admin's agent)
         ["get_translation_log"] = new(_ => Task.FromResult("{}"), Caller: TestUser.Ada),
+
+        // Backups (the admin's agent)
+        ["backup_status"] = new(_ => Task.FromResult("{}"), Caller: TestUser.Ada),
+        ["run_backup"] = new(_ => Task.FromResult("{}"), ErrorContains: "Save the backup settings first.", Caller: TestUser.Ada),
 
         // Sharing and presenting
         ["set_sharing"] = Plain(c => Json(new { deck = c.Deck, level = "named", viewers = new[] { "alex@team.example" } })),
