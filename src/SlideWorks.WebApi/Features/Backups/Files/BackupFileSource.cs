@@ -6,8 +6,10 @@ namespace SlideWorks.WebApi.Features.Backups;
 
 // The uploaded files as a run copies them into its archive. Registered only when they are in a folder or in a database of
 // their own (BackupFilesPlace.Archive). A file is read through the blob store, which replaces a file whole, so a copy
-// is the old file or the new one and never a mix. A file that is gone by the time it is read is counted as missing;
-// one that is there and can't be read fails the run.
+// is the old file or the new one and never a mix. A file that is gone by the time it is read, or that can't be read, is
+// counted as missing and the backup goes on; the second is logged with its key. A file deleted between the database copy
+// and the listing loses nothing: the app deletes an uploaded file only when its row never committed or its upload never
+// finished.
 public sealed class BackupFileSource(
     IBlobStore store, BlobStoreChoice choice, IConfiguration configuration, ILogger<BackupFileSource> logger) : IBackupFileSource
 {
@@ -35,8 +37,8 @@ public sealed class BackupFileSource(
         }
         catch (UnauthorizedAccessException exception)
         {
-            // The run shows an IOException's message, which names the file an admin has to fix.
-            throw new IOException($"An uploaded file can't be read: {exception.Message}");
+            logger.LogWarning(exception, "{Key} can't be read, so it is missing from the backup", key);
+            return null;
         }
     }
 }

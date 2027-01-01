@@ -2,6 +2,7 @@ using System.Runtime.Versioning;
 using System.Text;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using ShipLean.Backups;
 using ShipLean.Backups.Testing.Copying;
 using SlideWorks.WebApi.Features.Backups;
@@ -121,17 +122,6 @@ public class BackupFolderFilesTests : BackupFileSourceContract
     }
 
     [Test]
-    public async Task Open_WhenAFileCantBeRead_ShouldFailAndNotCountItAsGone()
-    {
-        await WriteAsync("images/deck/one");
-        File.SetUnixFileMode(Full("images/deck/one"), UnixFileMode.None);
-
-        var failure = await Should.ThrowAsync<IOException>(() => _source.OpenAsync("images/deck/one", CancellationToken.None));
-
-        failure.Message.ShouldContain("images/deck/one");
-    }
-
-    [Test]
     public async Task Open_WhenTheFileIsReplacedWhileItIsRead_ShouldGiveTheOldFileWhole()
     {
         var old = new byte[300_000];
@@ -169,6 +159,39 @@ public class BackupFolderFilesTests : BackupFileSourceContract
         run.Error.ShouldBeNull();
         run.State.ShouldBe(BackupRunState.Succeeded);
         (run.FilesCopied, run.FilesMissing).ShouldBe((1, 1));
+    }
+
+    [Test]
+    public async Task Run_WhenAFileCantBeRead_ShouldSucceedCountItAndNameIt()
+    {
+        var log = new CollectedLogger<BackupFileSource>();
+        using var host = new BackupHost(configure: services => services.AddSingleton<ILogger<BackupFileSource>>(log));
+        var blobs = host.Services.GetRequiredService<IBlobStore>();
+        foreach (var key in (string[])["images/deck/one", "images/deck/two"])
+        {
+            await blobs.PutAsync(key, new MemoryStream(Encoding.ASCII.GetBytes(key)), ContentType, CancellationToken.None);
+        }
+
+        File.SetUnixFileMode(Path.Combine(host.DataPath, "images/deck/two"), UnixFileMode.None);
+
+        var run = await host.RunAsync();
+
+        run.Error.ShouldBeNull();
+        run.State.ShouldBe(BackupRunState.Succeeded);
+        (run.FilesCopied, run.FilesMissing).ShouldBe((1, 1));
+        log.Messages.Items.ShouldContain(line => line.Contains("images/deck/two", StringComparison.Ordinal));
+    }
+
+    [Test]
+    public async Task List_WhenTheStoreRefusesAName_ShouldLeaveItAndSaySo()
+    {
+        await WriteAsync("images/deck/one");
+        await WriteAsync("images/deck/back\\slash");
+
+        var listed = await KeysAsync();
+
+        listed.ShouldBe(["images/deck/one"]);
+        _log.Messages.Items.ShouldHaveSingleItem().ShouldContain("images/deck/back\\slash");
     }
 
     private string Full(string path) => Path.Combine(_root, path);

@@ -7,7 +7,8 @@ namespace SlideWorks.WebApi.Features.Backups;
 // The keys of the uploaded files in a folder or in a Postgres blob database. A file in S3 is never listed. Only the
 // folders uploads are stored in count: anything else beside them (the database, the key folder, previews, drafts,
 // drawings) is never a file of a backup. A folder store's symbolic links are left alone, as the store refuses to read
-// through one, and each is logged so that nobody loses a file without hearing of it.
+// through one, and so is a file whose name the store refuses. Each is logged so that nobody loses a file without hearing
+// of it.
 public sealed class BlobKeyLister(BlobStoreChoice choice, IConfiguration configuration, ILogger logger)
 {
     private const int PAGE_SIZE = 500;
@@ -78,7 +79,7 @@ public sealed class BlobKeyLister(BlobStoreChoice choice, IConfiguration configu
                 {
                     pending.Push((folder, key));
                 }
-                else if (IsUploadedFile(key))
+                else if (IsUploadedFile(key) && IsAccepted(key))
                 {
                     yield return key;
                 }
@@ -111,6 +112,21 @@ public sealed class BlobKeyLister(BlobStoreChoice choice, IConfiguration configu
         return true;
     }
 
+    // The run reads each listed key through the store, which throws for one it refuses and so would fail every run.
+    private bool IsAccepted(string key)
+    {
+        try
+        {
+            BlobKey.Check(key);
+            return true;
+        }
+        catch (ArgumentException exception)
+        {
+            logger.LogWarning(exception, "{Key} has a name the file store refuses, so it is not in the backup", key);
+            return false;
+        }
+    }
+
     // A page of keys at a time, and no connection is held while the caller reads the files of a page.
     private async IAsyncEnumerable<string> ListTableAsync([EnumeratorCancellation] CancellationToken cancellationToken)
     {
@@ -120,7 +136,7 @@ public sealed class BlobKeyLister(BlobStoreChoice choice, IConfiguration configu
         do
         {
             page = await ReadPageAsync(dataSource, last, cancellationToken);
-            foreach (var key in page.Where(IsUploadedFile))
+            foreach (var key in page.Where(key => IsUploadedFile(key) && IsAccepted(key)))
             {
                 yield return key;
             }

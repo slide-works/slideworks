@@ -36,6 +36,8 @@ public class RestoreCommandTests
         exit.ShouldBe(0, error);
         output.ShouldContain($"Restored {Keys.Length}, skipped 0");
         var restored = Path.Combine(_root, "restored");
+        output.ShouldStartWith($"Restoring into the blob store: File ({restored})");
+        error.ShouldBeEmpty();
         var paths = Directory.EnumerateFiles(restored, "*", SearchOption.AllDirectories)
             .Select(path => Path.GetRelativePath(restored, path).Replace(Path.DirectorySeparatorChar, '/'));
         paths.ShouldBe(Keys, ignoreOrder: true);
@@ -83,6 +85,33 @@ public class RestoreCommandTests
         exit.ShouldBe(1);
         error.ShouldContain(setting);
         error.ShouldNotContain("hidden-value");
+    }
+
+    // The input is missing, so nothing connects to either store.
+    [Test]
+    public async Task Restore_WhenBothBlobSettingsAreSet_ShouldSayWhereItWritesAndWarnWithoutSecrets()
+    {
+        var (_, output, error) = await RestoreAsync(Path.Combine(_root, "missing"), new Dictionary<string, string?>
+        {
+            [BlobStoreServices.S3_CONNECTION] = "bucket=example-uploads;region=eu-west-1;accessKey=AKIAEXAMPLE;secretKey=hidden-value",
+            [BlobStoreServices.DB_CONNECTION] = "Host=db.example;Password=hidden-value",
+        });
+
+        output.ShouldContain("Restoring into the blob store: S3 (bucket=example-uploads;");
+        error.ShouldContain($"{BlobStoreServices.S3_CONNECTION} and {BlobStoreServices.DB_CONNECTION} are both set");
+        (output + error).ShouldNotContain("hidden-value");
+    }
+
+    [Test]
+    public async Task Restore_WhenTheFilesGoToPostgres_ShouldSayWhichDatabaseWithoutItsPasswords()
+    {
+        var (_, output, error) = await RestoreAsync(Path.Combine(_root, "missing"), new Dictionary<string, string?>
+        {
+            [BlobStoreServices.DB_CONNECTION] = "Host=db.example;Database=uploads;Password=hidden-value;SSL Password=hidden-value",
+        });
+
+        output.ShouldContain("Restoring into the blob store: Postgres (Host=db.example;Database=uploads)");
+        (output + error).ShouldNotContain("hidden-value");
     }
 
     // The settings are ones the app refuses to start with: outside Development it needs a render token key.

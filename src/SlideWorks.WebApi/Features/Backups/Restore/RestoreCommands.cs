@@ -31,6 +31,20 @@ public static class RestoreCommands
         BackupCli.RunAsync(
             args, input, output, error, configuration,
             new BackupCliOptions(
-                SlideWorksBackups.Options, settings => new BlobFileTarget(settings, contentRootPath),
+                SlideWorksBackups.Options, settings => OpenTarget(settings, contentRootPath, output, error),
                 "SLIDEWORKS_DATA_PATH or SLIDEWORKS_BLOB_*", SlideWorksBackups.FilesMode));
+
+    // Called by restore-blobs only, before it writes a file. It says where the files go: a container started without its
+    // volume would otherwise fill its own data folder and report success.
+    private static BlobFileTarget OpenTarget(IConfiguration configuration, string contentRootPath, TextWriter output, TextWriter error)
+    {
+        var target = new BlobFileTarget(configuration, contentRootPath);
+        output.WriteLine($"Restoring into the blob store: {target.Choice.Kind} ({target.Choice.Description})");
+        if (target.Choice.Warning is not null)
+        {
+            error.WriteLine(target.Choice.Warning);
+        }
+
+        return target;
+    }
 }

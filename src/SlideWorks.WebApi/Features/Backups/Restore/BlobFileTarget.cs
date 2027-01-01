@@ -20,6 +20,7 @@ public sealed class BlobFileTarget : IBackupFileTarget, IAsyncDisposable
         try
         {
             var choice = BlobStoreChoice.From(configuration, contentRootPath);
+            Choice = choice;
             _store = BlobStoreServices.Create(configuration, choice);
             _database = choice.Kind == BlobStoreKind.Postgres ? configuration[BlobStoreServices.DB_CONNECTION] : null;
         }
@@ -33,6 +34,8 @@ public sealed class BlobFileTarget : IBackupFileTarget, IAsyncDisposable
             throw new InvalidOperationException($"{BlobStoreServices.DB_CONNECTION} is not a valid connection string.");
         }
     }
+
+    public BlobStoreChoice Choice { get; }
 
     public async Task<bool> ExistsAsync(string key, CancellationToken cancellationToken)
     {
