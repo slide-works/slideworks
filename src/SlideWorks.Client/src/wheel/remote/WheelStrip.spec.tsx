@@ -661,6 +661,8 @@ test.describe('320x568', () => {
     await openList(page);
 
     await expect(ticks(page)).toHaveCount(50);
+    // Opening it brings it into view by itself.
+    await expect(ticks(page).first()).toBeInViewport({ ratio: 1 });
     const size = await list(page).evaluate((box) => ({
       shown: box.clientHeight,
       all: box.scrollHeight,

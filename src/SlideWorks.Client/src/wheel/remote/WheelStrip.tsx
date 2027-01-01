@@ -42,6 +42,11 @@ export function WheelStrip({ wheel, entries, connected, readOnly, onPress, setWh
   const shown = wheel && !readOnly ? view.buttons : [];
   const ticks = wheel && !readOnly ? view.ticks : [];
   const [listOpen, setListOpen] = useState(false);
+  const list = useRef<HTMLDivElement>(null);
+  // On a short screen the list opens below what is in view, so a tap on it would seem to do nothing.
+  useEffect(() => {
+    if (listOpen) list.current?.scrollIntoView({ block: 'nearest' });
+  }, [listOpen]);
 
   const root = useRef<HTMLElement>(null);
   // Which button had focus last, while focus is in the strip: a button that goes takes focus with it.
@@ -173,6 +178,7 @@ export function WheelStrip({ wheel, entries, connected, readOnly, onPress, setWh
           {listOpen && (
             // A long list scrolls here, so the notes under the strip stay within reach.
             <div
+              ref={list}
               data-testid={IDS.ticks}
               className="max-h-[40dvh] overflow-y-auto overscroll-contain p-0.5"
             >
