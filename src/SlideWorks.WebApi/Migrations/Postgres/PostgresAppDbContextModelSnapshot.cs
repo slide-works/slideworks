@@ -153,6 +153,213 @@ namespace SlideWorks.WebApi.Migrations.Postgres
                     b.ToTable("ActivityEntries");
                 });
 
+            modelBuilder.Entity("SlideWorks.WebApi.Features.DeckFiles.Data.DeckFile", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("CurrentVersion")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("DeckId")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<string>("NameKey")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<DateTimeOffset?>("RemovedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("ToAudience")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DeckId", "NameKey")
+                        .IsUnique()
+                        .HasFilter("\"RemovedAt\" IS NULL");
+
+                    b.ToTable("DeckFiles", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_DeckFiles_CurrentVersion", "\"CurrentVersion\" >= 1");
+
+                            t.HasCheckConstraint("CK_DeckFiles_Name_Length", "length(\"Name\") BETWEEN 1 AND 120");
+
+                            t.HasCheckConstraint("CK_DeckFiles_Note_Length", "\"Note\" IS NULL OR length(\"Note\") <= 300");
+                        });
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.DeckFiles.Data.DeckFileDownload", b =>
+                {
+                    b.Property<string>("TokenHash")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FileId")
+                        .IsRequired()
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("VersionId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("TokenHash");
+
+                    b.HasIndex("FileId");
+
+                    b.HasIndex("VersionId");
+
+                    b.ToTable("DeckFileDownloads", (string)null);
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.DeckFiles.Data.DeckFileSlide", b =>
+                {
+                    b.Property<string>("FileId")
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)");
+
+                    b.Property<Guid>("SlideId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("FileId", "SlideId");
+
+                    b.HasIndex("SlideId");
+
+                    b.ToTable("DeckFileSlides", (string)null);
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.DeckFiles.Data.DeckFileUpload", b =>
+                {
+                    b.Property<string>("TokenHash")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ActorName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("DeckId")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FileId")
+                        .IsRequired()
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<bool>("Replaces")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("SlideIdsJson")
+                        .HasColumnType("text");
+
+                    b.Property<bool?>("ToAudience")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset?>("UsedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("TokenHash");
+
+                    b.HasIndex("DeckId");
+
+                    b.ToTable("DeckFileUploads", (string)null);
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.DeckFiles.Data.DeckFileVersion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ActorKind")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("ActorName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid?>("ActorUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("Bytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FileId")
+                        .IsRequired()
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Sha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Via")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FileId", "Number")
+                        .IsUnique();
+
+                    b.ToTable("DeckFileVersions", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_DeckFileVersions_ActorKind", "\"ActorKind\" IN ('Person', 'Agent')");
+
+                            t.HasCheckConstraint("CK_DeckFileVersions_Bytes", "\"Bytes\" BETWEEN 1 AND 52428800");
+
+                            t.HasCheckConstraint("CK_DeckFileVersions_Number", "\"Number\" >= 1");
+
+                            t.HasCheckConstraint("CK_DeckFileVersions_Via", "\"Via\" IN ('Web', 'Mcp')");
+                        });
+                });
+
             modelBuilder.Entity("SlideWorks.WebApi.Features.Decks.Deck", b =>
                 {
                     b.Property<string>("Id")
@@ -2967,6 +3174,63 @@ namespace SlideWorks.WebApi.Migrations.Postgres
                         .WithMany()
                         .HasForeignKey("DeckId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.DeckFiles.Data.DeckFile", b =>
+                {
+                    b.HasOne("SlideWorks.WebApi.Features.Decks.Deck", null)
+                        .WithMany()
+                        .HasForeignKey("DeckId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.DeckFiles.Data.DeckFileDownload", b =>
+                {
+                    b.HasOne("SlideWorks.WebApi.Features.DeckFiles.Data.DeckFile", null)
+                        .WithMany()
+                        .HasForeignKey("FileId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SlideWorks.WebApi.Features.DeckFiles.Data.DeckFileVersion", null)
+                        .WithMany()
+                        .HasForeignKey("VersionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.DeckFiles.Data.DeckFileSlide", b =>
+                {
+                    b.HasOne("SlideWorks.WebApi.Features.DeckFiles.Data.DeckFile", null)
+                        .WithMany()
+                        .HasForeignKey("FileId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SlideWorks.WebApi.Features.Slides.Slide", null)
+                        .WithMany()
+                        .HasForeignKey("SlideId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.DeckFiles.Data.DeckFileUpload", b =>
+                {
+                    b.HasOne("SlideWorks.WebApi.Features.Decks.Deck", null)
+                        .WithMany()
+                        .HasForeignKey("DeckId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.DeckFiles.Data.DeckFileVersion", b =>
+                {
+                    b.HasOne("SlideWorks.WebApi.Features.DeckFiles.Data.DeckFile", null)
+                        .WithMany()
+                        .HasForeignKey("FileId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 

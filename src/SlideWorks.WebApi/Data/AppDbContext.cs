@@ -8,6 +8,8 @@ using SlideWorks.Core.Qa;
 using SlideWorks.Core.TranslationEngine;
 using SlideWorks.WebApi.Features.Accounts;
 using SlideWorks.WebApi.Features.Activity;
+using SlideWorks.WebApi.Features.DeckFiles;
+using SlideWorks.WebApi.Features.DeckFiles.Data;
 using SlideWorks.WebApi.Features.Decks;
 using SlideWorks.WebApi.Features.Decks.Folders;
 using SlideWorks.WebApi.Features.DeviceSessions.Data;
@@ -124,6 +126,16 @@ public abstract class AppDbContext(DbContextOptions options) : DbContext(options
     public DbSet<PageFileUpload> PageFileUploads => Set<PageFileUpload>();
 
     public DbSet<PageFileDownload> PageFileDownloads => Set<PageFileDownload>();
+
+    public DbSet<DeckFile> DeckFiles => Set<DeckFile>();
+
+    public DbSet<DeckFileVersion> DeckFileVersions => Set<DeckFileVersion>();
+
+    public DbSet<DeckFileSlide> DeckFileSlides => Set<DeckFileSlide>();
+
+    public DbSet<DeckFileUpload> DeckFileUploads => Set<DeckFileUpload>();
+
+    public DbSet<DeckFileDownload> DeckFileDownloads => Set<DeckFileDownload>();
 
     public DbSet<PlaybookVisibilityChange> PlaybookVisibilityChanges => Set<PlaybookVisibilityChange>();
     public DbSet<OpenResponse> OpenResponses => Set<OpenResponse>();
@@ -272,6 +284,7 @@ public abstract class AppDbContext(DbContextOptions options) : DbContext(options
         ConfigureTemplates(modelBuilder);
         ConfigurePlaybooks(modelBuilder);
         ConfigurePageFiles(modelBuilder);
+        ConfigureDeckFiles(modelBuilder);
         ConfigureOpenResponses(modelBuilder);
         ConfigureTeamDirectory(modelBuilder);
         ConfigureDeckFolders(modelBuilder);
@@ -550,6 +563,74 @@ public abstract class AppDbContext(DbContextOptions options) : DbContext(options
                 table.HasCheckConstraint("CK_TemplateUploads_Kind", $"\"Kind\" IN ({kinds})");
                 table.HasCheckConstraint("CK_TemplateUploads_FileName_Length", $"length(\"FileName\") <= {TemplateAsset.FILE_NAME_MAX}");
             });
+        });
+    }
+
+    // SW-569's files of a deck. Nothing is deleted, so every foreign key is Restrict.
+    private static void ConfigureDeckFiles(ModelBuilder modelBuilder)
+    {
+        const int idLength = 15;
+        modelBuilder.Entity<DeckFile>(file =>
+        {
+            file.ToTable("DeckFiles", table =>
+            {
+                table.HasCheckConstraint("CK_DeckFiles_Name_Length", $"length(\"Name\") BETWEEN 1 AND {DeckFileLimits.NAME_MAX}");
+                table.HasCheckConstraint("CK_DeckFiles_Note_Length", $"\"Note\" IS NULL OR length(\"Note\") <= {DeckFileLimits.NOTE_MAX}");
+                table.HasCheckConstraint("CK_DeckFiles_CurrentVersion", "\"CurrentVersion\" >= 1");
+            });
+            file.Property(f => f.Id).HasMaxLength(idLength);
+            file.Property(f => f.DeckId).HasMaxLength(DeckIds.LENGTH);
+            file.Property(f => f.Name).HasMaxLength(DeckFileLimits.NAME_MAX);
+            file.Property(f => f.NameKey).HasMaxLength(DeckFileLimits.NAME_MAX);
+            file.Property(f => f.Note).HasMaxLength(DeckFileLimits.NOTE_MAX);
+            file.HasOne<Deck>().WithMany().HasForeignKey(f => f.DeckId).OnDelete(DeleteBehavior.Restrict);
+            file.HasIndex(f => new { f.DeckId, f.NameKey }).IsUnique().HasFilter("\"RemovedAt\" IS NULL");
+        });
+
+        modelBuilder.Entity<DeckFileVersion>(version =>
+        {
+            version.ToTable("DeckFileVersions", table =>
+            {
+                table.HasCheckConstraint("CK_DeckFileVersions_Number", "\"Number\" >= 1");
+                table.HasCheckConstraint("CK_DeckFileVersions_Bytes", $"\"Bytes\" BETWEEN 1 AND {DeckFileLimits.BYTES_MAX}");
+                table.HasCheckConstraint("CK_DeckFileVersions_ActorKind", OneOf<ActorKind>("ActorKind"));
+                table.HasCheckConstraint("CK_DeckFileVersions_Via", OneOf<ActorVia>("Via"));
+            });
+            version.Property(v => v.FileId).HasMaxLength(idLength);
+            version.Property(v => v.Sha256).HasMaxLength(64);
+            version.Property(v => v.ActorKind).HasConversion<string>();
+            version.Property(v => v.Via).HasConversion<string>();
+            version.HasOne<DeckFile>().WithMany().HasForeignKey(v => v.FileId).OnDelete(DeleteBehavior.Restrict);
+            version.HasIndex(v => new { v.FileId, v.Number }).IsUnique();
+        });
+
+        modelBuilder.Entity<DeckFileSlide>(link =>
+        {
+            link.ToTable("DeckFileSlides");
+            link.HasKey(l => new { l.FileId, l.SlideId });
+            link.Property(l => l.FileId).HasMaxLength(idLength);
+            link.HasOne<DeckFile>().WithMany().HasForeignKey(l => l.FileId).OnDelete(DeleteBehavior.Restrict);
+            link.HasOne<Slide>().WithMany().HasForeignKey(l => l.SlideId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<DeckFileUpload>(upload =>
+        {
+            upload.ToTable("DeckFileUploads");
+            upload.HasKey(u => u.TokenHash);
+            upload.Property(u => u.DeckId).HasMaxLength(DeckIds.LENGTH);
+            upload.Property(u => u.FileId).HasMaxLength(idLength);
+            upload.Property(u => u.Name).HasMaxLength(DeckFileLimits.NAME_MAX);
+            upload.Property(u => u.Note).HasMaxLength(DeckFileLimits.NOTE_MAX);
+            upload.HasOne<Deck>().WithMany().HasForeignKey(u => u.DeckId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<DeckFileDownload>(download =>
+        {
+            download.ToTable("DeckFileDownloads");
+            download.HasKey(d => d.TokenHash);
+            download.Property(d => d.FileId).HasMaxLength(idLength);
+            download.HasOne<DeckFile>().WithMany().HasForeignKey(d => d.FileId).OnDelete(DeleteBehavior.Restrict);
+            download.HasOne<DeckFileVersion>().WithMany().HasForeignKey(d => d.VersionId).OnDelete(DeleteBehavior.Restrict);
         });
     }
 
