@@ -51,11 +51,13 @@ export function WheelDrawing({ slots }: WheelDrawingProps) {
     land: live?.spin?.land ?? 0,
   });
 
-  const label = spinning
-    ? wheelSpinning(t)
-    : name !== undefined
+  // `name` alone holds the pick back while the wheel turns.
+  const label =
+    name !== undefined
       ? wheelStoppedOn(t, name)
-      : wheelWithEntries(t, slices.length);
+      : spinning
+        ? wheelSpinning(t)
+        : wheelWithEntries(t, slices.length);
 
   return (
     <>

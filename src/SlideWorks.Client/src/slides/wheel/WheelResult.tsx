@@ -40,15 +40,13 @@ export function WheelResult({ count, spinning, name, earlier }: WheelResultProps
   return (
     <>
       <div data-testid={IDS.result} className={styles.result}>
-        {spinning ? (
-          <p className={styles.label}>{spinningWords(t)}</p>
-        ) : name !== undefined ? (
+        {name !== undefined ? (
           <div className={styles.landed}>
             <p className={styles.label}>{picked(t)}</p>
             <Picked name={name} />
           </div>
         ) : (
-          <p className={styles.label}>{onTheWheel(t, count)}</p>
+          <p className={styles.label}>{spinning ? spinningWords(t) : onTheWheel(t, count)}</p>
         )}
       </div>
       {earlier.length > 0 ? (
