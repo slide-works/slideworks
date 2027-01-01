@@ -369,7 +369,7 @@ test('Player_WhenASpinIsUnansweredFor10s_ShouldFailItAndDropTheLateAnswer', asyn
 });
 
 // A template's own layout named `wheel`: the server gives such a slide no wheel when it can't read its slots.
-const noWheel = (slots: object): DeckPlayView => ({
+const noWheel = (slots: object, steps = 1): DeckPlayView => ({
   ...deck,
   slides: [
     plain(1),
@@ -378,7 +378,7 @@ const noWheel = (slots: object): DeckPlayView => ({
       layout: 'wheel',
       part: null,
       deepDive: false,
-      steps: 1,
+      steps,
       // Not a wheel's slots, which is the point.
       slots: slots as never,
     },
@@ -553,6 +553,38 @@ test('Player_WhenGoingLiveFromASpunWheel_ShouldSayStep0InTheOpeningMove', async 
   await expect
     .poll(() => hub.updates)
     .toEqual([{ slide: 2, step: 0, black: false, skipDeepDives: false, opening: true }]);
+});
+
+test('Player_WhenGoingLiveFromASlideThatOnlyNamesItsLayoutWheel_ShouldKeepItsStep', async ({
+  mount,
+  page,
+}) => {
+  await holdClock(page);
+  const untouched: StubPresentationState = {
+    ...presentationState({ deckId: deck.id, slide: 1, step: 0, connected: [] }),
+    timer: { state: 'notStarted', elapsedMs: 0 },
+    seq: undefined,
+  };
+  const hub = await stubDeckHub(page, { presentation: { state: untouched } });
+  let live = false;
+  await page.route(`**/api/decks/${deck.id}/live`, (route) =>
+    route.fulfill({ json: liveView(live) }),
+  );
+  const owned = (initial: LiveView) => (
+    <LiveSessionProvider deckId={deck.id} initial={initial}>
+      <Player deck={noWheel({ headline: 'Who goes first?' }, 3)} />
+    </LiveSessionProvider>
+  );
+  const player = await mountPlayer(mount, page, owned(notLive));
+  await page.keyboard.press('ArrowRight');
+  await onSlide(page, 2, 1);
+  await page.keyboard.press('ArrowRight');
+  await onSlide(page, 2, 2);
+
+  live = true;
+  await player.update(owned(liveView(true)));
+
+  await expect.poll(() => hub.updates.map((u) => `${u.slide}.${u.step}`)).toEqual(['2.2']);
 });
 
 // A talk already on the wheel, which this player follows.

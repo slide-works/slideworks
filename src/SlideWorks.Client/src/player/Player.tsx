@@ -183,7 +183,7 @@ export function Player({
   // It reads it for the opening move, and going live forgets the rehearsal's picks: a wheel is come to at step 0 (SW-623
   // C4). Saying the rehearsal's step 1 would make a Next inside a second of it read as the same move sent again.
   useLayoutEffect(() => {
-    const onWheel = deck.slides[position.slide - 1]?.layout === 'wheel';
+    const onWheel = deck.slides[position.slide - 1]?.wheel !== undefined;
     ownPosition.current = onWheel ? { slide: position.slide, step: 0 } : position;
   }, [position, deck.slides]);
   const forgetFailedSpins = ownWheel?.moved;
