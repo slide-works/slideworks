@@ -29,4 +29,11 @@ public sealed class WheelStrip(IPage page)
     public ILocator TakeOff => Root.GetByTestId("wheel-strip-take-off");
 
     public ILocator PutAllBack => Root.GetByTestId("wheel-strip-put-all-back");
+
+    // "Who is on the wheel": in the open strip, it opens and closes the list, which starts closed.
+    public ILocator Who => Root.GetByTestId("wheel-strip-who");
+
+    // One per entry, in list order: "✓ Noor", "Noor · just picked", "Noor · picked", or "Noor" once switched off. The
+    // one just picked is not a button.
+    public ILocator Ticks => Root.GetByTestId("wheel-strip-ticks").GetByTestId("wheel-panel-tick");
 }

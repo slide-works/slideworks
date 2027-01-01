@@ -34,6 +34,7 @@ import { stubApi } from '../../test-support/stubApi';
 import { stubDeckHub } from '../../test-support/stubDeckHub';
 import { stubPollControlApi } from '../../test-support/stubPollControlApi';
 import type { Wheel } from '../types';
+import { WHEEL_PANEL_TEST_IDS as PANEL } from '../presenter/testIds';
 import { WHEEL_STRIP_TEST_IDS as IDS } from './testIds';
 
 const FAILED = "Couldn't change the wheel. Check your connection and try again.";
@@ -43,12 +44,12 @@ const ENTRIES = ['Ploy', 'Noor', 'Mateo', 'Yuki'];
 test.use(PHONE);
 
 // One slide is a wheel: slide 8, unless another is asked for.
-function wheelDeck(slide = 8): DeckView {
+function wheelDeck(slide = 8, entries: readonly string[] = ENTRIES): DeckView {
   const view = presenterView();
   view.slides[slide - 1] = {
     ...view.slides[slide - 1],
     layout: 'wheel',
-    slots: { headline: 'Who shares their check first?', entries: ENTRIES },
+    slots: { headline: 'Who shares their check first?', entries },
     steps: 1,
     wheel: { key: WHEEL_KEY },
     notes: 'Three people, two minutes each.\n'.repeat(12),
@@ -63,14 +64,19 @@ const pickedAs = (index: number, name: string): Wheel => ({
 });
 
 type Mount = Parameters<Parameters<typeof test>[2]>[0]['mount'];
-type Options = { wheel?: Wheel; state?: Partial<PresentationState>; holdJoin?: boolean };
+type Options = {
+  wheel?: Wheel;
+  state?: Partial<PresentationState>;
+  holdJoin?: boolean;
+  entries?: readonly string[];
+};
 
 async function openRemote(
   mount: Mount,
   page: Page,
-  { wheel = readyWheel(), state = {}, holdJoin }: Options = {},
+  { wheel = readyWheel(), state = {}, holdJoin, entries }: Options = {},
 ) {
-  const view = wheelDeck();
+  const view = wheelDeck(8, entries);
   await page.route(`**${view.look.logo!.url}`, (r) =>
     r.fulfill({ path: 'src/test-support/fixtures/sample-image.png', contentType: 'image/png' }),
   );
@@ -416,6 +422,150 @@ test('WheelStrip_WhenSpinIsTappedAsItsSpinLands_ShouldWaitHalfASecond', async ({
   await expect.poll(() => hub.wheels).toEqual([{ command: 'spin', key: WHEEL_KEY }]);
 });
 
+const who = (page: Page) => page.getByTestId(IDS.who);
+const list = (page: Page) => page.getByTestId(IDS.ticks);
+const ticks = (page: Page) => list(page).getByTestId(PANEL.tick);
+const openList = async (page: Page) => {
+  await unfold(page);
+  await who(page).click();
+  await expect(who(page)).toHaveAttribute('aria-expanded', 'true');
+};
+const TWICE = ['Ploy', 'Noor', 'Noor', 'Yuki'];
+const without = (off: number[]): Wheel => ({ ...readyWheel(), off, on: 4 - off.length });
+
+test('WheelStrip_WhenTheStripOpens_ShouldKeepTheListClosed', async ({ mount, page }) => {
+  await openRemote(mount, page);
+  await unfold(page);
+  await expect(who(page)).toHaveText('Who is on the wheel');
+  await expect(who(page)).toHaveAttribute('aria-expanded', 'false');
+  await expect(list(page)).toHaveCount(0);
+  await expectTouchSize(who(page));
+
+  await who(page).click();
+  await expect(ticks(page)).toHaveText(['✓ Ploy', '✓ Noor', '✓ Mateo', '✓ Yuki']);
+  for (const tick of await ticks(page).all()) await expectTouchSize(tick);
+
+  await who(page).click();
+  await expect(list(page)).toHaveCount(0);
+});
+
+test('WheelStrip_WhenANameIsThereTwice_ShouldTickTheOneTapped', async ({ mount, page }) => {
+  await page.clock.install({ time: 0 });
+  const { hub } = await openRemote(mount, page, { entries: TWICE });
+  await openList(page);
+  await holdClock(page);
+  hub.setWheelReply(without([2]));
+
+  await ticks(page).nth(2).click();
+  await expect(ticks(page)).toHaveText(['✓ Ploy', '✓ Noor', 'Noor', '✓ Yuki']);
+  await page.clock.runFor(500);
+  hub.setWheelReply(readyWheel());
+  await ticks(page).nth(2).click();
+
+  await expect
+    .poll(() => hub.wheels)
+    .toEqual([
+      { command: 'takeOff', key: WHEEL_KEY, index: 2 },
+      { command: 'putBack', key: WHEEL_KEY, index: 2 },
+    ]);
+});
+
+test('WheelStrip_WhenTheListChangesUnderAFinger_ShouldIgnoreTheTap', async ({ mount, page }) => {
+  await page.clock.install({ time: 0 });
+  const { hub, push } = await openRemote(mount, page, { wheel: without([3]) });
+  await openList(page);
+  await holdClock(page);
+
+  // Taken off in the presenter window: the buttons stay as they were, and the ticks don't.
+  push({ wheel: without([0, 3]) });
+  await expect(ticks(page)).toHaveText(['Ploy', '✓ Noor', '✓ Mateo', 'Yuki']);
+  await ticks(page).nth(1).click();
+  await answered(page);
+  expect(hub.wheels).toEqual([]);
+
+  await page.clock.runFor(500);
+  await ticks(page).nth(1).click();
+  await expect.poll(() => hub.wheels).toEqual([{ command: 'takeOff', key: WHEEL_KEY, index: 1 }]);
+});
+
+test('WheelStrip_WhenTheWheelTurns_ShouldTurnEveryTickOffAndNotTellThePick', async ({
+  mount,
+  page,
+}) => {
+  await page.clock.install({ time: 0 });
+  const { hub, push } = await openRemote(mount, page);
+  await openList(page);
+  await holdClock(page);
+  const drawn: string[] = [];
+
+  for (const [turn, [index, name]] of [
+    [1, 'Noor'],
+    [3, 'Yuki'],
+  ].entries()) {
+    push({ wheel: spinningWith(3_000, pickedAs(index as number, name as string), 10 + turn) });
+    await expect(fold(page)).toHaveText('Wheel · Spinning');
+    await expect(ticks(page)).toHaveCount(4);
+    for (const tick of await ticks(page).all())
+      await expect(tick).toHaveAttribute('aria-disabled', 'true');
+    // Past the guard, so only the tick being off holds this tap back.
+    await page.clock.runFor(500);
+    const box = (await ticks(page).first().boundingBox())!;
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    await answered(page);
+    // Attribute by attribute: React adds them in another order to a tick that has just become a button again.
+    drawn.push(
+      await list(page).evaluate((root) =>
+        [root, ...root.querySelectorAll('*')]
+          .map((e) => {
+            const attributes = [...e.attributes].map((at) => `${at.name}=${at.value}`).sort();
+            const words = e.children.length === 0 ? e.textContent : '';
+            return `${e.tagName} ${attributes.join(' ')} ${words}`;
+          })
+          .join('\n'),
+      ),
+    );
+    // The list that was compared is the one of the spin that lands on this name.
+    await page.clock.runFor(2_500);
+    await expect(ticks(page).nth(index as number)).toHaveText(`${name} · just picked`);
+  }
+
+  expect(drawn[0]).toContain('✓ Yuki');
+  expect(drawn[1]).toBe(drawn[0]);
+  expect(hub.wheels).toEqual([]);
+});
+
+test('WheelStrip_WhenAnEntryWasJustPicked_ShouldGiveItNoButton', async ({ mount, page }) => {
+  await openRemote(mount, page, { wheel: landedWheel() });
+  await openList(page);
+
+  await expect(ticks(page).nth(1)).toHaveText('Noor · just picked');
+  await expect(list(page).locator('button')).toHaveCount(3);
+});
+
+test('WheelStrip_WhenTheConnectionIsDown_ShouldTurnTheTicksOff', async ({ mount, page }) => {
+  const { hub } = await openRemote(mount, page, { holdJoin: true });
+  await openList(page);
+
+  hub.drop();
+
+  await expect(page.getByTestId('speaker-reconnecting')).toBeVisible();
+  await expect(ticks(page)).toHaveCount(4);
+  for (const tick of await ticks(page).all())
+    await expect(tick).toHaveAttribute('aria-disabled', 'true');
+});
+
+test('WheelStrip_WhenControlGoesWithTheListOpen_ShouldDropTheList', async ({ mount, page }) => {
+  const { hub } = await openRemote(mount, page);
+  await openList(page);
+  await expect(ticks(page)).toHaveCount(4);
+
+  hub.pushPresentationControl(presentationControl());
+
+  await expect(fold(page)).toBeDisabled();
+  await expect(who(page)).toHaveCount(0);
+  await expect(list(page)).toHaveCount(0);
+});
+
 test('WheelStrip_WhenTheSlideIsNotAWheel_ShouldDrawNothing', async ({ mount, page }) => {
   const { push } = await openRemote(mount, page);
   await expect(strip(page)).toHaveCount(1);
@@ -499,6 +649,31 @@ test.describe('320x568', () => {
     });
   }
 
+  test('WheelStrip_WhenFiftyEntriesAreListed_ShouldScrollThemAndLeaveNext', async ({
+    mount,
+    page,
+  }) => {
+    const entries = Array.from({ length: 50 }, (_, index) => `Person ${index + 1}`);
+    await openRemote(mount, page, {
+      entries,
+      wheel: { ...readyWheel(), total: 50, on: 50 },
+    });
+    await openList(page);
+
+    await expect(ticks(page)).toHaveCount(50);
+    const size = await list(page).evaluate((box) => ({
+      shown: box.clientHeight,
+      all: box.scrollHeight,
+    }));
+    expect(size.shown).toBeLessThanOrEqual(0.4 * 568 + 1);
+    expect(size.all).toBeGreaterThan(size.shown);
+    await expect(page.getByTestId('speaker-next')).toBeInViewport({ ratio: 1 });
+    await expectUncovered(page.getByTestId('speaker-next'));
+    await expectNoSidewaysScroll(page);
+    await ticks(page).last().scrollIntoViewIfNeeded();
+    await expect(ticks(page).last()).toBeInViewport({ ratio: 1 });
+  });
+
   // A quick poll's strip, the wheel's and the questions': the most a wheel's slide has.
   for (const [width, height] of [
     [320, 568],
@@ -576,3 +751,13 @@ for (const [name, viewport, scale] of [
     }
   });
 }
+
+test('screenshot: WheelStrip list-390', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openRemote(mount, page, {
+    wheel: { ...landedWheel(), off: [3], on: 2, picked: [2] },
+  });
+  await openList(page);
+  await expect(ticks(page)).toHaveText(['✓ Ploy', 'Noor · just picked', 'Mateo · picked', 'Yuki']);
+  await expect(strip(page)).toHaveScreenshot('wheel-strip-list-390.png');
+});

@@ -6,4 +6,7 @@ export const WHEEL_STRIP_TEST_IDS = {
   keepIn: 'wheel-strip-keep-in',
   takeOff: 'wheel-strip-take-off',
   reset: 'wheel-strip-put-all-back',
+  // "Who is on the wheel", and the list it opens, whose ticks carry the presenter panel's tick id.
+  who: 'wheel-strip-who',
+  ticks: 'wheel-strip-ticks',
 } as const;

@@ -583,6 +583,7 @@ function SpeakerMode({
               />
               <WheelStrip
                 wheel={state.wheel ?? null}
+                entries={wheelEntries(view, state.slide)}
                 connected={canDrive}
                 readOnly={other !== null}
                 onPress={() => setError('')}
@@ -639,4 +640,10 @@ function SpeakerMode({
       )}
     </main>
   );
+}
+
+// The entries of the slide on screen, in list order. A template's own `wheel` layout may have none of ours.
+function wheelEntries(view: PresenterView, slide: number): readonly string[] {
+  const shown = view.slides[slide - 1];
+  return shown?.layout === 'wheel' && Array.isArray(shown.slots.entries) ? shown.slots.entries : [];
 }
