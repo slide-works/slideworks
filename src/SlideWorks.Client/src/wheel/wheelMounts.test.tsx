@@ -85,6 +85,7 @@ describe('the wheel on a screen', () => {
     expect(wheel()).toEqual(readyWheel());
   });
 
+  // The player mounts the source itself (C10), from the wheel of the presentation it follows.
   it('reaches the player’s stage', async () => {
     const audience = {
       position: null,
@@ -93,12 +94,10 @@ describe('the wheel on a screen', () => {
       black: false,
       skipDeepDives: false,
       send: () => undefined,
+      wheel: landedWheel(),
     };
     await render(
-      under(
-        landedWheel(),
-        createElement(MemoryRouter, null, createElement(Player, { deck: deckPlay, audience })),
-      ),
+      createElement(MemoryRouter, null, createElement(Player, { deck: deckPlay, audience })),
     );
 
     expect(wheel()).toEqual(landedWheel());
