@@ -62,6 +62,16 @@ export type RelayedCountdown = {
   leftMs?: number;
 };
 
+// A guest's wheel (SW-623 C5). The app passes it on as it is; last must not be shown while spin has time to run.
+export type RelayedWheel = {
+  total: number;
+  on: number;
+  off: number[];
+  last?: { index: number; name: string };
+  before: string[];
+  spin?: { id: number; clock: RelayedRoundClock; land: number };
+};
+
 export type RelayedAudienceState = {
   type: 'audienceState';
   seq: number;
@@ -93,6 +103,8 @@ export type RelayedAudienceState = {
   language: { code: string; fallbackLines: number } | null;
   // Left off when there is nothing to show.
   countdown?: RelayedCountdown;
+  // There only while the slide on screen is a wheel.
+  wheel?: RelayedWheel;
 };
 
 export type RelayedPollControl = {

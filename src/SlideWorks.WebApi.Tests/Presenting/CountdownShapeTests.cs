@@ -168,11 +168,16 @@ public class CountdownShapeTests : ApiTestFixture
 
         foreach (var place in places)
         {
-            JsonSerializer.SerializeToElement(place, place.GetType(), AppJsonOptions()).TryGetProperty("timer", out _).ShouldBeFalse(place.GetType().Name);
+            var json = JsonSerializer.SerializeToElement(place, place.GetType(), AppJsonOptions());
+            json.TryGetProperty("timer", out _).ShouldBeFalse(place.GetType().Name);
+            json.TryGetProperty("wheel", out _).ShouldBeFalse(place.GetType().Name);
         }
         Serialise(state).TryGetProperty("countdown", out _).ShouldBeFalse();
+        Serialise(state).TryGetProperty("wheel", out _).ShouldBeFalse();
         Serialise(new PresentationResume(1, 0, false, false, state.Timer)).TryGetProperty("countdown", out _).ShouldBeFalse();
-        Serialise(new AudienceState("7Kq2abcdEFGH", 1, AudiencePhase.Lobby, null, 1, null, null, null)).TryGetProperty("countdown", out _).ShouldBeFalse();
+        var audience = Serialise(new AudienceState("7Kq2abcdEFGH", 1, AudiencePhase.Lobby, null, 1, null, null, null));
+        audience.TryGetProperty("countdown", out _).ShouldBeFalse();
+        audience.TryGetProperty("wheel", out _).ShouldBeFalse();
         Serialise(new PresentationUpdate(1, 0, false, false)).TryGetProperty("opening", out _).ShouldBeFalse();
     }
 

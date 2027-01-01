@@ -3,6 +3,7 @@ import samples from '../../../contracts/screens/audience-events.json';
 import questions from '../../../contracts/screens/questions.json';
 import quiz from '../../../contracts/screens/quiz.json';
 import clocks from '../../../contracts/screens/round-clock.json';
+import wheels from '../../../contracts/screens/wheel.json';
 import { parseRelayedEvent, RELAYED_EVENT_TYPES } from './relayedEvent';
 
 describe('parseRelayedEvent', () => {
@@ -15,6 +16,15 @@ describe('parseRelayedEvent', () => {
       expect(parsed?.type, name).toBe(name);
       expect(JSON.parse(JSON.stringify(parsed)), name).toEqual(sample);
     }
+  });
+
+  it('parseRelayedEvent_WhenAStateHasAWheel_ShouldPassItOn', () => {
+    const event = { ...samples.audienceState, wheel: wheels.guest };
+    const wire: unknown = JSON.parse(JSON.stringify(event));
+
+    const parsed = parseRelayedEvent(wire);
+
+    expect(parsed?.type === 'audienceState' ? parsed.wheel : undefined).toEqual(wheels.guest);
   });
 
   // Apps already in the stores run the poll's checks, so every message of a question has to pass them as they are.

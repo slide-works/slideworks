@@ -265,6 +265,28 @@ public sealed class Presentations(
         return state;
     }
 
+    // TODO: the command changes nothing yet. It is to be applied to the wheel on screen.
+    public async Task<PresentationState> SetWheelAsync(string connectionId, string deckId, WheelRequest request)
+    {
+        var facts = await DeckFactsAsync(deckId);
+        PresentationState state;
+        var accepted = new List<PresentationState>();
+        try
+        {
+            await using (await LockAsync(deckId))
+            {
+                var now = Now();
+                var live = await JoinedAsync(connectionId, deckId, facts, now, accepted);
+                state = live.Snapshot(now);
+            }
+        }
+        finally
+        {
+            await NotifyAsync(accepted);
+        }
+        return state;
+    }
+
     public async Task LeaveAsync(string connectionId, string deckId)
     {
         var accepted = new List<PresentationState>();
@@ -496,6 +518,9 @@ public sealed class Presentations(
             await NotifyAsync(accepted);
         }
     }
+
+    // TODO: no wheel is kept yet, so there is none to forget. Every stored wheel is to be dropped here.
+    public Task ToLiveWheelsAsync(string deckId) => Task.CompletedTask;
 
     // A presentation with no countdown and no used timer has nothing to forget, so the deck is not read and nothing is locked.
     public async Task ToLiveCountdownAsync(string deckId)
