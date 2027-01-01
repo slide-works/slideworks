@@ -160,12 +160,12 @@ test('the ring steps once a second under reduced motion', async ({ mount, page }
   await mount(slide('poll', pollWith({ ...clockWith(30), receivedAt })));
   const arc = page.getByTestId(IDS.ring).locator('circle').last();
   const share = () => arc.getAttribute('stroke-dasharray');
-  // Advance 1ms so the initial 0ms tick fires at exactly receivedAt.
-  // The next tick is 1000ms away; 998ms of headroom keeps us clear of it.
-  await page.clock.runFor(1);
+  // Advance 2000ms: fires all initial-drift ticks and lands mid-second so the
+  // next tick is a full 1000ms away. Sampling from here gives a stable window.
+  await page.clock.runFor(2000);
   const first = await share();
 
-  await page.clock.runFor(998);
+  await page.clock.runFor(999);
   expect(await share()).toBe(first);
 
   await page.clock.runFor(2);
