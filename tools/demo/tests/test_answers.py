@@ -2,11 +2,13 @@ import collections
 import pathlib
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
 import answers  # noqa: E402
 import guests  # noqa: E402
+import hub  # noqa: E402
 
 ROOM = range(30)
 SEEDS = range(20)
@@ -175,6 +177,22 @@ class WhichQuestion(unittest.TestCase):
 
     def test_other_slides_have_nothing_to_answer(self):
         self.assertIsNone(self.ask(self.state("timer")))
+
+    def test_a_state_older_than_the_last_one_changes_nothing(self):
+        room = guests.Room({"phase": "live", "seq": 5})
+        room.hear({"type": "audienceState", "phase": "ended", "seq": 4})
+        self.assertEqual((room.state["seq"], room.ended), (5, False))
+        room.hear({"type": "audienceState", "phase": "ended", "seq": 6})
+        self.assertTrue(room.ended)
+
+
+class NotJoined(unittest.TestCase):
+    def test_a_guest_who_has_not_joined_sends_nothing(self):
+        guest = hub.Guest("http://127.0.0.1:1", "123456", 0, "0" * 32)
+        with mock.patch.object(hub.urllib.request, "urlopen") as sent:
+            with self.assertRaises(hub.Lost):
+                guest.call("PUT", "/poll/answer", {})
+        sent.assert_not_called()
 
 
 if __name__ == "__main__":

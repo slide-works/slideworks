@@ -28,10 +28,6 @@ OPEN_LAYOUTS = {"word-cloud": "cloud", "open-text": "text"}
 OF_THE_LIMIT = 0.7
 
 
-class Ended(Exception):
-    """The talk is over."""
-
-
 @dataclass
 class Question:
     """A round that is open for answers. quiz is the quiz's part of the activity, and slide the number of an open slide."""
@@ -148,12 +144,11 @@ class Crowd:
                 self._look()
             self._send_due()
             self._rejoin()
-        self._pool.shutdown(wait=True, cancel_futures=True)
-        self._finish_question()
         say("The talk ended." if self._room.ended else "Time is up.")
 
     def leave(self):
         self._pool.shutdown(wait=True, cancel_futures=True)
+        self._finish_question()
         with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
             list(pool.map(_leave, self.guests))
 
