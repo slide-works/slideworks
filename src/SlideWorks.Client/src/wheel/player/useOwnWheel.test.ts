@@ -22,6 +22,7 @@ const calls: {
   reject(): void;
 }[] = [];
 const onFailed = vi.fn();
+const onAnswered = vi.fn();
 
 const answered = (key: string, name: string, spinLeftMs = 0): Wheel => ({
   key,
@@ -46,7 +47,7 @@ let root: Root;
 let own: OwnWheel | undefined;
 
 function Probe({ enabled }: { enabled: boolean }) {
-  const latest = useOwnWheel('deck', slides, enabled, onFailed);
+  const latest = useOwnWheel('deck', slides, enabled, onFailed, onAnswered);
   useEffect(() => {
     own = latest;
   });
@@ -68,6 +69,7 @@ async function press(how: 'next' | 'spin', slide = 2) {
 beforeEach(async () => {
   calls.length = 0;
   onFailed.mockClear();
+  onAnswered.mockClear();
   vi.mocked(spinWheel).mockReset();
   vi.mocked(spinWheel).mockImplementation(
     (_, key, body) =>
@@ -79,7 +81,10 @@ beforeEach(async () => {
   await render();
 });
 
-afterEach(() => act(() => root.unmount()));
+afterEach(() => {
+  act(() => root.unmount());
+  vi.useRealTimers();
+});
 
 describe('useOwnWheel', () => {
   it('sends the last answer back with the next spin, each wheel with its own', async () => {
@@ -146,13 +151,59 @@ describe('useOwnWheel', () => {
     await expect(next).resolves.toBe(true);
   });
 
-  it('reports a failed call once, and spins again at the next press', async () => {
+  const fail = (call: number) => act(async () => calls[call]!.reject());
+
+  it('reports a failed call once, and takes the next Next as a plain step', async () => {
     const { result: first } = await press('next');
-    await act(async () => calls[0]!.reject());
+    await fail(0);
 
     await expect(first).resolves.toBe(false);
     expect(onFailed).toHaveBeenCalledTimes(1);
+    expect(onAnswered).not.toHaveBeenCalled();
+    expect((await press('next')).result).toBeNull();
+    expect(calls).toHaveLength(1);
+    // Only the one Next: coming back to the wheel, Next spins it again.
     await press('next');
+    expect(calls).toHaveLength(2);
+  });
+
+  it('tries again by W after a failed spin, and Next is held by that call', async () => {
+    await press('next');
+    await fail(0);
+
+    await press('spin');
+    const { result: held } = await press('next');
+
+    expect(calls).toHaveLength(2);
+    await expect(held).resolves.toBe(false);
+    await answer(1, answered('a', 'Ben'));
+    expect(onAnswered).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts 10 s with no answer as a failure, and drops the late one', async () => {
+    vi.useFakeTimers();
+    const { result: first } = await press('next');
+    await act(() => vi.advanceTimersByTimeAsync(9_999));
+    expect(onFailed).not.toHaveBeenCalled();
+
+    await act(() => vi.advanceTimersByTimeAsync(1));
+
+    await expect(first).resolves.toBe(false);
+    expect(onFailed).toHaveBeenCalledTimes(1);
+    await answer(0, answered('a', 'Ben'));
+    expect(onAnswered).not.toHaveBeenCalled();
+    expect(own!.wheelAt(2)).toEqual(unspun('a'));
+    expect((await press('next')).result).toBeNull();
+  });
+
+  it('forgets a failed spin when disabled', async () => {
+    await press('next');
+    await fail(0);
+
+    await render(false);
+    await render();
+    await press('next');
+
     expect(calls).toHaveLength(2);
   });
 

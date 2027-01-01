@@ -255,10 +255,12 @@ test('Player_WhenTheAnswerComesAfterTheSlideIsLeft_ShouldKeepThePickAndStayPut',
   expect(sent).toHaveLength(1);
 });
 
-test('Player_WhenTheSpinFails_ShouldSayItAndLetNextSpinAgain', async ({ mount, page }) => {
+const FAILED = "Couldn't change the wheel. Check your connection and try again.";
+
+// The owner's player alone, with the live chip that shows a failure, on the wheel of slide 2.
+async function aloneWithChip(mount: Parameters<typeof mountPlayer>[0], page: Page) {
   await holdClock(page);
   const spins = await stubSpins(page);
-  spins.how.fail = true;
   // The hub answers the chip's watch of the joined count, whose failure would otherwise take the error's place.
   await stubDeckHub(page, { audience: { state: guestView('live').state } });
   await page.route(`**/api/decks/${deck.id}/live`, (route) => route.fulfill({ json: notLive }));
@@ -271,22 +273,139 @@ test('Player_WhenTheSpinFails_ShouldSayItAndLetNextSpinAgain', async ({ mount, p
       <Player deck={deck} />
     </LiveSessionProvider>,
   );
-
   await (await read).finished();
   await tick(page);
+  return spins;
+}
+
+test('Player_WhenTheSpinFails_ShouldSayItAndLetNextGoOn', async ({ mount, page }) => {
+  const spins = await aloneWithChip(mount, page);
+  spins.how.fail = true;
 
   await page.keyboard.press('ArrowRight');
   await expect.poll(() => spins.sent.length).toBe(1);
-  await expect(
-    page.getByText("Couldn't change the wheel. Check your connection and try again."),
-  ).toBeVisible();
+  await expect(page.getByText(FAILED)).toBeVisible();
   await onSlide(page, 2, 0);
 
-  spins.how.fail = false;
   await page.keyboard.press('ArrowRight');
   await onSlide(page, 2, 1);
-  expect(spins.sent).toHaveLength(2);
+  await shows(page, UNSPUN);
+  await page.keyboard.press('ArrowRight');
+  await onSlide(page, 3);
+  expect(spins.sent).toHaveLength(1);
 });
+
+for (const how of ['W', 'AClick'] as const) {
+  test(`Player_WhenAFailedSpinIsTriedAgainBy${how}_ShouldSpinAndDropTheMessage`, async ({
+    mount,
+    page,
+  }) => {
+    const spins = await aloneWithChip(mount, page);
+    spins.how.fail = true;
+    await page.keyboard.press('w');
+    await expect(page.getByText(FAILED)).toBeVisible();
+
+    spins.how.fail = false;
+    if (how === 'W') await page.keyboard.press('w');
+    else await wheelAt(page).click();
+
+    await onSlide(page, 2, 1);
+    await shows(page, SPINNING);
+    await expect(page.getByText(FAILED)).toHaveCount(0);
+    expect(spins.sent).toHaveLength(2);
+  });
+}
+
+test('Player_WhenASpinIsUnansweredFor10s_ShouldFailItAndDropTheLateAnswer', async ({
+  mount,
+  page,
+}) => {
+  const spins = await aloneWithChip(mount, page);
+  spins.how.hold = gate();
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => spins.sent.length).toBe(1);
+
+  await page.clock.runFor(9_000);
+  await expect(page.getByText(FAILED)).toHaveCount(0);
+  await page.clock.runFor(1_000);
+  await expect(page.getByText(FAILED)).toBeVisible();
+
+  const late = page.waitForResponse('**/spin');
+  spins.how.hold.release();
+  await (await late).finished();
+  await tick(page);
+  await shows(page, UNSPUN);
+  await onSlide(page, 2, 0);
+  await expect(page.getByText(FAILED)).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  await onSlide(page, 2, 1);
+  expect(spins.sent).toHaveLength(1);
+});
+
+// A template's own layout named `wheel`: the server gives such a slide no wheel when it can't read its slots.
+const noWheel = (slots: object): DeckPlayView => ({
+  ...deck,
+  slides: [
+    plain(1),
+    {
+      number: 2,
+      layout: 'wheel',
+      part: null,
+      deepDive: false,
+      steps: 1,
+      // Not a wheel's slots, which is the point.
+      slots: slots as never,
+    },
+    plain(3),
+  ],
+});
+
+for (const { name, slots } of [
+  { name: 'NoEntries', slots: { headline: 'Who goes first?' } },
+  { name: 'EntriesThatArentTexts', slots: { headline: 'Who goes first?', entries: [{ a: 1 }, 2] } },
+]) {
+  test(`Player_WhenAWheelSlideHas${name}_ShouldDrawItAndGoPastItAlone`, async ({ mount, page }) => {
+    await holdClock(page);
+    const spins = await stubSpins(page);
+    await mountPlayer(mount, page, <Player deck={noWheel(slots)} />);
+
+    await expect(wheelAt(page)).toBeVisible();
+    await page.keyboard.press('ArrowRight');
+    await onSlide(page, 2, 1);
+    await page.keyboard.press('ArrowRight');
+
+    await onSlide(page, 3);
+    expect(spins.sent).toEqual([]);
+  });
+
+  test(`Player_WhenAWheelSlideHas${name}_ShouldDrawItAndGoPastItInATalk`, async ({
+    mount,
+    page,
+  }) => {
+    await holdClock(page);
+    const hub = await stubDeckHub(page, {
+      presentation: { state: { ...roomState(presenter()), wheel: undefined } },
+    });
+    const live = liveView(true);
+    await page.route(`**/api/decks/${deck.id}/live`, (route) => route.fulfill({ json: live }));
+    await mountPlayer(
+      mount,
+      page,
+      <LiveSessionProvider deckId={deck.id} initial={live}>
+        <Player deck={noWheel(slots)} />
+      </LiveSessionProvider>,
+    );
+    await expect(page.getByTestId('player')).toHaveAttribute('data-driving', 'true');
+
+    await expect(wheelAt(page)).toBeVisible();
+    await page.keyboard.press('ArrowRight');
+    await onSlide(page, 2, 1);
+    await page.keyboard.press('ArrowRight');
+
+    await onSlide(page, 3);
+    expect(hub.updates.map((u) => `${u.slide}.${u.step}`)).toEqual(['2.1', '3.0']);
+  });
+}
 
 test('Player_WhenTheLeftOfAWheelIsClicked_ShouldSpinAndNotGoBack', async ({ mount, page }) => {
   const { sent } = await alone(mount, page);
@@ -427,23 +546,18 @@ for (const who of ['window', 'owner'] as const) {
   });
 }
 
-test('Player_WhenAPresenterIsConnected_ShouldSpinByWButNotByAClick', async ({ mount, page }) => {
-  const hub = await follow(mount, page, 'owner', presenter());
-  await expect(wheelAt(page)).not.toHaveAttribute('data-wheel-spin');
+for (const who of ['window', 'owner'] as const) {
+  test(`Player_WhenAnotherDeviceIsConnectedAsThe${who}_ShouldSpinByAClickAndNotMove`, async ({
+    mount,
+    page,
+  }) => {
+    const hub = await follow(mount, page, who, presenter());
 
-  await page.keyboard.press('w');
+    // The wheel's middle is in the stage's left third, where a click goes back.
+    await wheelAt(page).click();
 
-  await expect.poll(() => hub.wheels).toEqual([spinCommand]);
-});
-
-test('Player_WhenTheAudienceWindowHasAPresenter_ShouldSpinByWButNotByAClick', async ({
-  mount,
-  page,
-}) => {
-  const hub = await follow(mount, page, 'window', presenter());
-  await expect(wheelAt(page)).not.toHaveAttribute('data-wheel-spin');
-
-  await page.keyboard.press('w');
-
-  await expect.poll(() => hub.wheels).toEqual([spinCommand]);
-});
+    await expect.poll(() => hub.wheels).toEqual([spinCommand]);
+    await onSlide(page, 2);
+    expect(hub.updates).toEqual([]);
+  });
+}

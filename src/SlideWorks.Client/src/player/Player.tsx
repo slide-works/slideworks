@@ -169,9 +169,10 @@ export function Player({
   const join = useJoin();
   const roomLive = live || join?.live === true;
   const alone = deck.isOwner && !audience && !roomLive;
-  const { reportError } = session;
+  const { reportError, clearError } = session;
   const spinFailed = useCallback(() => reportError(WHEEL_FAILED), [reportError]);
-  const ownWheel = useOwnWheel(deck.id, deck.slides, alone, spinFailed);
+  const spinAnswered = useCallback(() => clearError(WHEEL_FAILED), [clearError]);
+  const ownWheel = useOwnWheel(deck.id, deck.slides, alone, spinFailed, spinAnswered);
   const navigation = usePlayerNavigation(
     stepCounts,
     control?.position ? { position: control.position, live: control.live } : null,
@@ -277,15 +278,13 @@ export function Player({
   }, [control]);
   const hasWheel = deck.slides.some((slide) => slide.wheel !== undefined);
   const wheelSpin = hasWheel ? (spinOwn ?? spinRoom) : undefined;
-  // What a wheel slide draws, and whether a click on it spins: alone it always does, and in a talk only while no
-  // presenter window and no phone is there to do it.
+  // What a wheel slide draws. A click on it spins wherever W would, whoever else is connected.
   const roomWheel = control?.wheel;
-  const clickSpinsRoom = control?.alone ? spinRoom : undefined;
   const wheelSource = useMemo<WheelSource | undefined>(() => {
     if (ownWheel) return { wheel: ownWheel.wheelAt(position.slide), spin: spinOwn };
     if (roomWheel === undefined) return undefined;
-    return { wheel: roomWheel, spin: clickSpinsRoom };
-  }, [ownWheel, position.slide, spinOwn, roomWheel, clickSpinsRoom]);
+    return { wheel: roomWheel, spin: spinRoom };
+  }, [ownWheel, position.slide, spinOwn, roomWheel, spinRoom]);
 
   const fullscreen = useSyncExternalStore(subscribeFullscreen, isFullscreen);
   const toggleFullscreen = useCallback(() => {
