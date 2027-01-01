@@ -103,6 +103,18 @@ public static class ScreenShapes
 
     public static readonly JsonShapeOptions AdminDirectory = new() { NullablePaths = ["name", "lastSynced", "nextSync", "problem", "runs[].message"] };
 
+    // GET /api/admin/backups (admin-backups.json): settings is null until saved, with one destination block of the two; a
+    // running run has no took, size or files yet.
+    public static readonly JsonShapeOptions AdminBackups = new()
+    {
+        NullablePaths =
+        [
+            "settings", "settings.destination.s3", "settings.destination.folder", "settings.destination.s3.endpointUrl",
+            "settings.destination.s3.accessKeyId", "schedule.error", "schedule.text", "runs[].by", "runs[].took", "runs[].size",
+            "runs[].files", "runs[].message",
+        ],
+    };
+
     public static readonly JsonShapeOptions Profile = new() { NullablePaths = ["identity.avatar.pictureUrl", "identity.colour", "account.timeZone", "agents[].lastUsedLabel"] };
 
     public static readonly JsonShapeOptions Me = new() { NullablePaths = ["pictureUrl", "avatar.pictureUrl", "timeZone"] };
@@ -661,6 +673,7 @@ public static class ScreenShapes
         "team-people.json" => TeamPeople,
         "item-sharing.json" => ItemSharing,
         "admin-directory.json" => AdminDirectory,
+        "admin-backups.json" => AdminBackups,
         "deck-cover.json" => DeckCover,
         "deck-feedback.json" => Feedback,
         "profile.json" => Profile,

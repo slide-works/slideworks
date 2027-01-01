@@ -13,6 +13,7 @@ using SlideWorks.WebApi.Features.Accounts.Avatars;
 using SlideWorks.WebApi.Features.Accounts.Profile;
 using SlideWorks.WebApi.Features.Accounts.Profile.Views;
 using SlideWorks.WebApi.Features.Activity;
+using SlideWorks.WebApi.Features.Backups;
 using SlideWorks.WebApi.Features.Decks;
 using SlideWorks.WebApi.Features.Decks.Families;
 using SlideWorks.WebApi.Features.Decks.Folders.Views;
@@ -248,6 +249,19 @@ public class ScreenRecordShapeTests : ApiTestFixture
         SameJson(json, example).ShouldBeTrue(Differs(json, example));
         JsonShape.AssertMatches(Serialise(view with { LastChange = null, Viewers = [], People = [], Teams = [], Directory = null, Inside = null }), "sharing.json", ScreenShapes.Sharing);
         JsonShape.AssertMatches(Serialise(view with { Inside = view.Inside! with { Title = null } }), "sharing.json", ScreenShapes.Sharing);
+    }
+
+    [Test]
+    public void AdminBackups_ShouldMatchContract()
+    {
+        var example = Example("admin-backups.json");
+        var view = example.Deserialize<AdminBackupsView>(AppJsonOptions())!;
+
+        var json = Serialise(view);
+
+        JsonShape.AssertMatches(json, "admin-backups.json", ScreenShapes.AdminBackups);
+        SameJson(json, example).ShouldBeTrue(Differs(json, example));
+        JsonShape.AssertMatches(Serialise(view with { Settings = null, Runs = [] }), "admin-backups.json", ScreenShapes.AdminBackups);
     }
 
     [Test]

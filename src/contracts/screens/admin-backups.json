@@ -1,0 +1,26 @@
+{
+  "state": "ok",
+  "detail": "Last backup 7 h ago. Next one tomorrow at 09:00.",
+  "canRun": true,
+  "files": { "included": true, "note": "Each backup holds the database, the sign-in keys and every uploaded file." },
+  "settings": {
+    "enabled": true,
+    "destination": {
+      "provider": "s3",
+      "s3": { "region": "eu-west-1", "endpointUrl": null, "bucket": "example-backups", "prefix": "slideworks/", "forcePathStyle": false, "accessKeyId": "AKIAEXAMPLE", "hasSecretKey": true },
+      "folder": null
+    },
+    "keep": 14,
+    "passphrase": { "number": 1, "set": "2026-12-11" },
+    "saved": "2026-12-11"
+  },
+  "schedule": { "cron": "0 2 * * *", "error": null, "text": "At 02:00", "next": ["tomorrow at 09:00", "2027-01-03 09:00 UTC+07"] },
+  "regions": [ { "code": "eu-west-1", "name": "Europe (Ireland)" } ],
+  "runs": [
+    { "at": "just now", "scheduled": false, "by": "Sam Rivera", "result": "running", "took": null, "size": null, "files": null, "passphrase": 1, "deleted": false, "message": null },
+    { "at": "7 h ago", "scheduled": true, "by": null, "result": "done", "took": "12 s", "size": "48 MB", "files": "312", "passphrase": 1, "deleted": false, "message": null },
+    { "at": "Yesterday", "scheduled": true, "by": null, "result": "failed", "took": "3 s", "size": null, "files": null, "passphrase": 1, "deleted": false, "message": "The upload failed: the bucket refused it." },
+    { "at": "2026-12-29", "scheduled": false, "by": "Alex Chen", "result": "done", "took": "11 s", "size": "47 MB", "files": "310, 1 missing", "passphrase": 1, "deleted": false, "message": null },
+    { "at": "2026-12-15", "scheduled": true, "by": null, "result": "done", "took": "10 s", "size": "45 MB", "files": "301", "passphrase": 1, "deleted": true, "message": null }
+  ]
+}

@@ -2,8 +2,16 @@ import { libraryRows } from '../../api/types';
 import { describe, expect, it } from 'vitest';
 import type {
   ActivityRow,
+  AdminBackupsView,
   AdminDirectoryRun,
   AdminDirectoryView,
+  BackupDestinationView,
+  BackupFilesView,
+  BackupRegionView,
+  BackupRunView,
+  BackupS3View,
+  BackupScheduleView,
+  BackupSettingsView,
   AdminUserRow,
   AdminUsersView,
   CardView,
@@ -58,6 +66,7 @@ import {
 import { LAYOUT_SLOTS } from './layoutSlots';
 import {
   SAMPLE_SLOTS,
+  adminBackups,
   adminDirectory,
   adminUsers,
   card,
@@ -277,6 +286,53 @@ const TEAM_SEARCH = keys<TeamSearchView>({ directory: true, teams: true });
 const TEAM_ROW = keys<TeamRowView>({ id: true, name: true, people: true });
 const TEAM_PEOPLE = keys<TeamPeopleView>({ id: true, name: true, total: true, people: true });
 const TEAM_PERSON = keys<TeamPersonView>({ email: true, name: true });
+const ADMIN_BACKUPS = keys<AdminBackupsView>({
+  state: true,
+  detail: true,
+  canRun: true,
+  files: true,
+  settings: true,
+  schedule: true,
+  regions: true,
+  runs: true,
+});
+const BACKUP_FILES = keys<BackupFilesView>({ included: true, note: true });
+const BACKUP_SETTINGS = keys<BackupSettingsView>({
+  enabled: true,
+  destination: true,
+  keep: true,
+  passphrase: true,
+  saved: true,
+});
+const BACKUP_DESTINATION = keys<BackupDestinationView>({ provider: true, s3: true, folder: true });
+const BACKUP_S3 = keys<BackupS3View>({
+  region: true,
+  endpointUrl: true,
+  bucket: true,
+  prefix: true,
+  forcePathStyle: true,
+  accessKeyId: true,
+  hasSecretKey: true,
+});
+const BACKUP_SCHEDULE = keys<BackupScheduleView>({
+  cron: true,
+  error: true,
+  text: true,
+  next: true,
+});
+const BACKUP_REGION = keys<BackupRegionView>({ code: true, name: true });
+const BACKUP_RUN = keys<BackupRunView>({
+  at: true,
+  scheduled: true,
+  by: true,
+  result: true,
+  took: true,
+  size: true,
+  files: true,
+  passphrase: true,
+  deleted: true,
+  message: true,
+});
 const ADMIN_DIRECTORY = keys<AdminDirectoryView>({
   state: true,
   name: true,
@@ -896,6 +952,21 @@ describe('screen JSON examples', () => {
     expect(sorted(teamPeople)).toEqual(TEAM_PEOPLE);
     expect(teamPeople.people.length).toBeGreaterThan(0);
     for (const person of teamPeople.people) expect(sorted(person)).toEqual(TEAM_PERSON);
+  });
+
+  it('admin-backups.json matches AdminBackupsView', () => {
+    expect(sorted(adminBackups)).toEqual(ADMIN_BACKUPS);
+    expect(sorted(adminBackups.files)).toEqual(BACKUP_FILES);
+    expect(sorted(adminBackups.settings!)).toEqual(BACKUP_SETTINGS);
+    expect(sorted(adminBackups.settings!.destination)).toEqual(BACKUP_DESTINATION);
+    expect(sorted(adminBackups.settings!.destination.s3!)).toEqual(BACKUP_S3);
+    expect(sorted(adminBackups.schedule)).toEqual(BACKUP_SCHEDULE);
+    expect(adminBackups.regions.length).toBeGreaterThan(0);
+    for (const region of adminBackups.regions) expect(sorted(region)).toEqual(BACKUP_REGION);
+    expect(adminBackups.runs.map((run) => run.result)).toEqual(
+      expect.arrayContaining(['running', 'done', 'failed']),
+    );
+    for (const run of adminBackups.runs) expect(sorted(run)).toEqual(BACKUP_RUN);
   });
 
   it('admin-directory.json matches AdminDirectoryView', () => {

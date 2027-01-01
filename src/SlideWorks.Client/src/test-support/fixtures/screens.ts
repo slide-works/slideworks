@@ -6,6 +6,7 @@
 // slides' slots, which a JSON import can't tie to their layout (see JsonView).
 // fixtures.test.ts checks the rest at run time: exact key sets, literal values,
 // and each slide's slots deep-equal to the sample deck's slide of that layout.
+import adminBackupsJson from '@contracts/screens/admin-backups.json' with { type: 'json' };
 import adminDirectoryJson from '@contracts/screens/admin-directory.json' with { type: 'json' };
 import adminTranslationsJson from '@contracts/screens/admin-translations.json' with { type: 'json' };
 import adminTranslationsOpenRouterJson from '@contracts/screens/admin-translations-openrouter.json' with { type: 'json' };
@@ -29,6 +30,7 @@ import teamPeopleJson from '@contracts/screens/team-people.json' with { type: 'j
 import teamSearchJson from '@contracts/screens/team-search.json' with { type: 'json' };
 import sampleDeckJson from '@contracts/sample-deck.json' with { type: 'json' };
 import type {
+  AdminBackupsView,
   AdminDirectoryView,
   AdminUsersView,
   CardView,
@@ -100,6 +102,7 @@ export const sharing: SharingView = { ...sharingWithTeams, teams: [], directory:
 export const itemSharing = itemSharingJson satisfies Widen<ItemSharingView> as ItemSharingView;
 export const teamSearch = teamSearchJson satisfies Widen<TeamSearchView> as TeamSearchView;
 export const teamPeople = teamPeopleJson satisfies Widen<TeamPeopleView> as TeamPeopleView;
+export const adminBackups = adminBackupsJson satisfies Widen<AdminBackupsView> as AdminBackupsView;
 export const adminDirectory =
   adminDirectoryJson satisfies Widen<AdminDirectoryView> as AdminDirectoryView;
 export const consent = consentJson satisfies Widen<ConsentView> as ConsentView;
