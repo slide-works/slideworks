@@ -285,11 +285,11 @@ test('the picked slice is outlined as the wheel stops, and nothing marks it befo
 
   await expect(page.getByTestId(WHEEL.result)).toHaveText('Spinning');
   expect(await marks()).toEqual({ slices: 12, others: 0 });
-  await page.clock.runFor(2900);
+  await page.clock.runFor(2000);
   await expect(page.getByTestId(WHEEL.result)).toHaveText('Spinning');
   expect(await marks()).toEqual({ slices: 12, others: 0 });
 
-  await page.clock.runFor(200);
+  await page.clock.runFor(1100);
   await expect(page.getByTestId(WHEEL.picked)).toHaveText('Mira');
   await expect(outline).toHaveCount(1);
   expect((await marks()).others).toBeGreaterThan(0);

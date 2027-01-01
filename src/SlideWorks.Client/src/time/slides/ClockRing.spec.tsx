@@ -159,14 +159,15 @@ test('the ring steps once a second under reduced motion', async ({ mount, page }
   const receivedAt = await page.evaluate(() => performance.now());
   await mount(slide('poll', pollWith({ ...clockWith(30), receivedAt })));
   const arc = page.getByTestId(IDS.ring).locator('circle').last();
-  await page.clock.runFor(100);
   const share = () => arc.getAttribute('stroke-dasharray');
+  // Advance past the first second boundary so the ring settles before sampling.
+  await page.clock.runFor(1000);
   const first = await share();
 
-  await page.clock.runFor(400);
+  await page.clock.runFor(999);
   expect(await share()).toBe(first);
 
-  await page.clock.runFor(1000);
+  await page.clock.runFor(2);
   expect(await share()).not.toBe(first);
 });
 
