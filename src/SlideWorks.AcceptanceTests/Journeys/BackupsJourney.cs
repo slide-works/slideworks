@@ -28,7 +28,7 @@ public class BackupsJourney : AcceptanceTest
         await backups.FolderChoice.ClickAsync();
         await backups.FolderPath.FillAsync(_destination);
         await backups.TestConnection.ClickAsync();
-        await Expect(backups.TestResult).ToBeVisibleAsync();
+        await Expect(backups.TestResult).ToHaveTextAsync($"Wrote, read and deleted a test file in '{_destination}'.");
 
         await backups.Enabled.UncheckAsync();
         await backups.Passphrase.FillAsync(PASSPHRASE);
