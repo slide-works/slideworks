@@ -1,6 +1,6 @@
 # Presenting
 
-This page is for the person giving the talk: the presenter window on the laptop, the audience window on the projector, the phone remote, the keys, quick polls, deep dives, the talk length and what happens when the Wi-Fi drops.
+This page is for the person giving the talk: the presenter window on the laptop, the audience window on the projector, the phone remote, the keys, quick polls, deep dives, the wheel, the talk length and what happens when the Wi-Fi drops.
 
 ## Starting a talk
 
@@ -54,6 +54,7 @@ On a foldable held **half open** on a table, with the fold across the screen, th
 | D | Skip deep dives |
 | T | Reset the timer |
 | C | Start or pause the [countdown](#countdown-timers), in a deck with a timer |
+| W | [Spin the wheel](#spin-the-wheel), on a wheel slide |
 | Esc | Close the overview or the open dialog |
 | ? | The list of keys |
 
@@ -71,6 +72,7 @@ The presenter window also has P, R, A and H for polls, word clouds and open answ
 | B or . | Blackout, while the deck is live |
 | P | Presenter view (the owner's player only) |
 | C | Start or pause the countdown (the owner's player, in a deck with a timer) |
+| W | Spin the wheel, on a wheel slide (the audience window while it follows the talk, and the owner's player) |
 | ? | The list of keys |
 
 No key works while you are typing in a field or a dialog is open. You can drive from the audience window's own screen if you have to. If the screen is black and no presenter window or phone is connected any more (closed, reloaded or crashed), the window says so: press B to bring the slide back. A crash is noticed after about half a minute.
@@ -127,6 +129,42 @@ A slide can carry a timer, such as 25 minutes for group work. An agent sets it (
 - When the deck isn't live and no presenter window or phone is driving it, the owner's player counts by itself. Going live then starts the slide on screen again at its full length.
 - If the server restarts, the first window to rejoin brings the countdown back with the time it had left. Neither its slide nor the slide on screen starts again by itself.
 - With the chime on, the big screen plays two soft notes at zero, on any slide and behind a blackout. Phones and the presenter window stay silent. A browser may block sound until you click or press a key in that window (in your own player, click the middle: a click near either side also moves the slide): the presenter window's panel then says **The big screen can’t play the chime yet. Click on it once.** On the phone remote the folded strip shows a small sound blocked icon, and the open strip has the same sentence. A player that is counting by itself says **Click once so the chime can play.**
+
+## Spin the wheel
+
+A [wheel slide](layouts.md#the-wheel-slide) picks one name or topic at random. The server makes the pick, so the big screen, your screens and guests' phones all stop on the same one. A spin takes five seconds, and none of them names the result before it ends.
+
+### Spinning
+
+- **Next** spins a wheel that has no result yet, and the next **Next** moves on. This works from the keys, a clicker, a swipe, the phone remote and the native app. **Next** while the wheel is still turning moves on, and the pick counts.
+- **W**, **Spin** and a click on the wheel spin it too, also after it has a result (**Spin again**). A click on the wheel never moves the slide. During a talk a click spins wherever **W** does, also with a phone or a second window connected. A click or a tap on a guest's phone does nothing.
+- The presenter window's panel and the phone remote's strip have **Spin**, **Keep Noor in** or **Take Noor off** for the last pick (**it** for an entry of more than 20 characters), and **Put all back**. A phone without control sees the strip and no buttons.
+- Going back from a spun wheel takes two presses. The first stays on the slide with the result still showing, and **Next** from there moves the step forward again without spinning. Coming back to a spun wheel shows its result.
+- Two presses made before the first is answered spin once.
+- While a window is reconnecting, its wheel buttons are off.
+
+### Who comes off
+
+- By default the entry picked comes off at the next spin, and its result stays on screen until then. A slide with `"after": "keep"` leaves it on.
+- **Keep Noor in** or **Take Noor off** changes that for the last pick.
+- In the presenter window each entry also has a tick. Press it to take the entry off the wheel or to put it back; the last pick's has nothing to press.
+- A spin needs at least two entries on the wheel. **Put all back** returns every entry, forgets the picks and leaves the wheel unspun.
+
+### How long picks last
+
+Each wheel keeps its own picks while the talk's presentation lasts. **Go live** clears every wheel, so nobody picked in a rehearsal stays picked. Without Redis, a restart or a deploy starts the wheels again: the slide comes back with the whole wheel and no result.
+
+If someone edits a wheel's entries during the talk, your screens catch up when the room next comes to the wheel, or at the next press that changes it. Until then a screen may fade the wrong slice. Entries that were off stay off by name.
+
+### Playing a deck on your own
+
+In your own player while the deck isn't live, **Next**, **W** and a click spin the wheel too. The picks stay in that page: reloading it, or going live, starts the wheels again.
+
+If a spin fails, for example because the connection dropped or no answer came within 10 seconds, the player shows a message and stays on the slide. Press **Next** again to move on, so a failed spin doesn't hold up the talk. **W** or a click tries the spin again, and so does **Next** if you leave the slide and come back.
+
+A translated deck played in one of its other languages shows the translated entries on the slices. The result and **Before** beside the wheel show each name in the deck's main language. Guests' phones get the picked name in their own language.
+
+In the player of someone the deck is shared with, or of anyone with the link, the whole wheel stands still and **Next** goes straight past it.
 
 ## The phone remote
 
