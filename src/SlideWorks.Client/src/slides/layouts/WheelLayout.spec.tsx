@@ -553,6 +553,12 @@ for (const [index, name] of AWKWARD.slice(0, 3).entries()) {
 
 const shot = async (page: Page, name: string) => {
   await fontsLoaded(page);
+  // The outline fades in, and animations are left running here for the sake of the turn.
+  await page
+    .getByTestId(WHEEL.outline)
+    .evaluateAll((all) =>
+      Promise.all(all.flatMap((el) => el.getAnimations()).map((fade) => fade.finished)),
+    );
   await expect(page).toHaveScreenshot(name, { animations: 'allow' });
 };
 
