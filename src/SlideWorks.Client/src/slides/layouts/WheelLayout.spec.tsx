@@ -415,10 +415,15 @@ const leading = (page: Page) =>
   });
 
 test('a Thai result on two lines has room between them', async ({ mount, page }) => {
-  const entries = ['ผู้รู้ปู่กู้ดูอยู่ปู่รู้ ที่นี่ปี่ชี้ที่นี่', 'Sam'];
+  const entries = ['ผู้รู้ปู่กู้ดูอยู่ปู่รู้ ที่นี่ปี่ชี้ที่นี่ ผู้ใหญ่รู้อยู่ที่นี่', 'Sam'];
   const component = await mount(slide({ slots: slotsOf(entries), wheel: landedOn(entries, 0) }));
   await fontsLoaded(page);
   expect(await leading(page)).toBe(1.3);
+  const lines = await page.getByTestId(WHEEL.picked).evaluate((el) => {
+    const { height } = el.getBoundingClientRect();
+    return Math.round(height / parseFloat(getComputedStyle(el).lineHeight));
+  });
+  expect(lines).toBe(2);
 
   await component.update(slide({ slots: slotsOf(entries), wheel: landedOn(entries, 1) }));
   await expect(page.getByTestId(WHEEL.picked)).toHaveText('Sam');
