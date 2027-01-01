@@ -71,15 +71,10 @@ public class BackupWiringTests
 
         run.Error.ShouldBeNull();
         run.State.ShouldBe(BackupRunState.Succeeded);
-        if (!keysInIt)
-        {
-            Encoding.ASCII.GetString(await File.ReadAllBytesAsync(opened), 0, 15).ShouldBe("SQLite format 3");
-            return;
-        }
-
+        // An archive either way: this app's uploaded files go into it.
         var names = await TarNamesAsync(opened);
         names.ShouldContain("database.sqlite");
-        names.ShouldContain(name => name.StartsWith("folders/slide-works-keys/", StringComparison.Ordinal));
+        names.Any(name => name.StartsWith("folders/slide-works-keys/", StringComparison.Ordinal)).ShouldBe(keysInIt);
     }
 
     [Test]
