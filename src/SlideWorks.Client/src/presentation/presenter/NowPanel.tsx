@@ -42,6 +42,10 @@ export function NowPanel({
   const total = view.slides.length;
   const steps = view.slides[slide - 1]?.steps ?? 0;
   const count = `${slide} / ${total}`;
+  // A wheel's one step is the spin, not a reveal.
+  const dots = view.slides[slide - 1]?.wheel
+    ? `Wheel, ${step > 0 ? 'shown' : 'not shown yet'}`
+    : `Reveal ${step} of ${steps}`;
   return (
     <section
       data-testid="presenter-now"
@@ -127,7 +131,7 @@ export function NowPanel({
           </>
         )}
         {steps > 0 && (
-          <span className="flex gap-1" aria-label={`Reveal ${step} of ${steps}`} role="img">
+          <span className="flex gap-1" aria-label={dots} role="img">
             {Array.from({ length: steps }, (_, at) => (
               <i
                 key={at}

@@ -42,14 +42,16 @@ export type WheelView = {
 const LONGEST_NAMED = 20;
 
 // What Next is called when it is a step of a slide: "reveal k of n", except on a slide with a wheel, where it spins.
-// With a pick already there (the presenter went back to step 0) it shows that result again. Neither tells the name.
+// With a pick already there (the presenter went back to step 0) it shows that result again, and neither tells the name.
+// A wheel that can't spin only takes the step.
 export function stepWords(
   slide: { steps: number; wheel?: SlideWheel } | undefined,
   step: number,
-  wheel: Pick<Wheel, 'last'> | null | undefined,
+  wheel: Pick<Wheel, 'last' | 'canSpin'> | null | undefined,
 ): string {
   if (!slide?.wheel) return `reveal ${step} of ${slide?.steps ?? step}`;
-  return wheel?.last ? 'show the result' : 'spin the wheel';
+  if (wheel?.last) return 'show the result';
+  return wheel && !wheel.canSpin ? 'nothing to spin' : 'spin the wheel';
 }
 
 const grouped = new Intl.NumberFormat('en');

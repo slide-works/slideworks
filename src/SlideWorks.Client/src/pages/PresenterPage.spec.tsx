@@ -130,6 +130,22 @@ test('PresenterPage_WhenNextIsTheWheelsStep_ShouldSayWhatItDoes', async ({ mount
   );
 });
 
+test('PresenterPage_WhenTheSlideHasAWheel_ShouldNotReadItsStepAsAReveal', async ({
+  mount,
+  page,
+}) => {
+  const served = wheelOnEight({ key: WHEEL_KEY });
+  const state = paused({ slide: 8, step: 0, wheel: readyWheel() });
+  const hub = await openPresenter(page, mount, { state }, served);
+  await waitUntilLive(page);
+  const now = page.getByTestId('presenter-now');
+  await expect(now.getByRole('img', { name: 'Wheel, not shown yet' })).toBeVisible();
+
+  hub.pushState({ ...state, seq: 50, step: 1, wheel: landedWheel() });
+  await expect(now.getByRole('img', { name: 'Wheel, shown' })).toBeVisible();
+  await expect(now.getByRole('img', { name: /^Reveal/ })).toHaveCount(0);
+});
+
 test('PresenterPage_WhenALayoutNamedWheelHasNoWheel_ShouldKeepARevealsWords', async ({
   mount,
   page,

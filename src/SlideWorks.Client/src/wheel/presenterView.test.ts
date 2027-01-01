@@ -273,6 +273,9 @@ describe("the words for a slide's next step", () => {
     ['nothing picked', wheel(), 'spin the wheel'],
     ['no state yet', null, 'spin the wheel'],
     ['a pick to show again', landed, 'show the result'],
+    ['no pick and one on', wheel({ on: 1, off: [1, 2, 3], canSpin: false }), 'nothing to spin'],
+    ['no pick and none on', wheel({ on: 0, off: [0, 1, 2, 3], canSpin: false }), 'nothing to spin'],
+    ['a pick that is the only one left', { ...landed, canSpin: false }, 'show the result'],
   ])('a wheel with %s', (_, state, words) => {
     expect(stepWords(wheelSlide, 1, state)).toBe(words);
   });
