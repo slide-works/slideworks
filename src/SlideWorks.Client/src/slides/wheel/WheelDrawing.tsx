@@ -12,9 +12,10 @@ export type WheelDrawingProps = {
 export function WheelDrawing({ slots }: WheelDrawingProps) {
   return (
     <ul data-testid={IDS.drawing} className={styles.entries}>
-      {slots.entries.map((entry, i) => (
-        <li key={i}>{entry}</li>
-      ))}
+      {/* A slide made on a template's own `wheel` layout may have no entries of ours. */}
+      {Array.isArray(slots.entries)
+        ? slots.entries.map((entry, i) => <li key={i}>{entry}</li>)
+        : null}
     </ul>
   );
 }
