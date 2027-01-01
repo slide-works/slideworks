@@ -83,7 +83,7 @@ export function ScheduleFields({
               data-testid={IDS.cron}
               aria-invalid={bad || undefined}
               spellCheck={false}
-              className="field w-full font-mono"
+              className="field w-full"
               value={draft.cron}
               onChange={(event) => change({ cron: event.target.value })}
             />

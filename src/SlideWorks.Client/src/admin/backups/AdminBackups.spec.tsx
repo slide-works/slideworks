@@ -340,9 +340,13 @@ test('AdminBackups_WhenALateScheduleAnswerArrives_ShouldNotShowIt', async ({ mou
   await expect.poll(() => held).toHaveLength(1);
   await page.getByLabel('Schedule (cron, UTC)').fill('0 4 * * *');
   await expect(page.getByTestId(IDS.cronHint)).toHaveText('At 04:00.');
+  const late = page.waitForResponse((response) =>
+    (response.request().postData() ?? '').includes('0 3 * * *'),
+  );
   await held[0].fulfill({ json: words('0 3 * * *', 'At 03:00') });
-  // A second answer through the page, so the late one has had its turn.
-  await page.getByTestId(IDS.test).click();
+  await (await late).finished();
+  // Time for the page to have handled it.
+  await page.evaluate(() => new Promise((done) => setTimeout(done, 100)));
 
   await expect(page.getByTestId(IDS.cronHint)).toHaveText('At 04:00.');
   expect(asked).toEqual(['0 3 * * *', '0 4 * * *']);
@@ -443,11 +447,19 @@ test('the app routes /admin/backups to the backups page', async ({ mount, page }
   await expect(page.getByTestId(IDS.pill)).toHaveText('Healthy');
 });
 
+// The Save bar sticks to the foot of the window: a window as tall as the page draws it where it belongs.
+async function showWholePage(page: Page) {
+  await fontsLoaded(page);
+  const height = await page.evaluate(() => document.documentElement.scrollHeight);
+  await page.setViewportSize({ width: page.viewportSize()!.width, height });
+}
+
 test('screenshot: admin backups set up', async ({ mount, page }) => {
   await serve(page, healthy);
   await mount(<AdminBackupsPage />, route);
 
   await expect(page.getByTestId(IDS.run)).toHaveCount(4);
+  await showWholePage(page);
   await expect(page).toHaveScreenshot('admin-backups-set-up.png', { fullPage: true });
 });
 
@@ -458,6 +470,7 @@ test('screenshot: admin backups not set up with a folder chosen', async ({ mount
   await page.getByRole('button', { name: 'Folder' }).click();
   await page.getByRole('button', { name: 'Folder' }).blur();
   await expect(page.getByLabel('Folder on the server')).toBeVisible();
+  await showWholePage(page);
   await expect(page).toHaveScreenshot('admin-backups-not-set-up.png', { fullPage: true });
 });
 
@@ -467,5 +480,6 @@ test('screenshot: admin backups at 360 px', async ({ mount, page }) => {
   await mount(<AdminBackupsPage />, route);
 
   await expect(page.getByTestId(IDS.run)).toHaveCount(4);
+  await showWholePage(page);
   await expect(page).toHaveScreenshot('admin-backups-phone.png', { fullPage: true });
 });

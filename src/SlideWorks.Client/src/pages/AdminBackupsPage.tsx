@@ -53,7 +53,11 @@ export function AdminBackupsPage() {
             onRunNow={backups.runNow}
           />
           <form noValidate onSubmit={submit}>
-            <fieldset disabled={saving} className="grid min-w-0 grid-cols-1 gap-4">
+            {/* A field reached by the keyboard is scrolled clear of the Save bar. */}
+            <fieldset
+              disabled={saving}
+              className="grid min-w-0 grid-cols-1 gap-4 [&_:is(input,select,button)]:scroll-mb-20"
+            >
               <DestinationForm
                 view={state.view}
                 draft={state.draft}
