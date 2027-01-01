@@ -65,7 +65,8 @@ export class DeckFileUploadError extends ApiError {
 }
 
 // Sends the file's raw bytes. XMLHttpRequest, because fetch can't say how far an upload is. A refusal rejects with a
-// DeckFileUploadError; no answer (and `signal`'s abort) rejects with a plain Error.
+// DeckFileUploadError; no answer (and `signal`'s abort, even one before the call) rejects with a plain Error. A caller
+// that can cancel checks signal.aborted to tell the two apart.
 function upload(
   url: string,
   stored: number,
@@ -74,6 +75,12 @@ function upload(
   signal: AbortSignal,
 ): Promise<DeckFileView> {
   return new Promise((resolve, reject) => {
+    const cancelled = () => reject(new Error('The upload was cancelled.'));
+    // An aborted signal fires no more events, so the listener below would never hear it.
+    if (signal.aborted) {
+      cancelled();
+      return;
+    }
     const request = new XMLHttpRequest();
     request.open('POST', url);
     request.setRequestHeader('Content-Type', 'application/octet-stream');
@@ -91,7 +98,7 @@ function upload(
       reject(refusedUpload(request.status, request.responseText));
     };
     request.onerror = () => reject(new Error('The upload got no answer.'));
-    request.onabort = () => reject(new Error('The upload was cancelled.'));
+    request.onabort = cancelled;
     signal.addEventListener('abort', () => request.abort());
     request.send(file);
   });
@@ -116,7 +123,8 @@ function refusedUpload(status: number, text: string): DeckFileUploadError {
 const UNREACHABLE = "Can't reach SlideWorks.";
 const NO_REASON = "That didn't work. Try again.";
 
-// What a failed deck file call is, for the screen, with a fixed sentence when the server gave none.
+// What a failed deck file call is, for the screen, with a fixed sentence when the server gave none. A cancelled upload
+// comes out as unreachable too, so the caller checks its own signal.aborted first and shows nothing.
 export function deckFileFailure(error: unknown): DeckFileFailure {
   if (!(error instanceof ApiError)) {
     return { status: 0, error: null, file: null, message: UNREACHABLE };

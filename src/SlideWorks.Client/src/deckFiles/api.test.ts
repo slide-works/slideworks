@@ -17,24 +17,35 @@ import {
 
 afterEach(() => vi.unstubAllGlobals());
 
-// An XMLHttpRequest that answers every send with one status and body, and keeps what it was asked.
-function stubUpload(status: number, responseText: string) {
+type Progress = { lengthComputable: boolean; loaded: number; total: number };
+
+// An XMLHttpRequest that answers every send with one status and body, after the progress events given, and keeps what it
+// was asked. With no status it never answers.
+function stubUpload(status: number | null, responseText = '', progress: Progress[] = []) {
   const opened: { method: string; url: string }[] = [];
+  const calls = { sent: 0, aborted: 0 };
   class FakeRequest {
-    upload = { onprogress: null };
-    status = status;
+    upload: { onprogress: ((event: Progress) => void) | null } = { onprogress: null };
+    status = status ?? 0;
     responseText = responseText;
     onload: (() => void) | null = null;
+    onabort: (() => void) | null = null;
     open(method: string, url: string) {
       opened.push({ method, url });
     }
     setRequestHeader() {}
     send() {
-      this.onload?.();
+      calls.sent += 1;
+      for (const event of progress) this.upload.onprogress?.(event);
+      if (status !== null) this.onload?.();
+    }
+    abort() {
+      calls.aborted += 1;
+      this.onabort?.();
     }
   }
   vi.stubGlobal('XMLHttpRequest', FakeRequest);
-  return opened;
+  return { opened, calls };
 }
 
 const noProgress = () => {};
@@ -73,7 +84,7 @@ describe('deck files api', () => {
   });
 
   it('adds with the name, and the slide and keepBoth only when given', async () => {
-    const opened = stubUpload(201, JSON.stringify(deckFiles.file));
+    const { opened } = stubUpload(201, JSON.stringify(deckFiles.file));
     await expect(add()).resolves.toEqual(deckFiles.file);
     await addDeckFile('deck1', 'a.pdf', new Blob(['x']), noProgress, signal(), {
       slide: 's1',
@@ -86,9 +97,36 @@ describe('deck files api', () => {
   });
 
   it('replaces at the versions route', async () => {
-    const opened = stubUpload(200, JSON.stringify(deckFiles.file));
+    const { opened } = stubUpload(200, JSON.stringify(deckFiles.file));
     await replaceDeckFile('deck1', 'df_1', new Blob(['x']), noProgress, signal());
     expect(opened).toEqual([{ method: 'POST', url: '/api/decks/deck1/files/df_1/versions' }]);
+  });
+
+  it('says how far an upload is, in whole percent, when the length is known', async () => {
+    stubUpload(201, JSON.stringify(deckFiles.file), [
+      { lengthComputable: true, loaded: 1, total: 3 },
+      { lengthComputable: false, loaded: 2, total: 0 },
+      { lengthComputable: true, loaded: 3, total: 3 },
+    ]);
+    const onProgress = vi.fn();
+    await addDeckFile('deck1', 'a.pdf', new Blob(['x']), onProgress, signal());
+    expect(onProgress.mock.calls).toEqual([[33], [100]]);
+  });
+
+  it('stops an upload that is cancelled', async () => {
+    const { calls } = stubUpload(null);
+    const controller = new AbortController();
+    const upload = addDeckFile('deck1', 'a.pdf', new Blob(['x']), noProgress, controller.signal);
+    controller.abort();
+    await expect(upload).rejects.toThrow('The upload was cancelled.');
+    expect(calls).toEqual({ sent: 1, aborted: 1 });
+  });
+
+  it('sends nothing when cancelled before it starts', async () => {
+    const { calls } = stubUpload(201, JSON.stringify(deckFiles.file));
+    const upload = addDeckFile('deck1', 'a.pdf', new Blob(['x']), noProgress, AbortSignal.abort());
+    await expect(upload).rejects.toThrow('The upload was cancelled.');
+    expect(calls.sent).toBe(0);
   });
 
   it('keeps error, message and file of a refused upload', async () => {
