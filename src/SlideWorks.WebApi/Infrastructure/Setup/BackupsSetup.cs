@@ -15,8 +15,12 @@ public static class BackupsSetup
             .UseConfigReader<BackupConfigReader>()
             .UseInProcessRuns<BackupRunStore>()
             .AddFolder(KeyFolder);
-        // TODO: register the source that lists the uploaded files in the blob store; until then a backup holds none.
-        services.AddSingleton<IBackupFileSource>(_ => null!);
+        // Null unless the files belong in the archive: the package takes the source as an optional argument and then
+        // copies none.
+        services.AddSingleton<IBackupFileSource>(provider =>
+            provider.GetRequiredService<IBackupFilesPlace>().Place == BackupFilesPlace.Archive
+                ? ActivatorUtilities.CreateInstance<BackupFileSource>(provider)
+                : null!);
 
         var postgres = new ServiceCollection();
         new BackupsBuilder(postgres, SlideWorksBackups.Options).UsePostgres(

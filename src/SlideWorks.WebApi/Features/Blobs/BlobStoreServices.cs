@@ -15,17 +15,16 @@ public static class BlobStoreServices
     {
         services.AddSingleton(provider => BlobStoreChoice.From(
             provider.GetRequiredService<IConfiguration>(), provider.GetRequiredService<IHostEnvironment>().ContentRootPath));
-        services.AddSingleton<IBlobStore>(provider =>
-        {
-            var configuration = provider.GetRequiredService<IConfiguration>();
-            var choice = provider.GetRequiredService<BlobStoreChoice>();
-            return choice.Kind switch
-            {
-                BlobStoreKind.S3 => new S3BlobStore(S3BlobConnection.Parse(configuration[S3_CONNECTION]!)),
-                BlobStoreKind.Postgres => new PostgresBlobStore(NpgsqlDataSource.Create(configuration[DB_CONNECTION]!)),
-                _ => new FileSystemBlobStore(choice.Description),
-            };
-        });
+        services.AddSingleton(provider => Create(
+            provider.GetRequiredService<IConfiguration>(), provider.GetRequiredService<BlobStoreChoice>()));
         return services;
     }
+
+    // Also used by the restore commands, which build no container.
+    public static IBlobStore Create(IConfiguration configuration, BlobStoreChoice choice) => choice.Kind switch
+    {
+        BlobStoreKind.S3 => new S3BlobStore(S3BlobConnection.Parse(configuration[S3_CONNECTION]!)),
+        BlobStoreKind.Postgres => new PostgresBlobStore(NpgsqlDataSource.Create(configuration[DB_CONNECTION]!)),
+        _ => new FileSystemBlobStore(choice.Description),
+    };
 }

@@ -17,6 +17,14 @@ using SlideWorks.WebApi.Realtime;
 using SlideWorks.WebApi.Realtime.LiveState;
 using SlideWorks.WebApi.Realtime.Presenting;
 using Serilog;
+using ShipLean.Backups.Cli;
+using SlideWorks.WebApi.Features.Backups;
+
+// The restore commands come first: nothing else runs, and the host is never built.
+if (args.Length > 0 && BackupCli.Handles(args[0]))
+{
+    return await RestoreCommands.RunAsync(args);
+}
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -161,3 +169,4 @@ app.MapGet("/{lang:uiLanguage}/d/{id}/{slug?}", (string id, SlideWorks.WebApi.Fe
 app.MapFallbackToFile("index.html").AllowAnonymous();
 
 await app.RunAsync();
+return 0;
