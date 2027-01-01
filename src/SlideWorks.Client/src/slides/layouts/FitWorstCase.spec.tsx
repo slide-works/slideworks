@@ -20,11 +20,16 @@ import type { SlideDeck } from '../slots';
 // - capitals: prose in capitals.
 // Each twin went through the server's SlideValidator; only the legal ones are
 // drawn, as only those can reach a slide. What the layout draws must stay inside
-// the content box, x 120-1800 and y 150-996, in layout px.
+// the content box, x 120-1800 and y 150-996, in layout px; the wheel slide has a box
+// of its own (WHEEL_CONTENT).
 
 test.use({ viewport: { width: 1920, height: 1080 } });
 
 const CONTENT: Box = { left: 120, top: 150, right: 1800, bottom: 996 };
+// The wheel slide is laid out on the slide itself (SW-623 C8), not in the content box: the wheel starts at 84, 80 and
+// the text column ends at 1830.
+const WHEEL_CONTENT: Box = { left: 84, top: 80, right: 1830, bottom: 1000 };
+const contentOf = (layout: string): Box => (layout === 'wheel' ? WHEEL_CONTENT : CONTENT);
 
 // interactive: false, as measureFixtures.spec draws them, so the live layouts
 // (qa, poll, word cloud, open text, video) draw their static face.
@@ -99,11 +104,11 @@ async function drawnInLayoutPx(page: Page, layout: string): Promise<Box> {
     : drawnBox(page, testId);
 }
 
-const inside = (box: Box) =>
-  box.left >= CONTENT.left &&
-  box.top >= CONTENT.top &&
-  box.right <= CONTENT.right + 0.5 &&
-  box.bottom <= CONTENT.bottom + 0.5;
+const inside = (box: Box, content: Box) =>
+  box.left >= content.left &&
+  box.top >= content.top &&
+  box.right <= content.right + 0.5 &&
+  box.bottom <= content.bottom + 0.5;
 
 const round = (box: Box) =>
   `x ${Math.round(box.left)}-${Math.round(box.right)}, y ${Math.round(box.top)}-${Math.round(box.bottom)}`;
@@ -147,7 +152,7 @@ for (const [name, cases] of byFixture) {
       );
       const drawn = await drawnInLayoutPx(page, c.layout);
       console.log(`${name} ${labelOf(c)}: ${round(drawn)}`);
-      if (!inside(drawn)) overflowing.push(`${name} ${labelOf(c)}`);
+      if (!inside(drawn, contentOf(c.layout))) overflowing.push(`${name} ${labelOf(c)}`);
       await component.unmount();
     }
 
@@ -202,7 +207,7 @@ test('worst legal quiz text fits its start and question steps', async ({ mount, 
               (el) => el.scrollWidth > el.clientWidth + 1,
             ).length,
         );
-      if (!inside(drawn) || cut > 0) bad.push(label);
+      if (!inside(drawn, contentOf(c.layout)) || cut > 0) bad.push(label);
       await component.unmount();
     }
   }

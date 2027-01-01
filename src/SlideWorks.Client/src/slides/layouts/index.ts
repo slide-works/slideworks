@@ -41,6 +41,7 @@ import { GuessLayout } from './GuessLayout';
 import { PinLayout } from './PinLayout';
 import { QuizLayout } from './QuizLayout';
 import { TimerLayout } from './TimerLayout';
+import { WheelLayout } from './WheelLayout';
 import { CodeLayout } from './CodeLayout';
 
 export const LAYOUTS: { [L in LayoutName]: ComponentType<LayoutProps<L>> } = {
@@ -83,5 +84,6 @@ export const LAYOUTS: { [L in LayoutName]: ComponentType<LayoutProps<L>> } = {
   pin: PinLayout,
   quiz: QuizLayout,
   timer: TimerLayout,
+  wheel: WheelLayout,
   code: CodeLayout,
 };

@@ -1,10 +1,19 @@
-import { test, expect } from '@playwright/experimental-ct-react';
+import { test, expect, type ComponentFixtures } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
+import type { DeckPlayView } from '../api/types';
+import type { LiveView } from '../live/liveView';
+import type { PresentationConnection, PresentationState } from '../presentation/types';
+import { JoinProvider } from '../slides/JoinContext';
+import { settle } from '../test-support/gate';
+import { guestView } from '../test-support/fixtures/guestStates';
+import { SLOTS as WHEEL_SLOTS } from '../test-support/fixtures/layoutSlots/wheel';
+import { presentationState } from '../test-support/fixtures/presenting';
 import { LAYOUT_SLOTS } from '../test-support/fixtures/layoutSlots';
-import { sampleDeck } from '../test-support/fixtures/screens';
+import { deckPlay, sampleDeck } from '../test-support/fixtures/screens';
 import { LocationProbe } from '../test-support/LocationProbe';
 import { mountPlayer } from '../test-support/mountPlayer';
 import { stubApi } from '../test-support/stubApi';
+import { stubDeckHub } from '../test-support/stubDeckHub';
 import { Player } from './Player';
 
 // The sample deck "Ship smaller": 16 slides, and slide 3 (bullets) has 4 steps.
@@ -675,3 +684,156 @@ test('Player_WhenPIsPressedByTheOwner_ShouldOpenThePresenterViewAndTheAudienceWi
     `/d/${sampleDeck.id}/${sampleDeck.slug}?present`,
   );
 });
+
+// The owner's live player with a wheel (SW-623 C10). It works ahead of the server's answers, so it waits for the one
+// that says a wheel was reached, and the one that spins it. Slide 2 has two bullet steps and slide 3 is the wheel.
+const wheelSlide = {
+  ...sampleDeck.slides[0]!,
+  number: 3,
+  layout: 'wheel' as const,
+  slots: WHEEL_SLOTS,
+  steps: 1,
+};
+const plainSlides = [1, 2, 3, 4].map((number) => ({
+  ...sampleDeck.slides[0]!,
+  number,
+  steps: number === 2 ? 2 : 0,
+}));
+const wheelDeck = {
+  ...deckPlay,
+  slides: plainSlides.map((s) => (s.number === 3 ? wheelSlide : s)),
+};
+const presenterWindow: PresentationConnection = {
+  clientId: 'k-1',
+  role: 'presenter',
+  label: 'Window',
+};
+
+async function mountLive(
+  mount: ComponentFixtures['mount'],
+  page: Page,
+  {
+    deck = wheelDeck,
+    hash = '',
+    ...state
+  }: Partial<PresentationState> & { deck?: DeckPlayView; hash?: string },
+) {
+  await openAt(page, hash);
+  const join = { ...deckPlay.join, live: true };
+  await page.route(`**/api/decks/${deckPlay.id}/live`, (request) =>
+    request.fulfill({
+      json: {
+        ...join,
+        sessionId: 'session-1',
+        joinedCount: 3,
+        joinBar: false,
+        captions: false,
+        screenCaptions: { language: null, languages: [] },
+        readingIn: null,
+      } satisfies LiveView,
+    }),
+  );
+  const hub = await stubDeckHub(page, {
+    presentation: {
+      state: {
+        ...presentationState({
+          deckId: deckPlay.id,
+          slide: 1,
+          step: 0,
+          connected: [presenterWindow],
+          ...state,
+        }),
+        seq: undefined,
+      },
+      holdUpdates: true,
+    },
+    audience: { state: guestView('live').state },
+  });
+  await mount(
+    <JoinProvider deckId={deckPlay.id} join={join} owner>
+      <Player deck={deck} />
+    </JoinProvider>,
+  );
+  await expect(page.getByTestId('live-chip-end')).toBeVisible();
+  return hub;
+}
+
+const sent = (hub: { updates: { slide: number; step: number }[] }) =>
+  hub.updates.map((update) => `${update.slide}.${update.step}`);
+
+for (const { name, slide, step, first, then } of [
+  { name: 'SpinningAWheel', slide: 3, step: 0, first: '3.1', then: '4.0' },
+  { name: 'ComingToAWheel', slide: 2, step: 2, first: '3.0', then: '3.1' },
+]) {
+  test(`LivePlayer_When${name}IsUnanswered_ShouldSendNothingMoreUntilTheAnswer`, async ({
+    mount,
+    page,
+  }) => {
+    const hub = await mountLive(mount, page, { slide, step });
+    await expect(page.getByTestId(`slide-${slide}`)).toBeVisible();
+
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+
+    await expect.poll(() => sent(hub)).toEqual([first]);
+    await settle(page, 300);
+    expect(sent(hub)).toEqual([first]);
+    hub.releaseUpdates();
+    await expectHash(page, `#${first.replace('.0', '')}`);
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(() => sent(hub)).toEqual([first, then]);
+  });
+}
+
+test('LivePlayer_WhenTheSpinIsRefused_ShouldTakeTheNextPress', async ({ mount, page }) => {
+  const hub = await mountLive(mount, page, { slide: 3 });
+  await expect(page.getByTestId('slide-3')).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => sent(hub)).toEqual(['3.1']);
+
+  hub.releaseUpdates('refused');
+  await expect(page.getByTestId('live-chip-error')).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+
+  await expect.poll(() => sent(hub)).toEqual(['3.1', '3.1']);
+});
+
+test('LivePlayer_WhenABulletStepIsUnanswered_ShouldNotHoldTheNextPress', async ({
+  mount,
+  page,
+}) => {
+  const hub = await mountLive(mount, page, { slide: 2 });
+  await expect(page.getByTestId('slide-2')).toBeVisible();
+
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+
+  await expect.poll(() => sent(hub)).toEqual(['2.1', '2.2']);
+});
+
+for (const { name, deck, opening } of [
+  { name: 'AWheelAndNoTimer', deck: wheelDeck, opening: true },
+  { name: 'NeitherAWheelNorATimer', deck: { ...deckPlay, slides: plainSlides }, opening: false },
+]) {
+  test(`LivePlayer_WhenTheOpeningMoveIsInADeckWith${name}_ShouldSayOpening=${opening}`, async ({
+    mount,
+    page,
+  }) => {
+    const hub = await mountLive(mount, page, {
+      deck,
+      hash: '#2',
+      connected: [],
+      timer: { state: 'notStarted', elapsedMs: 0 },
+    });
+
+    await expect.poll(() => sent(hub)).toEqual(['2.0']);
+
+    expect(hub.updates[0]).toEqual({
+      slide: 2,
+      step: 0,
+      black: false,
+      skipDeepDives: false,
+      ...(opening && { opening }),
+    });
+  });
+}

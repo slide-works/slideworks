@@ -22,7 +22,8 @@
 .sw-frame[data-layout='title'] .sw-tlogo-corner,
 .sw-frame[data-layout='divider'] .sw-tlogo-corner,
 .sw-frame[data-layout='close'] .sw-tlogo-corner,
-.sw-frame[data-layout='timer'] .sw-tlogo-corner {
+.sw-frame[data-layout='timer'] .sw-tlogo-corner,
+.sw-frame[data-layout='wheel'] .sw-tlogo-corner {
   position: absolute;
   right: var(--sw-slide-pad-x);
   bottom: calc(40px + (17px - 34px) / 2);

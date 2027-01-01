@@ -112,6 +112,8 @@ public sealed class SettablePresentations : IPresentations
 
     public Task<PresentationState> SetCountdownAsync(string connectionId, string deckId, CountdownRequest request) => throw new NotSupportedException();
 
+    public Task<PresentationState> SetWheelAsync(string connectionId, string deckId, WheelRequest request) => throw new NotSupportedException();
+
     public Task<PresentationState> ReportCountdownSoundAsync(string connectionId, string deckId, bool blocked) => throw new NotSupportedException();
 
     public Task LeaveAsync(string connectionId, string deckId) => throw new NotSupportedException();
@@ -137,6 +139,8 @@ public sealed class SettablePresentations : IPresentations
     public Task ToQuizStartAsync(string deckId) => Task.CompletedTask;
 
     public Task ToLiveCountdownAsync(string deckId) => Task.CompletedTask;
+
+    public Task ToLiveWheelsAsync(string deckId) => Task.CompletedTask;
 
     public Task ToRestartedQuizAsync(string deckId, int slide, IReadOnlyList<int> winners) => Task.CompletedTask;
 }

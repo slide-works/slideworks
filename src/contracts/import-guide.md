@@ -175,6 +175,7 @@ For each slide, pick the layout from what the slide holds. Use the PowerPoint la
 | A process: boxes joined by arrows | `flow` (2 to 4 steps), or `timeline` when the steps are dates |
 | A cycle | `loop` |
 | A list of links or resources | `links` |
+| A "who goes first?" slide, or a list of names or topics to draw one from | `wheel` (2 to 50 `entries`) |
 | A YouTube video | `video` |
 | A quiz: questions with a right answer, for the room to answer for points | `quiz` (see below) |
 | The last slide: thank you, questions, contact | `close` |

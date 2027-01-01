@@ -6,6 +6,7 @@ import type { AudienceEvent, AudienceState } from '../guest/audienceEvents';
 import type { OpenTextEvent, WordCloudEvent } from '../openResponses/types';
 import type { PollActivity, PollTally } from '../polls/types';
 import type { Countdown, CountdownRequest } from '../countdown/types';
+import type { Wheel, WheelRequest } from '../wheel/types';
 import type { PresentationState, PresentationUpdate, TimerCommand } from '../presentation/types';
 import type { QaRoom, QuestionTally } from '../qa/types';
 import { DECK_NOT_FOUND } from '../realtime/hubErrors';
@@ -42,6 +43,8 @@ export interface StubPresentationOptions {
   holdUpdates?: boolean;
   // Leave each SetCountdown unanswered (recorded, not applied) until releaseCountdowns().
   holdCountdowns?: boolean;
+  // SetWheel answers only at releaseWheel.
+  holdWheels?: boolean;
   // Where a quiz on this slide was left: an UpdatePresentation that moves onto it from another slide lands on this step,
   // whatever step it sent, as the server does.
   quizLeftAt?: { slide: number; step: number };
@@ -141,8 +144,12 @@ export async function stubDeckHub(
   const timers: TimerCommand[] = [];
   const countdowns: CountdownRequest[] = [];
   const soundReports: boolean[] = [];
+  const wheels: WheelRequest[] = [];
+  const heldWheels: (() => void)[] = [];
   // What SetCountdown's next answers carry: undefined leaves the state's countdown as it is, null takes it away.
   let countdownNext: Countdown | null | undefined;
+  // What SetWheel's next answers carry: undefined answers with the state as it is.
+  let wheelNext: Wheel | undefined;
   const takeControls: string[] = [];
   const leaves: unknown[] = [];
   const failures = new Map<string, { message: string; sticky: boolean }>();
@@ -275,6 +282,17 @@ export async function stubDeckHub(
           broadcast(state);
         };
         if (presentation?.holdCountdowns) heldCountdowns.push(apply);
+        else apply();
+      },
+    }),
+    // Recorded and answered with the state as it is, or with setWheelReply's wheel under the next seq. That one is not
+    // broadcast, so a test sees what the answer alone does.
+    SetWheel: presenting({
+      record: (args) => wheels.push(args[1] as WheelRequest),
+      answer: (_, reply) => {
+        const apply = () =>
+          reply.result(wheelNext === undefined ? current : change({ wheel: wheelNext }));
+        if (presentation?.holdWheels) heldWheels.push(apply);
         else apply();
       },
     }),
@@ -515,6 +533,16 @@ export async function stubDeckHub(
     timers,
     // Each SetCountdown's request, in order, failed ones included.
     countdowns,
+    // Each SetWheel's request, in order, failed ones included.
+    wheels,
+    // With holdWheels: answers the oldest SetWheel that is waiting, with the wheel setWheelReply has now.
+    releaseWheel() {
+      heldWheels.shift()!();
+    },
+    // The wheel SetWheel answers with from now on.
+    setWheelReply(wheel: Wheel) {
+      wheelNext = wheel;
+    },
     // Each ReportCountdownSound's blocked, in order.
     soundReports,
     // The countdown SetCountdown answers with and broadcasts from now on; null for none. Left alone, the state's own.

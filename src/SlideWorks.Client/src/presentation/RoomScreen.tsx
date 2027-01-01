@@ -14,6 +14,8 @@ import { useQaControl } from '../qa/presenter/useQaControl';
 import { QA_SCREEN_PENDING, QaScreenProvider, qaScreenStateOf } from '../qa/screen/QaScreenContext';
 import { useQuickOpen } from '../quickPolls/useQuickPoll';
 import { PollScreenProvider, pollScreenOf } from '../slides/PollContext';
+import type { Wheel } from '../wheel/types';
+import { WheelSourceProvider } from '../wheel/WheelSource';
 
 // What the room's screen shows of the live polls, word clouds, open answers and questions, for the Now preview in the
 // presenter window and on the phone remote. It maps what the page's control providers already hold to the screen
@@ -23,6 +25,7 @@ export function RoomScreen({
   deckId,
   slide,
   countdown,
+  wheel,
   children,
 }: {
   deckId: string;
@@ -30,6 +33,8 @@ export function RoomScreen({
   // The presentation's countdown, null when it has none and left out until the window has joined. It runs whether or
   // not the deck is live, so it isn't held back as the rest is.
   countdown?: Countdown | null;
+  // The same for the wheel of the slide on screen. A preview never spins it.
+  wheel?: Wheel | null;
   children: ReactNode;
 }) {
   const session = useLiveSessionContext();
@@ -44,6 +49,7 @@ export function RoomScreen({
     () => (countdown === undefined ? undefined : { countdown, settled: true }),
     [countdown],
   );
+  const wheelSource = useMemo(() => (wheel === undefined ? undefined : { wheel }), [wheel]);
   return (
     <ScreenLanguage language={live ? (qa?.speakerLanguage ?? null) : null}>
       <PollScreenProvider source={quickScreen ?? (live && poll ? pollScreenOf(poll) : null)}>
@@ -51,7 +57,9 @@ export function RoomScreen({
           <QaScreenProvider
             state={!live ? { kind: 'none' } : qa ? qaScreenStateOf(qa) : QA_SCREEN_PENDING}
           >
-            <CountdownSourceProvider source={countdownSource}>{children}</CountdownSourceProvider>
+            <CountdownSourceProvider source={countdownSource}>
+              <WheelSourceProvider source={wheelSource}>{children}</WheelSourceProvider>
+            </CountdownSourceProvider>
           </QaScreenProvider>
         </OpenResponseScreenStatic>
       </PollScreenProvider>

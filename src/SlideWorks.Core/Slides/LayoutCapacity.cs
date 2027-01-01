@@ -82,8 +82,19 @@ public static class LayoutCapacity
     {
         var root = (JsonObject)Value(layout.Slots, name, count)!;
         SyncRows(root);
+        ShortenHeadline(layout, root);
         using var document = JsonDocument.Parse(root.ToJsonString());
         return SlideValidator.Validate(layout, document.RootElement, FitWidths.Default);
+    }
+
+    // The wheel's headline stands beside the wheel, where the typical sentence cut at the slot's limit wraps to a third
+    // line and would leave its list unmeasured. Its sample is the sentence's first words.
+    private static void ShortenHeadline(LayoutDefinition layout, JsonObject root)
+    {
+        if (layout == Layouts.WheelLayout.Definition)
+        {
+            root["headline"] = TYPICAL[..TYPICAL.IndexOf(" when ", StringComparison.Ordinal)];
+        }
     }
 
     // A table row has one cell per column. Growing either list keeps the two the same length.
@@ -172,7 +183,8 @@ public static class LayoutCapacity
     }
 
     // Some layouts refuse two items that read the same, so each text item gets its own last character at the same length.
-    private static string Own(string text, int index) => text[..^1] + (char)('a' + index);
+    // Small letters for the first 26 items, then capitals: a list of up to 52 gets a different ending for each.
+    private static string Own(string text, int index) => text[..^1] + (char)(index < 26 ? 'a' + index : 'A' + index - 26);
 
     private static int ItemPx(FitRegion? region, int fits)
     {

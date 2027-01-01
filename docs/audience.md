@@ -63,6 +63,17 @@ While the deck is live, a guest's phone counts the slide's [countdown](presentin
 - A screen reader hears the last-minute warning and **Time’s up** once each, never every second.
 - The label shows as written, in every language; the other words are in the guest's. A countdown never locks or closes anything.
 
+## The wheel
+
+While the deck is live, a [wheel slide](presenting.md#spin-the-wheel) turns on a guest's phone as it does on the big screen.
+
+- The card under the slide says **Not spun yet** and who spins the wheel, then **Spinning…**, then **Picked** and the entry, with the picks before it or **The first pick**. If there is something to answer, such as a quick poll, its card shows instead.
+- A phone held sideways has no card: the slide shows the result.
+- A screen reader hears the pick once, as the wheel stops.
+- The picked name and the slice's text are in the guest's language. The names under **Before** are in the deck's main language.
+- The result is in the phone's data as soon as the spin starts, a few seconds before the wheel stops. The app doesn't show or read it out until then, but a guest who reads their network traffic can see it early.
+- A guest can't spin or change the wheel.
+
 ## Question types
 
 Six more layouts ask the room something on their phones: `scales`, `ranking`, `points`, `grid`, `guess` and `pin`. Here they are called questions. A question runs the way a poll does, with rounds, the presenter's Open, Close, Reveal and New round, the `P` and `R` keys, the three results settings (`live`, `afterAnswer`, `afterClose`; `scales`, `ranking` and `points` start on `live`, the other three on `afterClose`), opening on arrival or by hand, the limit of 30 answers a minute and totals only. Every template allows the six layouts.

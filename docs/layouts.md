@@ -366,6 +366,22 @@ See the example under Light and dark slides.
 
 A `timer` also goes on `bullets`, `two-column`, `practice`, `compare`, `big-number`, `image` (not with `position: "right"`), `video`, `table`, `chart`, `gantt`, `numbered-cards`, `rules`, `cards`, `links`, `stack`, `bars`, `flow`, `levels`, `columns-list`, `timeline`, `loop` and `code`. It shows as a ring beside the headline, so the headline and kicker get less width and one that is too long is refused. The body limits are the same with or without a timer: they already allow for a two-line headline under a kicker, which is all the height the ring takes.
 
+## The wheel slide
+
+[`wheel`](../src/contracts/layouts/wheel.md) is a dark slide with no footer or tracker that picks one name or topic at random in front of the room. It has a `headline`, which stands beside the wheel and takes at most two lines, and 2 to 50 `entries` of up to 40 characters each. The same entry may be there twice. `after` says what happens to an entry once it is picked: `remove` (the default) takes it off at the next spin and `keep` leaves it on. The slide has one step, which is the spin. It takes no `timer`. Every template allows it.
+
+During a talk **Next** spins it: see [Spin the wheel](presenting.md#spin-the-wheel). On the deck page, in the PDF and in an agent's previews the whole wheel stands still. A long entry may end in "…" on its slice; the result beside the wheel shows it in full.
+
+```json
+{
+  "layout": "wheel",
+  "slots": {
+    "headline": "Who shares their check first?",
+    "entries": ["Sam Rivera", "Alex Chen", "Mira Okafor"]
+  }
+}
+```
+
 ## Where the limits are
 
 Every slot limit, with its unit, is in the generated file for the layout. If this page and a generated file ever differ, the generated file is right.

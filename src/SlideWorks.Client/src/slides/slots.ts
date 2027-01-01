@@ -45,6 +45,7 @@ import { KEYS as GUESS_KEYS, type GuessSlots } from './slots/guess';
 import { KEYS as PIN_KEYS, type PinSlots } from './slots/pin';
 import { KEYS as QUIZ_KEYS, type QuizSlots } from './slots/quiz';
 import { KEYS as TIMER_KEYS, type TimerSlots } from './slots/timer';
+import { KEYS as WHEEL_KEYS, type WheelSlots } from './slots/wheel';
 import { KEYS as CODE_KEYS, type CodeSlots } from './slots/code';
 
 export type {
@@ -100,6 +101,7 @@ export type { GuessSlots } from './slots/guess';
 export type { PinSlots } from './slots/pin';
 export type { QuizKind, QuizQuestion, QuizSlots } from './slots/quiz';
 export type { TimerSlots } from './slots/timer';
+export type { WheelSlots } from './slots/wheel';
 export type { CodeFocus, CodeLanguage, CodePanel, CodeSlots } from './slots/code';
 
 export const LAYOUT_NAMES = [
@@ -142,6 +144,7 @@ export const LAYOUT_NAMES = [
   'pin',
   'quiz',
   'timer',
+  'wheel',
   'code',
 ] as const;
 
@@ -192,6 +195,7 @@ export const LAYOUT_SURFACE: Record<LayoutName, Surface | 'either'> = {
   pin: 'light',
   quiz: 'dark',
   timer: 'dark',
+  wheel: 'dark',
   code: 'either',
 };
 
@@ -202,6 +206,7 @@ export const CHROMELESS_LAYOUTS: readonly LayoutName[] = [
   'close',
   'join',
   'timer',
+  'wheel',
 ];
 
 // The layouts that keep the footer but draw no tracker (K16).
@@ -247,6 +252,7 @@ export type Slots = {
   pin: PinSlots;
   quiz: QuizSlots;
   timer: TimerSlots;
+  wheel: WheelSlots;
   code: CodeSlots;
 };
 
@@ -293,6 +299,7 @@ export const SLOT_KEYS = {
   pin: PIN_KEYS,
   quiz: QUIZ_KEYS,
   timer: TIMER_KEYS,
+  wheel: WHEEL_KEYS,
   code: CODE_KEYS,
 } as const satisfies { [L in LayoutName]: readonly (keyof Slots[L])[] };
 

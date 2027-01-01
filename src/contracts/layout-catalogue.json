@@ -1380,6 +1380,28 @@
       ]
     },
     {
+      "name": "wheel",
+      "surface": "dark",
+      "tracker": true,
+      "slots": [
+        {
+          "name": "headline",
+          "kind": "text",
+          "required": true
+        },
+        {
+          "name": "entries",
+          "kind": "list of text",
+          "required": true
+        },
+        {
+          "name": "after",
+          "kind": "remove | keep",
+          "required": false
+        }
+      ]
+    },
+    {
       "name": "code",
       "surface": "either",
       "tracker": true,

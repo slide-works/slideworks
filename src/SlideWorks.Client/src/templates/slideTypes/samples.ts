@@ -196,6 +196,10 @@ export const SLIDE_SAMPLES: { [L in LayoutName]: Slots[L] } = {
     headline: 'Group work',
     instruction: 'Pairs. One keyboard. Score your partner’s guardrail.',
   },
+  wheel: {
+    headline: 'Who shares their check first?',
+    entries: ['Sam Rivera', 'Alex Chen', 'Mira Okafor'],
+  },
   code: {
     kicker: 'Ship it',
     headline: 'A flag lets the change ship before the launch',

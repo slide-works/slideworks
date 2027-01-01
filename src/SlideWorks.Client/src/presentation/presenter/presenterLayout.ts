@@ -102,12 +102,15 @@ const NEXT =
 const PANELS =
   'flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto [overflow-anchor:none] [grid-area:panel] [&>section:not(.sr-only)~[data-testid=qa-panel]>h2]:flex [&>section:not(.sr-only)~[data-testid=qa-panel]>h2]:min-h-11 [&>section:not(.sr-only)~[data-testid=qa-panel]>h2]:items-center';
 
-// The button back to an open poll or answers, at the top right of the panels' box. Its row has no height, and takes back
-// the gap under it.
+// The button back to an open poll or answers, at the top right of the panels' box; for a panel below the box, at its
+// bottom right. Its row has no height, and takes back the gap beside it.
+const PANEL_BUTTON =
+  'absolute right-0 inline-flex min-h-11 min-w-11 cursor-pointer items-center gap-1.5 rounded-md border border-[#334155] bg-[#1e293b] px-3 font-semibold whitespace-nowrap text-white shadow-lg focus-visible:outline-2 focus-visible:outline-[#93a8ff]';
 export const PANEL_OPEN = {
   row: 'sticky top-0 z-10 -mb-3 h-0 shrink-0',
-  button:
-    'absolute top-0 right-0 inline-flex min-h-11 min-w-11 cursor-pointer items-center gap-1.5 rounded-md border border-[#334155] bg-[#1e293b] px-3 font-semibold whitespace-nowrap text-white shadow-lg focus-visible:outline-2 focus-visible:outline-[#93a8ff]',
+  button: `${PANEL_BUTTON} top-0`,
+  rowBelow: 'sticky bottom-0 z-10 -mt-3 h-0 shrink-0',
+  buttonBelow: `${PANEL_BUTTON} bottom-0`,
 };
 const NOTES =
   'flex min-h-0 min-w-0 flex-col [grid-area:notes] [@container_room_(max-height:17rem)]:*:gap-[4px] [@container_room_(max-height:17rem)]:[&_[data-testid=presenter-notes-body]]:py-[12px]';

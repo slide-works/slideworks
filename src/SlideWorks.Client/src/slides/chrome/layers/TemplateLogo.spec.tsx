@@ -69,9 +69,9 @@ test('shows the dark logo in the corner of a title slide', async ({ mount, page 
   await expect(page.getByTestId('template-logo-light')).toHaveCount(0);
 });
 
-test('shows it on divider and close', async ({ mount, page }) => {
+test('shows it on divider, close, timer and wheel', async ({ mount, page }) => {
   await serveLogos(page);
-  for (const layout of ['divider', 'close'] as const) {
+  for (const layout of ['divider', 'close', 'timer', 'wheel'] as const) {
     const component = await mount(slide(look(), { layout, surface: 'dark', part: 1 }));
     await expect(page.getByTestId('corner-logo')).toBeVisible();
     await component.unmount();

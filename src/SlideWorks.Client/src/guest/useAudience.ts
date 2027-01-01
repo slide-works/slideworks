@@ -7,6 +7,7 @@ import type { PollTally } from '../polls/types';
 import type { QuestionTally } from '../qa/types';
 import { receivedActivity, receivedClock } from '../time/received';
 import { receivedCountdown } from '../countdown/received';
+import { correctedSpin, receivedWheel } from '../wheel/received';
 import type { CaptionSource } from '../captions/captionFeed';
 import type { CaptionLine, CaptionsState } from '../captions/types';
 import { createAudienceConnection } from '../realtime/audienceConnection';
@@ -112,10 +113,12 @@ const isHubException = (error: unknown) =>
 const hubRefusal = (error: unknown, message: string) =>
   error instanceof Error && error.message.endsWith(`HubException: ${message}`);
 
-// Every state is stamped as it arrives: its activity's clock and its countdown's.
-const receivedState = (state: AudienceState) => receivedCountdown(receivedActivity(state));
-const hasClock = ({ activity, countdown }: AudienceState) =>
-  activity?.clock !== undefined || countdown?.clock !== undefined;
+// Every state is stamped as it arrives: its activity's clock, its countdown's and its wheel's spin's.
+const receivedState = (state: AudienceState) =>
+  receivedWheel(receivedCountdown(receivedActivity(state)));
+// A spin counts as a clock running.
+const hasClock = ({ activity, countdown, wheel }: AudienceState) =>
+  activity?.clock !== undefined || countdown?.clock !== undefined || wheel?.spin !== undefined;
 
 // The guest's realtime state (SW-5 J5). initial is the view GET /api/join/{code} returned; the hook returns the view the
 // screens show, which it re-reads when the state's revision changes. It joins the audience on every connection (the first
@@ -334,6 +337,14 @@ export function useAudience(
       reread(next.revision);
     };
 
+    // A read under the seq already held can still correct the wheel's clock, and nothing else: landing sends nothing, so
+    // a phone that slept through it hears it only here.
+    const reapply = (next: AudienceState) => {
+      if (!active || next.seq !== lastSeq || next.phase !== lastPhase) return apply(next);
+      clockRuns = hasClock(next);
+      setState((current) => correctedSpin(current, next));
+    };
+
     // performance.now(), which the countdown is counted by, can stop while a phone sleeps, so a phone that shows again
     // with a clock running reads the state once more (C1). A failed read is tried again as a view's is.
     const refresh = () => {
@@ -342,7 +353,7 @@ export function useAudience(
       const asked = languageRef.current;
       void api.get<GuestView>(`${languagePath(asked)}/api/join/${encodeURIComponent(code)}`).then(
         // The guest changed language while the read was out: its words are the old one's, so it is read again.
-        (next) => (languageRef.current === asked ? apply(receivedState(next.state)) : refresh()),
+        (next) => (languageRef.current === asked ? reapply(receivedState(next.state)) : refresh()),
         (error: unknown) => {
           if (!active) return;
           if (error instanceof ApiError && error.message === NO_SESSION) offline();

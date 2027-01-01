@@ -22,14 +22,14 @@ vi.mock('../presentation/usePresentation', async (importOriginal) => ({
 const update = vi.fn<Presentation['update']>();
 const setCountdown = vi.fn<Presentation['setCountdown']>();
 const onError = vi.fn();
-const isQuiz = () => false;
+const waits = () => false;
 const seed = { current: { slide: 8, step: 0 } };
 
 let root: Root;
 let drive: AudienceControl | undefined;
 
-function Probe({ hasTimer }: { hasTimer: boolean }) {
-  const control = useLiveDrive('deck', true, seed, onError, isQuiz, hasTimer);
+function Probe({ opens }: { opens: boolean }) {
+  const control = useLiveDrive('deck', true, seed, onError, waits, opens);
   useEffect(() => {
     drive = control;
   });
@@ -45,7 +45,7 @@ const present = (over: Partial<Presentation> = {}) => {
     ...over,
   };
 };
-const show = (hasTimer = true) => act(async () => root.render(createElement(Probe, { hasTimer })));
+const show = (opens = true) => act(async () => root.render(createElement(Probe, { opens })));
 const to = (slide: number, step = 0) => ({ slide, step, black: false, skipDeepDives: false });
 
 beforeEach(() => {

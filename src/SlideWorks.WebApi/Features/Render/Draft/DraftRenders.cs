@@ -122,8 +122,9 @@ public class DraftRenders(
         };
         var drawn = DeckPlaySlide.From(slide, template, slots);
         // The timer layout's label is its headline, which is in these slots and not on the row. There is no slide id to
-        // make a key of.
-        return SlideTimerView.Of(slide, slots) is { } view ? drawn with { Timer = view with { Key = "" } } : drawn;
+        // make a timer's or a wheel's key of.
+        var timed = SlideTimerView.Of(slide, slots) is { } view ? drawn with { Timer = view with { Key = "" } } : drawn;
+        return SlideWheelView.Of(slide, slots) is { } wheel ? timed with { Wheel = wheel with { Key = "" } } : timed;
     }
 
     // A lone surrogate can't be read as a string, which would fail the whole request instead of this one slide.
