@@ -46,12 +46,14 @@ describe('useSpin', () => {
     expect(renders).toEqual([{ spinning: true, elapsedMs: 0 }]);
 
     await pass(1);
-    await pass(10_000);
-
-    expect(renders).toEqual([
+    const both = [
       { spinning: true, elapsedMs: 0 },
       { spinning: false, elapsedMs: 0 },
-    ]);
+    ];
+
+    expect(renders).toEqual(both);
+    await pass(10_000);
+    expect(renders).toEqual(both);
   });
 
   it('starts 2 s in when the state arrives 2 s into the spin', async () => {
