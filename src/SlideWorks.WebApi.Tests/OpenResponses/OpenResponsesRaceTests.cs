@@ -11,6 +11,8 @@ using SlideWorks.WebApi.Tests.Decks;
 using SlideWorks.WebApi.Tests.Mcp;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Join;
+using SlideWorks.WebApi.Features.Live;
+using SlideWorks.WebApi.Features.OpenResponses.Data;
 using SlideWorks.WebApi.Tests.Support;
 using SlideWorks.WebApi.Tests.Support.Storage;
 using SlideWorks.WebApi.Tests.Support.Timing;
@@ -26,6 +28,7 @@ namespace SlideWorks.WebApi.Tests.OpenResponses;
 public class OpenResponsesRaceTests : ApiTestFixture
 {
     private const int WORD_CLOUD_SLIDE = 2;
+    private const int ROOM = 40;
     private readonly SecondWriterGate _gate = new();
     private readonly AdvisoryLockWatch _locks = new();
     private readonly SecondTransactionWatch _starts = new();
@@ -118,13 +121,13 @@ public class OpenResponsesRaceTests : ApiTestFixture
         round.ClosedAt.ShouldNotBeNull("a round left open after the session ended");
     }
 
-    // A deck whose slide 1 is a quote and slide 2 a word cloud, taken live by its owner.
-    private async Task<(string DeckId, Guid SlideId, Guid SessionId, string Code)> GoLiveWithAWordCloudAsync()
+    // A deck whose slide 1 is a quote and slide 2 a word cloud (or the open-text layout asked for), taken live by its owner.
+    private async Task<(string DeckId, Guid SlideId, Guid SessionId, string Code)> GoLiveWithAWordCloudAsync(string layout = "word-cloud")
     {
         await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
         var deckId = await DeckSeed.CreateDeckAsync(agent);
         await DeckSeed.AddQuoteAsync(agent, deckId, "Small batches ship sooner");
-        await DeckSeed.AddSlideAsync(agent, deckId, "word-cloud", """{"question":"How do you feel?"}""");
+        await DeckSeed.AddSlideAsync(agent, deckId, layout, """{"question":"How do you feel?"}""");
         using var response = await Client.PostAsync($"/api/decks/{deckId}/live", null);
         response.EnsureSuccessStatusCode();
         var sessionId = Guid.Parse((await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("sessionId").GetString()!);
@@ -169,7 +172,7 @@ public class OpenResponsesRaceTests : ApiTestFixture
     }
 
     [Test]
-    public async Task Submit_WhenTwoGuestsSubmitAtTheSameRevision_ShouldAcceptOneAndRefuseOneAsStale()
+    public async Task Submit_WhenTwoGuestsSubmitAtTheSameRevision_ShouldStoreBoth()
     {
         var live = await GoLiveWithAWordCloudAsync();
         var (round, revision) = await OpenRoundAsync(live.DeckId);
@@ -187,10 +190,81 @@ public class OpenResponsesRaceTests : ApiTestFixture
         using var a = await first;
         using var b = await second;
 
-        new[] { a.StatusCode, b.StatusCode }.Order().ShouldBe([HttpStatusCode.OK, HttpStatusCode.Conflict]);
-        var refused = a.StatusCode == HttpStatusCode.Conflict ? a : b;
-        (await refused.Content.ReadAsStringAsync()).ShouldContain("stale");
-        (await RevisionAsync(round)).ShouldBe(revision + 1, "exactly one submit bumped the revision");
+        a.StatusCode.ShouldBe(HttpStatusCode.OK, await a.Content.ReadAsStringAsync());
+        b.StatusCode.ShouldBe(HttpStatusCode.OK, await b.Content.ReadAsStringAsync());
+        (await RevisionAsync(round)).ShouldBe(revision + 2, "each submit took the revision the other left");
+        (await EntriesAsync(round)).Select(e => e.GuestId).Order().ShouldBe(new[] { one.GuestId, two.GuestId }.Order());
+    }
+
+    [TestCase("word-cloud")]
+    [TestCase("open-text")]
+    [Category("bite")]
+    public async Task Submit_WhenFortyGuestsSendAtTheSameRevisionToASlideWithoutALimit_ShouldStoreAndCountEveryOne(string layout)
+    {
+        var live = await GoLiveWithAWordCloudAsync(layout);
+        var (round, revision) = await OpenRoundAsync(live.DeckId);
+        var guests = await SeatAsync(live.SessionId, ROOM);
+        using var http = ClientFor(TestUser.Anonymous);
+
+        var responses = await Task.WhenAll(guests.Select(guest => http.SendAsync(Send(layout, live.Code, guest, round, revision, "Calm"))));
+
+        responses.Select(r => r.StatusCode).ShouldAllBe(status => status == HttpStatusCode.OK);
+        (await EntriesAsync(round)).Select(e => e.GuestId).Order().ShouldBe(guests.Order());
+        var shown = await Client.GetFromJsonAsync<JsonElement>($"/api/decks/{live.DeckId}/slides/{WORD_CLOUD_SLIDE}/response");
+        shown.GetProperty("guests").GetInt32().ShouldBe(ROOM);
+        (await RevisionAsync(round)).ShouldBe(revision + ROOM);
+    }
+
+    [TestCase("word-cloud")]
+    [TestCase("open-text")]
+    public async Task Submit_WhenAGuestChangesTheAnswerWhileOthersSend_ShouldKeepOnlyTheLast(string layout)
+    {
+        var live = await GoLiveWithAWordCloudAsync(layout);
+        var (round, revision) = await OpenRoundAsync(live.DeckId);
+        var guests = await SeatAsync(live.SessionId, 11);
+        var (changer, others) = (guests[0], guests.Skip(1).ToList());
+        using var http = ClientFor(TestUser.Anonymous);
+        (await http.SendAsync(Send(layout, live.Code, changer, round, revision, "First"))).EnsureSuccessStatusCode();
+
+        var responses = await Task.WhenAll(others.Select(guest => http.SendAsync(Send(layout, live.Code, guest, round, revision, "Calm")))
+            .Append(http.SendAsync(Send(layout, live.Code, changer, round, revision, "Last"))));
+
+        responses.Select(r => r.StatusCode).ShouldAllBe(status => status == HttpStatusCode.OK);
+        var entries = await EntriesAsync(round);
+        entries.Count.ShouldBe(guests.Count);
+        entries.Single(e => e.GuestId == changer).Text.ShouldBe("Last");
+    }
+
+    private async Task<IReadOnlyList<string>> SeatAsync(Guid sessionId, int count)
+    {
+        var guests = Enumerable.Range(0, count).Select(_ => GuestCookie.NewId()).ToList();
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        db.AudienceJoins.AddRange(guests.Select(guest => new AudienceJoin { SessionId = sessionId, GuestId = guest, JoinedAt = Clock.GetUtcNow() }));
+        await db.SaveChangesAsync();
+        return guests;
+    }
+
+    private async Task<IReadOnlyList<OpenEntry>> EntriesAsync(Guid roundId)
+    {
+        await using var scope = Factory.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<AppDbContext>().OpenEntries.AsNoTracking()
+            .Where(entry => entry.RoundId == roundId)
+            .ToListAsync();
+    }
+
+    private static HttpRequestMessage Send(string layout, string code, string guestId, Guid roundId, int revision, string text)
+    {
+        if (layout == "word-cloud")
+        {
+            return Words(code, guestId, roundId, revision, text);
+        }
+        var request = new HttpRequestMessage(HttpMethod.Put, $"/api/join/{code}/slides/{WORD_CLOUD_SLIDE}/answer")
+        {
+            Content = JsonContent.Create(new { round = roundId.ToString(), revision, text }),
+        };
+        request.Headers.Add("Cookie", $"{GuestCookie.NAME}={guestId}");
+        return request;
     }
 
     private static HttpRequestMessage Words(string code, string guestId, Guid roundId, int revision, string word)

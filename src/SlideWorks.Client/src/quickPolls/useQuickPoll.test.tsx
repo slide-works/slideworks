@@ -11,9 +11,17 @@ import {
   quickPollControlState,
   quickPollItem,
 } from '../test-support/fixtures/quickPollStates';
+import { quickOpenAnswer, quickOpenControl } from '../test-support/fixtures/quickOpenStates';
+import type { OpenResponseQuickSide } from '../openResponses/presenter/useOpenResponseControl';
 import * as api from './api';
 import { QUICK_POLL_FAILED, QUICK_POLL_REFUSAL_MESSAGES } from './messages';
-import { ASK_OFF, holdPollView, useQuickPollSource, type QuickPollValue } from './useQuickPoll';
+import {
+  ASK_OFF,
+  holdPollView,
+  useQuickOpenSource,
+  useQuickPollSource,
+  type QuickPollValue,
+} from './useQuickPoll';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -272,5 +280,125 @@ describe('useQuickPoll', () => {
     await act(async () => expect(await value.save()).toBeNull());
     expect(value.error).toBe('Nobody answered this poll.');
     expect(reread).toHaveBeenCalledWith(8);
+  });
+});
+
+describe('useQuickPoll with a quick word cloud or short text', () => {
+  const side = {
+    control: null as OpenResponseQuickSide['control'],
+    error: null,
+    arrive: vi.fn(),
+    reread: vi.fn(),
+    entry: vi.fn(),
+    saved: vi.fn(),
+  };
+
+  function Both() {
+    const outer = useQuickPollSource({
+      deckId: 'deck-1',
+      slide: 8,
+      layout: 'bullets',
+      control: null,
+      readError: null,
+      send,
+      reread,
+      saved,
+    });
+    const source = useQuickOpenSource(outer, side);
+    useEffect(() => report(source!.value));
+    return null;
+  }
+  const renderBoth = () => act(async () => root.render(createElement(Both)));
+
+  const open = quickOpenControl('cloud') as NonNullable<OpenResponseQuickSide['control']>;
+
+  beforeEach(() => {
+    side.control = open;
+  });
+
+  it('is the current one, and nothing else can be asked', async () => {
+    await renderBoth();
+    expect(value.open).toBe(open);
+    expect(value.control).toBeNull();
+    expect(value.off).toBe(ASK_OFF.showing);
+    expect(await value.reveal()).toBe(false);
+    expect(api.revealQuickPoll).not.toHaveBeenCalled();
+  });
+
+  it('sends the same actions for it, and takes the answers in', async () => {
+    const answer = quickOpenAnswer('cloud', 'closed');
+    for (const call of [
+      api.closeQuickPoll,
+      api.dismissQuickPoll,
+      api.startQuickPollRound,
+      api.sizeQuickPoll,
+    ])
+      vi.mocked(call).mockResolvedValue(answer);
+    await renderBoth();
+
+    await act(async () => void (await value.close()));
+    await act(async () => void (await value.back()));
+    await act(async () => void (await value.round()));
+    await act(async () => void (await value.size(true)));
+
+    const id = open.quick.id;
+    for (const call of [api.closeQuickPoll, api.dismissQuickPoll, api.startQuickPollRound])
+      expect(call).toHaveBeenCalledWith('deck-1', id);
+    expect(api.sizeQuickPoll).toHaveBeenCalledWith('deck-1', id, true);
+    expect(side.arrive).toHaveBeenCalledTimes(4);
+    expect(side.arrive).toHaveBeenLastCalledWith(8, expect.objectContaining({ phase: 'closed' }));
+    expect(sent).toHaveLength(0);
+  });
+
+  it('hides and restores an entry for the round it shows, then reads the slide again', async () => {
+    // An answer built before a change of size would put the old size back, so it is not taken in.
+    side.entry.mockResolvedValue(quickOpenControl('cloud', 'hidden'));
+    await renderBoth();
+
+    await act(async () => void (await Promise.all([value.hide(2), value.restore(3)])));
+
+    expect(side.entry.mock.calls).toEqual([
+      [8, 2, 'hide', open.round, 'Excited'],
+      [8, 3, 'restore', open.round, 'Unsure'],
+    ]);
+    expect(side.reread.mock.calls).toEqual([[8], [8]]);
+    expect(side.arrive).not.toHaveBeenCalled();
+  });
+
+  it.each(['cloud', 'yesNo'] as const)(
+    'reads both routes after a refused start of %s',
+    async (preset) => {
+      side.control = null;
+      vi.mocked(api.startQuickPoll).mockRejectedValueOnce(new ApiError('quick_poll_open', 409));
+      await renderBoth();
+
+      await act(async () => expect(await value.start({ preset })).toBe(false));
+
+      expect(side.reread).toHaveBeenCalledWith(8);
+      // The poll's: `send` reads it after a failed action, and this file's fake does not.
+      if (preset === 'cloud') expect(reread).toHaveBeenCalledWith(8);
+    },
+  );
+
+  it('says why a hide failed, and reads the slide again', async () => {
+    side.entry.mockRejectedValue(new ApiError('wrong_phase', 409));
+    await renderBoth();
+
+    await act(async () => expect(await value.hide(2)).toBe(false));
+
+    expect(value.error).toBe(QUICK_POLL_REFUSAL_MESSAGES.wrong_phase);
+    expect(side.reread).toHaveBeenCalledWith(8);
+  });
+
+  it('starts one through the open side', async () => {
+    side.control = null;
+    vi.mocked(api.startQuickPoll).mockResolvedValue(quickOpenAnswer('text'));
+    await renderBoth();
+
+    await act(async () => expect(await value.start({ preset: 'text' })).toBe(true));
+
+    expect(api.startQuickPoll).toHaveBeenCalledWith('deck-1', { preset: 'text', slide: 8 });
+    expect(side.arrive).toHaveBeenCalledWith(8, expect.objectContaining({ kind: 'open-text' }));
+    expect(sent).toHaveLength(0);
   });
 });

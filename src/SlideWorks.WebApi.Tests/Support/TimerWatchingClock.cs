@@ -1,8 +1,10 @@
 namespace SlideWorks.WebApi.Tests.Support;
 
 // The fixture's fake clock, passed through, that counts the timers the pump arms per deck (the pump hands its timers the
-// deck id as state), so a test can wait for the window's timer rather than guess when the pool thread arms it.
-public sealed class TimerWatchingClock(TimeProvider inner) : TimeProvider
+// deck id as state), so a test can wait for the window's timer rather than guess when the pool thread arms it. Other parts
+// of the app arm timers with a deck id too (ReadingInPump, for one), so a test that shares the app with them names the pump
+// as owner and only its timers count.
+public sealed class TimerWatchingClock(TimeProvider inner, Type? owner = null) : TimeProvider
 {
     private readonly Lock _gate = new();
     private readonly Dictionary<string, int> _armed = new(StringComparer.Ordinal);
@@ -17,7 +19,7 @@ public sealed class TimerWatchingClock(TimeProvider inner) : TimeProvider
     public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
     {
         var timer = inner.CreateTimer(callback, state, dueTime, period);
-        if (state is string deckId)
+        if (state is string deckId && (owner == null || callback.Target?.GetType() == owner))
         {
             lock (_gate)
             {

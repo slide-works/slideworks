@@ -32,12 +32,9 @@ public class QuickPollSlides(
     // asked for now (not waiting) is refused already_saved when the poll has a slide or waits for one.
     public async Task AddAsync(string deckId, QuickPoll quick, string question, bool waiting)
     {
-        var results = await db.Polls.Where(p => p.Id == quick.PollId).Select(p => p.Results).SingleAsync();
         var content = JsonNode.Parse(quick.SlotsJson)!.AsObject();
         content["question"] = question;
-        var settings = quick.Layout == PollRows.LAYOUT
-            ? JsonSerializer.SerializeToElement(new { pick = PollPick.One, results, opens = PollOpens.OnArrival }, JsonSerializerOptions.Web)
-            : JsonSerializer.SerializeToElement(new { results, opens = PollOpens.OnArrival }, JsonSerializerOptions.Web);
+        var settings = await SettingsAsync(quick);
         var part = await db.Slides.Where(s => s.Id == quick.AskedOnSlideId && s.DeletedAt == null).Select(s => s.Part).SingleOrDefaultAsync();
         var request = new AddSlideRequest(deckId, quick.Layout, JsonSerializer.SerializeToElement(content), part, Position: null, Notes: null, Poll: settings);
 
@@ -69,6 +66,19 @@ public class QuickPollSlides(
                 await db.SaveChangesAsync();
                 await activity.RecordAsync(deckId, ActivityEntry.By(actor, tool: null, $"saved a quick poll as slide {number}"));
             });
+    }
+
+    // A word cloud or short text has no poll, and its slide no settings: its round opens on arrival.
+    private async Task<JsonElement?> SettingsAsync(QuickPoll quick)
+    {
+        if (quick.PollId is not { } pollId)
+        {
+            return null;
+        }
+        var results = await db.Polls.Where(p => p.Id == pollId).Select(p => p.Results).SingleAsync();
+        return quick.Layout == PollRows.LAYOUT
+            ? JsonSerializer.SerializeToElement(new { pick = PollPick.One, results, opens = PollOpens.OnArrival }, JsonSerializerOptions.Web)
+            : JsonSerializer.SerializeToElement(new { results, opens = PollOpens.OnArrival }, JsonSerializerOptions.Web);
     }
 
     // The 1-based position of the new slide: after the asked-on slide, or at its asked number when it is gone, no further

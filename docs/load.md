@@ -225,7 +225,8 @@ text either, which save each answer on its own.
 
 `--quick <preset>` has the tool start a quick poll before the run and close it when the run ends, also
 after a failed or cancelled one. The voters answer it as they answer a slide's poll. The presets are `yesNo`,
-`yesNoNotSure`, `agree`, `abcd`, `rating` and `number`. It needs `--owner-cookie`, `--deck` and `--slide`, and the slide
+`yesNoNotSure`, `agree`, `abcd`, `rating`, `number`, `cloud` and `text`. The last two need `--no-results` and
+take no `--pick`. `--quick` needs `--owner-cookie`, `--deck` and `--slide`, and the slide
 must have no question of its own: on the load host that is slide 1, not the `SLIDE` in `seed.env`, which is the poll.
 
 A choice preset (`yesNo`, `yesNoNotSure`, `agree`, `abcd`):
@@ -269,6 +270,39 @@ open, all 1,000 received their tally. Write p95 was 8.9 to 12.8 ms for the quick
 slide. Write p99 was higher too, 74 to 140 ms against 65 ms, from one or two runs each. A results p95 near 480 ms is the
 publisher's tick (see [How to read results p95](#results)). `number` has no results time, because its results stay hidden
 until it closes. `yesNoNotSure`, `agree` and `abcd` weren't measured, and neither was a real network.
+
+##### Results for word clouds and short texts
+
+The machine is the same as above. The build is branch commit 2028ba74, except in the first row. `cloud` and `text` are quick
+polls run with `--no-results`, so they have no results time. The tool sends one word of five or six characters, 40 different
+ones in all.
+
+| Date (UTC) | Asked | Build | Voters | Window (s) | Joined in (s) | Write p50 (ms) | Write p95 (ms) | Write p99 (ms) | Results p95 (ms) | Errors | Load avg start / end | Gate |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 2026-12-31 16:28 | quick, text | f342fa17 | 1,000 | 30 | 7.4 | 6,760 | 13,678 | 15,161 | n/a | 0 of 1,000 (0 dropped) | 4.91 / 16.23 | **fail** |
+| 2026-12-31 17:00 | quick, text | 2028ba74 | 1,000 | 30 | 5.0 | 11.1 | 310 | 502 | n/a | 0 of 1,000 (0 dropped) | 5.93 / 4.55 | pass |
+| 2026-12-31 17:01 | quick, text | 2028ba74 | 1,000 | 30 | 4.9 | 14.1 | 348 | 742 | n/a | 0 of 1,000 (0 dropped) | 4.55 / 4.25 | pass |
+| 2026-12-31 17:02 | quick, cloud | 2028ba74 | 1,000 | 30 | 4.5 | 9.1 | 166 | 460 | n/a | 0 of 1,000 (0 dropped) | 4.25 / 4.20 | pass |
+| 2026-12-31 17:03 | poll | 2028ba74 | 1,000 | 30 | 2.6 | 5.3 | 10.3 | 133.2 | 475 | 0 of 1,000 (0 dropped) | 4.20 / 3.03 | pass |
+| 2026-12-31 17:03 | quick, cloud | 2028ba74 | 1,000 | 30 | 4.3 | 7.3 | 159 | 309 | n/a | 0 of 1,000 (0 dropped) | 3.03 / 3.61 | pass |
+
+In the first row each guest's send waited while the whole list went to every phone. Since SW-2187 the list goes out at most
+twice a second and no send waits for it.
+
+Every update still carries the whole list, so longer answers cost more. These runs used a changed copy of the tool, with a
+different answer of about 55 characters from each guest, or three words of up to 11 characters for the cloud. Other work ran
+on the machine beside them (load average 3 to 15).
+
+| Asked | Voters | Write p50 (ms) | Write p95 (ms) | Write p99 (ms) | Errors | Gate limits |
+|---|---|---|---|---|---|---|
+| text | 300 | 25 | 198 | 373 | 0 | within |
+| text | 500 | 12 | 165 | 314 | 0 | within |
+| text | 700 | 13 | 224 | 490 | 0 | within |
+| text | 1,000 | 63 | 5,517 | 6,204 | 0 | **over** |
+| cloud | 1,000 | 15 | 322 | 620 | 0 | within |
+
+So count on a short text for up to about 700 guests answering within 30 s. With 1,000, sends can take 5 to 6 s, though none
+was lost. `open-text` slides use the same code.
 
 #### The presenter's screens and actions
 

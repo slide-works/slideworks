@@ -1,15 +1,24 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import type { QuickPreset } from '../types';
 import { QUICK_DECK_TEST_IDS as IDS } from './testIds';
+
+// What the slide is, where it isn't a poll.
+const SLIDE_NAMES: Partial<Record<QuickPreset, string>> = {
+  cloud: 'word cloud',
+  text: 'short text',
+};
 
 // Save as slide for a poll asked with no question, on the deck page: the slide needs one, so it is asked for first. It
 // behaves as the presenter window's QuickPollSaveForm does, in the app's light look.
 export function QuickPollSlideForm({
+  preset,
   askedOn,
   busy,
   error,
   onSave,
   onCancel,
 }: {
+  preset: QuickPreset;
   askedOn: number;
   busy: boolean;
   // Why the last save failed.
@@ -33,7 +42,7 @@ export function QuickPollSlideForm({
     <form
       ref={form}
       data-testid={IDS.form}
-      aria-label="Save as a poll slide"
+      aria-label={`Save as a ${SLIDE_NAMES[preset] ?? 'poll'} slide`}
       noValidate
       className="grid gap-2 rounded-panel border border-edge bg-panel-2 p-3"
       onSubmit={(event) => {

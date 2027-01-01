@@ -1,5 +1,6 @@
 using System.Text.Json;
 using SlideWorks.Core.Polls.Questions;
+using SlideWorks.Core.Slides.Layouts;
 
 namespace SlideWorks.Core.Polls.Quick;
 
@@ -39,9 +40,15 @@ public static class QuickPresets
                 JsonSerializer.Serialize(new { question = asked, lowest = lowest ?? NUMBER_LOWEST, highest = highest ?? NUMBER_HIGHEST }),
                 Typed: false,
                 PollResults.AfterClose),
+            QuickPreset.Cloud => Open(WordCloudLayout.Definition.Name, asked),
+            QuickPreset.Text => Open(OpenTextLayout.Definition.Name, asked),
             _ => throw new ArgumentOutOfRangeException(nameof(preset), preset, "Unknown preset."),
         };
     }
+
+    // A word cloud or short text: the question alone, and its answers show as they arrive.
+    private static QuickContent Open(string layout, string question)
+        => new(layout, JsonSerializer.Serialize(new { question }), Typed: false, PollResults.Live);
 
     private static QuickContent Abcd(string question, IReadOnlyList<string>? options)
     {

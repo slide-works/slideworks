@@ -31,7 +31,9 @@ export function AskRoom({
   page: RefObject<HTMLElement | null>;
   children: ReactNode;
 }) {
-  const { control, off, close } = useQuickPoll(deckId);
+  const quick = useQuickPoll(deckId);
+  const { off, close } = quick;
+  const control = quick.control ?? quick.open;
   const open = asked && off === null && !covered;
   const showing = control !== null;
 

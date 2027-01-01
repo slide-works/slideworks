@@ -248,10 +248,10 @@ function SpeakerMode({
   const [error, setError] = useState('');
   // A quick poll's call starting is a new action: what failed before it must not stand in front of why it is refused.
   // Not one from the sheet, which shows its own refusal over the page: what failed behind it has not been seen yet.
-  const [wasSending, setWasSending] = useState(false);
-  if (wasSending !== quick.busy) {
-    setWasSending(quick.busy);
-    if (quick.busy && !asking) setError('');
+  const [seenStarted, setSeenStarted] = useState(quick.started);
+  if (seenStarted !== quick.started) {
+    setSeenStarted(quick.started);
+    if (!asking) setError('');
   }
   const slidesRef = useRef<HTMLButtonElement>(null);
   const nextRef = useRef<HTMLButtonElement>(null);
@@ -542,7 +542,7 @@ function SpeakerMode({
             {/* While another phone holds control, nothing here may change the talk: a disabled fieldset disables
                   every button inside it, the Q&A sheet's too. */}
             <StripRow disabled={other !== null}>
-              {quick.control ? (
+              {quick.control || quick.open ? (
                 <QuickPollStrip deckId={id} onSaveForm={setSaveForm} />
               ) : (
                 <QuizShowProvider

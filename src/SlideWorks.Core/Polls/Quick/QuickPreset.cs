@@ -24,4 +24,10 @@ public enum QuickPreset
 
     [JsonStringEnumMemberName("number")]
     Number,
+
+    [JsonStringEnumMemberName("cloud")]
+    Cloud,
+
+    [JsonStringEnumMemberName("text")]
+    Text,
 }

@@ -7,6 +7,7 @@ import { PollAnswerLive, type PollBarsSeen } from '../polls/guest/PollAnswerLive
 import { PollCard } from '../polls/guest/PollCard';
 import { QuestionAnswerLive } from '../questions/guest/QuestionAnswerLive';
 import { QuickCard } from '../quickPolls/guest/QuickCard';
+import { isOpenPreset } from '../quickPolls/presets';
 import { QuizCard } from '../quiz/guest/QuizCard';
 import { quizName } from '../quiz/guest/texts';
 import type { PollActivity } from '../polls/types';
@@ -83,8 +84,12 @@ export function ActivitySlot({
         <section
           data-testid={GUEST_TEST_IDS.activity}
           aria-label={t('Poll')}
-          // A Rating or Number is laid out as a question, a choice as a poll.
-          className={`flex flex-1 flex-col ${activity.ask && questionScroll === 'page' ? '' : 'min-h-0'}`}
+          // A Rating, Number, word cloud or short text is laid out as a question, a choice as a poll.
+          className={`flex flex-1 flex-col ${
+            (activity.ask || isOpenPreset(activity.quick.preset)) && questionScroll === 'page'
+              ? ''
+              : 'min-h-0'
+          }`}
         >
           <QuickCard
             code={code}

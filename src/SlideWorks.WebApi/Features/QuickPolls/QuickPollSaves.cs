@@ -1,6 +1,8 @@
 using Agoda.IoC.Core;
 using Microsoft.EntityFrameworkCore;
+using SlideWorks.Core.Polls.Quick;
 using SlideWorks.WebApi.Data;
+using SlideWorks.WebApi.Features.OpenResponses;
 using SlideWorks.WebApi.Features.Polls;
 using SlideWorks.WebApi.Features.QuickPolls.Contracts;
 using SlideWorks.WebApi.Features.QuickPolls.Data;
@@ -24,6 +26,8 @@ public class QuickPollSaves(
     QuickPollTalks talks,
     QuickPollSlides slides,
     IPollPublisher publisher,
+    IWordCloudPublisher words,
+    IOpenTextPublisher texts,
     IServiceScopeFactory scopes,
     TimeProvider clock,
     ILogger<QuickPollSaves> logger) : IQuickPollSaves
@@ -66,11 +70,18 @@ public class QuickPollSaves(
         // The presenter's view shows that the save waits. A dismissed poll has no view any more.
         else if (quick.DismissedAt == null && await views.SlideNumberAsync(quick) is { } slide)
         {
-            await publisher.PublishAsync(deckId, slide);
+            await PublishAsync(quick.Preset, deckId, slide);
         }
         var stored = await db.QuickPolls.AsNoTracking().SingleAsync(q => q.Id == quickId);
         return await talks.ItemAsync(stored) ?? throw new InvalidOperationException($"Quick poll {quickId} is not kept.");
     }
+
+    private Task PublishAsync(QuickPreset preset, string deckId, int slide) => preset switch
+    {
+        QuickPreset.Cloud => words.PublishAsync(deckId, slide, CancellationToken.None),
+        QuickPreset.Text => texts.PublishAsync(deckId, slide, CancellationToken.None),
+        _ => publisher.PublishAsync(deckId, slide),
+    };
 
     public Task<QuickPollList> ListAsync(string deckId) => talks.LastAsync(deckId);
 
@@ -106,7 +117,7 @@ public class QuickPollSaves(
     // never added, else the poll's.
     private async Task<string> CheckAsync(QuickPoll quick, string? typed)
     {
-        if ((await rows.RoundsAsync(quick.Id)).Any(r => r.ClosedAt == null))
+        if (await rows.IsOpenAsync(quick))
         {
             throw new ConflictException(QuickPollRefusals.WRONG_PHASE);
         }
@@ -118,7 +129,7 @@ public class QuickPollSaves(
         {
             throw new ConflictException(QuickPollRefusals.ALREADY_SAVED);
         }
-        var question = typed ?? quick.SaveQuestion ?? PollReader.ContentOf(quick.Layout, quick.SlotsJson).Question;
+        var question = typed ?? quick.SaveQuestion ?? QuickPollOpenRounds.QuestionOf(quick.SlotsJson);
         return question.Length > 0 ? question : throw new BadRequestException("question: type the question this slide asks");
     }
 
@@ -141,7 +152,7 @@ public class QuickPollSaves(
         await using var scope = scopes.CreateAsyncScope();
         var services = scope.ServiceProvider;
         var quick = await services.GetRequiredService<AppDbContext>().QuickPolls.AsNoTracking().SingleAsync(q => q.Id == quickId);
-        var question = quick.SaveQuestion ?? PollReader.ContentOf(quick.Layout, quick.SlotsJson).Question;
+        var question = quick.SaveQuestion ?? QuickPollOpenRounds.QuestionOf(quick.SlotsJson);
         await services.GetRequiredService<QuickPollSlides>().AddAsync(deckId, quick, question, waiting: true);
     }
 

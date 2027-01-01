@@ -1,7 +1,9 @@
 using Agoda.IoC.Core;
 using Microsoft.EntityFrameworkCore;
 using SlideWorks.Core.Polls;
+using SlideWorks.Core.Polls.Quick;
 using SlideWorks.WebApi.Data;
+using SlideWorks.WebApi.Features.OpenResponses;
 using SlideWorks.WebApi.Features.Polls;
 using SlideWorks.WebApi.Features.Polls.Contracts;
 using SlideWorks.WebApi.Features.Polls.Data;
@@ -16,7 +18,7 @@ namespace SlideWorks.WebApi.Features.QuickPolls;
 // for the current one. It reads no tracked row, so a view is never older than its seq. It can't depend on PollReader, which
 // depends on QuickPollControls. Per request.
 [RegisterPerRequest]
-public class QuickPollViews(AppDbContext db, PollRows polls, PollRoundViews views, IAudienceRoster roster, ILiveSeq seq, IQuickGonePublisher gone)
+public class QuickPollViews(AppDbContext db, PollRows polls, PollRoundViews views, IAudienceRoster roster, ILiveSeq seq, IQuickGonePublisher gone, IQuickOpenGonePublisher openGone)
 {
     // The seq of a view, to be taken before the first read it is made from.
     public Task<long> StampAsync() => seq.NextAsync(LiveScopes.POLL);
@@ -30,7 +32,31 @@ public class QuickPollViews(AppDbContext db, PollRows polls, PollRoundViews view
 
     // The gone event of a dismissed quick poll (C3). A deleted slide has no number now, so it takes the asked one.
     public async Task PublishGoneAsync(string deckId, QuickPoll quick)
-        => await gone.PublishGoneAsync(deckId, await SlideNumberAsync(quick) ?? quick.AskedOnNumber, quick.Id);
+    {
+        var slide = await SlideNumberAsync(quick) ?? quick.AskedOnNumber;
+        if (quick.Preset is QuickPreset.Cloud or QuickPreset.Text)
+        {
+            await openGone.PublishGoneAsync(deckId, slide, quick.Id, quick.Preset);
+            return;
+        }
+        await gone.PublishGoneAsync(deckId, slide, quick.Id);
+    }
+
+    // What a word cloud or short text's view carries of its quick poll, dismissed or not.
+    public async Task<QuickOpen> OpenOfAsync(Guid quickId)
+        => await OpenOfAsync(await db.QuickPolls.AsNoTracking().SingleAsync(q => q.Id == quickId));
+
+    // The same for the quick poll that a round of an open response belongs to, or null when the round is a slide's.
+    public async Task<QuickOpen?> OpenOfRoundAsync(Guid roundId)
+    {
+        var quick = await (
+            from round in db.OpenRounds
+            join response in db.OpenResponses on round.OpenResponseId equals response.Id
+            join asked in db.QuickPolls on response.QuickPollId equals asked.Id
+            where round.Id == roundId
+            select asked).AsNoTracking().SingleOrDefaultAsync();
+        return quick == null ? null : await OpenOfAsync(quick);
+    }
 
     // The activity entry's words for a closed quick poll; slide is null when it has been deleted.
     public static string ClosedSummary(int? slide, int answered)
@@ -47,11 +73,13 @@ public class QuickPollViews(AppDbContext db, PollRows polls, PollRoundViews view
             .ToListAsync();
         var joined = await roster.CountAsync(quick.SessionId.ToString());
         var view = await views.OfAsync(stamp, slide, settings, quick.Layout, quick.SlotsJson, rounds, joined);
-        return view with
-        {
-            Quick = new QuickControl(quick.Id.ToString(), quick.Preset, quick.Typed, quick.Small, quick.DismissedAt != null, await SavedAsync(quick)),
-        };
+        return view with { Quick = await ControlOfAsync(quick) };
     }
+
+    private async Task<QuickOpen> OpenOfAsync(QuickPoll quick) => new(await ControlOfAsync(quick), QuickPollOpenRounds.QuestionOf(quick.SlotsJson));
+
+    private async Task<QuickControl> ControlOfAsync(QuickPoll quick)
+        => new(quick.Id.ToString(), quick.Preset, quick.Typed, quick.Small, quick.DismissedAt != null, await SavedAsync(quick));
 
     // From the row: a slide only while the saved one exists. A save waits only while its talk is live: a mark left on an
     // ended one, by an instance that stopped before adding the slide, leaves the poll to be saved again.

@@ -87,20 +87,24 @@ A quick poll asks the room something on their phones without a poll slide. Press
 | 4 | Rating, 1 to 5 stars |
 | 5 | A / B / C / D, or your own four words of up to 60 characters |
 | 6 | A number, from 0 to 100 unless you change the range |
+| 7 | Word cloud: each guest sends up to three words of up to 25 characters |
+| 8 | Short text: each guest answers in up to 200 characters |
 
-The result lies over the slide on the big screen, and the slide itself doesn't change. A number stays hidden until you close the poll. The others show answers as they arrive, unless you tick **Hide results until I close it**.
+The result lies over the slide on the big screen, and the slide itself doesn't change. A number stays hidden until you close the poll. The others show answers as they arrive, unless you tick **Hide results until I close it**. A word cloud and a short text always show them as they arrive, so **Hide results** is off for those two.
 
-In the presenter window, **P** opens the menu and 1 to 6 start a poll. Esc closes the menu. While the poll is open, P closes it. While a result is showing, P does nothing.
+In the presenter window, **P** opens the menu and 1 to 8 start a poll. Esc closes the menu. While the poll is open, P closes it. While a result is showing, P does nothing.
 
 **Ask the room** is off on a slide with its own question (a poll, a question type, a quiz, a word cloud or an open question), while the deck isn't live, and while a quick poll or its result is showing.
 
 While the poll is open you can **Close poll**, **Reveal results** if they are hidden, or **Make it small** (**Show it big** brings it back). After you close it, the final result stays up and you can go **Back to the slide**, ask it again with **New round**, or **Save as slide**. Earlier rounds are kept.
 
+For a word cloud or short text, the presenter window's panel and the phone remote's strip also list what the room sent. **Hide** takes an entry off the screen and **Restore** puts it back, and **H** hides the focused entry. A hidden word comes back if someone sends it again. While your pointer or finger is on the list, its order stays as it is.
+
 Moving to another slide closes a quick poll and keeps its answers. So does ending the talk. Coming back to the slide doesn't reopen it. Revealing the slide's next step, blacking out the screen and the countdown don't count as moving. A poll that closes with no answers in any round is dropped.
 
 ### Saving a quick poll as a slide
 
-A closed poll with answers can become a `poll`, `scales` or `guess` slide with the same texts, placed after the slide you asked it on. It opens when you reach it. A poll you asked without a question needs one now. A save during the talk waits until the talk ends, so the new slide never turns up in front of the room. The answers stay with the talk they came from.
+A closed poll with answers can become a slide, placed after the slide you asked it on. It is a `poll`, `scales`, `guess`, `word-cloud` or `open-text` slide with the same texts, and it opens when you reach it. A poll you asked without a question needs one now. A save during the talk waits until the talk ends, so the new slide never turns up in front of the room. The answers stay with the talk they came from.
 
 After the talk, the deck page has a **Quick polls from your last talk** card under Activity, for people who can present the deck. It shows the last talk's kept polls (those somebody answered) and can save them. It is absent if that talk had none. Older talks' polls are not on the page; an agent that can edit the deck reads them all with `get_poll_results`.
 

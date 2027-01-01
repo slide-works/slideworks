@@ -960,12 +960,18 @@ namespace SlideWorks.WebApi.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
-                    b.Property<Guid>("SlideId")
+                    b.Property<Guid?>("QuickPollId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("SlideId")
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
 
                     b.HasIndex("DeckId");
+
+                    b.HasIndex("QuickPollId")
+                        .IsUnique();
 
                     b.HasIndex("SlideId")
                         .IsUnique();
@@ -973,6 +979,8 @@ namespace SlideWorks.WebApi.Migrations
                     b.ToTable("OpenResponses", t =>
                         {
                             t.HasCheckConstraint("CK_OpenResponses_Kind", "\"Kind\" IN ('WordCloud', 'OpenText')");
+
+                            t.HasCheckConstraint("CK_OpenResponses_Owner", "(\"SlideId\" IS NULL) <> (\"QuickPollId\" IS NULL)");
                         });
                 });
 
@@ -986,6 +994,9 @@ namespace SlideWorks.WebApi.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<long?>("ClosesAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("JoinedAtClose")
                         .HasColumnType("INTEGER");
 
                     b.Property<int?>("LimitMs")
@@ -2857,11 +2868,15 @@ namespace SlideWorks.WebApi.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("SlideWorks.WebApi.Features.QuickPolls.Data.QuickPoll", null)
+                        .WithOne()
+                        .HasForeignKey("SlideWorks.WebApi.Features.OpenResponses.Data.OpenResponse", "QuickPollId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("SlideWorks.WebApi.Features.Slides.Slide", null)
                         .WithOne()
                         .HasForeignKey("SlideWorks.WebApi.Features.OpenResponses.Data.OpenResponse", "SlideId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("SlideWorks.WebApi.Features.OpenResponses.Data.OpenRound", b =>

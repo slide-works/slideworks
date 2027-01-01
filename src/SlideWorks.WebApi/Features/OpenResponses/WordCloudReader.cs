@@ -2,7 +2,6 @@ using Agoda.IoC.Core;
 using Microsoft.EntityFrameworkCore;
 using SlideWorks.Core.OpenResponses;
 using SlideWorks.Core.Polls;
-using SlideWorks.Core.Slides.Layouts;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.OpenResponses.Contracts;
 using SlideWorks.WebApi.Features.OpenResponses.Data;
@@ -15,22 +14,20 @@ namespace SlideWorks.WebApi.Features.OpenResponses;
 // (closed), else none (draft). A word is its text key (D2): its count is the guests holding it in rows not hidden, and a
 // word whose every row is hidden is Hidden and counts those rows' guests. Guests counts guests with a word not hidden.
 // Words go by count descending, then by key (D11). Results are live and a round opens showing its words (D10, D14), so
-// Revealed is always true. Null when the slide is not a live word cloud with an open-response row.
+// Revealed is always true. The word cloud is the slide's or a quick poll's (OpenQuestions). Null when there is no live
+// word cloud there with an open-response row.
 [RegisterPerRequest]
-public class WordCloudReader(AppDbContext db, IAudienceSessions sessions, TimeProvider clock)
+public class WordCloudReader(AppDbContext db, OpenQuestions questions, IAudienceSessions sessions, TimeProvider clock)
 {
     public async Task<WordCloudTally?> ReadAsync(string deckId, int slide, CancellationToken cancellationToken)
     {
-        var slideId = await db.Slides.AsNoTracking()
-            .Where(s => s.DeckId == deckId && s.DeletedAt == null && s.Position == slide - 1 && s.Layout == WordCloudLayout.Definition.Name)
-            .Select(s => (Guid?)s.Id)
-            .SingleOrDefaultAsync(cancellationToken);
-        if (slideId is null || await sessions.ForDeckAsync(deckId) is not { Phase: AudiencePhase.Live, SessionId: { } session })
+        if (await questions.AtAsync(deckId, slide, cancellationToken) is not { Kind: OpenResponseKind.WordCloud } at
+            || await sessions.ForDeckAsync(deckId) is not { Phase: AudiencePhase.Live, SessionId: { } session })
         {
             return null;
         }
         var responseId = await db.OpenResponses.AsNoTracking()
-            .Where(r => r.SlideId == slideId && r.Kind == OpenResponseKind.WordCloud)
+            .Where(r => r.Id == at.ResponseId && r.Kind == OpenResponseKind.WordCloud)
             .Select(r => (Guid?)r.Id)
             .SingleOrDefaultAsync(cancellationToken);
         if (responseId is null)

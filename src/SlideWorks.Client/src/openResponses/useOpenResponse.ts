@@ -41,6 +41,8 @@ export type OpenResponse = {
   // PUT .../words or .../answer for the round the view holds. Resolves true once the server stored the entry.
   sendWords(words: string[]): Promise<boolean>;
   sendText(text: string): Promise<boolean>;
+  // Reads the view again, after a read that failed.
+  reread(): void;
 };
 
 type Held<T> = { key: string; value: T };
@@ -84,6 +86,10 @@ export function newerRound(next: RoundFields, held: RoundFields): boolean {
 }
 
 const REREAD_RETRY_MS = 2000;
+
+// Whether a read or an event is of another round than the one the card was made for, when it was made for one.
+const otherRound = (next: GuestResponseView | RoomEvent, round: string | undefined) =>
+  round !== undefined && !('round' in next && next.round === round);
 
 type LateAnswer = {
   number: number;
@@ -172,7 +178,14 @@ function advance(view: GuestResponseView, event: RoomEvent): GuestResponseView {
 // slide's audience events, then GETs the guest's view, again after each reconnect, so no event falls between the read
 // and the subscription and nothing missed while offline shows. Each newer event moves the view to its round. A stale or
 // wrong_phase refusal reads the view again and keeps its sentence. One send, with its reread, is in flight at a time on a slide and connection.
-export function useOpenResponse(code: string, slide: number, status: AudienceStatus): OpenResponse {
+// With a round (a quick poll's card), only that round's events and reads are taken: another poll on the same slide
+// counts its rounds and revisions from the start again.
+export function useOpenResponse(
+  code: string,
+  slide: number,
+  status: AudienceStatus,
+  round?: string,
+): OpenResponse {
   const audience = useContext(AudienceOpenResponsesContext);
   const key = `${code}:${slide}`;
   // The language the phone reads in (SW-883): the view is read again in it when it changes.
@@ -201,19 +214,25 @@ export function useOpenResponse(code: string, slide: number, status: AudienceSta
   // Whether a send is out, for a read that goes out meanwhile.
   const underWay = useRef(false);
   const live = status === 'live';
+  // Moves on to read the view again.
+  const [reads, setReads] = useState(0);
+  const reread = useCallback(() => setReads((count) => count + 1), []);
 
   // A read never takes the view back to an older round than one an event already brought.
   const accept = useCallback(
-    (value: GuestResponseView) =>
+    (value: GuestResponseView) => {
+      if (otherRound(value, round)) return;
       setView((held) =>
         held?.key === key && !newerRound(value, held.value) ? held : { key, value },
-      ),
-    [key],
+      );
+    },
+    [key, round],
   );
 
   // A read that holds what a failed send carried shows that only the reply was lost.
   const landed = useCallback(
-    (read: GuestResponseView) =>
+    (read: GuestResponseView) => {
+      if (otherRound(read, round)) return;
       setSendFailure((held) =>
         held?.key === key &&
         held.value &&
@@ -221,8 +240,9 @@ export function useOpenResponse(code: string, slide: number, status: AudienceSta
         held.value.holds(read)
           ? { key, value: null }
           : held,
-      ),
-    [key],
+      );
+    },
+    [key, round],
   );
 
   useEffect(() => {
@@ -237,7 +257,7 @@ export function useOpenResponse(code: string, slide: number, status: AudienceSta
     // The newest event so far, laid over the read when it answers: before the first read there is no view to advance.
     let pending: RoomEvent | null = null;
     const take = (event: RoomEvent) => {
-      if (gone || event.slide !== slide) return;
+      if (gone || event.slide !== slide || otherRound(event, round)) return;
       if (pending === null || newerRound(event, pending)) pending = event;
       setRoom((held) =>
         held?.key === key && !newerRound(event, held.value) ? held : { key, value: event },
@@ -271,7 +291,7 @@ export function useOpenResponse(code: string, slide: number, status: AudienceSta
       stopWords?.();
       stopText?.();
     };
-  }, [live, audience, base, key, slide, accept, landed, language]);
+  }, [live, audience, base, key, slide, round, accept, landed, language, reads]);
 
   const current = view?.key === key ? view.value : null;
   if (current?.clock) {
@@ -372,33 +392,36 @@ export function useOpenResponse(code: string, slide: number, status: AudienceSta
         setSendFailure(late ? { key, value: null } : failed(failure));
         if (failure instanceof ApiError && OPEN_RESPONSE_REREAD.includes(failure.code ?? '')) {
           try {
-            const reread = receivedClock(await api.get<GuestResponseView>(`${base}/response`));
+            const read = receivedClock(await api.get<GuestResponseView>(`${base}/response`));
             if (!ours()) return false;
-            accept(reread);
+            accept(read);
             // The error is about what this read shows, so only a change after it ends it.
             setSendFailure((held) =>
               held?.key === key && held.value
                 ? { key, value: { ...held.value, seen: undefined } }
                 : held,
             );
-            landed(reread);
+            landed(read);
             if (late) {
-              if (reread.number === number && holds(reread)) {
+              if (!otherRound(read, round) && read.number === number && holds(read)) {
                 // An event can have overtaken this read, which then wasn't taken: its entry still counts.
                 setView((held) =>
-                  held?.key === key && held.value.round === reread.round
-                    ? { key, value: withEntry(held.value, reread) }
+                  held?.key === key && held.value.round === read.round
+                    ? { key, value: withEntry(held.value, read) }
                     : held,
                 );
                 return true;
               }
-              sayLate(reread.clock?.closesAt);
+              sayLate(read.clock?.closesAt);
             }
           } catch (reread) {
             if (!ours()) return false;
             // The late line stands alone: a second message asking to try again would contradict it.
             if (late) sayLate();
-            else setSendFailure(failed(reread));
+            // A 404 says there is nothing here to answer any more, so trying again can't work: why the send was
+            // refused stays.
+            else if (!(reread instanceof ApiError && reread.status === 404))
+              setSendFailure(failed(reread));
           }
         }
         return false;
@@ -409,7 +432,7 @@ export function useOpenResponse(code: string, slide: number, status: AudienceSta
         }
       }
     },
-    [base, key, accept, landed, language],
+    [base, key, round, accept, landed, language],
   );
 
   const sendWords = useCallback(
@@ -467,5 +490,6 @@ export function useOpenResponse(code: string, slide: number, status: AudienceSta
       current?.phase === 'closed' && timedRound?.key === key && timedRound.value === current.number,
     sendWords,
     sendText,
+    reread,
   };
 }

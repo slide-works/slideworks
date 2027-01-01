@@ -39,6 +39,18 @@ public sealed class QuickPollOverlay(ILocator slide)
 
     public ILocator Axis => slide.GetByTestId("quick-screen-axis");
 
+    // A word cloud's words and a short text's answers, and each one.
+    public ILocator Words => slide.GetByTestId("quick-screen-words");
+
+    public ILocator Word => slide.GetByTestId("quick-screen-word");
+
+    public ILocator Answers => slide.GetByTestId("quick-screen-answers");
+
+    public ILocator Answer => slide.GetByTestId("quick-screen-answer");
+
+    // "Showing the latest 12 of 200", when not every answer has room.
+    public ILocator Latest => slide.GetByTestId("quick-screen-latest");
+
     // By the row's 0-based position: an answer, or a rating's step from the highest.
     public ILocator Row(int position) => slide.GetByTestId($"quick-screen-row-{position}");
 

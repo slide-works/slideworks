@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.Core.Qa;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Qa;
+using SlideWorks.WebApi.Features.OpenResponses.Contracts;
 using SlideWorks.WebApi.Features.Qa.Contracts;
 using SlideWorks.WebApi.Features.QuickPolls;
 using SlideWorks.WebApi.Features.QuickPolls.Contracts;
@@ -186,6 +187,42 @@ public class QuickPollEndTests : QuickPollLeavingFixture
         // The roster is closed and the request over by now: who was there is still right, and the app is named.
         (await RoundsAsync(deck.DeckId)).ShouldHaveSingleItem().JoinedAtClose.ShouldBe(3);
         (await DeckSeed.ActivityAsync(Client, deck.DeckId))[0].GetProperty("actor").GetString().ShouldBe("SlideWorks");
+    }
+
+    [Test]
+    public async Task End_WhenAWordCloudsSecondCleanupFails_ShouldStoreWhoWasThereOnARetry()
+    {
+        var deck = await LiveDeckAsync();
+        var end = await EndHeldBetweenAsync(deck);
+        (await StartAsync(deck.DeckId, new { slide = SLIDE, preset = "cloud" })).EnsureSuccessStatusCode();
+        Guid quickId;
+        await using (var reading = Factory.Services.CreateAsyncScope())
+        {
+            quickId = (await reading.ServiceProvider.GetRequiredService<AppDbContext>().QuickPolls.SingleAsync(q => q.DeckId == deck.DeckId)).Id;
+        }
+        await JoinAsync(deck, guests: 3);
+        FailTheNextActivityEntry();
+
+        _between.Release();
+        (await end).ShouldBe(HttpStatusCode.NoContent);
+        // Subscribed after the failed try, so what arrives is the retry saying the word cloud is gone, after its commit.
+        var gone = new TaskCompletionSource();
+        using var subscription = Factory.Services.GetRequiredService<IAudienceEvents>().Subscribe(deck.DeckId, e =>
+        {
+            if (e is WordCloudTally { Quick.Dismissed: true })
+            {
+                gone.TrySetResult();
+            }
+            return Task.CompletedTask;
+        });
+        Clock.Advance(QuickPollArrivals.Retries[0]);
+        (await Task.WhenAny(gone.Task, Task.Delay(TimeSpan.FromSeconds(30)))).ShouldBe(gone.Task);
+
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var round = await db.OpenRounds.AsNoTracking()
+            .SingleAsync(r => db.OpenResponses.Any(o => o.Id == r.OpenResponseId && o.QuickPollId == quickId));
+        (round.ClosedAt != null, round.JoinedAtClose).ShouldBe((true, 3));
     }
 
     [Test]

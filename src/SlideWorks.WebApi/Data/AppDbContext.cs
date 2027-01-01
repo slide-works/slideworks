@@ -688,7 +688,13 @@ public abstract class AppDbContext(DbContextOptions options) : DbContext(options
             response.HasOne<Deck>().WithMany().HasForeignKey(r => r.DeckId).OnDelete(DeleteBehavior.Restrict);
             response.HasOne<Slide>().WithOne().HasForeignKey<OpenResponse>(r => r.SlideId).OnDelete(DeleteBehavior.Restrict);
             response.HasIndex(r => r.SlideId).IsUnique();
-            response.ToTable(table => table.HasCheckConstraint("CK_OpenResponses_Kind", OneOf<OpenResponseKind>("Kind")));
+            response.HasOne<QuickPoll>().WithOne().HasForeignKey<OpenResponse>(r => r.QuickPollId).OnDelete(DeleteBehavior.Restrict);
+            response.HasIndex(r => r.QuickPollId).IsUnique();
+            response.ToTable(table =>
+            {
+                table.HasCheckConstraint("CK_OpenResponses_Kind", OneOf<OpenResponseKind>("Kind"));
+                table.HasCheckConstraint("CK_OpenResponses_Owner", "(\"SlideId\" IS NULL) <> (\"QuickPollId\" IS NULL)");
+            });
         });
 
         modelBuilder.Entity<OpenRound>(round =>

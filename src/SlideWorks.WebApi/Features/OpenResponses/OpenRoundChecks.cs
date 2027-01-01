@@ -9,9 +9,9 @@ using SlideWorks.WebApi.Realtime;
 
 namespace SlideWorks.WebApi.Features.OpenResponses;
 
-// The checks a guest's submit passes before anything is written: the round it was typed against is the open one and, on a
-// round without a limit, the phone saw its latest revision, and the text keeps OpenTextRules. Every refusal here is 409 with its error code; only a
-// body that is not JSON is the framework's 400.
+// The checks a guest's submit passes before anything is written: the round it was typed against is the open one, and the
+// text keeps OpenTextRules. Every refusal here is 409 with its error code; only a body that is not JSON is the
+// framework's 400.
 public static class OpenRoundChecks
 {
     public const string STALE = "stale";
@@ -60,20 +60,19 @@ public static class OpenRoundChecks
         => closesAt is { } end && arrived <= end && closedAt >= end;
 
     // Whether the round a phone names is one of this slide's that RanOutAfter the answer arrived. Such a send is not held
-    // to the slide's current round: that may be closed, or a newer one.
+    // to the slide's current round: that may be closed, or a newer one. Takes OpenQuestions.OnSlideAsync's answer: a quick
+    // poll's rounds have no limit, so none runs out.
     public static async Task<bool> NamedRoundTimedOutAsync(
-        AppDbContext db, string deckId, int slide, OpenResponseKind kind, Guid sessionId, string? round, DateTimeOffset arrived, CancellationToken cancellationToken)
+        AppDbContext db, OpenQuestionAt? onSlide, OpenResponseKind kind, Guid sessionId, string? round, DateTimeOffset arrived, CancellationToken cancellationToken)
     {
-        if (!Guid.TryParse(round, out var asked))
+        if (!Guid.TryParse(round, out var asked) || onSlide?.ResponseId is not { } responseId)
         {
             return false;
         }
         var times = await (
             from r in db.OpenRounds.AsNoTracking()
             join response in db.OpenResponses on r.OpenResponseId equals response.Id
-            join shown in db.Slides on response.SlideId equals shown.Id
-            where r.Id == asked && r.SessionId == sessionId && response.Kind == kind
-                && shown.DeckId == deckId && shown.DeletedAt == null && shown.Position == slide - 1
+            where r.Id == asked && r.SessionId == sessionId && response.Id == responseId && response.Kind == kind
             select new { r.ClosesAt, r.ClosedAt }).SingleOrDefaultAsync(cancellationToken);
         return times != null && RanOutAfter(times.ClosesAt, times.ClosedAt, arrived);
     }
@@ -94,15 +93,33 @@ public static class OpenRoundChecks
         }
     }
 
-    // With a limit the revision isn't compared: every stored answer raises it, so of two phones answering in the last second
-    // one would be refused and be too late when it sent again. The round's id still ties the answer to its round.
-    public static void RequireCurrent(GuestResponseView view, string round, int revision, bool limited)
+    // Whether the round a phone or a screen names is a quick poll's (SW-619 C11), of this deck and, when one is given, of
+    // this session: null when it isn't, else whether that quick poll is dismissed. A round never changes its quick poll,
+    // and a dismissed one stays so.
+    public static async Task<bool?> QuickRoundDismissedAsync(AppDbContext db, string deckId, Guid? sessionId, string? round, CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParse(round, out var asked))
+        {
+            return null;
+        }
+        return await (
+            from r in db.OpenRounds.AsNoTracking()
+            join response in db.OpenResponses on r.OpenResponseId equals response.Id
+            join quick in db.QuickPolls on response.QuickPollId equals quick.Id
+            where r.Id == asked && response.DeckId == deckId && (sessionId == null || r.SessionId == sessionId)
+            select (bool?)(quick.DismissedAt != null)).SingleOrDefaultAsync(cancellationToken);
+    }
+
+    // The round's id is what ties an answer to its round. The round's revision isn't compared: every stored answer and every
+    // hide raises it, so of the phones answering at the same moment only one would be stored, and a phone doesn't send again
+    // by itself.
+    public static void RequireCurrent(GuestResponseView view, string round)
     {
         if (view.Phase != OpenResponsePhase.Open)
         {
             throw new ConflictException(WRONG_PHASE);
         }
-        if (view.Round != round || (!limited && view.Revision != revision))
+        if (view.Round != round)
         {
             throw new ConflictException(STALE);
         }
