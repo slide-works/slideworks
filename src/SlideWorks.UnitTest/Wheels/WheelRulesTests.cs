@@ -183,6 +183,31 @@ public class WheelRulesTests
         Apply(back.State, Four, WheelCommand.PutBack, 2).Changed.ShouldBeFalse();
     }
 
+    [Test]
+    public void TakeOff_WhenThereIsNoIndex_ShouldTakeOffTheLastPickWhereItIsNow()
+    {
+        var state = Spin(WheelRules.New(FourThatStay), FourThatStay, new QueuedDraw(1));
+        var edited = FourThatStay with { Entries = ["Alex", "Ben", "Noor", "Ploy", "Mateo"] };
+
+        var result = Apply(state, edited, WheelCommand.TakeOff);
+
+        result.Changed.ShouldBeTrue();
+        result.State.Stays.ShouldBeFalse();
+        result.State.Last.ShouldBe(new WheelPick(2, "Noor"));
+        result.State.Off.ShouldBeEmpty();
+    }
+
+    [Test]
+    public void TakeOff_WhenThereIsNoIndexAndNoLastPick_ShouldChangeNothing()
+    {
+        var state = WheelRules.New(Four);
+
+        var result = Apply(state, Four, WheelCommand.TakeOff);
+
+        result.Changed.ShouldBeFalse();
+        result.State.ShouldBeSameAs(state);
+    }
+
     [TestCase(WheelCommand.TakeOff, -1)]
     [TestCase(WheelCommand.TakeOff, 4)]
     [TestCase(WheelCommand.TakeOff, null)]
@@ -294,6 +319,64 @@ public class WheelRulesTests
 
         result.Changed.ShouldBeFalse();
         result.State.ShouldBeSameAs(state);
+    }
+
+    [Test]
+    public void Spin_WhenAKeptInPickWasOnARemovingWheel_ShouldNotStayAfterTheNextSpin()
+    {
+        var draw = new QueuedDraw(1, 2);
+        var kept = Apply(Spin(WheelRules.New(Four), Four, draw), Four, WheelCommand.KeepIn).State;
+
+        var second = Spin(kept, Four, draw);
+
+        second.Off.ShouldBeEmpty();
+        second.Stays.ShouldBeFalse();
+    }
+
+    [Test]
+    public void Match_WhenNothingChanged_ShouldGiveTheSameState()
+    {
+        var state = new WheelState(4, [Mark(2), Mark(3)], new WheelPick(1, "Noor"), true, ["Ben"], 0.2);
+
+        var matched = WheelRules.Match(state, Four);
+
+        matched.ShouldBeSameAs(state);
+    }
+
+    [Test]
+    public void Match_WhenOnlyTheCountChanged_ShouldCountTheEntries()
+    {
+        var state = new WheelState(4, [Mark(0)], null, false, [], 0);
+        var longer = Four with { Entries = [.. Four.Entries, "Alex"] };
+
+        var matched = WheelRules.Match(state, longer);
+
+        matched.Total.ShouldBe(5);
+        matched.Off.ShouldBe([Mark(0)]);
+    }
+
+    [Test]
+    public void Match_WhenTheLastPickHoldsTheOnlyPlaceLeft_ShouldDropTheMark()
+    {
+        var state = new WheelState(3, [new WheelMark(0, "Sam", true)], new WheelPick(1, "Sam"), false, [], 0);
+        var edited = new WheelFacts(["Alex", "Sam", "Mira"], false);
+
+        var matched = WheelRules.Match(state, edited);
+
+        matched.Last.ShouldBe(new WheelPick(1, "Sam"));
+        matched.Off.ShouldBeEmpty();
+    }
+
+    [Test]
+    public void Match_WhenOneNameIsLeftForAMarkAndTheLastPick_ShouldPlaceTheLastPickFirst()
+    {
+        var state = new WheelState(3, [new WheelMark(0, "Sam", true)], new WheelPick(1, "Sam"), false, [], 0);
+        var edited = new WheelFacts(["Alex", "Mira", "Sam"], false);
+
+        var matched = WheelRules.Match(state, edited);
+
+        matched.Last.ShouldBe(new WheelPick(2, "Sam"));
+        matched.Off.ShouldBeEmpty();
     }
 
     [TestCase(0, true)]

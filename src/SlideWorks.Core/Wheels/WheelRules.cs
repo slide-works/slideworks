@@ -19,7 +19,7 @@ public static class WheelRules
     // The last pick counts, whether it stays or comes off first.
     public static bool CanSpin(WheelState state) => state.Total - state.Off.Count >= FEWEST_TO_SPIN;
 
-    // index is the entry TakeOff and PutBack are for. The state given comes back when nothing changed.
+    // index is the entry TakeOff and PutBack are for; TakeOff without one is for the last pick. The state given comes back when nothing changed.
     public static Result Apply(
         WheelState state,
         WheelFacts facts,
@@ -47,8 +47,9 @@ public static class WheelRules
     }
 
     // The state against the entries as they are now. A mark or last pick whose place still holds its name stays there. Each
-    // of the others moves to the first entry with its name that none of them has, the last pick first, or is dropped.
-    private static WheelState Match(WheelState state, WheelFacts facts)
+    // of the others moves to the first entry with its name that none of them has, the last pick first, or is dropped. The
+    // state given comes back when nothing changed.
+    public static WheelState Match(WheelState state, WheelFacts facts)
     {
         var entries = facts.Entries;
         bool Holds(int index, string name) => index >= 0 && index < entries.Count && entries[index] == name;
@@ -84,7 +85,11 @@ public static class WheelRules
                 off.Add(mark with { Index = place });
             }
         }
-        return state with { Total = entries.Count, Off = InOrder(off), Last = last, Stays = last is not null && state.Stays };
+        var marks = InOrder(off);
+        var stays = last is not null && state.Stays;
+        return state.Total == entries.Count && state.Off.SequenceEqual(marks) && state.Last == last && state.Stays == stays
+            ? state
+            : state with { Total = entries.Count, Off = marks, Last = last, Stays = stays };
     }
 
     // Null when it can't spin.
@@ -112,7 +117,7 @@ public static class WheelRules
     // Null when there is nothing to take off. The last pick is still on until the next spin, and its result stays.
     private static WheelState? TakeOff(WheelState state, WheelFacts facts, int? index)
     {
-        if (index is not { } at || at < 0 || at >= facts.Entries.Count || state.Off.Any(mark => mark.Index == at))
+        if ((index ?? state.Last?.Index) is not { } at || at < 0 || at >= facts.Entries.Count || state.Off.Any(mark => mark.Index == at))
         {
             return null;
         }
