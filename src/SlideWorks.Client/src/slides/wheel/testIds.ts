@@ -4,6 +4,8 @@ export const SLIDE_WHEEL_TEST_IDS = {
   // The part that turns
   turning: 'wheel-turning',
   slice: 'wheel-slice',
+  // The light line round the picked slice
+  outline: 'wheel-outline',
   pointer: 'wheel-pointer',
   // The count, "Spinning", or the pick
   result: 'wheel-result',

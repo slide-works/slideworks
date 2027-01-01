@@ -76,6 +76,22 @@
   opacity: 0.34;
 }
 
+/* The picked slice's outline (C8): a light line with a dark one between it and the slice, as no one colour stands out
+   on all four fills. The two are the palette check's soft-inverse pair. The dark one is the slices' own stroke. */
+.outline {
+  animation: appear 300ms;
+}
+
+.outline path {
+  fill: none;
+  stroke-linejoin: round;
+}
+
+.slices .light {
+  stroke: var(--sw-night-ink);
+  stroke-width: 18px;
+}
+
 .hub {
   pointer-events: none;
 }

@@ -269,6 +269,54 @@ test('nothing names the pick before the spin is over', async ({ mount, page }) =
   expect(await told(page)).toContain('Mira');
 });
 
+test('the picked slice is outlined as the wheel stops, and nothing marks it before', async ({
+  mount,
+  page,
+}) => {
+  await page.clock.install();
+  await mount(slide({ wheel: spinningOn(NAMES.slice(0, 12), 2, 3000) }));
+  const outline = page.getByTestId(WHEEL.outline);
+  // Everything in the wheel that sets one part apart: a class on a slice, or a shape that isn't a slice's.
+  const marks = () =>
+    page.getByTestId(WHEEL.turning).evaluate((el) => ({
+      slices: el.querySelectorAll('[data-testid="wheel-slice"]').length,
+      others: el.querySelectorAll('svg > :not([data-testid="wheel-slice"]), g[class] path').length,
+    }));
+
+  await expect(page.getByTestId(WHEEL.result)).toHaveText('Spinning');
+  expect(await marks()).toEqual({ slices: 12, others: 0 });
+  await page.clock.runFor(2900);
+  await expect(page.getByTestId(WHEEL.result)).toHaveText('Spinning');
+  expect(await marks()).toEqual({ slices: 12, others: 0 });
+
+  await page.clock.runFor(200);
+  await expect(page.getByTestId(WHEEL.picked)).toHaveText('Mira');
+  await expect(outline).toHaveCount(1);
+  expect((await marks()).others).toBeGreaterThan(0);
+  // The light line and its dark edge, both round the picked slice.
+  const picked = await page.getByTestId(WHEEL.slice).nth(2).locator('path').getAttribute('d');
+  const drawn = await outline.locator(':scope > path').evaluateAll((paths) =>
+    paths.map((path) => ({
+      d: path.getAttribute('d'),
+      stroke: getComputedStyle(path).stroke,
+      fill: getComputedStyle(path).fill,
+    })),
+  );
+  expect(drawn).toEqual([
+    { d: picked, stroke: await colourOf(page, '--sw-night-ink'), fill: 'none' },
+    { d: picked, stroke: await colourOf(page, '--sw-night'), fill: 'none' },
+  ]);
+});
+
+test('a wheel of one slice has no outline', async ({ mount, page }) => {
+  const off = [...Array(12).keys()].filter((i) => i !== 9);
+  await mount(slide({ wheel: landedOn(NAMES.slice(0, 12), 9, { on: 1, off }) }));
+
+  await expect(page.getByTestId(WHEEL.picked)).toHaveText('Yuki');
+  await expect(page.getByTestId(WHEEL.slice)).toHaveCount(1);
+  await expect(page.getByTestId(WHEEL.outline)).toHaveCount(0);
+});
+
 test('a re-render or a corrected clock at 2 s doesn’t restart the turn', async ({
   mount,
   page,
@@ -354,6 +402,16 @@ test('less motion: nothing turns, and the pick shows at the same moment', async 
 // The slide of a translated deck: German entries, while the wheel keeps the names as they are stored.
 const TOPICS = ['Flaky tests', 'Slow builds', 'Code review', 'On call'];
 const GERMAN = ['Wackelige Tests', 'Langsame Builds', 'Code-Prüfung', 'Bereitschaft'];
+
+// A token's colour as the slide has it, written the way a computed style writes it.
+const colourOf = (page: Page, token: string) =>
+  page.getByTestId(WHEEL.turning).evaluate((el, name) => {
+    const probe = el.appendChild(document.createElement('span'));
+    probe.style.color = `var(${name})`;
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    return colour;
+  }, token);
 
 // The places of the slices that are bright while others are faded.
 const litSlices = (page: Page) =>
