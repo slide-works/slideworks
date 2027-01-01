@@ -1,7 +1,10 @@
+import http.server
 import json
 import pathlib
 import re
 import sys
+import tempfile
+import threading
 import unittest
 from unittest import mock
 
@@ -10,6 +13,8 @@ LAYOUTS = DEMO.parents[1] / "src" / "contracts" / "layouts"
 sys.path.insert(0, str(DEMO))
 
 import deck  # noqa: E402
+import hub  # noqa: E402
+import local  # noqa: E402
 import mcp  # noqa: E402
 
 ORDER = ["join", "poll", "scales", "ranking", "points", "grid", "guess", "pin", "word-cloud", "open-text", "timer",
@@ -182,8 +187,8 @@ class StubAgent:
 
 
 class MakeDeckTests(unittest.TestCase):
-    def make(self, refuses=None):
-        with mock.patch.object(deck, "Agent", StubAgent), mock.patch.object(deck, "draw_board", lambda: b""), \
+    def make(self, refuses=None, draw=lambda: b""):
+        with mock.patch.object(deck, "Agent", StubAgent), mock.patch.object(deck, "draw_board", draw), \
                 mock.patch.object(StubAgent, "refuses", refuses):
             return deck.make_deck("http://app", "sam@example.com", "x")
 
@@ -191,6 +196,12 @@ class MakeDeckTests(unittest.TestCase):
         with self.assertRaisesRegex(mcp.Refused, r"^slide 3 \(scales\): add_slide: scales.question: required$"):
             self.make(refuses="scales")
         self.assertFalse([path for _, path in StubAgent.calls if path.endswith("/live")])
+
+    def test_a_picture_that_can_not_be_drawn_names_the_slide(self):
+        def draw():
+            raise RuntimeError("no browser")
+        with self.assertRaisesRegex(mcp.Refused, r"^slide 8 \(pin\): the picture can't be drawn: RuntimeError: no browser$"):
+            self.make(draw=draw)
 
     def test_ends_the_talk_of_an_earlier_demo_deck_only_then_goes_live(self):
         self.make()
@@ -203,6 +214,109 @@ class MakeDeckTests(unittest.TestCase):
         self.assertEqual("http://app/decks/new/present", made["presenterUrl"])
         self.assertEqual({"number": 3, "layout": "scales", "title": "How ready are we for the next one?"},
                          made["slides"][2])
+
+
+class LocalOnlyTests(unittest.TestCase):
+    def test_only_this_computer_is_local(self):
+        for url in ("http://127.0.0.1:5130", "http://127.8.9.1", "https://localhost:5130/", "http://LOCALHOST",
+                    "http://[::1]:5130"):
+            self.assertTrue(local.is_local(url), url)
+        for url in ("https://slides.example.com", "http://127.0.0.1.example.com", "http://127.0.0.1@example.com",
+                    "http://10.0.0.5", "http://0.0.0.0:5130", "http://localhost.example.com", "http://[bad",
+                    "127.0.0.1:5130", "ftp://localhost", ""):
+            self.assertFalse(local.is_local(url), url)
+
+    def test_an_address_the_app_names_elsewhere_is_not_called(self):
+        agent = mcp.Agent("http://127.0.0.1:1", "x")
+        with mock.patch.object(agent, "_agent") as sender:
+            with self.assertRaisesRegex(mcp.Refused, "^https://example.com/up is not on this computer"):
+                agent.upload("https://example.com/up", b"", "image/png")
+        sender.open.assert_not_called()
+
+
+class AnsweringApp(http.server.BaseHTTPRequestHandler):
+    """Gives every request the same answer, or none."""
+
+    def do_GET(self):
+        if self.path == "/silent":
+            return
+        if self.path == "/redirect":
+            self.send_response(302)
+            self.send_header("Location", "/page")
+            self.end_headers()
+            return
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(b"<html>\nnot JSON</html>")
+
+    def log_message(self, *_):
+        pass
+
+
+class BadAnswerTests(unittest.TestCase):
+    def setUp(self):
+        self.app = http.server.ThreadingHTTPServer(("127.0.0.1", 0), AnsweringApp)
+        threading.Thread(target=self.app.serve_forever, daemon=True).start()
+        self.addCleanup(self.app.server_close)
+        self.addCleanup(self.app.shutdown)
+        self.url = f"http://127.0.0.1:{self.app.server_port}"
+        self.agent = mcp.Agent(self.url, "x")
+
+    def test_an_answer_that_is_not_json_says_so(self):
+        with self.assertRaisesRegex(mcp.Refused, "^GET /page: the answer isn't JSON: '<html>"):
+            self.agent.api("GET", "/page")
+        with self.assertRaisesRegex(mcp.Refused, "^create_deck: the answer isn't JSON"):
+            mcp.read_answer("create_deck", "data: <html>")
+
+    def test_a_dropped_connection_or_a_timeout_says_so(self):
+        with self.assertRaisesRegex(mcp.Refused, "/silent: Remote end closed"):
+            self.agent.api("GET", "/silent")
+        for problem in (TimeoutError("timed out"), ConnectionResetError("reset")):
+            with mock.patch.object(self.agent, "_browser") as sender:
+                sender.open.return_value.__enter__.return_value.read.side_effect = problem
+                sender.open.return_value.read.side_effect = problem
+                with self.assertRaisesRegex(mcp.Refused, f"/page: {problem}$"):
+                    self.agent.api("GET", "/page")
+
+    def test_guests_do_not_follow_a_redirect(self):
+        guest = hub.Guest(self.url, "1", 0, "0" * 32)
+        with self.assertRaisesRegex(hub.Refused, "^GET /redirect: 302"):
+            guest._send("GET", "/redirect")
+
+
+class CommandTests(unittest.TestCase):
+    def run_with(self, url="http://127.0.0.1:1", out=None, **make):
+        with tempfile.TemporaryDirectory() as folder:
+            self.out = pathlib.Path(out or pathlib.Path(folder, "deck.json"))
+            argv = ["deck.py", "--url", url, "--email", "a", "--password", "b", "--out", str(self.out)]
+            with mock.patch.object(sys, "argv", argv), mock.patch.object(deck, "make_deck", **make) as made, \
+                    self.assertRaises(SystemExit) as stopped:
+                deck.main()
+            self.assertFalse(self.out.exists(), "an empty file was left behind")
+        self.assertNotIn("\n", stopped.exception.code)
+        return made, stopped.exception.code
+
+    def test_a_site_that_is_not_local_is_never_called(self):
+        made, said = self.run_with(url="https://slides.example.com")
+        self.assertIn("https://slides.example.com is not on this computer", said)
+        made.assert_not_called()
+
+    def test_a_file_that_can_not_be_written_stops_it_before_the_deck(self):
+        made, said = self.run_with(out="/nonexistent/x.json")
+        self.assertIn("--out can't be written", said)
+        made.assert_not_called()
+
+    def test_whatever_goes_wrong_is_one_line(self):
+        for problem, expected in ((mcp.Refused("token: 400\nno"), "token: 400 no"),
+                                  (KeyError("code"), "No deck was made: KeyError: 'code'")):
+            self.assertEqual(expected, self.run_with(side_effect=problem)[1])
+
+    def test_an_earlier_file_is_left_as_it_was(self):
+        with tempfile.NamedTemporaryFile("w+") as earlier:
+            earlier.write("old")
+            earlier.flush()
+            deck.check_writable(earlier.name)
+            self.assertEqual("old", pathlib.Path(earlier.name).read_text())
 
 
 if __name__ == "__main__":
