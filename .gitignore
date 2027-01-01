@@ -288,6 +288,8 @@ Generated_Code/
 # because we have git ;-)
 _UpgradeReport_Files/
 Backup*/
+# Not Visual Studio's upgrade folders: the built-in backups code and its tests.
+!src/**/Backups/
 UpgradeLog*.XML
 UpgradeLog*.htm
 ServiceFabricBackup/

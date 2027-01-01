@@ -8,6 +8,7 @@ using SlideWorks.Core.Qa;
 using SlideWorks.Core.TranslationEngine;
 using SlideWorks.WebApi.Features.Accounts;
 using SlideWorks.WebApi.Features.Activity;
+using SlideWorks.WebApi.Features.Backups;
 using SlideWorks.WebApi.Features.Decks;
 using SlideWorks.WebApi.Features.Decks.Folders;
 using SlideWorks.WebApi.Features.DeviceSessions.Data;
@@ -35,6 +36,7 @@ using SlideWorks.WebApi.Features.Templates.Data;
 using SlideWorks.WebApi.Infrastructure.Identity;
 using SlideWorks.WebApi.Features.TranslationEngine;
 using SlideWorks.WebApi.Features.TranslationEngine.Data;
+using ShipLean.Backups;
 
 namespace SlideWorks.WebApi.Data;
 
@@ -167,6 +169,10 @@ public abstract class AppDbContext(DbContextOptions options) : DbContext(options
     public DbSet<PagePersonGrant> PagePersonGrants => Set<PagePersonGrant>();
 
     public DbSet<DirectorySyncRun> DirectorySyncRuns => Set<DirectorySyncRun>();
+
+    public DbSet<BackupSettingsRow> BackupSettings => Set<BackupSettingsRow>();
+
+    public DbSet<BackupRunRow> BackupRuns => Set<BackupRunRow>();
 
     public DbSet<DeckFolder> DeckFolders => Set<DeckFolder>();
 
@@ -908,6 +914,33 @@ public abstract class AppDbContext(DbContextOptions options) : DbContext(options
             });
             run.Property(r => r.Result).HasConversion<string>().HasMaxLength(16);
             run.Property(r => r.Message).HasMaxLength(DirectorySyncRun.MESSAGE_MAX);
+        });
+        ConfigureBackups(modelBuilder);
+    }
+
+    // One settings row, and a run log whose three unique indexes let only one run be running, one be queued and one take
+    // each scheduled time, whichever instance writes.
+    private static void ConfigureBackups(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<BackupSettingsRow>(settings =>
+        {
+            settings.ToTable("BackupSettings", table =>
+                table.HasCheckConstraint("CK_BackupSettings_Id", $"\"Id\" = {BackupSettingsRow.ONLY_ID}"));
+            settings.Property(s => s.Id).ValueGeneratedNever();
+        });
+
+        modelBuilder.Entity<BackupRunRow>(run =>
+        {
+            run.ToTable("BackupRuns");
+            run.Property(r => r.Id).ValueGeneratedNever();
+            run.Property(r => r.Trigger).HasConversion<string>().HasMaxLength(16);
+            run.Property(r => r.State).HasConversion<string>().HasMaxLength(16);
+            run.HasIndex(r => r.State, BackupRunRow.ONE_RUNNING).IsUnique()
+                .HasFilter($"\"State\" = '{nameof(BackupRunState.Running)}'");
+            run.HasIndex(r => r.State, BackupRunRow.ONE_QUEUED).IsUnique()
+                .HasFilter($"\"State\" = '{nameof(BackupRunState.Queued)}'");
+            run.HasIndex(r => r.ScheduledFor, BackupRunRow.ONE_PER_OCCURRENCE).IsUnique()
+                .HasFilter("\"ScheduledFor\" IS NOT NULL");
         });
     }
 

@@ -45,10 +45,7 @@ builder.Services.AddSerilog((services, logger) =>
 // Both contexts' options are registered; AppDbContext, the type every feature injects, resolves to the one
 // SLIDEWORKS_DB_CONNECTION selects (C1). Settings are read at resolve time, not here, for the same reason as above.
 builder.Services.AddDbContext<SqliteAppDbContext>((provider, options) =>
-{
-    var dbPath = provider.GetRequiredService<IConfiguration>()[StorageSettings.DB_PATH] ?? StorageSettings.DEFAULT_DB_PATH;
-    options.UseSqlite($"Data Source={dbPath}");
-});
+    options.UseSqlite(StorageSettings.SqliteConnectionString(provider.GetRequiredService<IConfiguration>())));
 builder.Services.AddDbContext<PostgresAppDbContext>((provider, options) =>
     options.UseNpgsql(provider.GetRequiredService<IConfiguration>()[StorageSettings.DB_CONNECTION]));
 builder.Services.AddScoped<AppDbContext>(provider => StorageSettings.UsesPostgres(provider.GetRequiredService<IConfiguration>())
@@ -61,6 +58,8 @@ builder.Services.AutoWireAssembly([ApiMarker.Assembly], isMockMode: false,
 builder.Services.AddSingleton(TimeProvider.System);
 // After Agoda.IoC, so its provider-selected registrations win (C8).
 builder.Services.AddScaleOut();
+// Built-in backups: the ShipLean.Backups package over this app's settings, run log, database and key folder.
+builder.Services.AddSlideWorksBackups();
 // Realtime: DeckHub, fed by IDeckEvents through DeckEventsRelay (Realtime/).
 // The hub sends and reads enums as camelCase strings, as the MVC options below do (SW-4 P1).
 builder.Services.AddSignalR(options =>

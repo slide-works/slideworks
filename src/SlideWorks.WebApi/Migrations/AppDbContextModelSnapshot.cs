@@ -127,6 +127,145 @@ namespace SlideWorks.WebApi.Migrations
                     b.ToTable("ActivityEntries");
                 });
 
+            modelBuilder.Entity("SlideWorks.WebApi.Features.Backups.BackupRunRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("DatabaseBytes")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("DatabaseObjectKey")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DestinationId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Error")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("FilesBytes")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("FilesCopied")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("FilesMissing")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long?>("FinishedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Host")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("PassphraseGeneration")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long?>("PrunedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("RequestedBy")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("ScheduledFor")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("StartedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Trigger")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "State" }, "IX_BackupRuns_OneQueued")
+                        .IsUnique()
+                        .HasFilter("\"State\" = 'Queued'");
+
+                    b.HasIndex(new[] { "State" }, "IX_BackupRuns_OneRunning")
+                        .IsUnique()
+                        .HasFilter("\"State\" = 'Running'");
+
+                    b.HasIndex(new[] { "ScheduledFor" }, "IX_BackupRuns_ScheduledFor")
+                        .IsUnique()
+                        .HasFilter("\"ScheduledFor\" IS NOT NULL");
+
+                    b.ToTable("BackupRuns", (string)null);
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.Backups.BackupSettingsRow", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Cron")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("FolderPath")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("KeepCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Passphrase")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("PassphraseGeneration")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("PassphraseSetAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("S3AccessKeyId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("S3Bucket")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("S3EndpointUrl")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool?>("S3ForcePathStyle")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("S3Prefix")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("S3Region")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("S3SecretKey")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("UpdatedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("BackupSettings", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_BackupSettings_Id", "\"Id\" = 1");
+                        });
+                });
+
             modelBuilder.Entity("SlideWorks.WebApi.Features.Decks.Deck", b =>
                 {
                     b.Property<string>("Id")
