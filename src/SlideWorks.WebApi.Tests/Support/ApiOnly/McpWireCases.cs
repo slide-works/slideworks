@@ -215,8 +215,7 @@ public static class McpWireCases
         return made.GetProperty("page").GetProperty("id").GetString()!;
     }
 
-    // What an agent does before it reads a file: makes a page, uploads a file by the address it is given and saves it.
-    // A name of its own, as the cases share a deck.
+    // What an agent does before it names a deck's file: uploads one. A name of its own, as the cases share a deck.
     private static async Task<string> MadeDeckFileAsync(McpWireContext context)
     {
         var started = await context.SetUpAsync("upload_deck_file", new { deck = context.Deck, name = $"wire-{Guid.NewGuid():N}.txt" });
@@ -224,6 +223,7 @@ public static class McpWireCases
         return uploaded.GetProperty("file").GetString()!;
     }
 
+    // What an agent does before it reads a file: makes a page, uploads a file by the address it is given and saves it.
     private static async Task<string> MadePageFileAsync(McpWireContext context)
     {
         var page = await MadePageAsync(context);
