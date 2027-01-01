@@ -8,15 +8,34 @@ export type FollowedPosition = { position: PlayerPosition; live: boolean };
 export type PlayerNavigation = {
   position: PlayerPosition;
   next(): void;
+  // Next as from the slide's last step, whatever the step is now.
+  leave(): void;
   previous(): void;
   first(): void;
   last(): void;
   // To the start of slide n; a number the deck doesn't have goes nowhere.
   jump(n: number): void;
+  // A spin of the wheel on slide n was answered: its step is taken, if the player is still there at step 0.
+  spun(n: number): void;
 };
 
-function positionFromLocation(stepCounts: readonly number[]): PlayerPosition {
-  return parseHash(window.location.hash, stepCounts) ?? FIRST_POSITION;
+// The step a slide is come to at, where the slide says so itself (a wheel, SW-623 C4), else undefined.
+export type EntryStep = (slide: number) => number | undefined;
+
+const noEntryStep: EntryStep = () => undefined;
+
+// The position on coming to a slide: at the step the slide asks for, else the one given.
+function arrival(slide: number, step: number, entryStep: EntryStep): PlayerPosition {
+  return { slide, step: entryStep(slide) ?? step };
+}
+
+function positionFromLocation(
+  stepCounts: readonly number[],
+  entryStep: EntryStep,
+  from?: PlayerPosition,
+): PlayerPosition {
+  const to = parseHash(window.location.hash, stepCounts) ?? FIRST_POSITION;
+  return to.slide === from?.slide ? to : arrival(to.slide, to.step, entryStep);
 }
 
 // The same position on a deck that changed under the player: a slide past the
@@ -38,8 +57,9 @@ function clampTo(position: PlayerPosition, stepCounts: readonly number[]): Playe
 export function usePlayerNavigation(
   stepCounts: readonly number[],
   follow?: FollowedPosition | null,
+  entryStep: EntryStep = noEntryStep,
 ): PlayerNavigation {
-  const [local, setPosition] = useState(() => positionFromLocation(stepCounts));
+  const [local, setPosition] = useState(() => positionFromLocation(stepCounts, entryStep));
   const [followed, setFollowed] = useState<PlayerPosition | null>(null);
   const incoming = follow?.position ?? null;
   const following = follow?.live ?? false;
@@ -70,46 +90,67 @@ export function usePlayerNavigation(
   useEffect(() => {
     // No local navigation while following a live presentation (D4).
     if (following) return;
-    const goToHash = () => setPosition(positionFromLocation(stepCounts));
+    const goToHash = () =>
+      setPosition((current) => positionFromLocation(stepCounts, entryStep, current));
     window.addEventListener('hashchange', goToHash);
     window.addEventListener('popstate', goToHash);
     return () => {
       window.removeEventListener('hashchange', goToHash);
       window.removeEventListener('popstate', goToHash);
     };
-  }, [stepCounts, following]);
+  }, [stepCounts, following, entryStep]);
 
   const total = stepCounts.length;
 
   const next = useCallback(() => {
     setPosition(({ slide, step }) => {
       if (step < stepCounts[slide - 1]) return { slide, step: step + 1 };
-      if (slide < total) return { slide: slide + 1, step: 0 };
+      if (slide < total) return arrival(slide + 1, 0, entryStep);
       return { slide, step };
     });
-  }, [stepCounts, total]);
+  }, [stepCounts, total, entryStep]);
+
+  const leave = useCallback(() => {
+    setPosition((current) =>
+      current.slide < total ? arrival(current.slide + 1, 0, entryStep) : current,
+    );
+  }, [total, entryStep]);
 
   const previous = useCallback(() => {
     setPosition(({ slide, step }) => {
       if (step > 0) return { slide, step: step - 1 };
       // Back onto a slide shows it as it was left: every step revealed.
-      if (slide > 1) return { slide: slide - 1, step: stepCounts[slide - 2] };
+      if (slide > 1) return arrival(slide - 1, stepCounts[slide - 2], entryStep);
       return { slide, step };
     });
-  }, [stepCounts]);
+  }, [stepCounts, entryStep]);
 
-  const first = useCallback(() => setPosition(FIRST_POSITION), []);
-  const last = useCallback(() => setPosition({ slide: Math.max(total, 1), step: 0 }), [total]);
+  const first = useCallback(() => setPosition(arrival(1, 0, entryStep)), [entryStep]);
+  const last = useCallback(
+    () => setPosition(arrival(Math.max(total, 1), 0, entryStep)),
+    [total, entryStep],
+  );
 
   const jump = useCallback(
     (n: number) => {
-      if (n >= 1 && n <= total) setPosition({ slide: n, step: 0 });
+      if (n >= 1 && n <= total) setPosition(arrival(n, 0, entryStep));
     },
-    [total],
+    [total, entryStep],
+  );
+
+  const spun = useCallback(
+    (n: number) => {
+      setPosition((current) =>
+        current.slide === n && current.step === 0 && stepCounts[n - 1] > 0
+          ? { slide: n, step: 1 }
+          : current,
+      );
+    },
+    [stepCounts],
   );
 
   return useMemo(
-    () => ({ position, next, previous, first, last, jump }),
-    [position, next, previous, first, last, jump],
+    () => ({ position, next, leave, previous, first, last, jump, spun }),
+    [position, next, leave, previous, first, last, jump, spun],
   );
 }

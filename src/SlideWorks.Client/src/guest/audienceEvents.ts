@@ -4,6 +4,7 @@ import type { OpenTextEvent, WordCloudEvent } from '../openResponses/types';
 import type { PollActivity, PollControl, PollTally } from '../polls/types';
 import type { QaRoom, QuestionControl, QuestionTally, ReactionsBurst } from '../qa/types';
 import type { LayoutName, Slots } from '../slides/slots';
+import type { Wheel } from '../wheel/types';
 
 // Mirrors src/contracts/screens/audience-events.json and AudienceEvent.cs (SW-5 J4). Every event goes on the hub method
 // "audienceEvent" and has a "type" discriminator.
@@ -47,6 +48,8 @@ export type AudienceState = {
   language: AudienceLanguage | null;
   // Left off when there is nothing to show (C3).
   countdown?: Countdown & { here: boolean };
+  // There only when the slide on screen is a wheel, without key, picked, stays or canSpin (C5).
+  wheel?: Wheel;
 };
 
 // The session ended: the page shows the thank-you state. seq is from the states' own source: a state with a seq at or below it

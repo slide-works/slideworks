@@ -856,6 +856,10 @@ the poll's did.
 
 Not load tested; this is from reading the code. A countdown command causes one publish per language, as a slide move does. A phone that wakes while a countdown runs reads `GET /api/join/{code}` again, as it already did for a timed question.
 
+## Spin the wheel
+
+Not load tested; this is from reading the code. A spin is one change of state, sent once per language in use, as a slide move is. Nothing is sent when the wheel stops.
+
 ## Mixed languages
 
 `--languages en,th,ja` against a load host seeded with `LOADHOST_LANGUAGES=th,ja` (see "Running it"). The gate is unchanged;

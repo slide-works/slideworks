@@ -19,7 +19,8 @@ public sealed record PresenterSlide(
     JsonElement Slots,
     string? Notes,
     string? Headline,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SlideTimerView? Timer = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SlideTimerView? Timer = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SlideWheelView? Wheel = null)
 {
     // Notes are the stored notes, with no deep-dive prefix: the presenter view shows the deep-dive flag itself (SW-175 D4).
     public static PresenterSlide From(Slide slide, ResolvedTemplate template)
@@ -35,6 +36,7 @@ public sealed record PresenterSlide(
             slots,
             slide.Notes,
             DeckPageSlide.HeadlineOf(slide.Layout, slots),
-            SlideTimerView.Of(slide, slots));
+            SlideTimerView.Of(slide, slots),
+            SlideWheelView.Of(slide, slots));
     }
 }

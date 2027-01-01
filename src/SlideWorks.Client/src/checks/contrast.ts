@@ -1,3 +1,4 @@
+import { SLIDE_WHEEL_TEST_IDS } from '../slides/wheel/testIds';
 import { contrastRatio, mixColours, ratioText } from '../templates/editor/contrast';
 import { isChrome, textRunsOf, type CanvasRect, type TextRun } from './canvas';
 import { severityOf, type MeasureRule, type MeasuredFinding } from './types';
@@ -98,6 +99,12 @@ function paintOf(el: HTMLElement, size: number): { colour: Colour; bar: number }
   return undefined;
 }
 
+// A wheel's names are written on its slices, in fills and text colours the palette check already holds palettes to:
+// slides/wheel/slices.test.ts, "writes no entry on a fill the palette check doesn’t hold it to". So they are neither
+// measured nor noted, or a long list would bury the other findings.
+const onWheelSlice = (el: Element) =>
+  el.closest(`[data-testid="${SLIDE_WHEEL_TEST_IDS.slice}"]`) !== null;
+
 // Text whose colour is too close to its background, and text drawn on an image or gradient (noted, not measured).
 export const contrast: MeasureRule = (frame, slide, canvas) => {
   const images = Array.from(frame.querySelectorAll('img, video'))
@@ -106,7 +113,7 @@ export const contrast: MeasureRule = (frame, slide, canvas) => {
   const found: MeasuredFinding[] = [];
   const seen = new Set<HTMLElement>();
   for (const run of textRunsOf(frame)) {
-    if (run.rects.length === 0 || seen.has(run.element)) continue;
+    if (run.rects.length === 0 || seen.has(run.element) || onWheelSlice(run.element)) continue;
     seen.add(run.element);
     const where = `text "${run.text.slice(0, WHERE_LENGTH)}"`;
     if (onImage(run, frame, images)) {

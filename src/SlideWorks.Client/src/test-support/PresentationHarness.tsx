@@ -60,6 +60,12 @@ function PresentationView({
       <output data-testid="countdown-stamped">
         {state?.countdown?.clock ? typeof state.countdown.clock.receivedAt : ''}
       </output>
+      <output data-testid="wheel">
+        {state?.wheel ? `${state.wheel.on} on, ${state.wheel.spin ? 'spinning' : 'still'}` : ''}
+      </output>
+      <output data-testid="wheel-stamped">
+        {state?.wheel?.spin ? typeof state.wheel.spin.clock.receivedAt : ''}
+      </output>
       <button
         type="button"
         data-testid="countdown-pause"
@@ -68,6 +74,20 @@ function PresentationView({
         }
       >
         Pause the countdown
+      </button>
+      <button
+        type="button"
+        data-testid="wheel-spin"
+        onClick={() => void presentation.setWheel('spin', 'slide-key').catch(failed)}
+      >
+        Spin the wheel
+      </button>
+      <button
+        type="button"
+        data-testid="wheel-take-off"
+        onClick={() => void presentation.setWheel('takeOff', 'slide-key', 0).catch(failed)}
+      >
+        Take the first entry off
       </button>
       <button
         type="button"

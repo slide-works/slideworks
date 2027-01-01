@@ -19,6 +19,17 @@ The presentation holds at most one [countdown](presenting.md#countdown-timers), 
 - `ReportCountdownSound(deckId, blocked)` is how a big screen says its browser blocks the chime. The report goes when the window's connection drops, and the window says it again after each join.
 - `countdown` is on `presentationState` and, while the deck is live, on the guests' `audienceState`, which carries no slide key or settings. While it runs it has a clock (`closesAt`, `limitMs`, `now`, by the server's clock), restamped as it is sent to a guest; otherwise `leftMs`.
 
+## Wheel
+
+The presentation keeps each [wheel](presenting.md#spin-the-wheel)'s picks by slide. The server makes every pick, and it sends nothing when the wheel stops: each screen works that out from the spin's clock.
+
+- `SetWheel(deckId, {command, key, index?})` is `spin`, `keepIn`, `takeOff`, `putBack` or `reset`, and returns the presentation's state. `key` names the wheel the button was for. `index` is the entry for `takeOff` and `putBack`; `takeOff` without one takes off the last pick. A connection that hasn't joined is refused, as is a phone without control, and so is a request whose `command` isn't one of the five.
+- A command for a wheel that isn't on screen, or one with nothing to change (any command while the wheel turns), returns the state and sends nothing.
+- A move with `UpdatePresentation` that takes a wheel with no result from step 0 to step 1 spins it.
+- `wheel` is on `presentationState` while the slide on screen is a wheel, and on the guests' `audienceState` while the deck is also live. It has `key`, `total` (the slide's entries), `on` (how many are on the wheel), `off` and `picked` (indexes into those entries: the ones not on the wheel, and those of them that came off by being picked), `last` (`index` and `name`), `stays`, `canSpin` and `before` (earlier picked names, newest first). The guests' one has no `key`, `picked`, `stays` or `canSpin`.
+- While a wheel turns it has a `spin`: `id`, which is new for each spin, `clock` (`closesAt`, `limitMs`, `now`, by the server's clock, restamped as it is sent to a guest) and `land`, where in the slice it stops. `last` is there from the start of the spin, so a screen holds it back until the time is up.
+- The owner's player with no live talk calls `POST /api/decks/{id}/wheels/{key}/spin` instead. The server picks from what the page sends and stores nothing.
+
 ## Locks a quiz takes
 
 On Postgres the three database locks below are advisory locks held to the end of the transaction. SQLite lets one writer in at a time, so there they take nothing.

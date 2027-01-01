@@ -90,5 +90,29 @@
       }
     },
     "steps": 3
+  },
+  {
+    "layout": "wheel",
+    "slots": {
+      "headline": "Who shares their check first?",
+      "entries": [
+        "Sam Rivera",
+        "Alex Chen"
+      ]
+    },
+    "steps": 1
+  },
+  {
+    "layout": "wheel",
+    "slots": {
+      "headline": "Who shares their check first?",
+      "entries": [
+        "Sam Rivera",
+        "Alex Chen",
+        "Mira Okafor"
+      ],
+      "after": "keep"
+    },
+    "steps": 1
   }
 ]

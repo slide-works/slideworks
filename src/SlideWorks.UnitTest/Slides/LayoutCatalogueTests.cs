@@ -28,7 +28,7 @@ public class LayoutCatalogueTests
             names.RootElement.GetProperty("layouts").EnumerateArray().Select(n => n.GetString()!),
             "a layout was added, renamed or removed: update src/contracts/layout-names.json, regenerate src/contracts/layout-catalogue.json "
             + "and the layout docs (UPDATE_LAYOUTS_DOC=1), then run src/SlideWorks.Client/src/slides/layoutCatalogueMirror.test.ts for the client files");
-        LayoutCatalogue.Layouts.Where(l => l.Dark).Select(l => l.Name).ShouldBe(["title", "divider", "close", "join", "quiz", "timer"]);
+        LayoutCatalogue.Layouts.Where(l => l.Dark).Select(l => l.Name).ShouldBe(["title", "divider", "close", "join", "quiz", "timer", "wheel"]);
     }
 
     [Test]
@@ -37,7 +37,7 @@ public class LayoutCatalogueTests
         LayoutCatalogue.Layouts.Where(l => l.Surface == LayoutSurface.Either).Select(l => l.Name).ShouldBe(["bullets", "two-column", "practice", "big-number", "quote", "cards", "statement", "stack", "bars", "flow", "levels", "code"]);
         LayoutCatalogue.Layouts.Where(l => !l.Tracker).Select(l => l.Name).ShouldBe(["statement"]);
         LayoutCatalogue.Layouts.Where(l => l.Steps is not null).Select(l => (l.Name, l.StepsFrom))
-            .ShouldBe([("bullets", "items"), ("two-column", null), ("compare", null), ("big-number", null), ("quote", null), ("image", "points"), ("table", "rows"), ("numbered-cards", "cards"), ("rules", "rules"), ("cards", "cards"), ("statement", null), ("stack", "segments"), ("bars", "bars"), ("flow", "nodes"), ("quiz", null), ("code", "focus")]);
+            .ShouldBe([("bullets", "items"), ("two-column", null), ("compare", null), ("big-number", null), ("quote", null), ("image", "points"), ("table", "rows"), ("numbered-cards", "cards"), ("rules", "rules"), ("cards", "cards"), ("statement", null), ("stack", "segments"), ("bars", "bars"), ("flow", "nodes"), ("quiz", null), ("wheel", null), ("code", "focus")]);
     }
 
     [Test]
@@ -54,7 +54,7 @@ public class LayoutCatalogueTests
             CloseLayout.Definition, JoinLayout.Definition, PollLayout.Definition,
             QaLayout.Definition, WordCloudLayout.Definition, OpenTextLayout.Definition, ScalesLayout.Definition,
             RankingLayout.Definition, PointsLayout.Definition, GridLayout.Definition, GuessLayout.Definition,
-            PinLayout.Definition, QuizLayout.Definition, TimerLayout.Definition, CodeLayout.Definition,
+            PinLayout.Definition, QuizLayout.Definition, TimerLayout.Definition, WheelLayout.Definition, CodeLayout.Definition,
         ];
 
         LayoutCatalogue.Layouts.Count.ShouldBe(definitions.Length);
@@ -68,7 +68,7 @@ public class LayoutCatalogueTests
             "title", "divider", "bullets", "two-column", "practice", "compare", "big-number", "quote", "image", "video",
             "table", "chart", "gantt", "numbered-cards", "rules", "cards", "statement", "links", "stack", "bars",
             "flow", "levels", "columns-list", "timeline", "loop", "close", "join", "poll", "qa", "word-cloud", "open-text",
-            "scales", "ranking", "points", "grid", "guess", "pin", "quiz", "timer", "code",
+            "scales", "ranking", "points", "grid", "guess", "pin", "quiz", "timer", "wheel", "code",
         ]);
     }
 

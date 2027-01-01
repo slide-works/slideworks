@@ -47,6 +47,10 @@ public sealed class PresentationStates : IAsyncDisposable
     public Task<JsonElement> SetCountdownAsync(string deckId, string command, string key)
         => Connection.InvokeAsync<JsonElement>("SetCountdown", deckId, new { command, key });
 
+    // The request is sent as given, so a test can leave a member out or send one that is no command.
+    public Task<JsonElement> SetWheelAsync(string deckId, object? request)
+        => Connection.InvokeAsync<JsonElement>("SetWheel", deckId, request);
+
     public Task<JsonElement> ReportCountdownSoundAsync(string deckId, bool blocked)
         => Connection.InvokeAsync<JsonElement>("ReportCountdownSound", deckId, blocked);
 

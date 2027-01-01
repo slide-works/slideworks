@@ -3,6 +3,7 @@
 // Clients only render the state; they never keep a second position (D4).
 
 import type { Countdown, CountdownResume } from '../countdown/types';
+import type { Wheel } from '../wheel/types';
 
 export type PresentationRole = 'presenter' | 'audience' | 'phone';
 export type TimerState = 'notStarted' | 'running' | 'paused';
@@ -38,6 +39,8 @@ export type PresentationState = {
   connected: PresentationConnection[];
   // Left off when there is none (C3).
   countdown?: Countdown;
+  // The wheel of the slide on screen, left off when it isn't one (C3).
+  wheel?: Wheel | null;
 };
 
 // UpdatePresentation's argument (P2). The server clamps the position.

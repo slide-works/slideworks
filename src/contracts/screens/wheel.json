@@ -1,0 +1,6 @@
+{
+  "ready": { "key": "0f8c2f5a4b7e4c1d9a3e6b2d7c5f1a90", "total": 4, "on": 4, "off": [], "picked": [], "stays": false, "canSpin": true, "before": [] },
+  "spinning": { "key": "0f8c2f5a4b7e4c1d9a3e6b2d7c5f1a90", "total": 4, "on": 3, "off": [2], "picked": [2], "last": { "index": 1, "name": "Noor" }, "stays": false, "canSpin": true, "before": ["Ploy"], "spin": { "id": 1798761600000, "clock": { "closesAt": 1798761605000, "limitMs": 5000, "now": 1798761600000 }, "land": -0.2 } },
+  "landed": { "key": "0f8c2f5a4b7e4c1d9a3e6b2d7c5f1a90", "total": 4, "on": 3, "off": [2], "picked": [2], "last": { "index": 1, "name": "Noor" }, "stays": false, "canSpin": true, "before": ["Ploy"] },
+  "guest": { "total": 4, "on": 3, "off": [2], "last": { "index": 1, "name": "Noor" }, "before": ["Ploy"], "spin": { "id": 1798761600000, "clock": { "closesAt": 1798761605000, "limitMs": 5000, "now": 1798761600000 }, "land": -0.2 } }
+}

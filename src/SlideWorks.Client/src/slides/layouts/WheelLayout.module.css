@@ -1,0 +1,13 @@
+/* The wheel slide's headline, in canvas px. It is placed on the slide itself, beside the wheel, not in the content
+   box. The server's check (HeadingRules) assumes this width. */
+.headline {
+  position: absolute;
+  top: 120px;
+  left: 1110px;
+  width: 720px;
+  margin: 0;
+  overflow-wrap: anywhere;
+  font: 800 60px/1.12 var(--sw-font-head);
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}

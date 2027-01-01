@@ -1,6 +1,9 @@
 import type { PresenterView } from '../../api/types';
 import type { NextPreview } from '../navigate';
 import { UnliveQuizContext } from '../../quiz/slides/UnliveQuizContext';
+import { stepWords } from '../../wheel/presenterView';
+import type { Wheel } from '../../wheel/types';
+import { WheelSourceProvider } from '../../wheel/WheelSource';
 import { PresenterThumb } from '../PresenterThumb';
 import { TABLET_NEXT_CLASSES } from './presenterLayout';
 
@@ -10,12 +13,21 @@ type Props = {
   // Deep dives after the current slide, and whether next skips them.
   deepDivesAhead: number;
   skipDeepDives: boolean;
+  // The wheel of the slide on screen, from the presentation's state.
+  wheel?: Wheel | null;
   // On a tablet the layout may draw Next as one row, with a small picture beside the words.
   tablet?: boolean;
 };
 
 // What next shows: the slide's next reveal, the next slide (naming the deep dives it skips), or the end of the deck.
-export function NextPanel({ view, preview, deepDivesAhead, skipDeepDives, tablet = false }: Props) {
+export function NextPanel({
+  view,
+  preview,
+  deepDivesAhead,
+  skipDeepDives,
+  wheel,
+  tablet = false,
+}: Props) {
   const row = (part: keyof typeof TABLET_NEXT_CLASSES) => (tablet ? TABLET_NEXT_CLASSES[part] : '');
   return (
     <section
@@ -31,7 +43,7 @@ export function NextPanel({ view, preview, deepDivesAhead, skipDeepDives, tablet
           data-testid="presenter-next-label"
           className="ml-auto font-mono text-xs tracking-normal text-[#e2e8f0] normal-case"
         >
-          {labelOf(view, preview)}
+          {labelOf(view, preview, wheel)}
         </span>
       </h2>
       <div className={`overflow-hidden rounded-lg bg-[#111827] ${row('picture')}`}>
@@ -42,11 +54,14 @@ export function NextPanel({ view, preview, deepDivesAhead, skipDeepDives, tablet
           </p>
         ) : (
           <UnliveQuizContext value={true}>
-            <PresenterThumb
-              view={view}
-              slide={preview.slide}
-              step={preview.kind === 'step' ? preview.step : 0}
-            />
+            {/* A step is of the slide on screen, so its picture has the room's wheel; any other stands still. */}
+            <WheelSourceProvider source={preview.kind === 'step' && wheel ? { wheel } : undefined}>
+              <PresenterThumb
+                view={view}
+                slide={preview.slide}
+                step={preview.kind === 'step' ? preview.step : 0}
+              />
+            </WheelSourceProvider>
           </UnliveQuizContext>
         )}
       </div>
@@ -60,10 +75,10 @@ export function NextPanel({ view, preview, deepDivesAhead, skipDeepDives, tablet
   );
 }
 
-function labelOf(view: PresenterView, preview: NextPreview): string {
+function labelOf(view: PresenterView, preview: NextPreview, wheel: Props['wheel']): string {
   switch (preview.kind) {
     case 'step':
-      return `reveal ${preview.step} of ${view.slides[preview.slide - 1]?.steps ?? preview.step}`;
+      return stepWords(view.slides[preview.slide - 1], preview.step, wheel);
     case 'slide':
       return view.slides[preview.slide - 1]?.deepDive
         ? `slide ${preview.slide} · deep dive`

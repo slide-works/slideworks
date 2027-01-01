@@ -1,4 +1,5 @@
 using System.Text.Json;
+using SlideWorks.Core.Slides.Layouts;
 
 namespace SlideWorks.Core.Slides;
 
@@ -25,6 +26,8 @@ namespace SlideWorks.Core.Slides;
 // Timer (SW-614 C5): the ring stands at the right of the heading, so the headline and kicker keep to BESIDE_TIMER_WIDTH,
 // except on the timer layout, whose clock is below them. The body rules don't change: the heading beside a timer takes
 // the 180 px that a kicker and two headline lines take, which SlideFit.BODY_HEIGHT already assumes.
+//
+// Wheel (SW-623 C1): the headline stands beside the wheel, so it keeps to BESIDE_WHEEL_WIDTH.
 internal static class HeadingRules
 {
     public const double HEADLINE_START = 64;
@@ -37,6 +40,7 @@ internal static class HeadingRules
     private const double KICKER_SPACING = 0.18;
     private const double KICKER_WIDTH = 1680;
     private const double BESIDE_TIMER_WIDTH = 1240;
+    private const double BESIDE_WHEEL_WIDTH = 720;
 
     public static void Check(string layout, JsonElement slots, string path, SlotValidation validation)
     {
@@ -49,7 +53,7 @@ internal static class HeadingRules
 
         if (Text(slots, "headline") is { } headline && layout is not ("quote" or "close") && !IsImageRight(layout, slots))
         {
-            var (width, beside) = besideTimer ? (BESIDE_TIMER_WIDTH, " beside the timer") : (HEADLINE_WIDTH, "");
+            var (width, beside) = HeadlineRoom(layout, besideTimer);
             CheckHeadline(headline, "headline", HEADLINE_LINES, path, validation, width, beside);
         }
 
@@ -78,6 +82,17 @@ internal static class HeadingRules
         {
             validation.Fail($"{path}.{field}", $"{field}: too much text to fit in {budget} lines{beside} (it wraps to about {lines} even at the smallest size); shorten it");
         }
+    }
+
+    // How wide the headline may be, and what it stands beside when that takes room from it.
+    private static (double Width, string Beside) HeadlineRoom(string layout, bool besideTimer)
+    {
+        if (layout == WheelLayout.NAME)
+        {
+            return (BESIDE_WHEEL_WIDTH, " beside the wheel");
+        }
+
+        return besideTimer ? (BESIDE_TIMER_WIDTH, " beside the timer") : (HEADLINE_WIDTH, "");
     }
 
     private static void CheckKicker(string text, string path, double width, double size, double spacing, SlotValidation validation, bool besideTimer)

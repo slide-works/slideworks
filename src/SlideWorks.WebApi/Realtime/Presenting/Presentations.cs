@@ -1,9 +1,12 @@
 using System.Collections.Immutable;
 using System.Security.Cryptography;
+using System.Text.Json;
 using Agoda.IoC.Core;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using SlideWorks.Core.Polls.Quiz;
+using SlideWorks.Core.Slides.Layouts;
+using SlideWorks.Core.Wheels;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Decks;
 using SlideWorks.WebApi.Features.Presenting.Views;
@@ -46,6 +49,7 @@ public sealed class Presentations(
     ILiveStore store,
     ILiveLocks locks,
     ILivePods pods,
+    IWheelDraw draw,
     IEnumerable<IPresentationObserver> observers,
     ILogger<Presentations> logger) : IPresentations
 {
@@ -65,6 +69,9 @@ public sealed class Presentations(
 
     // JoinAsync's refusal for a connection that closed while the join was in flight. Nobody receives it.
     public const string CONNECTION_CLOSED = "Connection closed";
+
+    // SetWheel's refusal for no request at all. A request without a command never binds.
+    public const string NO_WHEEL_COMMAND = "SetWheel needs a command";
 
     // Conductor decision D25 (amends C9): present:<deck id> and present:decks carry the 12 h area TTL, refreshed on every
     // persisted write, not LiveKeys.PresentingTtl. The 2 h KEEP_IDLE is judged from the state's own idle mark (monotonic on the
@@ -163,7 +170,7 @@ public sealed class Presentations(
                 var live = await JoinedAsync(connectionId, deckId, facts, now, accepted);
                 var from = live.Stored.Slide;
                 var opening = update.Opening && live.Stored.Untouched;
-                live.Move(update, facts!.Steps, now, entry);
+                live.Move(update, facts!.Steps, facts.Wheels, draw, now, entry);
                 // The opening move arrives even on the slide it was created on (slide 1, at a later step): the countdown the
                 // creation made has ended, and the talk that begins there gets its own.
                 if (live.Stored.Slide != from || opening)
@@ -256,6 +263,33 @@ public sealed class Presentations(
                 var live = await JoinedAsync(connectionId, deckId, facts, now, accepted);
                 // A command with nothing to do is not a change: no seq, nothing sent, nobody told.
                 state = live.Count(request, facts!.Timers, now) ? await AcceptAsync(live, now, accepted) : live.Snapshot(now);
+            }
+        }
+        finally
+        {
+            await NotifyAsync(accepted);
+        }
+        return state;
+    }
+
+    public async Task<PresentationState> SetWheelAsync(string connectionId, string deckId, WheelRequest request)
+    {
+        // The hub binds a null argument.
+        if (request == null)
+        {
+            throw new HubException(NO_WHEEL_COMMAND);
+        }
+        var facts = await DeckFactsAsync(deckId);
+        PresentationState state;
+        var accepted = new List<PresentationState>();
+        try
+        {
+            await using (await LockAsync(deckId))
+            {
+                var now = Now();
+                var live = await JoinedAsync(connectionId, deckId, facts, now, accepted);
+                // As a countdown's: a command with nothing to do is not a change.
+                state = live.Turn(request, facts!.Wheels, draw, now) ? await AcceptAsync(live, now, accepted) : live.Snapshot(now);
             }
         }
         finally
@@ -497,6 +531,34 @@ public sealed class Presentations(
         }
     }
 
+    // A deck without a wheel slide, whose presentation keeps no wheel, has nothing to forget and nothing is locked.
+    public async Task ToLiveWheelsAsync(string deckId)
+    {
+        if (await PeekAsync(deckId) is not { } found
+            || await DeckFactsAsync(deckId) is not { } facts
+            || (found.Stored.Wheels.Count == 0 && facts.Wheels.All(wheel => wheel == null)))
+        {
+            return;
+        }
+        var accepted = new List<PresentationState>();
+        try
+        {
+            await using (await LockAsync(deckId))
+            {
+                var now = Now();
+                var live = await CurrentAsync(deckId, now, accepted);
+                if (live != null && live.ForgetWheels(facts.Wheels))
+                {
+                    await AcceptAsync(live, now, accepted);
+                }
+            }
+        }
+        finally
+        {
+            await NotifyAsync(accepted);
+        }
+    }
+
     // A presentation with no countdown and no used timer has nothing to forget, so the deck is not read and nothing is locked.
     public async Task ToLiveCountdownAsync(string deckId)
     {
@@ -648,6 +710,7 @@ public sealed class Presentations(
             live.Arrive(opening: false, facts?.Timers ?? [], now);
             live.Stored.Untouched = true;
         }
+        live.ArriveOnWheel(facts?.Wheels ?? []);
         await RefreshDeckSetAsync(deckId);
         if (await store.CompareAndSetVersionAsync(LiveKeys.Present(deckId), 0, live.Stored, STORE_TTL) is var created and not 0)
         {
@@ -942,7 +1005,8 @@ public sealed class Presentations(
 
     private async Task<IAsyncDisposable> LockAsync(string deckId) => await locks.AcquireAsync(LiveKeys.PresentLock(deckId));
 
-    // The deck's owner-independent facts the registry needs: its talk length and each live slide's step count, layout and timer, in order.
+    // The deck's owner-independent facts the registry needs: its talk length and each live slide's step count, layout, timer and
+    // wheel, in order.
     // Null when the deck no longer exists.
     private async Task<DeckFacts?> DeckFactsAsync(string deckId)
     {
@@ -961,14 +1025,28 @@ public sealed class Presentations(
         var slides = await db.Slides.AsNoTracking()
             .Where(s => s.DeckId == deckId && s.DeletedAt == null)
             .OrderBy(s => s.Position)
-            .Select(s => new { s.Id, s.Steps, s.Layout, s.TimerJson, SlotsJson = s.TimerJson == null ? null : s.SlotsJson })
+            // Slots are read only for the slides whose timer or wheel needs them.
+            .Select(s => new
+            {
+                s.Id,
+                s.Steps,
+                s.Layout,
+                s.TimerJson,
+                SlotsJson = s.TimerJson != null || s.Layout == WheelLayout.NAME ? s.SlotsJson : null,
+            })
             .ToListAsync();
         return new DeckFacts(
             deck.TalkMinutes,
             [.. slides.Select(s => s.Steps)],
             [.. slides.Select(s => s.Layout)],
-            [.. slides.Select(s => DeckTimer.Read(deckId, s.Id, s.Layout, s.TimerJson, s.SlotsJson))]);
+            [.. slides.Select(s => DeckTimer.Read(deckId, s.Id, s.Layout, s.TimerJson, s.SlotsJson))],
+            [.. slides.Select(s => WheelOf(s.Id, s.Layout, s.SlotsJson))]);
     }
+
+    private static LiveWheel? WheelOf(Guid slideId, string layout, string? slotsJson)
+        => slotsJson != null && DeckWheel.Read(slideId, layout, slotsJson) is { } wheel
+            ? new LiveWheel(wheel, DeckWheel.KeyOf(slideId, JsonSerializer.Deserialize<JsonElement>(slotsJson)))
+            : null;
 
     private static string NewEpoch() => $"p-{Convert.ToHexString(RandomNumberGenerator.GetBytes(6)).ToLowerInvariant()}";
 
@@ -988,5 +1066,6 @@ public sealed class Presentations(
         int? TalkMinutes,
         IReadOnlyList<int> Steps,
         IReadOnlyList<string> Layouts,
-        IReadOnlyList<DeckTimer> Timers);
+        IReadOnlyList<DeckTimer> Timers,
+        IReadOnlyList<LiveWheel?> Wheels);
 }

@@ -22,18 +22,18 @@ type PlayerStageProps = {
 
 // The black stage with the 1920×1080 canvas scaled to fit and centred, every
 // slide stacked on it. A click on its left third goes back and on its right
-// third goes forward, unless it lands on a link; a one-finger swipe goes the way the finger moved.
+// third goes forward, unless it lands on a link, a video or a wheel; a one-finger swipe goes the way the finger moved.
 export function PlayerStage({ deck, slideDeck, position, onNext, onPrevious }: PlayerStageProps) {
   const stage = useRef<HTMLDivElement>(null);
   const canvasFit = useCanvasScale(stage);
   const touchStart = useRef<{ x: number; y: number } | null>(null);
 
   const onClick = (event: MouseEvent<HTMLDivElement>) => {
-    // A click on a link opens its tab, and a click on an embedded video plays it.
-    // Either one leaves the slide where it is.
+    // A click on a link opens its tab, a click on an embedded video plays it and a click on a wheel spins it.
+    // None of them moves the slide.
     if (
       event.target instanceof Element &&
-      event.target.closest('a[href], [data-video-player]') !== null
+      event.target.closest('a[href], [data-video-player], [data-wheel-spin]') !== null
     ) {
       return;
     }

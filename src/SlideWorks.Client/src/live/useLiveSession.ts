@@ -33,6 +33,8 @@ export interface LiveSession {
   retry(): Promise<void>;
   // Shows a failure from outside the hook (the publisher's), through the same error.
   reportError(message: string): void;
+  // Takes that message away again, where it is still the one shown; any other stays.
+  clearError(message: string): void;
 }
 
 // The session of someone who is not the owner.
@@ -50,6 +52,7 @@ export const NO_LIVE_SESSION: LiveSession = {
   setCaptionsLanguage: () => Promise.resolve(),
   retry: () => Promise.resolve(),
   reportError: () => undefined,
+  clearError: () => undefined,
 };
 
 // The view a page starts from, for the deck's join, until GET /live confirms the owner: live when the deck is live.
@@ -250,10 +253,14 @@ export function useLiveSession(deckId: string, initial: LiveView | null): LiveSe
   );
 
   const reportError = setError;
+  const clearError = useCallback(
+    (message: string) => setError((shown) => (shown === message ? null : shown)),
+    [],
+  );
 
   // A failed first read: no live view yet, so carry the error for the chip's error slot and Retry.
   if (mayOwn && liveView === null && readFailed)
-    return { ...NO_LIVE_SESSION, error, retry: read, reportError };
+    return { ...NO_LIVE_SESSION, error, retry: read, reportError, clearError };
   if (!mayOwn || liveView === null) return NO_LIVE_SESSION;
   return {
     live: liveView.live,
@@ -270,5 +277,6 @@ export function useLiveSession(deckId: string, initial: LiveView | null): LiveSe
     setCaptionsLanguage,
     retry: read,
     reportError,
+    clearError,
   };
 }
