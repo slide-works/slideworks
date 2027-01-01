@@ -619,8 +619,13 @@ test('usePresentation stamps a wheel’s spin from a join, a push and the answer
   hub.pushState(presentationState({ wheel: spinningWheel(), seq: 44 }));
   await expect(wheelStamped(page)).toHaveText('number');
 
+  // From a wheel with no spin, so only the answer to the call can bring the stamped one.
+  hub.pushState(presentationState({ wheel: readyWheel(), seq: 45 }));
+  await expect(wheel(page)).toHaveText('4 on, still');
+  hub.setWheelReply(spinningWheel());
   await page.getByTestId('wheel-spin').click();
-  await expect.poll(() => hub.wheels.length).toBe(1);
+
+  await expect(wheel(page)).toHaveText('3 on, spinning');
   await expect(wheelStamped(page)).toHaveText('number');
 });
 

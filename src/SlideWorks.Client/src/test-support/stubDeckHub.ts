@@ -6,7 +6,7 @@ import type { AudienceEvent, AudienceState } from '../guest/audienceEvents';
 import type { OpenTextEvent, WordCloudEvent } from '../openResponses/types';
 import type { PollActivity, PollTally } from '../polls/types';
 import type { Countdown, CountdownRequest } from '../countdown/types';
-import type { WheelRequest } from '../wheel/types';
+import type { Wheel, WheelRequest } from '../wheel/types';
 import type { PresentationState, PresentationUpdate, TimerCommand } from '../presentation/types';
 import type { QaRoom, QuestionTally } from '../qa/types';
 import { DECK_NOT_FOUND } from '../realtime/hubErrors';
@@ -145,6 +145,8 @@ export async function stubDeckHub(
   const wheels: WheelRequest[] = [];
   // What SetCountdown's next answers carry: undefined leaves the state's countdown as it is, null takes it away.
   let countdownNext: Countdown | null | undefined;
+  // What SetWheel's next answers carry: undefined answers with the state as it is.
+  let wheelNext: Wheel | undefined;
   const takeControls: string[] = [];
   const leaves: unknown[] = [];
   const failures = new Map<string, { message: string; sticky: boolean }>();
@@ -280,10 +282,12 @@ export async function stubDeckHub(
         else apply();
       },
     }),
-    // Recorded and answered with the state as it is.
+    // Recorded and answered with the state as it is, or with setWheelReply's wheel under the next seq. That one is not
+    // broadcast, so a test sees what the answer alone does.
     SetWheel: presenting({
       record: (args) => wheels.push(args[1] as WheelRequest),
-      answer: (_, reply) => reply.result(current),
+      answer: (_, reply) =>
+        reply.result(wheelNext === undefined ? current : change({ wheel: wheelNext })),
     }),
     // Recorded and answered with the state as it is: a test that wants soundBlocked puts it in the countdown.
     ReportCountdownSound: presenting({
@@ -524,6 +528,10 @@ export async function stubDeckHub(
     countdowns,
     // Each SetWheel's request, in order, failed ones included.
     wheels,
+    // The wheel SetWheel answers with from now on.
+    setWheelReply(wheel: Wheel) {
+      wheelNext = wheel;
+    },
     // Each ReportCountdownSound's blocked, in order.
     soundReports,
     // The countdown SetCountdown answers with and broadcasts from now on; null for none. Left alone, the state's own.

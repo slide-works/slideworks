@@ -1,10 +1,12 @@
 import { act, createElement, useEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { landedWheel, spinningWith } from '../test-support/fixtures/wheel';
+import { landedWheel, readyWheel, spinningWith, WHEEL_KEY } from '../test-support/fixtures/wheel';
 import { receivedWheel } from './received';
 import type { Wheel } from './types';
+import { useSlideWheel } from './useSlideWheel';
 import { useSpin, type Spin } from './useSpin';
+import { SlideWheelProvider, WheelSourceProvider } from './WheelSource';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -24,8 +26,42 @@ function Probe({ wheel }: { wheel: Wheel | null }) {
 // A wheel as it arrives now, with this much of its spin left.
 const arriving = (leftMs: number, id?: number) =>
   receivedWheel({ wheel: spinningWith(leftMs, undefined, id) }).wheel;
+const keyless = (wheel: Wheel): Wheel => {
+  const guests = { ...wheel };
+  delete guests.key;
+  return guests;
+};
 const show = (wheel: Wheel | null) => act(async () => root.render(createElement(Probe, { wheel })));
 const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+// The renders a step adds, without the ones before it.
+const rendersOf = async (step: Promise<unknown>) => {
+  const from = renders.length;
+  await step;
+  return renders.slice(from);
+};
+const another = (wheel: Wheel): Wheel => ({
+  ...wheel,
+  key: 'another-slide',
+  last: { index: 3, name: 'Yuki' },
+});
+
+// A slide's own hook under the live wheel, as a layout reads it: slide A's, while the source moves between slides.
+function SlideProbe() {
+  return createElement(Probe, { wheel: useSlideWheel() });
+}
+const onSlideA = (live: Wheel) =>
+  act(async () =>
+    root.render(
+      createElement(WheelSourceProvider, {
+        source: { wheel: live },
+        children: createElement(SlideWheelProvider, {
+          wheel: { key: WHEEL_KEY! },
+          still: false,
+          children: createElement(SlideProbe),
+        }),
+      }),
+    ),
+  );
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
@@ -134,5 +170,92 @@ describe('useSpin', () => {
     await show(null);
 
     expect(latest()).toEqual({ spinning: false, elapsedMs: 0 });
+  });
+
+  it('lands on the moment for a clock that arrived between two milliseconds', async () => {
+    const wheel = arriving(5_000)!;
+    const clock = { ...wheel.spin!.clock, receivedAt: wheel.spin!.clock.receivedAt - 0.5 };
+    await show({ ...wheel, spin: { ...wheel.spin!, clock } });
+
+    await pass(4_999);
+
+    expect(latest().spinning).toBe(true);
+    await pass(1);
+    expect(latest().spinning).toBe(false);
+  });
+
+  it.each([
+    ['the same presenter’s wheel', arriving(5_000)!, landedWheel()],
+    ['the same guest’s wheel', keyless(arriving(5_000)!), keyless(landedWheel())],
+  ])('stays landed when %s came without the spin', async (_, spinning, landed) => {
+    await show(spinning);
+    // The state without a spin, as from a server whose clock is a little ahead, then one with time still left.
+    await show({ ...landed, last: spinning.last, before: spinning.before });
+    const after = await rendersOf(show(spinning));
+
+    expect(after).toEqual([{ spinning: false, elapsedMs: 0 }]);
+  });
+
+  it('is given back after the time is up: not spinning, from the first render', async () => {
+    const held = arriving(5_000);
+    await show(held);
+    await show(null);
+    await pass(6_000);
+
+    const back = await rendersOf(show(held));
+
+    expect(back.length).toBeGreaterThan(0);
+    expect(back.every((spin) => !spin.spinning)).toBe(true);
+  });
+
+  it('is given back 3 s into the spin: starts there', async () => {
+    const held = arriving(5_000);
+    await show(held);
+    await show(null);
+    await pass(3_000);
+
+    const back = await rendersOf(show(held));
+
+    expect(back).toEqual([{ spinning: true, elapsedMs: 3_000 }]);
+    await pass(1_999);
+    expect(latest().spinning).toBe(true);
+    await pass(1);
+    expect(latest().spinning).toBe(false);
+  });
+
+  it.each([
+    ['has no spin', another(readyWheel())],
+    ['has no key and no spin', keyless(another(readyWheel()))],
+    ['is spinning too', another(arriving(5_000, 2)!)],
+  ])('is given back after another wheel that %s: starts where it is', async (_, other) => {
+    const held = arriving(5_000, 1)!;
+    const first = other.key === undefined ? keyless(held) : held;
+    await show(first);
+    await pass(1_000);
+    await show(other);
+    await pass(2_000);
+
+    const back = await rendersOf(show(first));
+
+    expect(back).toEqual([{ spinning: true, elapsedMs: 3_000 }]);
+  });
+});
+
+describe('useSpin on a slide’s own wheel', () => {
+  it.each([
+    [3_000, { spinning: true, elapsedMs: 3_000 }],
+    [6_000, { spinning: false, elapsedMs: 0 }],
+  ])('answers for a slide that is back %i ms later', async (away, expected) => {
+    const held = arriving(5_000)!;
+    await onSlideA(held);
+    await onSlideA(another(readyWheel()));
+    expect(latest()).toEqual({ spinning: false, elapsedMs: 0 });
+    await pass(away);
+
+    const back = await rendersOf(onSlideA(held));
+
+    expect(back.length).toBeGreaterThan(0);
+    expect(back.every((spin) => spin.spinning === expected.spinning)).toBe(true);
+    expect(latest()).toEqual(expected);
   });
 });
