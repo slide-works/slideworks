@@ -5,8 +5,9 @@ using SlideWorks.Core.Wheels;
 
 namespace SlideWorks.WebApi.Realtime.Presenting;
 
-// Reads SetWheel's command (SW-623 C4) only from exactly one of the names on the wire. The enum converter also takes
-// other casings and comma-joined names, which it combines as flags: "spin,spin" would read as a spin.
+// Reads SetWheel's command (SW-623 C4) only from exactly one of the names on the wire. With the hub's options the enum
+// converter refuses other casings, but takes whitespace around a name and comma-joined names, which it combines as
+// flags: "spin,spin" would read as a spin.
 public sealed class WheelCommandConverter : JsonConverter<WheelCommand>
 {
     private static readonly FrozenDictionary<string, WheelCommand> _commands =
