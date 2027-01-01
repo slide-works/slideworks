@@ -99,6 +99,8 @@ dll="$web/bin/Debug/net10.0/SlideWorks.WebApi.dll"
   export SLIDEWORKS_DB_PATH="$data/slide-works.db" SLIDEWORKS_DATA_PATH="$data"
   export SLIDEWORKS_AUTH_PROXY_EMAIL_HEADER=X-Phone-Check-Email SLIDEWORKS_MCP_GATEWAY_EMAIL_HEADER=X-Phone-Check-Email
   export SLIDEWORKS_AUTH_PROXY_NAME_HEADER=X-Phone-Check-Name SLIDEWORKS_TRUSTED_PROXIES=127.0.0.1
+  # Nothing listens there: a check run never adds to the real feature counts.
+  export Findings__Collector=http://127.0.0.1:9/v1/findings
   export SLIDEWORKS_ADMIN_EMAIL=alexandria.featherstonehaugh-winterbottom@example.test
   RenderTokens__Key="$(head -c 32 /dev/urandom | base64)"
   export RenderTokens__Key
