@@ -50,10 +50,14 @@ public static class ScreenShapes
             "findings[].language",
             "look.template.titleArt", "look.logo", "look.chromeOverrides.tracker", "look.chromeOverrides.footer", "look.chromeOverrides.progress",
             "talkMinutes",
+            "files.items[].note",
             .. LookNullablePaths,
         ],
         OpaquePaths = ["slides[].slots"],
     };
+
+    // The files of a deck (deck-files.json): one member per answer. A file's note is null when it has none.
+    public static readonly JsonShapeOptions DeckFiles = new() { NullablePaths = ["files.items[].note"] };
 
     // The play view (deck-play.json), also returned by the render API.
     public static readonly JsonShapeOptions DeckPlay = new()
@@ -102,6 +106,24 @@ public static class ScreenShapes
     };
 
     public static readonly JsonShapeOptions AdminDirectory = new() { NullablePaths = ["name", "lastSynced", "nextSync", "problem", "runs[].message"] };
+
+    // GET /api/admin/backups (admin-backups.json): settings is null until saved, with one destination block of the two; a
+    // running run has no took, size or files yet.
+    public static readonly JsonShapeOptions AdminBackups = new()
+    {
+        NullablePaths =
+        [
+            "settings", "settings.destination.s3", "settings.destination.folder", "settings.destination.s3.endpointUrl",
+            "settings.destination.s3.accessKeyId", "schedule.error", "schedule.text", "runs[].by", "runs[].took", "runs[].size",
+            "runs[].files", "runs[].message",
+        ],
+    };
+
+    // The other cases (admin-backups-folder.json): a folder, a bad schedule and files that are in S3, so not counted.
+    public static readonly JsonShapeOptions AdminBackupsFolder = new()
+    {
+        NullablePaths = ["settings", "settings.destination.s3", "schedule.text", "runs[].by", "runs[].size", "runs[].files", "runs[].message"],
+    };
 
     public static readonly JsonShapeOptions Profile = new() { NullablePaths = ["identity.avatar.pictureUrl", "identity.colour", "account.timeZone", "agents[].lastUsedLabel"] };
 
@@ -617,7 +639,8 @@ public static class ScreenShapes
         "quiz-actions.json" => QuizActions,
         "quick-polls.json" => QuickPollsFile(),
         "deck-play.json" or "presenter.json" => BuiltInLookFile("", "parts[].caption", "parts[].mark"),
-        "deck-page.json" => BuiltInLookFile("", "parts[].caption", "parts[].mark", "findings[].language", "activity[].tool", "activity[].avatar"),
+        "deck-page.json" => BuiltInLookFile("", "parts[].caption", "parts[].mark", "findings[].language", "activity[].tool", "activity[].avatar", "files.items[].note"),
+        "deck-files.json" => DeckFiles,
         "decks-library.json" => DecksLibrary,
         "decks-trash.json" => DecksTrash,
         "deck-move.json" => DeckMove,
@@ -661,6 +684,8 @@ public static class ScreenShapes
         "team-people.json" => TeamPeople,
         "item-sharing.json" => ItemSharing,
         "admin-directory.json" => AdminDirectory,
+        "admin-backups.json" => AdminBackups,
+        "admin-backups-folder.json" => AdminBackupsFolder,
         "deck-cover.json" => DeckCover,
         "deck-feedback.json" => Feedback,
         "profile.json" => Profile,

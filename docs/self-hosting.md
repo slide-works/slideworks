@@ -28,7 +28,9 @@ Every setting is an environment variable with the `SLIDEWORKS_` prefix, except `
 | `SLIDEWORKS_REDIS_CONNECTION` | No | A StackExchange.Redis connection string, such as `redis:6379,password=...,channelPrefix=slideworks`. Unset (the default) keeps live-talk state in the process. Set turns on shared live state and the SignalR backplane, so you can run more than one instance. It needs `SLIDEWORKS_DB_CONNECTION` and one of the two blob settings below. |
 | `SLIDEWORKS_BLOB_S3_CONNECTION` | No | Keeps uploaded files in an S3 bucket. Format and example under [Blob stores](#blob-stores). |
 | `SLIDEWORKS_BLOB_DB_CONNECTION` | No | An Npgsql connection string for a Postgres database that keeps uploaded files in a table it creates. Can be the app database. |
-| `SLIDEWORKS_DATA_PATH` | No | The data folder for uploaded files. Default `/data`. Used only while neither blob setting is set. Deck images are stored under `images/<deck id>/` and uploaded templates' files under `templates/<template id>/` (see [Uploaded templates](#uploaded-templates)) Profile photos are stored under `avatars/<user id>/`, and the files on pages under `page-files/` (see [playbooks.md](playbooks.md#files-on-a-page)). |
+| `SLIDEWORKS_DATA_PATH` | No | The data folder for uploaded files. Default `/data`. Used only while neither blob setting is set. Deck images are stored under `images/<deck id>/` and uploaded templates' files under `templates/<template id>/` (see [Uploaded templates](#uploaded-templates)) Profile photos are stored under `avatars/<user id>/`, the files on pages under `page-files/` (see [playbooks.md](playbooks.md#files-on-a-page)), and the files kept with a deck under `deck-files/<deck id>/`. |
+| `SLIDEWORKS_BACKUP_TEMP` | No | Where a [built-in backup](backups.md) and a restore build their temporary files. The folder must exist. Default: the system temp folder (`/tmp` in the container). |
+| `SLIDEWORKS_BACKUP_PG_DUMP` | No | The `pg_dump` a backup of a Postgres database runs. Default: the one on `PATH`, which the image provides. |
 | `SLIDEWORKS_SMTP_HOST` | For share emails | The SMTP server that sends the email a person gets when a deck is shared with them. Any SMTP server works. With no host set, no emails are sent: sharing still works and the person finds the deck under "Shared with you". See [Share email](#share-email). |
 | `SLIDEWORKS_SMTP_PORT` | No | The SMTP port, with STARTTLS. Default `587`. |
 | `SLIDEWORKS_SMTP_USERNAME` | No | The SMTP username, when the server needs one. |
@@ -109,21 +111,22 @@ One upgrade also changes stored data: it turns **Accent bar across the top** on,
 
 ### Storage
 
-- The database, the cookie keys, the images, the profile photos and the uploaded templates' files all live on the `/data` volume. Back it up as a unit. The runtime image has no `sqlite3`, so take a consistent copy while the app runs from a throwaway container that mounts the volume and a host folder. Compose prefixes the volume name with the project name, which is the folder name, so from `src/` the volume is `src_slide-works-data` (`docker volume ls` shows it). From `src/`:
+- The database, the cookie keys, the images, the profile photos, the uploaded templates' files, the files on pages and the files kept with decks all live on the `/data` volume. The best way to back them up is the built-in one: set it up on the admin **Backups** page, as [backups.md](backups.md) describes. It runs on a schedule, encrypts each backup, can send it to S3 or another disk, and works on Postgres too.
+- To copy a SQLite install by hand instead, back `/data` up as a unit. The runtime image has no `sqlite3`, so take a consistent copy while the app runs from a throwaway container that mounts the volume and a host folder. Compose prefixes the volume name with the project name, which is the folder name, so from `src/` the volume is `src_slide-works-data` (`docker volume ls` shows it). From `src/`:
 
   ```bash
   mkdir -p backup
   docker run --rm -v src_slide-works-data:/data -v "$PWD/backup":/backup alpine sh -c \
-    "apk add --no-cache sqlite >/dev/null && sqlite3 /data/slide-works.db '.backup /backup/slide-works.db' && cp -r /data/slide-works-keys /backup/ && for d in images templates avatars; do if [ -d /data/$d ]; then cp -r /data/$d /backup/; fi; done"
+    "apk add --no-cache sqlite >/dev/null && sqlite3 /data/slide-works.db '.backup /backup/slide-works.db' && cp -r /data/slide-works-keys /backup/ && for d in images templates avatars page-files deck-files; do if [ -d /data/$d ]; then cp -r /data/$d /backup/; fi; done"
   ```
 
-  That writes `backup/slide-works.db` plus copies of the cookie keys, any images, profile photos and template files, owned by root. `.backup` is safe while SlideWorks is writing; copying the `.db` file directly is not.
+  That writes `backup/slide-works.db` plus copies of the cookie keys, any images, profile photos, template files, page files and deck files, owned by root. `.backup` is safe while SlideWorks is writing; copying the `.db` file directly is not.
 - Keep `/data` on a local disk, such as a named Docker volume. Never bind-mount it onto a network share (NFS, SMB or 9p), because SQLite's locking corrupts the file there.
 - With SQLite, SlideWorks is a single instance: its live updates and rate limits are held in memory, so don't run two instances against one volume. To run more than one, see [Running more than one instance](#running-more-than-one-instance).
 
 ### Blob stores
 
-Uploaded files (deck images, template files, profile photos) go to one blob store. Keys are the same relative paths in all three (`images/<deck id>/<image id>`, `templates/<template id>/<asset id>`, `avatars/...`). The first setting that is set wins:
+Uploaded files (deck images, template files, profile photos, files on pages and files kept with a deck) go to one blob store. Keys are the same relative paths in all three (`images/<deck id>/<image id>`, `templates/<template id>/<asset id>`, `avatars/...`, `page-files/...`, `deck-files/<deck id>/...`). The first setting that is set wins:
 
 | Order | Setting | Store |
 |---|---|---|
@@ -282,10 +285,11 @@ People can upload templates: fonts, logos, title art, custom layouts and whole b
   cleaned up and can be deleted while that instance is stopped.
 - **Back them up with the database.** A deck draws with its template's files, so a database restored without them has
   decks whose fonts, logos and art are missing. Back up the store you use, and restore it with the database:
-  - Data folder (single instance): the `templates`, `images` and `avatars` folders. The backup command under
-    [Storage](#storage) copies them with the database.
-  - S3: the bucket, with its own versioning or replication. Back up the database separately.
-  - Postgres blob store: the `slideworks_blob` table, which a dump of the database includes.
+  - Data folder (single instance): the `templates`, `images`, `avatars`, `page-files` and `deck-files` folders. [Built-in
+    backups](backups.md) and the command under [Storage](#storage) copy them with the database.
+  - S3: the bucket, with its own versioning or replication. Built-in backups copy the database, not these files.
+  - Postgres blob store: the `slideworks_blob` table. Built-in backups include it. A dump of the app database includes
+    it only when the table is in that database.
 - **The app never deletes a template's stored file.** A published version's files must stay for as long as a deck is pinned to that
   version, so the only files removed are the ones of an upload that failed. An archived template keeps its files.
   Each template's use is bounded by the limits below, but total disk use has no cap: monitor it.

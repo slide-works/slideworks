@@ -25,5 +25,9 @@ public static class StorageSettings
     public static bool MigratesAtStartup(IConfiguration configuration)
         => !bool.TryParse(configuration[DB_MIGRATE], out var migrate) || migrate;
 
+    // The SQLite database's connection string, for a host that doesn't use Postgres.
+    public static string SqliteConnectionString(IConfiguration configuration)
+        => $"Data Source={configuration[DB_PATH] ?? DEFAULT_DB_PATH}";
+
     private static bool IsSet(IConfiguration configuration, string key) => !string.IsNullOrWhiteSpace(configuration[key]);
 }

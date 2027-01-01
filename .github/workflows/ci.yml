@@ -195,6 +195,8 @@ jobs:
       - run: find tools/agent -maxdepth 1 -type f \( -name '*.sh' -o ! -name '*.*' \) -print0 | xargs -0 shellcheck -x
       # The team directory sync ships in the image.
       - run: shellcheck src/directory-sync/slideworks-directory-sync
+      # The demo deck and its scripted guests. Python from the runner image; the tests need nothing installed.
+      - run: python3 -m unittest discover -s tools/demo/tests
 
   frontend:
     runs-on: ubuntu-latest
@@ -349,6 +351,13 @@ jobs:
           echo "card: $code"
           docker logs smoke | tail -20
           docker exec smoke slideworks-directory-sync --help
+          # Backups: pg_dump 18 is there, and the restore commands answer without starting the app (usage is exit 2).
+          docker exec smoke pg_dump --version | grep ' 18\.'
+          restore=0
+          docker run --rm slide-works decrypt-backup 2>usage.txt || restore=$?
+          cat usage.txt
+          test "$restore" = 2
+          grep -q 'decrypt-backup --in' usage.txt
           test "$code" = "200 image/png"
           python3 -c "import struct;d=open('card.png','rb').read(24);assert d[:8]==b'\x89PNG\r\n\x1a\n';assert struct.unpack('>II',d[16:24])==(1200,630),d[16:24]"
 

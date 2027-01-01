@@ -127,6 +127,352 @@ namespace SlideWorks.WebApi.Migrations
                     b.ToTable("ActivityEntries");
                 });
 
+            modelBuilder.Entity("SlideWorks.WebApi.Features.Backups.BackupRunRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("DatabaseBytes")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("DatabaseObjectKey")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DestinationId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Error")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("FilesBytes")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("FilesCopied")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("FilesMissing")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long?>("FinishedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Host")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("PassphraseGeneration")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long?>("PrunedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("RequestedBy")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("ScheduledFor")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("StartedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Trigger")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "State" }, "IX_BackupRuns_OneQueued")
+                        .IsUnique()
+                        .HasFilter("\"State\" = 'Queued'");
+
+                    b.HasIndex(new[] { "State" }, "IX_BackupRuns_OneRunning")
+                        .IsUnique()
+                        .HasFilter("\"State\" = 'Running'");
+
+                    b.HasIndex(new[] { "ScheduledFor" }, "IX_BackupRuns_ScheduledFor")
+                        .IsUnique()
+                        .HasFilter("\"ScheduledFor\" IS NOT NULL");
+
+                    b.ToTable("BackupRuns", (string)null);
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.Backups.BackupSettingsRow", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Cron")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("FolderPath")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("KeepCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Passphrase")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("PassphraseGeneration")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("PassphraseSetAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("S3AccessKeyId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("S3Bucket")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("S3EndpointUrl")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool?>("S3ForcePathStyle")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("S3Prefix")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("S3Region")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("S3SecretKey")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("UpdatedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("BackupSettings", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_BackupSettings_Id", "\"Id\" = 1");
+                        });
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.DeckFiles.Data.DeckFile", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(15)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("CreatedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("CurrentVersion")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("DeckId")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("NameKey")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(300)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("RemovedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("ToAudience")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DeckId", "NameKey")
+                        .IsUnique()
+                        .HasFilter("\"RemovedAt\" IS NULL");
+
+                    b.ToTable("DeckFiles", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_DeckFiles_CurrentVersion", "\"CurrentVersion\" >= 1");
+
+                            t.HasCheckConstraint("CK_DeckFiles_Name_Length", "length(\"Name\") BETWEEN 1 AND 120");
+
+                            t.HasCheckConstraint("CK_DeckFiles_Note_Length", "\"Note\" IS NULL OR length(\"Note\") <= 300");
+                        });
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.DeckFiles.Data.DeckFileDownload", b =>
+                {
+                    b.Property<string>("TokenHash")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("ExpiresAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("FileId")
+                        .IsRequired()
+                        .HasMaxLength(15)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("VersionId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("TokenHash");
+
+                    b.HasIndex("FileId");
+
+                    b.HasIndex("VersionId");
+
+                    b.ToTable("DeckFileDownloads", (string)null);
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.DeckFiles.Data.DeckFileSlide", b =>
+                {
+                    b.Property<string>("FileId")
+                        .HasMaxLength(15)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("SlideId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("FileId", "SlideId");
+
+                    b.HasIndex("SlideId");
+
+                    b.ToTable("DeckFileSlides", (string)null);
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.DeckFiles.Data.DeckFileUpload", b =>
+                {
+                    b.Property<string>("TokenHash")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ActorName")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DeckId")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("ExpiresAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("FileId")
+                        .IsRequired()
+                        .HasMaxLength(15)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(300)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Replaces")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("SlideIdsJson")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool?>("ToAudience")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long?>("UsedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("TokenHash");
+
+                    b.HasIndex("DeckId");
+
+                    b.ToTable("DeckFileUploads", (string)null);
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.DeckFiles.Data.DeckFileVersion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ActorKind")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ActorName")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("ActorUserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("Bytes")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("CreatedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("FileId")
+                        .IsRequired()
+                        .HasMaxLength(15)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Sha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Via")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FileId", "Number")
+                        .IsUnique();
+
+                    b.ToTable("DeckFileVersions", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_DeckFileVersions_ActorKind", "\"ActorKind\" IN ('Person', 'Agent')");
+
+                            t.HasCheckConstraint("CK_DeckFileVersions_Bytes", "\"Bytes\" BETWEEN 1 AND 52428800");
+
+                            t.HasCheckConstraint("CK_DeckFileVersions_Number", "\"Number\" >= 1");
+
+                            t.HasCheckConstraint("CK_DeckFileVersions_Via", "\"Via\" IN ('Web', 'Mcp')");
+                        });
+                });
+
             modelBuilder.Entity("SlideWorks.WebApi.Features.Decks.Deck", b =>
                 {
                     b.Property<string>("Id")
@@ -2721,6 +3067,63 @@ namespace SlideWorks.WebApi.Migrations
                         .WithMany()
                         .HasForeignKey("DeckId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.DeckFiles.Data.DeckFile", b =>
+                {
+                    b.HasOne("SlideWorks.WebApi.Features.Decks.Deck", null)
+                        .WithMany()
+                        .HasForeignKey("DeckId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.DeckFiles.Data.DeckFileDownload", b =>
+                {
+                    b.HasOne("SlideWorks.WebApi.Features.DeckFiles.Data.DeckFile", null)
+                        .WithMany()
+                        .HasForeignKey("FileId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SlideWorks.WebApi.Features.DeckFiles.Data.DeckFileVersion", null)
+                        .WithMany()
+                        .HasForeignKey("VersionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.DeckFiles.Data.DeckFileSlide", b =>
+                {
+                    b.HasOne("SlideWorks.WebApi.Features.DeckFiles.Data.DeckFile", null)
+                        .WithMany()
+                        .HasForeignKey("FileId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SlideWorks.WebApi.Features.Slides.Slide", null)
+                        .WithMany()
+                        .HasForeignKey("SlideId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.DeckFiles.Data.DeckFileUpload", b =>
+                {
+                    b.HasOne("SlideWorks.WebApi.Features.Decks.Deck", null)
+                        .WithMany()
+                        .HasForeignKey("DeckId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.DeckFiles.Data.DeckFileVersion", b =>
+                {
+                    b.HasOne("SlideWorks.WebApi.Features.DeckFiles.Data.DeckFile", null)
+                        .WithMany()
+                        .HasForeignKey("FileId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 

@@ -165,6 +165,7 @@
   },
   "slides": [
     {
+      "id": "6f1d2c3b-0000-4000-8000-000000000001",
       "number": 1,
       "layout": "title",
       "part": 1,
@@ -185,6 +186,7 @@
       }
     },
     {
+      "id": "6f1d2c3b-0000-4000-8000-000000000002",
       "number": 2,
       "layout": "practice",
       "part": 2,
@@ -229,6 +231,7 @@
       }
     },
     {
+      "id": "6f1d2c3b-0000-4000-8000-000000000003",
       "number": 3,
       "layout": "close",
       "part": 4,
@@ -308,5 +311,13 @@
   "decksInside": [
     { "id": "Ax7mNc4VqB2e", "title": "Ship smaller: appendix", "mine": true },
     { "id": "Cs7tR1mQ9wLp", "title": "Ship smaller: customer stories", "mine": false }
-  ]
+  ],
+  "files": {
+    "items": [
+      { "id": "df_3kLm9QpXa2Bz", "name": "worksheet.pdf", "kind": "PDF", "size": "1.2 MB", "audience": false, "note": "One copy for each table.", "slides": [{ "id": "6f1d2c3b-0000-4000-8000-000000000003", "number": 3 }], "version": 2 },
+      { "id": "df_8sTv4WnRc6Ya", "name": "budget.xlsx", "kind": "XLSX", "size": "84 KB", "audience": false, "note": "Last year's numbers.", "slides": [], "version": 1 }
+    ],
+    "max": 20,
+    "bytesMax": 52428800
+  }
 }

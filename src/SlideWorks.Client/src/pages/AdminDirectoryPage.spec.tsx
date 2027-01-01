@@ -227,7 +227,8 @@ test('AdminDirectoryPage_WhenAMessageIsLongAtPhoneWidth_ShouldWrapItAndScrollOnl
     await page.getByTestId(IDS.runs).evaluate((table) => table.getBoundingClientRect().width),
   ).toBeLessThan(600);
 
-  await page.getByRole('link', { name: 'Team directory' }).focus();
+  // Backups is the last link of the admin row, so the next stop is the table.
+  await page.getByRole('link', { name: 'Backups' }).focus();
   await page.keyboard.press('Tab');
   await expect(region).toBeFocused();
   await page.keyboard.press('ArrowRight');

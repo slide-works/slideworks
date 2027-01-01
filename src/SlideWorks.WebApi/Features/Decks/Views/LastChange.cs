@@ -1,5 +1,4 @@
 using SlideWorks.WebApi.Features.Activity;
-using SlideWorks.WebApi.Features.Sharing;
 using SlideWorks.WebApi.Infrastructure.Identity;
 
 namespace SlideWorks.WebApi.Features.Decks.Views;
@@ -12,5 +11,5 @@ public sealed record LastChange(string Actor, ActorKind ActorKind, ActorVia Via,
         entry.ActorName,
         Enum.Parse<ActorKind>(entry.ActorKind),
         Enum.Parse<ActorVia>(entry.Via),
-        SharingActivity.Visible(entry.Summary, isOwner));
+        ActivityRow.Visible(entry.Summary, isOwner));
 }

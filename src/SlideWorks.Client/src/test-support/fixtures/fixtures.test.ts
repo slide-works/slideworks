@@ -2,8 +2,16 @@ import { libraryRows } from '../../api/types';
 import { describe, expect, it } from 'vitest';
 import type {
   ActivityRow,
+  AdminBackupsView,
   AdminDirectoryRun,
   AdminDirectoryView,
+  BackupDestinationView,
+  BackupFilesView,
+  BackupRegionView,
+  BackupRunView,
+  BackupS3View,
+  BackupScheduleView,
+  BackupSettingsView,
   AdminUserRow,
   AdminUsersView,
   CardView,
@@ -58,6 +66,8 @@ import {
 import { LAYOUT_SLOTS } from './layoutSlots';
 import {
   SAMPLE_SLOTS,
+  adminBackups,
+  adminBackupsFolder,
   adminDirectory,
   adminUsers,
   card,
@@ -78,7 +88,9 @@ import {
   deckPrint,
   teamPeople,
   teamSearch,
+  deckFiles,
 } from './screens';
+import type { DeckFileVersion, DeckFileView } from '../../deckFiles/types';
 import { playbookEditor, playbooks } from './playbooks';
 import type { PlaybookEditorView, PlaybookRowView, PlaybooksView } from '../../playbooks/types';
 
@@ -188,8 +200,10 @@ const DECK_PAGE = keys<DeckPageView>({
   ownerName: true,
   ownerAvatar: true,
   decksInside: true,
+  files: true,
 });
 const DECK_PAGE_SLIDE = keys<Omit<DeckPageSlide, 'timer'>>({
+  id: true,
   number: true,
   layout: true,
   part: true,
@@ -277,6 +291,53 @@ const TEAM_SEARCH = keys<TeamSearchView>({ directory: true, teams: true });
 const TEAM_ROW = keys<TeamRowView>({ id: true, name: true, people: true });
 const TEAM_PEOPLE = keys<TeamPeopleView>({ id: true, name: true, total: true, people: true });
 const TEAM_PERSON = keys<TeamPersonView>({ email: true, name: true });
+const ADMIN_BACKUPS = keys<AdminBackupsView>({
+  state: true,
+  detail: true,
+  canRun: true,
+  files: true,
+  settings: true,
+  schedule: true,
+  regions: true,
+  runs: true,
+});
+const BACKUP_FILES = keys<BackupFilesView>({ included: true, note: true });
+const BACKUP_SETTINGS = keys<BackupSettingsView>({
+  enabled: true,
+  destination: true,
+  keep: true,
+  passphrase: true,
+  saved: true,
+});
+const BACKUP_DESTINATION = keys<BackupDestinationView>({ provider: true, s3: true, folder: true });
+const BACKUP_S3 = keys<BackupS3View>({
+  region: true,
+  endpointUrl: true,
+  bucket: true,
+  prefix: true,
+  forcePathStyle: true,
+  accessKeyId: true,
+  hasSecretKey: true,
+});
+const BACKUP_SCHEDULE = keys<BackupScheduleView>({
+  cron: true,
+  error: true,
+  text: true,
+  next: true,
+});
+const BACKUP_REGION = keys<BackupRegionView>({ code: true, name: true });
+const BACKUP_RUN = keys<BackupRunView>({
+  at: true,
+  scheduled: true,
+  by: true,
+  result: true,
+  took: true,
+  size: true,
+  files: true,
+  passphrase: true,
+  deleted: true,
+  message: true,
+});
 const ADMIN_DIRECTORY = keys<AdminDirectoryView>({
   state: true,
   name: true,
@@ -753,6 +814,38 @@ describe('screen JSON examples', () => {
     expect(sorted(decksLibrary.connect)).toEqual(['mcpUrl', 'show']);
   });
 
+  it('deck-files.json matches the deck file types', () => {
+    const file = keys<DeckFileView>({
+      id: true,
+      name: true,
+      kind: true,
+      size: true,
+      audience: true,
+      note: true,
+      slides: true,
+      version: true,
+    });
+    expect(sorted(deckFiles.files)).toEqual(['bytesMax', 'items', 'max']);
+    for (const item of [...deckFiles.files.items, deckFiles.file, deckFiles.detail.file]) {
+      expect(sorted(item)).toEqual(file);
+    }
+    for (const version of deckFiles.detail.versions) {
+      expect(sorted(version)).toEqual(
+        keys<DeckFileVersion>({
+          number: true,
+          size: true,
+          actor: true,
+          actorKind: true,
+          isMe: true,
+          atLabel: true,
+          inUse: true,
+        }),
+      );
+      expect(ACTOR_KINDS).toContain(version.actorKind);
+    }
+    expect(deckPage.files).toEqual(deckFiles.files);
+  });
+
   it('deck-page.json matches DeckPageView', () => {
     expect(sorted(deckPage)).toEqual(DECK_PAGE);
     expect(deckPage.id).toMatch(DECK_ID);
@@ -896,6 +989,32 @@ describe('screen JSON examples', () => {
     expect(sorted(teamPeople)).toEqual(TEAM_PEOPLE);
     expect(teamPeople.people.length).toBeGreaterThan(0);
     for (const person of teamPeople.people) expect(sorted(person)).toEqual(TEAM_PERSON);
+  });
+
+  it('admin-backups.json matches AdminBackupsView', () => {
+    expect(sorted(adminBackups)).toEqual(ADMIN_BACKUPS);
+    expect(sorted(adminBackups.files)).toEqual(BACKUP_FILES);
+    expect(sorted(adminBackups.settings!)).toEqual(BACKUP_SETTINGS);
+    expect(sorted(adminBackups.settings!.destination)).toEqual(BACKUP_DESTINATION);
+    expect(sorted(adminBackups.settings!.destination.s3!)).toEqual(BACKUP_S3);
+    expect(sorted(adminBackups.schedule)).toEqual(BACKUP_SCHEDULE);
+    expect(adminBackups.regions.length).toBeGreaterThan(0);
+    for (const region of adminBackups.regions) expect(sorted(region)).toEqual(BACKUP_REGION);
+    expect(adminBackups.runs.map((run) => run.result)).toEqual(
+      expect.arrayContaining(['running', 'done', 'failed']),
+    );
+    for (const run of adminBackups.runs) expect(sorted(run)).toEqual(BACKUP_RUN);
+  });
+
+  it('admin-backups-folder.json matches AdminBackupsView', () => {
+    expect(sorted(adminBackupsFolder)).toEqual(ADMIN_BACKUPS);
+    expect(sorted(adminBackupsFolder.files)).toEqual(BACKUP_FILES);
+    expect(sorted(adminBackupsFolder.settings!)).toEqual(BACKUP_SETTINGS);
+    expect(sorted(adminBackupsFolder.settings!.destination)).toEqual(BACKUP_DESTINATION);
+    expect(sorted(adminBackupsFolder.settings!.destination.folder!)).toEqual(['path']);
+    expect(sorted(adminBackupsFolder.schedule)).toEqual(BACKUP_SCHEDULE);
+    expect(adminBackupsFolder.runs.length).toBeGreaterThan(0);
+    for (const run of adminBackupsFolder.runs) expect(sorted(run)).toEqual(BACKUP_RUN);
   });
 
   it('admin-directory.json matches AdminDirectoryView', () => {

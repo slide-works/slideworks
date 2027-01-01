@@ -186,6 +186,8 @@ type WithSlots<Common> = {
 }[LayoutName];
 
 export type DeckPageSlide = WithSlots<{
+  // The slide's own id, which is how a file is linked to it.
+  id: string;
   number: number;
   part: number | null;
   deepDive: boolean;
@@ -238,6 +240,7 @@ export type DeckPageView = {
   ownerAvatar: AvatarView;
   // Empty for anyone but the owner.
   decksInside: DeckInsideRow[];
+  files: DeckFilesView;
 };
 
 // Never carries speaker notes.
@@ -435,6 +438,88 @@ export type AdminDirectoryRun = {
   people: string;
   message: string | null;
 };
+
+// GET /api/admin/backups (admin-backups.json), also the answer of a save and of "Back up now". Every time and sentence is
+// worded by the server, and no secret is ever sent.
+export type AdminBackupsView = {
+  state: 'notSetUp' | 'locked' | 'running' | 'failing' | 'overdue' | 'neverRun' | 'ok';
+  detail: string;
+  canRun: boolean;
+  files: BackupFilesView;
+  settings: BackupSettingsView | null;
+  schedule: BackupScheduleView;
+  regions: BackupRegionView[];
+  runs: BackupRunView[];
+};
+export type BackupFilesView = { included: boolean; note: string };
+export type BackupSettingsView = {
+  enabled: boolean;
+  destination: BackupDestinationView;
+  keep: number;
+  passphrase: { number: number; set: string };
+  saved: string;
+};
+export type BackupDestinationView = {
+  provider: 's3' | 'folder';
+  s3: BackupS3View | null;
+  folder: BackupFolderView | null;
+};
+export type BackupS3View = {
+  region: string;
+  endpointUrl: string | null;
+  bucket: string;
+  prefix: string;
+  forcePathStyle: boolean;
+  accessKeyId: string | null;
+  hasSecretKey: boolean;
+};
+export type BackupFolderView = { path: string };
+// POST /api/admin/backups/schedule answers this too.
+export type BackupScheduleView = {
+  cron: string;
+  error: string | null;
+  text: string | null;
+  next: string[];
+};
+export type BackupRegionView = { code: string; name: string };
+export type BackupRunView = {
+  at: string;
+  scheduled: boolean;
+  by: string | null;
+  result: 'running' | 'done' | 'failed';
+  took: string | null;
+  size: string | null;
+  files: string | null;
+  passphrase: number;
+  deleted: boolean;
+  message: string | null;
+};
+
+// PUT /api/admin/backups. A null passphrase keeps the saved one.
+export type BackupSettingsInput = {
+  enabled: boolean;
+  destination: BackupDestinationInput;
+  cron: string;
+  keep: number;
+  passphrase: string | null;
+};
+// POST /api/admin/backups/test. A null secretKey keeps the saved one and '' clears it; no
+// accessKeyId always clears it.
+export type BackupDestinationInput = {
+  provider: 's3' | 'folder';
+  s3: {
+    region: string;
+    endpointUrl: string | null;
+    bucket: string;
+    prefix: string;
+    forcePathStyle: boolean;
+    accessKeyId: string | null;
+    secretKey: string | null;
+  } | null;
+  folder: BackupFolderView | null;
+};
+export type BackupTestView = { ok: boolean; message: string };
+export type BackupScheduleInput = { cron: string };
 
 // GET and PUT /api/decks/{id}/corrections (SW-1149 C3): the deck's heard-to-meant list for subtitles, in order, up to 30
 // technical-looking terms from its slides to offer, and the most pairs a deck holds. Sample: deck-corrections.json.
@@ -812,6 +897,7 @@ export type DeckChecksView = {
 import type { OpenTextEvent, WordCloudEvent } from '../openResponses/types';
 import type { PollPhase, PollPick } from '../polls/types';
 import type { QuestionAsk, QuestionResults } from '../questions/types';
+import type { DeckFilesView } from '../deckFiles/types';
 
 // One poll or question slide's newest opened round in the newest session: PollScreen plus the slide. Counts are always filled (only
 // a person who can present downloads the PDF); max is null unless pick is upTo, correct is null unless answerShown.

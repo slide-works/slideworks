@@ -1,0 +1,23 @@
+{
+  "state": "ok",
+  "detail": "Last backup 7 h ago.",
+  "canRun": true,
+  "files": { "included": false, "note": "Uploaded files are in S3 and are not in these backups. Turn on versioning for that bucket." },
+  "settings": {
+    "enabled": true,
+    "destination": {
+      "provider": "folder",
+      "s3": null,
+      "folder": { "path": "/mnt/share/slideworks" }
+    },
+    "keep": 14,
+    "passphrase": { "number": 2, "set": "2026-12-20" },
+    "saved": "2026-12-20"
+  },
+  "schedule": { "cron": "0 * * *", "error": "Enter 5 fields: minute, hour, day of month, month and day of week.", "text": null, "next": [] },
+  "regions": [ { "code": "eu-west-1", "name": "Europe (Ireland)" } ],
+  "runs": [
+    { "at": "7 h ago", "scheduled": true, "by": null, "result": "done", "took": "12 s", "size": "48 MB", "files": null, "passphrase": 2, "deleted": false, "message": null },
+    { "at": "Yesterday", "scheduled": false, "by": "Sam Rivera", "result": "failed", "took": "3 s", "size": null, "files": null, "passphrase": 2, "deleted": false, "message": "The folder could not be written to." }
+  ]
+}

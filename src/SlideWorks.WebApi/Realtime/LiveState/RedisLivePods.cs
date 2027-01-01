@@ -23,20 +23,21 @@ public sealed class RedisLivePods(RedisCalls redis, LivePodsTiming timing, ILogg
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         await BeatAsync();
-        _stopping = new CancellationTokenSource();
-        _loop = Task.Run(() => LoopAsync(_stopping.Token), CancellationToken.None);
+        var stopping = new CancellationTokenSource();
+        _loop = Task.Run(() => LoopAsync(stopping.Token), CancellationToken.None);
+        _stopping = stopping;
     }
 
     // Stops renewing without deleting the key: the pod is gone from AliveAsync when the TTL lapses, as after a crash.
     public async Task StopAsync(CancellationToken cancellationToken)
     {
-        if (_stopping is not null)
+        // A host disposed while it stops calls this twice at once: one call takes the source, and both wait for the loop.
+        using var stopping = Interlocked.Exchange(ref _stopping, null);
+        if (stopping is not null)
         {
-            await _stopping.CancelAsync();
+            await stopping.CancelAsync();
         }
         await _loop;
-        _stopping?.Dispose();
-        _stopping = null;
     }
 
     private RedisKey KeyOf(string podId) => redis.KeyOf($"pod:{podId}");

@@ -13,6 +13,8 @@ using SlideWorks.WebApi.Features.Accounts.Avatars;
 using SlideWorks.WebApi.Features.Accounts.Profile;
 using SlideWorks.WebApi.Features.Accounts.Profile.Views;
 using SlideWorks.WebApi.Features.Activity;
+using SlideWorks.WebApi.Features.Backups;
+using SlideWorks.WebApi.Features.DeckFiles.Contracts;
 using SlideWorks.WebApi.Features.Decks;
 using SlideWorks.WebApi.Features.Decks.Families;
 using SlideWorks.WebApi.Features.Decks.Folders.Views;
@@ -121,6 +123,7 @@ public class ScreenRecordShapeTests : ApiTestFixture
         var slides = example.GetProperty("slides").EnumerateArray()
             .Select((slide, position) => DeckPageSlide.From(deck, new Slide
             {
+                Id = slide.GetProperty("id").GetGuid(),
                 DeckId = deck.Id,
                 Position = position,
                 Layout = slide.GetProperty("layout").GetString()!,
@@ -159,7 +162,8 @@ public class ScreenRecordShapeTests : ApiTestFixture
             TalkMinutes: 30,
             "Sam Rivera",
             sam,
-            example.GetProperty("decksInside").Deserialize<IReadOnlyList<DeckInsideRow>>(AppJsonOptions())!);
+            example.GetProperty("decksInside").Deserialize<IReadOnlyList<DeckInsideRow>>(AppJsonOptions())!,
+            example.GetProperty("files").Deserialize<DeckFilesView>(AppJsonOptions())!);
 
         var json = Serialise(view);
 
@@ -174,7 +178,7 @@ public class ScreenRecordShapeTests : ApiTestFixture
         var slide = DeckPageSlide.From(deck, new Slide { DeckId = deck.Id, Layout = "bullets", SlotsJson = """{ "items": ["One"] }""" }, Workshop);
         var view = new DeckPageView(deck.Id, deck.Slug, deck.Title, null, 0, false, false, false, "read", "/d/7Kq2xYp9LmQa/ship-smaller",
             new JoinView("482913", "482 913", "https://slideworks.live/482913", "slideworks.live", false), SharingSummary.From(DeckSharing.Private, 0, 0), [], LookViews.ForPage(deck, Workshop, Palettes), [slide],
-            [ActivityRow.From(Entry("Sam Rivera", ActorKind.Person, ActorVia.Web, null, "created the deck"), "just now", isOwner: true, viewerId: null)], [], TalkMinutes: null, "Sam Rivera", new AvatarView("SR", "teal", null), []);
+            [ActivityRow.From(Entry("Sam Rivera", ActorKind.Person, ActorVia.Web, null, "created the deck"), "just now", isOwner: true, viewerId: null)], [], TalkMinutes: null, "Sam Rivera", new AvatarView("SR", "teal", null), [], new DeckFilesView([], 20, 52428800));
 
         var json = Serialise(view);
 
@@ -248,6 +252,37 @@ public class ScreenRecordShapeTests : ApiTestFixture
         SameJson(json, example).ShouldBeTrue(Differs(json, example));
         JsonShape.AssertMatches(Serialise(view with { LastChange = null, Viewers = [], People = [], Teams = [], Directory = null, Inside = null }), "sharing.json", ScreenShapes.Sharing);
         JsonShape.AssertMatches(Serialise(view with { Inside = view.Inside! with { Title = null } }), "sharing.json", ScreenShapes.Sharing);
+    }
+
+    [Test]
+    public void AdminBackups_ShouldMatchContract()
+    {
+        var example = Example("admin-backups.json");
+        var view = example.Deserialize<AdminBackupsView>(AppJsonOptions())!;
+
+        var json = Serialise(view);
+
+        JsonShape.AssertMatches(json, "admin-backups.json", ScreenShapes.AdminBackups);
+        SameJson(json, example).ShouldBeTrue(Differs(json, example));
+        JsonShape.AssertMatches(Serialise(view with { Settings = null, Runs = [] }), "admin-backups.json", ScreenShapes.AdminBackups);
+        // Amazon's own S3 has no endpoint address.
+        var destination = view.Settings!.Destination;
+        destination.S3!.EndpointUrl.ShouldNotBeNull();
+        var amazon = destination with { S3 = destination.S3 with { EndpointUrl = null } };
+        JsonShape.AssertMatches(
+            Serialise(view with { Settings = view.Settings with { Destination = amazon } }), "admin-backups.json", ScreenShapes.AdminBackups);
+    }
+
+    [Test]
+    public void AdminBackupsFolder_ShouldMatchContract()
+    {
+        var example = Example("admin-backups-folder.json");
+        var view = example.Deserialize<AdminBackupsView>(AppJsonOptions())!;
+
+        var json = Serialise(view);
+
+        JsonShape.AssertMatches(json, "admin-backups-folder.json", ScreenShapes.AdminBackupsFolder);
+        SameJson(json, example).ShouldBeTrue(Differs(json, example));
     }
 
     [Test]

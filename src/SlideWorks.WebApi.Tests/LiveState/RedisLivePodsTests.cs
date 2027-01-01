@@ -30,6 +30,24 @@ public class RedisLivePodsTests : LivePodsContract
         await Eventually.HoldsAsync(async () => (await staying.AliveAsync([staying.Id, leaving.Id])).SetEquals([staying.Id]), "the stopped pod should lapse");
     }
 
+    // As when a host is disposed while it is still stopping. Many pods, because two calls only now and then overlap.
+    [Test]
+    public async Task Stop_WhenCalledTwiceAtOnce_ShouldStopOnce()
+    {
+        var pods = await Task.WhenAll(Enumerable.Range(0, 500).Select(_ => StartedPodAsync()));
+
+        foreach (var pod in pods)
+        {
+            using var together = new Barrier(2);
+            Task StopTogether() => Task.Run(() =>
+            {
+                together.SignalAndWait();
+                return pod.StopAsync(CancellationToken.None);
+            });
+            await Should.NotThrowAsync(() => Task.WhenAll(StopTogether(), StopTogether()));
+        }
+    }
+
     [OneTimeTearDown]
     public async Task DisposeHost()
     {

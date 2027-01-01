@@ -43,6 +43,11 @@ services:
       - SLIDEWORKS_DB_PATH=/data/slide-works.db
       # Uploaded images go under images/<deck id>/ here.
       - SLIDEWORKS_DATA_PATH=/data
+      # Built-in backups (docs/backups.md) are set up on the admin Backups page. Both are optional: the folder a run
+      # builds its files in (unset, the container's /tmp; it must exist and be writable by user 1654), and the pg_dump to
+      # use for a Postgres database (unset, the one in the image).
+      - SLIDEWORKS_BACKUP_TEMP=${SLIDEWORKS_BACKUP_TEMP:-}
+      - SLIDEWORKS_BACKUP_PG_DUMP=${SLIDEWORKS_BACKUP_PG_DUMP:-}
       # Console only until SLIDEWORKS_SEQ_URL is set.
       - SLIDEWORKS_SEQ_URL=${SLIDEWORKS_SEQ_URL:-}
       - SLIDEWORKS_SEQ_API_KEY=${SLIDEWORKS_SEQ_API_KEY:-}
