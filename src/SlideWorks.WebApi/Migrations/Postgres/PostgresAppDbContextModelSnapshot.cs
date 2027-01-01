@@ -3307,6 +3307,30 @@ namespace SlideWorks.WebApi.Migrations.Postgres
                     b.ToTable("DeckTranslationSettings");
                 });
 
+            modelBuilder.Entity("SlideWorks.WebApi.Features.Usage.Data.UsageSettingsRow", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("ChangedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ChangedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("On")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChangedByUserId");
+
+                    b.ToTable("UsageSettings", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_UsageSettings_Single", "\"Id\" = 1");
+                        });
+                });
+
             modelBuilder.Entity("SlideWorks.WebApi.Features.Activity.ActivityEntryRow", b =>
                 {
                     b.HasOne("SlideWorks.WebApi.Features.Decks.Deck", null)
@@ -4003,6 +4027,14 @@ namespace SlideWorks.WebApi.Migrations.Postgres
                         .HasForeignKey("SlideWorks.WebApi.Features.Translations.Data.DeckTranslationSettingsRow", "DeckId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.Usage.Data.UsageSettingsRow", b =>
+                {
+                    b.HasOne("SlideWorks.WebApi.Features.Accounts.User", null)
+                        .WithMany()
+                        .HasForeignKey("ChangedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 #pragma warning restore 612, 618
         }

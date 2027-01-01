@@ -38,6 +38,7 @@ using SlideWorks.WebApi.Features.Templates.Data;
 using SlideWorks.WebApi.Infrastructure.Identity;
 using SlideWorks.WebApi.Features.TranslationEngine;
 using SlideWorks.WebApi.Features.TranslationEngine.Data;
+using SlideWorks.WebApi.Features.Usage.Data;
 using ShipLean.Backups;
 
 namespace SlideWorks.WebApi.Data;
@@ -149,6 +150,8 @@ public abstract class AppDbContext(DbContextOptions options) : DbContext(options
     public DbSet<DeviceSignInCode> DeviceSignInCodes => Set<DeviceSignInCode>();
 
     public DbSet<TranslationEngineSettingsRow> TranslationEngineSettings => Set<TranslationEngineSettingsRow>();
+
+    public DbSet<UsageSettingsRow> UsageSettings => Set<UsageSettingsRow>();
 
     public DbSet<TranslationDebugSettingsRow> TranslationDebugSettings => Set<TranslationDebugSettingsRow>();
 
@@ -312,6 +315,7 @@ public abstract class AppDbContext(DbContextOptions options) : DbContext(options
         modelBuilder.ApplyConfiguration(new DeviceSignInCodeConfiguration());
 
         ConfigureTranslationEngine(modelBuilder);
+        ConfigureUsage(modelBuilder);
         ConfigureLiveSpeech(modelBuilder);
     }
 
@@ -822,6 +826,16 @@ public abstract class AppDbContext(DbContextOptions options) : DbContext(options
     // LangA < LangB by ordinal (SQLite's default BINARY collation compares the same way), and at most one live override (no
     // RemovedAt) exists per pair, so two concurrent adds can't both land. People are never deleted and override rows are only
     // ever soft-deleted, so every foreign key is Restrict.
+    private static void ConfigureUsage(ModelBuilder modelBuilder)
+        => modelBuilder.Entity<UsageSettingsRow>(usage =>
+        {
+            usage.ToTable("UsageSettings", table =>
+                table.HasCheckConstraint("CK_UsageSettings_Single", $"\"Id\" = {UsageSettingsRow.SINGLE_ID}"));
+            usage.HasKey(u => u.Id);
+            usage.Property(u => u.Id).ValueGeneratedNever();
+            usage.HasOne<User>().WithMany().HasForeignKey(u => u.ChangedByUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
     private static void ConfigureTranslationEngine(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<TranslationEngineSettingsRow>(settings =>

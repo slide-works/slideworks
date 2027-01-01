@@ -83,6 +83,8 @@ builder.Services.AddHttpContextAccessor();
 // Authentication and MCP each live in their own setup file (Infrastructure/Setup/).
 builder.Services.AddSlideWorksAuth();
 builder.Services.AddSlideWorksMcp();
+// Feature counts: the admin's switch over the ones AddSlideWorksMcp has just set up.
+builder.AddSlideWorksUsage();
 // Render tokens (L9): Core's RenderTokens with its key from configuration.
 builder.Services.AddSlideWorksRendering();
 // Server previews: the drawing seams, each following SLIDEWORKS_SERVER_PREVIEWS.
