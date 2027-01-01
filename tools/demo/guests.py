@@ -18,14 +18,17 @@ from dataclasses import dataclass, field
 
 import answers
 from hub import Guest, Lost, Refused
+from local import is_local, not_local, one_line
 
 TICK = 0.2
 JOIN_GAP = 0.15
-REJOIN_GAP = 5
+# After a failure the wait doubles from the first to the longest. An app that says "too many" gets the longest at once.
+FIRST_WAIT, LONGEST_WAIT = 1, 30
 # The slides whose answers go to their own routes. A quick question asked over another slide says which it is in "answers".
 OPEN_LAYOUTS = {"word-cloud": "cloud", "open-text": "text"}
 # A guest answers within this much of a time limit, so nobody is cut off.
 OF_THE_LIMIT = 0.7
+ANSWERED = "answered"
 
 
 @dataclass
@@ -64,9 +67,11 @@ class Room:
 
     def wait(self, seconds):
         """Whether anything came within the seconds."""
-        heard = self._news.wait(seconds)
+        if not self._news.wait(seconds):
+            # Cleared only when it was heard: news that comes just as the wait runs out is there for the next one.
+            return False
         self._news.clear()
-        return heard
+        return True
 
 
 def open_question(state, read_open):
@@ -113,6 +118,25 @@ def answer_to(question, seed, number):
     return "/poll/answer", {"values": answers.values(room, guest, question.text, activity["ask"], count)}
 
 
+class Retry:
+    """When something that failed may be tried again."""
+
+    def __init__(self):
+        self.failures = 0
+        self._at = 0
+
+    def due(self):
+        return time.monotonic() >= self._at
+
+    def failed(self, problem):
+        """Returns the seconds to wait."""
+        too_many = isinstance(problem, Refused) and (problem.status == 429 or problem.error == "too_many_attempts")
+        wait = LONGEST_WAIT if too_many else min(FIRST_WAIT * 2 ** self.failures, LONGEST_WAIT)
+        self.failures += 1
+        self._at = time.monotonic() + wait
+        return wait
+
+
 class Crowd:
     def __init__(self, url, code, size, seconds, seed):
         # The same seed gives the same phones, so starting again in one talk brings back the same guests, not more.
@@ -126,27 +150,33 @@ class Crowd:
         self._named = False
         self._due = []
         self._lock = threading.Lock()
-        self._counts = collections.Counter()
+        # For each round, what came of each guest's answer: ANSWERED, or why there is none.
+        self._outcomes = collections.defaultdict(dict)
         self.refused = 0
-        self._rejoin_at = 0
+        self.failed = 0
+        self._reading = None
+        self._rejoins = {}
+        self._left = threading.Event()
 
     def join(self):
         # One after another: the first refusal stops the rest, so a wrong code is one miss and not one for each guest.
         self._room = Room({"phase": "lobby", "seq": -1})
         for guest in self.guests:
-            self._room.hear({"type": "audienceState", **guest.join(self._room.hear)})
+            self._join(guest)
             time.sleep(JOIN_GAP)
         say(f"JOINED {len(self.guests)}")
 
     def follow(self, until):
+        # On a thread of its own: a join can take half a minute when the app is slow, and the others go on answering.
+        threading.Thread(target=self._keep_joined, daemon=True).start()
         while not self._room.ended and time.monotonic() < until:
-            if self._room.wait(TICK):
+            if self._room.wait(TICK) or (self._reading and self._reading.due()):
                 self._look()
             self._send_due()
-            self._rejoin()
         say("The talk ended." if self._room.ended else "Time is up.")
 
     def leave(self):
+        self._left.set()
         self._pool.shutdown(wait=True, cancel_futures=True)
         self._finish_question()
         with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
@@ -159,12 +189,13 @@ class Crowd:
             self._plan(self._give_name, min(self._seconds, 6))
         try:
             question = open_question(state, self._read_open)
-        except Lost:
-            # The app is away, and its next news brings the question again.
+        except Exception as problem:
+            # Nothing more may be heard while this question is open, so it is read again without waiting for news.
+            self._reading = self._reading or Retry()
+            self._reading.failed(problem)
+            self._count(problem, "the room")
             return
-        except Refused as refused:
-            self._count_refusal("the room", refused)
-            return
+        self._reading = None
         if (question and question.round) == (self._question and self._question.round):
             return
         self._finish_question()
@@ -195,21 +226,38 @@ class Crowd:
             if at > now or not guest.joined:
                 waiting.append(due)
             else:
-                self._pool.submit(self._attempt, act, guest)
+                self._pool.submit(self._attempt, act, guest, question)
         self._due = waiting
 
-    def _attempt(self, act, guest):
+    def _attempt(self, act, guest, question):
         try:
             act(guest)
-        except Refused as refused:
-            self._count_refusal(f"guest {guest.number}", refused)
-        except Lost as lost:
-            say(f"LOST guest {guest.number}: {lost}")
+        except Exception as problem:
+            # Nobody reads the pool's results, so anything not caught here would be lost without a word.
+            why = self._count(problem, f"guest {guest.number}")
+            if question:
+                self._note(question, guest, why)
 
-    def _count_refusal(self, who, refused):
+    def _count(self, problem, who):
+        """Prints what went wrong, counts it, and returns the word for it."""
+        if isinstance(problem, Lost):
+            say(f"LOST {who}: {one_line(problem)}")
+            return "lost the app"
+        if isinstance(problem, Refused):
+            with self._lock:
+                self.refused += 1
+            say(f"REFUSED {who}: {one_line(problem)}")
+            return "refused"
         with self._lock:
-            self.refused += 1
-        say(f"REFUSED {who}: {refused}")
+            self.failed += 1
+        say(f"FAILED {who}: {one_line(f'{type(problem).__name__}: {problem}')}")
+        return "failed"
+
+    def _note(self, question, guest, outcome):
+        with self._lock:
+            outcomes = self._outcomes[question.round]
+            if outcomes.get(guest.number) != ANSWERED:
+                outcomes[guest.number] = outcome
 
     def _answer(self, guest, question):
         path, body = answer_to(question, self._seed, guest.number)
@@ -220,11 +268,14 @@ class Crowd:
         else:
             view = guest.call("GET", "/poll")
             now, done, revision = view.get("activity") or {}, view.get("mine"), 0
-        if done or now.get("round") != question.round or now["phase"] != "open":
-            return
+        if done:
+            return self._note(question, guest, "had answered before")
+        if now.get("round") != question.round:
+            return self._note(question, guest, "saw another question")
+        if now["phase"] != "open":
+            return self._note(question, guest, "saw it closed")
         guest.call("PUT", path, {"round": question.round, "revision": revision, **body})
-        with self._lock:
-            self._counts[question.round] += 1
+        self._note(question, guest, ANSWERED)
 
     def _give_name(self, guest):
         name = answers.NAMES[guest.number % len(answers.NAMES)]
@@ -236,27 +287,50 @@ class Crowd:
             # Someone has the name: take the one the app offers, as the phone page does.
             guest.call("PUT", "/quiz/name", {"name": refused.body["suggestion"]})
 
+    def _join(self, guest):
+        self._room.hear({"type": "audienceState", **guest.join(self._hear)})
+
+    def _hear(self, event):
+        try:
+            self._room.hear(event)
+        except Exception as problem:
+            self._count(problem, "the room")
+
+    def _keep_joined(self):
+        while not self._left.wait(TICK):
+            self._rejoin()
+
     def _rejoin(self):
-        """Brings dropped guests back, a few seconds apart at most."""
-        if time.monotonic() < self._rejoin_at:
-            return
+        """Brings dropped guests back. Each has a wait of its own, so one that can't come back holds up nobody."""
         for guest in self.guests:
-            if guest.joined or self._room.ended:
+            if self._room.ended or self._left.is_set():
+                return
+            retry = self._rejoins.get(guest)
+            if guest.joined or (retry and not retry.due()):
                 continue
             try:
-                self._room.hear({"type": "audienceState", **guest.join(self._room.hear)})
-            except Lost:
-                self._rejoin_at = time.monotonic() + REJOIN_GAP
-                return
-            except Refused as refused:
-                if refused.error != "no_session":
-                    raise
-                # The code is gone, so the talk ended while this guest was away. Trying it again would be a miss.
-                self._room.ended = True
+                self._join(guest)
+                self._rejoins.pop(guest, None)
+            except Exception as problem:
+                if isinstance(problem, Refused) and problem.error == "no_session":
+                    # The code is gone, so the talk ended while this guest was away. Trying it again would be a miss.
+                    self._room.ended = True
+                    return
+                retry = self._rejoins.setdefault(guest, Retry())
+                wait = retry.failed(problem)
+                if retry.failures == 1 or not isinstance(problem, Lost):
+                    self._count(problem, f"guest {guest.number}, who tries to join again in {wait} s")
 
     def _finish_question(self):
         if self._question:
-            say(f"{self._question.kind}: {self._counts[self._question.round]} answered \"{self._question.text}\"")
+            with self._lock:
+                outcomes = dict(self._outcomes[self._question.round])
+            counts = collections.Counter(
+                outcomes.get(guest.number, "hadn't got to it" if guest.joined else "not connected") for guest in self.guests)
+            answered = counts.pop(ANSWERED, 0)
+            skipped = ", ".join(f"{count} {why}" for why, count in counts.most_common())
+            say(f"{self._question.kind}: {answered} answered \"{self._question.text}\""
+                + (f" ({counts.total()} skipped: {skipped})" if skipped else ""))
         self._question = None
 
 
@@ -284,21 +358,31 @@ def main():
     parser.add_argument("--for", type=float, dest="minutes", default=float("inf"), help="stop after this many minutes")
     parser.add_argument("--seed", type=int, default=1, help="another number gives another room")
     args = parser.parse_args()
-    with open(args.deck, encoding="utf-8") as deck:
-        talk = json.load(deck)
+    try:
+        with open(args.deck, encoding="utf-8") as deck:
+            talk = json.load(deck)
+        url, code = talk["url"], talk["code"]
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        sys.exit(one_line(f"{args.deck} isn't a deck file from deck.py: {type(error).__name__}: {error}"))
+    if not is_local(url):
+        sys.exit(not_local(url))
     signal.signal(signal.SIGTERM, _stop)
     until = time.monotonic() + args.minutes * 60
-    crowd = Crowd(talk["url"], talk["code"], args.guests, args.seconds, args.seed)
+    crowd = Crowd(url, code, args.guests, args.seconds, args.seed)
     try:
         crowd.join()
         crowd.follow(until)
     except (Refused, Lost) as problem:
-        sys.exit(f"The guests can't join: {problem}")
+        sys.exit(one_line(f"The guests can't join: {problem}"))
+    except Exception as error:
+        sys.exit(one_line(f"The guests stopped: {type(error).__name__}: {error}"))
     except KeyboardInterrupt:
         say("Stopped.")
     finally:
         crowd.leave()
     say(f"{crowd.refused} requests refused.")
+    if crowd.failed:
+        say(f"{crowd.failed} things failed: see the FAILED lines.")
 
 
 if __name__ == "__main__":
