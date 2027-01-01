@@ -2,6 +2,7 @@ import type { Locator, Page } from 'playwright/test';
 import { expect } from '@playwright/experimental-ct-react';
 import quizResultsJson from '@contracts/screens/quiz-results.json' with { type: 'json' };
 import type { LooksView } from '../api/types';
+import { ADMIN_BACKUPS_TEST_IDS } from '../admin/backups/testIds';
 import { ADMIN_DIRECTORY_TEST_IDS } from '../admin/directory/testIds';
 import { DEVICE_SIGN_IN_TEST_IDS } from '../pages/deviceSignIn/testIds';
 import { TRANSLATION_LOG_TALK_TEST_IDS } from '../admin/translations/log/talk/testIds';
@@ -20,6 +21,7 @@ import { deckCorrectionsView } from './fixtures/deckCorrections';
 import { playbookEditor, playbooks } from './fixtures/playbooks';
 import { livePresentations } from './fixtures/presenting';
 import {
+  adminBackups,
   adminDirectory,
   adminUsers,
   consent,
@@ -393,6 +395,19 @@ export const SWEEP: Swept[] = [
           teams: TITLE,
           message: LONG,
         })),
+      },
+    }),
+  },
+  {
+    route: '/admin/backups',
+    url: '/admin/backups',
+    ready: at(ADMIN_BACKUPS_TEST_IDS.page) + ' table',
+    stubs: json({
+      '/api/admin/backups': {
+        ...adminBackups,
+        detail: LONG,
+        files: { included: false, note: LONG },
+        runs: many(adminBackups.runs, 12).map((run) => ({ ...run, by: TITLE, message: LONG })),
       },
     }),
   },
