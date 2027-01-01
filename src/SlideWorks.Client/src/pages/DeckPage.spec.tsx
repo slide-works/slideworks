@@ -592,6 +592,7 @@ test('screenshot: slide list with feedback badges in both colours', async ({ mou
     ...deckPage,
     slides: [...deckPage.slides, ...deckPage.slides].map((slide, index) => ({
       ...slide,
+      id: `${slide.id}-${index}`,
       number: index + 1,
     })),
   };

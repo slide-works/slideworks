@@ -2,13 +2,14 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using SlideWorks.Core.Qa;
 using SlideWorks.Core.Translations;
+using SlideWorks.WebApi.Features.DeckFiles.Contracts;
 using SlideWorks.WebApi.Features.Slides;
 using SlideWorks.WebApi.Features.Templates;
 using SlideWorks.WebApi.Features.Translations.Mcp;
 
 namespace SlideWorks.WebApi.Features.Decks.Mcp;
 
-// get_deck with detail "summary": the same deck, qa and reactions included, with each slide reduced to its number, layout, part and headline.
+// get_deck with detail "summary": the same deck, qa and reactions included, with each slide reduced to its number, layout, part, headline and files.
 public sealed record GetDeckSummary(
     string Id,
     string Slug,
@@ -29,7 +30,7 @@ public sealed record GetDeckSummary(
     [property: JsonPropertyName("hidden_parent")] bool HiddenParent,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TranslationsSettingsView? Translations = null)
 {
-    public static GetDeckSummary From(Deck deck, DeckStanding standing, IEnumerable<Slide> slides, ResolvedTemplate template, string url, QaSettings qa, IReadOnlyList<GetDeckReactionSession> reactions, TranslationsSettingsView? translations, Func<Slide, IReadOnlyList<LineView>?> linesOf)
+    public static GetDeckSummary From(Deck deck, DeckStanding standing, IEnumerable<Slide> slides, ResolvedTemplate template, string url, QaSettings qa, IReadOnlyList<GetDeckReactionSession> reactions, TranslationsSettingsView? translations, Func<Slide, IReadOnlyList<LineView>?> linesOf, IReadOnlyDictionary<Guid, IReadOnlyList<DeckSlideFile>> files)
         => new(
             deck.Id,
             deck.Slug,
@@ -41,7 +42,7 @@ public sealed record GetDeckSummary(
             url,
             GetDeckLook.From(deck, template),
             deck.TalkMinutes,
-            slides.Select(slide => GetDeckSummarySlide.From(slide, linesOf(slide))).ToList(),
+            slides.Select(slide => GetDeckSummarySlide.From(slide, linesOf(slide), files.GetValueOrDefault(slide.Id))).ToList(),
             qa,
             reactions,
             standing.Parent,
@@ -57,13 +58,14 @@ public sealed record GetDeckSummarySlide(
     string Layout,
     int? Part,
     string Headline,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<LineView>? Lines = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<LineView>? Lines = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<DeckSlideFile>? Files = null)
 {
     // A summary headline is cut to this many characters (SW-568), so a long quote does not make the short read long.
     public const int HEADLINE_MAX_LENGTH = 120;
 
-    public static GetDeckSummarySlide From(Slide slide, IReadOnlyList<LineView>? lines)
-        => new(slide.Position + 1, slide.Layout, slide.Part, Cut(HeadlineOf(SlideJson.Slots(slide)) ?? ""), lines);
+    public static GetDeckSummarySlide From(Slide slide, IReadOnlyList<LineView>? lines, IReadOnlyList<DeckSlideFile>? files)
+        => new(slide.Position + 1, slide.Layout, slide.Part, Cut(HeadlineOf(SlideJson.Slots(slide)) ?? ""), lines, files);
 
     private static string Cut(string headline)
         => headline.Length <= HEADLINE_MAX_LENGTH ? headline : headline[..HEADLINE_MAX_LENGTH];

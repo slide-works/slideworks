@@ -1,5 +1,6 @@
 using SlideWorks.WebApi.Features.Accounts.Avatars;
 using SlideWorks.WebApi.Features.Checks;
+using SlideWorks.WebApi.Features.DeckFiles.Contracts;
 using SlideWorks.WebApi.Features.Join.Views;
 using SlideWorks.WebApi.Features.Look.Views;
 
@@ -12,7 +13,7 @@ namespace SlideWorks.WebApi.Features.Decks.Views;
 // editors only, so it is true in practice today, but is still read from the access check rather than assumed.
 // TalkMinutes is the deck's talk length, null without one.
 // OwnerName and OwnerAvatar say whose deck it is. DecksInside is the live decks inside, newest change first, and is empty
-// for anyone but the owner (C8).
+// for anyone but the owner (C8). Files is the deck's live files, always present.
 public sealed record DeckPageView(
     string Id,
     string Slug,
@@ -34,4 +35,5 @@ public sealed record DeckPageView(
     int? TalkMinutes,
     string OwnerName,
     AvatarView OwnerAvatar,
-    IReadOnlyList<DeckInsideRow> DecksInside);
+    IReadOnlyList<DeckInsideRow> DecksInside,
+    DeckFilesView Files);

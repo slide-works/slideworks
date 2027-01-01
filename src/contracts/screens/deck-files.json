@@ -1,0 +1,37 @@
+{
+  "files": {
+    "items": [
+      { "id": "df_3kLm9QpXa2Bz", "name": "worksheet.pdf", "kind": "PDF", "size": "1.2 MB", "audience": false, "note": "One copy for each table.", "slides": [{ "id": "6f1d2c3b-0000-4000-8000-000000000003", "number": 3 }], "version": 2 },
+      { "id": "df_8sTv4WnRc6Ya", "name": "budget.xlsx", "kind": "XLSX", "size": "84 KB", "audience": false, "note": "Last year's numbers.", "slides": [], "version": 1 }
+    ],
+    "max": 20,
+    "bytesMax": 52428800
+  },
+  "file": { "id": "df_3kLm9QpXa2Bz", "name": "worksheet.pdf", "kind": "PDF", "size": "1.2 MB", "audience": false, "note": "One copy for each table.", "slides": [{ "id": "6f1d2c3b-0000-4000-8000-000000000003", "number": 3 }], "version": 2 },
+  "detail": {
+    "file": { "id": "df_3kLm9QpXa2Bz", "name": "worksheet.pdf", "kind": "PDF", "size": "1.2 MB", "audience": false, "note": "One copy for each table.", "slides": [{ "id": "6f1d2c3b-0000-4000-8000-000000000003", "number": 3 }], "version": 2 },
+    "versions": [
+      { "number": 2, "size": "1.2 MB", "actor": "Claude, for you", "actorKind": "agent", "isMe": true, "atLabel": "2 min ago", "inUse": true },
+      { "number": 1, "size": "1.1 MB", "actor": "Alex Chen", "actorKind": "person", "isMe": false, "atLabel": "Yesterday", "inUse": false }
+    ]
+  },
+  "change": { "name": "worksheet.pdf", "note": "One copy for each table." },
+  "refusal": { "error": "file_too_large", "message": "That file is over 50 MB. Link to it from a slide instead." },
+  "nameTaken": { "error": "file_name_taken", "message": "This deck already has worksheet.pdf.", "file": "df_3kLm9QpXa2Bz" },
+  "uploaded": { "file": "df_3kLm9QpXa2Bz", "name": "worksheet.pdf", "version": 2, "size": "1.2 MB" },
+  "slideFiles": [{ "file": "df_3kLm9QpXa2Bz", "name": "worksheet.pdf" }],
+  "uploadDeckFile": {
+    "file": "df_3kLm9QpXa2Bz",
+    "upload_url": "https://slideworks.example/api/deck-files/uploads/sample-upload",
+    "curl": "curl -T worksheet.pdf \"https://slideworks.example/api/deck-files/uploads/sample-upload\"",
+    "expires": "in 10 minutes"
+  },
+  "listDeckFiles": {
+    "files": [
+      { "file": "df_3kLm9QpXa2Bz", "name": "worksheet.pdf", "size": "1.2 MB", "version": 2, "slides": [3], "note": "One copy for each table.", "download_url": "https://slideworks.example/api/deck-files/downloads/sample-download" }
+    ],
+    "expires": "in 10 minutes"
+  },
+  "updateDeckFile": { "file": "df_3kLm9QpXa2Bz", "name": "worksheet.pdf", "slides": [3], "note": "One copy for each table." },
+  "removeDeckFile": { "file": "df_3kLm9QpXa2Bz", "removed": true }
+}

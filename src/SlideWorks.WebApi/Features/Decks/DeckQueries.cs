@@ -1,5 +1,6 @@
 using Agoda.IoC.Core;
 using Microsoft.EntityFrameworkCore;
+using SlideWorks.WebApi.Features.DeckFiles;
 using SlideWorks.Core;
 using SlideWorks.Core.Look;
 using SlideWorks.WebApi.Data;
@@ -39,6 +40,7 @@ public class DeckQueries(
     JoinViews joinViews,
     IDeckLooks looks,
     ITemplates templates,
+    IDeckFileViews deckFiles,
     IStoredSlideChecks storedChecks,
     IDisplayDates dates,
     IDeckSources sources,
@@ -98,7 +100,8 @@ public class DeckQueries(
             deck.TalkMinutes,
             users[deck.OwnerId].Name,
             avatars.For(users[deck.OwnerId]),
-            isOwner ? await DecksInsideAsync(deckId) : []);
+            isOwner ? await DecksInsideAsync(deckId) : [],
+            await deckFiles.ForDeckAsync(deckId));
     }
 
     // Where one deck the caller can open stands for them: what get_deck and the deck page say beyond its content.

@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using SlideWorks.Core.Qa;
 using SlideWorks.Core.Translations;
+using SlideWorks.WebApi.Features.DeckFiles.Contracts;
 using SlideWorks.WebApi.Features.Slides;
 using SlideWorks.WebApi.Features.Templates;
 using SlideWorks.WebApi.Features.Translations.Mcp;
@@ -30,7 +31,7 @@ public sealed record GetDeckResult(
     [property: JsonPropertyName("hidden_parent")] bool HiddenParent,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TranslationsSettingsView? Translations = null)
 {
-    public static GetDeckResult From(Deck deck, DeckStanding standing, IEnumerable<Slide> slides, ResolvedTemplate template, string url, QaSettings qa, IReadOnlyList<GetDeckReactionSession> reactions, TranslationsSettingsView? translations, Func<Slide, IReadOnlyList<LineView>?> linesOf)
+    public static GetDeckResult From(Deck deck, DeckStanding standing, IEnumerable<Slide> slides, ResolvedTemplate template, string url, QaSettings qa, IReadOnlyList<GetDeckReactionSession> reactions, TranslationsSettingsView? translations, Func<Slide, IReadOnlyList<LineView>?> linesOf, IReadOnlyDictionary<Guid, IReadOnlyList<DeckSlideFile>> files)
         => new(
             deck.Id,
             deck.Slug,
@@ -42,7 +43,7 @@ public sealed record GetDeckResult(
             url,
             GetDeckLook.From(deck, template),
             deck.TalkMinutes,
-            slides.Select(slide => GetDeckSlide.From(slide, template, linesOf(slide))).ToList(),
+            slides.Select(slide => GetDeckSlide.From(slide, template, linesOf(slide), files.GetValueOrDefault(slide.Id))).ToList(),
             qa,
             reactions,
             standing.Parent,
