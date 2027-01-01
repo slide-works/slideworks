@@ -11,6 +11,10 @@ public static class WheelLayout
     private const int ENTRIES_MIN = 2;
     private const int ENTRIES_MAX = 50;
 
+    // Whether a name is no longer than an entry can be, counted as the entries slot counts it.
+    public static bool FitsEntry(string name)
+        => name.Length <= ENTRY_MAX * TextSlot.UTF16_UNITS_PER_CHARACTER && TextSlot.Length(name) <= ENTRY_MAX;
+
     public static LayoutDefinition Definition { get; } = new(NAME, "A wheel that picks one name or topic at random in front of the room (dark): a headline beside the wheel and 2 to 50 entries. The first Next spins it and the second moves on.", LayoutSurface.Dark,
     [
         Req("headline", new TextSlot(HEADLINE_MAX), "Two lines at most, beside the wheel"),

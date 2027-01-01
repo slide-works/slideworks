@@ -15,6 +15,7 @@ public class WheelsController(PollAccess access, IWheelSpins spins) : ApiControl
 
     [HttpPost("spin")]
     [ProducesResponseType<PresentationWheel>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status404NotFound)]
     public Task<PresentationWheel> Spin(string id, string key, WheelSoFar soFar)

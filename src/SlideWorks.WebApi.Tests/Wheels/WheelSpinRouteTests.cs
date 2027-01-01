@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.EntityFrameworkCore;
@@ -180,6 +181,83 @@ public class WheelSpinRouteTests : ApiTestFixture
 
         taken.TryGetProperty("spin", out _).ShouldBeTrue();
         refused.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await ErrorAsync(refused)).ShouldBe("off and picked hold 5,000 indexes at most");
+    }
+
+    // Who may not call learns that first, whatever the body holds.
+    [Test]
+    public async Task Spin_WhenTheCallerMayNotPresentAndTheBodyIsWrong_ShouldSayTheyMayNot()
+    {
+        var (unshared, unsharedKey) = await WheelDeckAsync(FOUR);
+        var (viewable, viewableKey) = await WheelDeckAsync(FOUR);
+        await ShareAsync(viewable, "named", TestUser.Alex, "read");
+        var body = Body(off: Enumerable.Repeat(3, 5001).ToArray(), before: [null!]);
+        using var alex = ClientFor(TestUser.Alex);
+
+        using var unseen = await PostAsync(alex, unshared, unsharedKey, body);
+        using var viewed = await PostAsync(alex, viewable, viewableKey, body);
+
+        unseen.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        viewed.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
+    // An entry is 40 characters at most, as a reader counts them, so 40 emoji are a name and 41 letters are not.
+    [Test]
+    public async Task Spin_WhenANameBeforeIsAsLongAsAnEntry_ShouldKeepIt()
+    {
+        var (deck, key) = await WheelDeckAsync(FOUR);
+        var longest = string.Concat(Enumerable.Repeat("\U0001F389", 40));
+        _draw.Queue(0);
+
+        var wheel = await SpinAsync(deck, key, Body(before: [longest]));
+
+        Before(wheel).ShouldBe([longest]);
+    }
+
+    private static IEnumerable<TestCaseData> NotEntries()
+    {
+        yield return new TestCaseData(new object?[] { null }).SetArgDisplayNames("null");
+        yield return new TestCaseData(new string('a', 41)).SetArgDisplayNames("41 letters");
+        // One character to a reader, however many marks are piled on it.
+        yield return new TestCaseData("a" + new string('\u0301', 1000)).SetArgDisplayNames("a pile of marks");
+    }
+
+    [TestCaseSource(nameof(NotEntries))]
+    public async Task Spin_WhenANameBeforeCanBeNoEntry_ShouldBe400(string? name)
+    {
+        var (deck, key) = await WheelDeckAsync(FOUR);
+
+        using var refused = await PostAsync(Client, deck, key, Body(before: ["Ben", name!]));
+
+        refused.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await ErrorAsync(refused)).ShouldBe("Every name in before must be text no longer than an entry");
+    }
+
+    [TestCase("""{"picked":[],"last":null,"before":[]}""", TestName = "Spin_WhenOffIsMissing_ShouldBe400")]
+    [TestCase("""{"off":[],"picked":null,"last":null,"before":[]}""", TestName = "Spin_WhenPickedIsNull_ShouldBe400")]
+    [TestCase("""{"off":[],"picked":[],"last":null}""", TestName = "Spin_WhenBeforeIsMissing_ShouldBe400")]
+    public async Task Spin_WhenAListIsMissingOrNull(string json)
+    {
+        var (deck, key) = await WheelDeckAsync(FOUR);
+        using var body = new StringContent(json, Encoding.UTF8, "application/json");
+
+        using var response = await Client.PostAsync($"/api/decks/{deck}/wheels/{key}/spin", body);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    [Test]
+    public async Task Spin_WhenTheDeckIsInTheBin_ShouldBe404()
+    {
+        var (deck, key) = await WheelDeckAsync(FOUR);
+        using var request = new HttpRequestMessage(HttpMethod.Delete, $"/api/decks/{deck}")
+        {
+            Content = JsonContent.Create(new { confirmed = true }),
+        };
+        using var deleted = await Client.SendAsync(request);
+        deleted.IsSuccessStatusCode.ShouldBeTrue(await deleted.Content.ReadAsStringAsync());
+
+        (await NotFoundAsync(deck, key)).ShouldBe((HttpStatusCode.NotFound, "Deck not found"));
     }
 
     [Test]
@@ -271,6 +349,9 @@ public class WheelSpinRouteTests : ApiTestFixture
         using var response = await PostAsync(client, deck, key, Fresh);
         return response.StatusCode;
     }
+
+    private static async Task<string?> ErrorAsync(HttpResponseMessage response)
+        => (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString();
 
     private async Task<(HttpStatusCode Status, string? Error)> NotFoundAsync(string deck, string key)
     {
