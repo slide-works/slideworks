@@ -28,9 +28,26 @@ const BUTTON =
 const PLAIN = `${BUTTON} border-white/10 bg-white/10 text-slate-100`;
 const PRIMARY = `${BUTTON} border-transparent bg-[#3b5bdb] text-white`;
 
-// The countdown strip's guard against a double tap: when the buttons or the ticks change, one may have appeared where
-// another was a moment ago, so none takes a press for this long. While they stay the same nothing is held back.
+// The guard against a double tap (D15): a control that has just appeared, moved in the strip or changed what it does
+// takes no press for this long. Every other one takes it at once, so several names can be tapped and then Spin.
 const TAP_GUARD_MS = 500;
+
+// A strip with nothing under its line shares a row, as useStripFold's folded one does.
+const FOLDED = 'strip-fold min-w-0 grow basis-[8.5rem]';
+
+// A tick and a command button go by data-button, the fold line and the list's button by their test id.
+const controlId = (button: HTMLElement) => button.dataset.button ?? button.dataset.testid ?? '';
+
+// Where a button stands in the strip, as laid out: scrolling the page or the list doesn't change it.
+function placeIn(strip: HTMLElement, button: HTMLElement) {
+  let top = 0;
+  let left = 0;
+  for (let e = button; e !== strip && e; e = e.offsetParent as HTMLElement) {
+    top += e.offsetTop;
+    left += e.offsetLeft;
+  }
+  return `${left},${top}`;
+}
 
 // The wheel's strip on the presenter's phone remote (SW-623 C9). It folds to one line; open, it has the presenter
 // panel's buttons and, behind "Who is on the wheel", its ticks (D15). It is always mounted, so presses keep their order while the strip comes and goes.
@@ -43,9 +60,13 @@ export function WheelStrip({ wheel, entries, connected, readOnly, onPress, setWh
   const ticks = wheel && !readOnly ? view.ticks : [];
   const [listOpen, setListOpen] = useState(false);
   const list = useRef<HTMLDivElement>(null);
-  // On a short screen the list opens below what is in view, so a tap on it would seem to do nothing.
+  const who = useRef<HTMLButtonElement>(null);
+  // On a short screen the list opens below what is in view, so a tap on it would seem to do nothing. Its button comes
+  // second, so where both don't fit it is the button that stays in view.
   useEffect(() => {
-    if (listOpen) list.current?.scrollIntoView({ block: 'nearest' });
+    if (!listOpen) return;
+    list.current?.scrollIntoView({ block: 'nearest' });
+    who.current?.scrollIntoView({ block: 'nearest' });
   }, [listOpen]);
 
   const root = useRef<HTMLElement>(null);
@@ -59,31 +80,50 @@ export function WheelStrip({ wheel, entries, connected, readOnly, onPress, setWh
     next?.focus({ preventScroll: true });
   });
 
-  // Presses are ignored while this is true; a timer ends it, so no clock is read.
-  const guarded = useRef(false);
-  const guardTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // A tick's words say where it stands, and a changed word moves the ticks after it.
-  const signature = JSON.stringify([
-    shown.map((b) => `${b.command}:${b.key}`),
-    ticks.map((tick) => tick.label),
+  // What each control does, by its id. Spin does nothing while the wheel turns, so its landing is a change too. Keep
+  // and Take off name a person, and so does a tick.
+  const commands = new Map<string, string>([
+    [IDS.fold, view.key],
+    [IDS.who, view.key],
   ]);
-  const lastSignature = useRef(signature);
-  // A layout effect, so no tap can land between the new buttons and the guard.
+  for (const { label, enabled, ...request } of shown)
+    commands.set(
+      request.command,
+      `${wheelButtonId(request)} ${request.command === 'spin' ? spinning : label}`,
+    );
+  for (const { index, press } of ticks)
+    if (press) commands.set(`tick-${index}`, `${wheelButtonId(press)} ${entries[index]}`);
+
+  // Each control's place and command at the last render, and the timer of each one still held. No clock is read.
+  const seen = useRef<Map<string, string> | null>(null);
+  const held = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  const opened = useRef('');
+  // A layout effect, so no tap can land between a new control and its guard.
   useLayoutEffect(() => {
-    if (lastSignature.current === signature) return;
-    lastSignature.current = signature;
-    guarded.current = true;
-    if (guardTimer.current !== null) clearTimeout(guardTimer.current);
-    guardTimer.current = setTimeout(() => {
-      guarded.current = false;
-    }, TAP_GUARD_MS);
-  }, [signature]);
-  useEffect(
-    () => () => {
-      if (guardTimer.current !== null) clearTimeout(guardTimer.current);
-    },
-    [],
-  );
+    // The speaker's own opening of the strip or the list puts nothing under a finger that wasn't asked for.
+    const asked = opened.current !== `${open} ${listOpen}`;
+    opened.current = `${open} ${listOpen}`;
+    const now = new Map<string, string>();
+    for (const button of root.current?.querySelectorAll('button') ?? []) {
+      const id = controlId(button);
+      const is = `${placeIn(root.current!, button)} ${commands.get(id)}`;
+      now.set(id, is);
+      if (!seen.current || asked || seen.current.get(id) === is) continue;
+      clearTimeout(held.current.get(id));
+      held.current.set(
+        id,
+        setTimeout(() => held.current.delete(id), TAP_GUARD_MS),
+      );
+    }
+    seen.current = now;
+  });
+  useEffect(() => {
+    const timers = held.current;
+    return () => {
+      timers.forEach(clearTimeout);
+      timers.clear();
+    };
+  }, []);
 
   if (!wheel) return null;
 
@@ -91,7 +131,6 @@ export function WheelStrip({ wheel, entries, connected, readOnly, onPress, setWh
   const expanded = open && shown.length > 0;
 
   const toggleFold = () => {
-    if (guarded.current) return;
     // Folding takes the controls away: focus inside the strip goes to the line, not to the page.
     if (open && root.current?.contains(document.activeElement))
       root.current.querySelector<HTMLElement>('[aria-expanded]')?.focus();
@@ -99,7 +138,6 @@ export function WheelStrip({ wheel, entries, connected, readOnly, onPress, setWh
   };
 
   const press = (request: WheelRequest) => {
-    if (guarded.current) return;
     onPress();
     send(request);
   };
@@ -130,6 +168,10 @@ export function WheelStrip({ wheel, entries, connected, readOnly, onPress, setWh
       data-testid={IDS.strip}
       aria-label="Wheel"
       onKeyDown={ignoreHeldPress}
+      onClickCapture={(event) => {
+        const button = (event.target as HTMLElement).closest('button');
+        if (button && held.current.has(controlId(button))) event.stopPropagation();
+      }}
       onFocus={(event) => {
         focused.current = (event.target as HTMLElement).dataset.button ?? null;
       }}
@@ -143,7 +185,7 @@ export function WheelStrip({ wheel, entries, connected, readOnly, onPress, setWh
         )
           focused.current = null;
       }}
-      className={`wheel-strip ${rootClass} grid grid-cols-1 content-start rounded-xl border border-gray-800 bg-[#111827]`}
+      className={`wheel-strip ${expanded ? rootClass : FOLDED} relative grid grid-cols-1 content-start rounded-xl border border-gray-800 bg-[#111827]`}
     >
       <StripFoldButton testId={IDS.fold} label={view.strip} open={expanded} onToggle={toggleFold}>
         {view.strip}
@@ -155,13 +197,12 @@ export function WheelStrip({ wheel, entries, connected, readOnly, onPress, setWh
             {shown.map(button)}
           </div>
           <button
+            ref={who}
             type="button"
             data-testid={IDS.who}
             aria-expanded={listOpen}
             className="flex min-h-11 w-full items-center gap-1.5 rounded-[9px] px-1 text-left text-xs leading-tight font-semibold text-slate-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-300"
-            onClick={() => {
-              if (!guarded.current) setListOpen(!listOpen);
-            }}
+            onClick={() => setListOpen(!listOpen)}
           >
             <span className="min-w-0 flex-1 wrap-break-word">Who is on the wheel</span>
             <svg
@@ -177,11 +218,7 @@ export function WheelStrip({ wheel, entries, connected, readOnly, onPress, setWh
           </button>
           {listOpen && (
             // A long list scrolls here, so the notes under the strip stay within reach.
-            <div
-              ref={list}
-              data-testid={IDS.ticks}
-              className="max-h-[40dvh] overflow-y-auto overscroll-contain p-0.5"
-            >
+            <div ref={list} data-testid={IDS.ticks} className="max-h-[40dvh] overflow-y-auto p-0.5">
               <WheelTicks ticks={ticks} busy={busy} onPress={press} />
             </div>
           )}

@@ -69,12 +69,13 @@ type Options = {
   state?: Partial<PresentationState>;
   holdJoin?: boolean;
   entries?: readonly string[];
+  holdWheels?: boolean;
 };
 
 async function openRemote(
   mount: Mount,
   page: Page,
-  { wheel = readyWheel(), state = {}, holdJoin, entries }: Options = {},
+  { wheel = readyWheel(), state = {}, holdJoin, entries, holdWheels }: Options = {},
 ) {
   const view = wheelDeck(8, entries);
   await page.route(`**${view.look.logo!.url}`, (r) =>
@@ -87,7 +88,7 @@ async function openRemote(
     wheel,
     ...state,
   });
-  const hub = await stubDeckHub(page, { presentation: { state: start, holdJoin } });
+  const hub = await stubDeckHub(page, { presentation: { state: start, holdJoin, holdWheels } });
   await stubApi(page, {
     '/api/me': { json: me },
     [`/api/decks/${view.id}/presenter`]: { json: view },
@@ -124,6 +125,7 @@ async function openBesideAll(mount: Mount, page: Page) {
   await expect(page.getByTestId(QUICK.fold)).toHaveAttribute('aria-expanded', 'false');
   await expect(page.getByTestId(QA_STRIP_TEST_IDS.fold)).toContainText('3 open · 1 to review');
   await fontsLoaded(page);
+  return hub;
 }
 
 const strip = (page: Page) => page.getByTestId(IDS.strip);
@@ -470,15 +472,17 @@ test('WheelStrip_WhenANameIsThereTwice_ShouldTickTheOneTapped', async ({ mount, 
     ]);
 });
 
-test('WheelStrip_WhenTheListChangesUnderAFinger_ShouldIgnoreTheTap', async ({ mount, page }) => {
+test('WheelStrip_WhenANameMovesUnderAFinger_ShouldIgnoreTheTap', async ({ mount, page }) => {
   await page.clock.install({ time: 0 });
   const { hub, push } = await openRemote(mount, page, { wheel: without([3]) });
   await openList(page);
   await holdClock(page);
+  const before = (await ticks(page).nth(1).boundingBox())!;
 
-  // Taken off in the presenter window: the buttons stay as they were, and the ticks don't.
-  push({ wheel: without([0, 3]) });
-  await expect(ticks(page)).toHaveText(['Ploy', '✓ Noor', '✓ Mateo', 'Yuki']);
+  // Picked in the presenter window: the first name grows by its " · picked" and pushes the next one along.
+  push({ wheel: { ...without([0, 3]), picked: [0] } });
+  await expect(ticks(page)).toHaveText(['Ploy · picked', '✓ Noor', '✓ Mateo', 'Yuki']);
+  expect((await ticks(page).nth(1).boundingBox())!.x).toBeGreaterThan(before.x);
   await ticks(page).nth(1).click();
   await answered(page);
   expect(hub.wheels).toEqual([]);
@@ -486,6 +490,80 @@ test('WheelStrip_WhenTheListChangesUnderAFinger_ShouldIgnoreTheTap', async ({ mo
   await page.clock.runFor(500);
   await ticks(page).nth(1).click();
   await expect.poll(() => hub.wheels).toEqual([{ command: 'takeOff', key: WHEEL_KEY, index: 1 }]);
+});
+
+const SIX = ['Ploy', 'Noor', 'Mateo', 'Yuki', 'Ann', 'Joe'];
+// The wheel of six with the first `count` names taken off.
+const sixWithout = (count: number): Wheel => ({
+  ...readyWheel(),
+  total: 6,
+  on: 6 - count,
+  off: [0, 1, 2].slice(0, count),
+});
+
+for (const delay of [60, 200, 400]) {
+  test(`WheelStrip_WhenThreeNamesThenSpinAreTappedAndAnswersTake${delay}Ms_ShouldSendAllFour`, async ({
+    mount,
+    page,
+  }) => {
+    await page.clock.install({ time: 0 });
+    const { hub } = await openRemote(mount, page, {
+      entries: SIX,
+      wheel: sixWithout(0),
+      holdWheels: true,
+    });
+    await openList(page);
+    await holdClock(page);
+    let now = 0;
+    const until = async (at: number) => {
+      await page.clock.runFor(at - now);
+      now = at;
+    };
+    let answers = 0;
+    let free = 0;
+    // The calls go one after the other, so each is answered `delay` after its tap or after the answer before it.
+    const dueAt = (tap: number) => Math.max(tap * 300, free) + delay;
+    const answerUpTo = async (at: number, taps: number) => {
+      while (answers < taps && dueAt(answers) <= at) {
+        free = dueAt(answers);
+        await until(free);
+        await expect.poll(() => hub.wheels.length).toBe(answers + 1);
+        hub.setWheelReply(sixWithout(Math.min(answers + 1, 3)));
+        hub.releaseWheel();
+        answers++;
+        await expect(fold(page)).toHaveText(`Wheel · ${6 - Math.min(answers, 3)} on it`);
+      }
+    };
+    const controls = [0, 1, 2].map((i) => ticks(page).nth(i)).concat(page.getByTestId(IDS.spin));
+
+    for (const [tap, control] of controls.entries()) {
+      await answerUpTo(tap * 300, tap);
+      await until(tap * 300);
+      await control.click();
+    }
+    await answerUpTo(Infinity, 4);
+
+    expect(hub.wheels).toEqual([
+      ...[0, 1, 2].map((index) => ({ command: 'takeOff', key: WHEEL_KEY, index })),
+      { command: 'spin', key: WHEEL_KEY },
+    ]);
+  });
+}
+
+test('WheelStrip_WhenANameIsTappedTwice_ShouldSendOneCall', async ({ mount, page }) => {
+  await page.clock.install({ time: 0 });
+  const { hub } = await openRemote(mount, page);
+  await openList(page);
+  await holdClock(page);
+  hub.setWheelReply(without([0]));
+
+  await ticks(page).first().click();
+  await expect(ticks(page).first()).toHaveText('Ploy');
+  await page.clock.runFor(300);
+  await ticks(page).first().click();
+  await answered(page);
+
+  expect(hub.wheels).toEqual([{ command: 'takeOff', key: WHEEL_KEY, index: 0 }]);
 });
 
 test('WheelStrip_WhenTheWheelTurns_ShouldTurnEveryTickOffAndNotTellThePick', async ({
@@ -564,6 +642,76 @@ test('WheelStrip_WhenControlGoesWithTheListOpen_ShouldDropTheList', async ({ mou
   await expect(fold(page)).toBeDisabled();
   await expect(who(page)).toHaveCount(0);
   await expect(list(page)).toHaveCount(0);
+});
+
+// A finger's swipe up the screen from (x, y). A mouse wheel would not show that the list keeps the swipe to itself.
+async function swipeUp(page: Page, x: number, y: number, by: number) {
+  const touch = await page.context().newCDPSession(page);
+  const send = (type: string, touchPoints: { x: number; y: number }[]) =>
+    touch.send('Input.dispatchTouchEvent', { type: type as 'touchStart', touchPoints });
+  await send('touchStart', [{ x, y }]);
+  for (let step = 1; step <= 20; step++) {
+    await send('touchMove', [{ x, y: y - (by * step) / 20 }]);
+    await page.waitForTimeout(8);
+  }
+  await send('touchEnd', []);
+  await touch.detach();
+}
+
+for (const [height, scale] of [
+  [844, 100],
+  [664, 200],
+]) {
+  test(`WheelStrip_WhenASwipeStartsOnANameAt${height}HighAnd${scale}PercentText_ShouldScrollThePage`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height });
+    // Landed, with its three buttons, the strip and its list are taller than the room even on the tall screen.
+    await openRemote(mount, page, { wheel: landedWheel() });
+    await page.addStyleTag({ content: `html { font-size: ${scale}% }` });
+    await fontsLoaded(page);
+    await openList(page);
+    await expect(ticks(page)).toHaveCount(4);
+    await expect(who(page)).toBeInViewport({ ratio: 1 });
+    const middle = page.getByTestId('speaker-middle');
+    const scrolled = () => middle.evaluate((e) => Math.round(e.scrollTop));
+    expect(await middle.evaluate((e) => e.scrollHeight - e.clientHeight)).toBeGreaterThan(0);
+    const start = await scrolled();
+    const name = (await ticks(page).first().boundingBox())!;
+
+    const x = name.x + name.width / 2;
+    const y = name.y + name.height / 2;
+    // At large text opening the list moves Spin out of sight: one swipe down the screen, from a name, brings it back.
+    // At plain text the swipe goes whichever way the page still has room.
+    if (scale === 200) await expect(page.getByTestId(IDS.spin)).not.toBeInViewport({ ratio: 1 });
+    const down = scale === 200 ? height - y - 2 : start ? 250 : -250;
+
+    await swipeUp(page, x, y, -down);
+
+    await expect.poll(scrolled).not.toBe(start);
+    if (scale === 200) await expect(page.getByTestId(IDS.spin)).toBeInViewport({ ratio: 1 });
+  });
+}
+
+test('WheelStrip_WhenControlGoesWhileOpen_ShouldTakeItsFoldedWidth', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  const hub = await openBesideAll(mount, page);
+  const rows = () =>
+    page
+      .locator('fieldset > section')
+      .evaluateAll((strips) => new Set(strips.map((s) => (s as HTMLElement).offsetTop)).size);
+  const folded = await rows();
+  expect(folded).toBe(2);
+  // The strip has just arrived, so its line is held for a moment.
+  await page.waitForTimeout(600);
+  await unfold(page);
+  expect(await rows()).toBe(3);
+
+  hub.pushPresentationControl(presentationControl());
+
+  await expect(labels(page)).toHaveCount(0);
+  await expect.poll(rows).toBe(folded);
 });
 
 test('WheelStrip_WhenTheSlideIsNotAWheel_ShouldDrawNothing', async ({ mount, page }) => {

@@ -43,6 +43,8 @@ export interface StubPresentationOptions {
   holdUpdates?: boolean;
   // Leave each SetCountdown unanswered (recorded, not applied) until releaseCountdowns().
   holdCountdowns?: boolean;
+  // SetWheel answers only at releaseWheel.
+  holdWheels?: boolean;
   // Where a quiz on this slide was left: an UpdatePresentation that moves onto it from another slide lands on this step,
   // whatever step it sent, as the server does.
   quizLeftAt?: { slide: number; step: number };
@@ -143,6 +145,7 @@ export async function stubDeckHub(
   const countdowns: CountdownRequest[] = [];
   const soundReports: boolean[] = [];
   const wheels: WheelRequest[] = [];
+  const heldWheels: (() => void)[] = [];
   // What SetCountdown's next answers carry: undefined leaves the state's countdown as it is, null takes it away.
   let countdownNext: Countdown | null | undefined;
   // What SetWheel's next answers carry: undefined answers with the state as it is.
@@ -286,8 +289,12 @@ export async function stubDeckHub(
     // broadcast, so a test sees what the answer alone does.
     SetWheel: presenting({
       record: (args) => wheels.push(args[1] as WheelRequest),
-      answer: (_, reply) =>
-        reply.result(wheelNext === undefined ? current : change({ wheel: wheelNext })),
+      answer: (_, reply) => {
+        const apply = () =>
+          reply.result(wheelNext === undefined ? current : change({ wheel: wheelNext }));
+        if (presentation?.holdWheels) heldWheels.push(apply);
+        else apply();
+      },
     }),
     // Recorded and answered with the state as it is: a test that wants soundBlocked puts it in the countdown.
     ReportCountdownSound: presenting({
@@ -528,6 +535,10 @@ export async function stubDeckHub(
     countdowns,
     // Each SetWheel's request, in order, failed ones included.
     wheels,
+    // With holdWheels: answers the oldest SetWheel that is waiting, with the wheel setWheelReply has now.
+    releaseWheel() {
+      heldWheels.shift()!();
+    },
     // The wheel SetWheel answers with from now on.
     setWheelReply(wheel: Wheel) {
       wheelNext = wheel;

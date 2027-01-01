@@ -23,35 +23,46 @@ const TONES: Readonly<Record<WheelTick['state'], string>> = {
   off: 'border-[#334155] text-[#94a3b8] line-through',
 };
 
+// A name that is off keeps the room of its "✓ ", so taking it off doesn't move the names after it under a finger. The
+// mark is drawn by CSS and never shown, so it is in no text and no accessible name.
+const MARK_ROOM = 'before:invisible before:content-[attr(data-mark)]';
+
 // One tick per entry, in list order (SW-623 C9): a press takes an entry off the wheel or puts it back. A tick's
 // data-button says which entry it is, for a screen that hands focus back.
 export function WheelTicks({ ticks, busy, onPress }: Props) {
   return (
     <ul data-testid={IDS.ticks} className="flex flex-wrap gap-1.5">
-      {ticks.map(({ index, label, state, enabled, press }) => (
-        <li key={index} className="flex max-w-full min-w-0">
-          {press ? (
-            <button
-              type="button"
-              data-testid={IDS.tick}
-              data-button={`tick-${index}`}
-              aria-pressed={state === 'on'}
-              aria-disabled={!enabled || undefined}
-              aria-busy={busy.includes(wheelButtonId(press)) || undefined}
-              className={`${TICK} ${BUTTON} ${TONES[state]}`}
-              onClick={() => {
-                if (enabled) onPress(press);
-              }}
-            >
-              {label}
-            </button>
-          ) : (
-            <span data-testid={IDS.tick} className={`${TICK} ${TONES[state]}`}>
-              {label}
-            </span>
-          )}
-        </li>
-      ))}
+      {ticks.map(({ index, label, state, enabled, press }) => {
+        const words = (
+          <span data-mark="✓ " className={state === 'on' ? undefined : MARK_ROOM}>
+            {label}
+          </span>
+        );
+        return (
+          <li key={index} className="flex max-w-full min-w-0">
+            {press ? (
+              <button
+                type="button"
+                data-testid={IDS.tick}
+                data-button={`tick-${index}`}
+                aria-pressed={state === 'on'}
+                aria-disabled={!enabled || undefined}
+                aria-busy={busy.includes(wheelButtonId(press)) || undefined}
+                className={`${TICK} ${BUTTON} ${TONES[state]}`}
+                onClick={() => {
+                  if (enabled) onPress(press);
+                }}
+              >
+                {words}
+              </button>
+            ) : (
+              <span data-testid={IDS.tick} className={`${TICK} ${TONES[state]}`}>
+                {words}
+              </span>
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 }

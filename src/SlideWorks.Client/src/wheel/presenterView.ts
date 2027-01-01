@@ -34,7 +34,7 @@ export type WheelView = {
   strip: string;
   note: string;
   buttons: WheelButton[];
-  // For the presenter window only.
+  // For the presenter window, and for the remote's list (D15).
   ticks: WheelTick[];
 };
 
