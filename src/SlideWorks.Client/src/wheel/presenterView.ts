@@ -76,24 +76,31 @@ function wordsOf({ wheel, entries, spinning }: WheelViewInput, key: string): Wor
   if (on === 0) return { ...ready, note: 'Put some back to spin', buttons: stuck };
 
   if (!canSpin) {
-    const only = entries.find((_, index) => !off.includes(index));
+    // The slide's entries can be newer than the wheel's state, so the last pick is named as it was picked.
+    const only = last?.name ?? entries.find((_, index) => !off.includes(index));
     return {
       chip: 'One left',
       big: last?.name ?? ready.big,
-      note: `Only ${only} is left, so there is nothing to spin`,
+      note:
+        only === undefined
+          ? 'Put some back to spin'
+          : `Only ${only} is left, so there is nothing to spin`,
       buttons: stuck,
     };
   }
 
   if (!last) return { ...ready, note: 'W spins', buttons: [spin('Spin', true), ...putAllBack] };
 
-  const keeping: WheelButton = {
-    command: stays ? 'takeOff' : 'keepIn',
-    key,
-    index: last.index,
-    label: stays ? `Take ${named(last.name)} off` : `Keep ${named(last.name)} in`,
-    enabled: true,
-  };
+  // Take off sends no index: the server takes off the last pick, wherever its entry is by now.
+  const keeping: WheelButton = stays
+    ? { command: 'takeOff', key, label: `Take ${named(last.name)} off`, enabled: true }
+    : {
+        command: 'keepIn',
+        key,
+        index: last.index,
+        label: `Keep ${named(last.name)} in`,
+        enabled: true,
+      };
   return {
     chip: 'Landed',
     big: last.name,
