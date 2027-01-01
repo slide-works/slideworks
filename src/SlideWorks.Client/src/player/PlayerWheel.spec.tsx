@@ -526,23 +526,29 @@ test('Player_WhenGoingLiveFromASpunWheel_ShouldSayStep0InTheOpeningMove', async 
   mount,
   page,
 }) => {
-  await holdClock(page, '#2.1');
+  await holdClock(page);
+  await stubSpins(page);
   const untouched: StubPresentationState = {
     ...presentationState({ deckId: deck.id, slide: 1, step: 0, connected: [] }),
     timer: { state: 'notStarted', elapsedMs: 0 },
     seq: undefined,
   };
   const hub = await stubDeckHub(page, { presentation: { state: untouched } });
-  const live = liveView(true);
-  await page.route(`**/api/decks/${deck.id}/live`, (route) => route.fulfill({ json: live }));
-
-  await mountPlayer(
-    mount,
-    page,
-    <LiveSessionProvider deckId={deck.id} initial={live}>
-      <Player deck={deck} />
-    </LiveSessionProvider>,
+  let live = false;
+  await page.route(`**/api/decks/${deck.id}/live`, (route) =>
+    route.fulfill({ json: liveView(live) }),
   );
+  const owned = (initial: LiveView) => (
+    <LiveSessionProvider deckId={deck.id} initial={initial}>
+      <Player deck={deck} />
+    </LiveSessionProvider>
+  );
+  const player = await mountPlayer(mount, page, owned(notLive));
+  await page.keyboard.press('ArrowRight');
+  await onSlide(page, 2, 1);
+
+  live = true;
+  await player.update(owned(liveView(true)));
 
   await expect
     .poll(() => hub.updates)
