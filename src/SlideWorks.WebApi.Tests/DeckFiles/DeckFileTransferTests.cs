@@ -219,6 +219,63 @@ public class DeckFileTransferTests : DeckFileFixture
         Probe.Keys.ShouldBeEmpty();
     }
 
+    [TestCase("before")]
+    [TestCase("during")]
+    public async Task Upload_WhenTheDeckIsDeleted_ShouldBeGoneAndLeaveNoBlob(string when)
+    {
+        var deck = await DeckWithSlideAsync();
+        await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
+        var started = await DeckFileAgent.StartAsync(agent, new { deck, name = "late.txt" });
+        using var body = new PausedContent();
+        if (when == "before")
+        {
+            await SlideCalls.OkAsync(agent, "delete_deck", new { deck, confirmed = true });
+        }
+
+        var put = DeckFileAgent.PutAsync(Factory, started, body);
+        if (when == "during")
+        {
+            await body.ReachedAsync();
+            await SlideCalls.OkAsync(agent, "delete_deck", new { deck, confirmed = true });
+        }
+        body.Release();
+        using var response = await put;
+
+        await ShouldBeGoneAsync(response);
+        (await RowCountAsync(deck)).ShouldBe(0);
+        // Deleted before, it is refused before a byte is stored.
+        Probe.Keys.Count.ShouldBe(when == "before" ? 0 : 1);
+        await ShouldHaveNoStoredBlobAsync();
+    }
+
+    // Refused when the tool is called, and again at the write when the name is taken meanwhile. Neither suggests
+    // replacing the third file.
+    [TestCase("call")]
+    [TestCase("write")]
+    public async Task Upload_WhenReplacingWithAThirdFilesName_ShouldOnlySayItIsTaken(string when)
+    {
+        var deck = await DeckWithSlideAsync();
+        var old = await DeckFileSeed.AddAsync(Factory, deck, "old.txt");
+        await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
+        var args = new { deck, name = "third.txt", replaces = old.Id };
+        string? refused;
+
+        if (when == "call")
+        {
+            await DeckFileSeed.AddAsync(Factory, deck, "third.txt");
+            refused = await SlideCalls.ErrorAsync(agent, "upload_deck_file", args);
+        }
+        else
+        {
+            var started = await DeckFileAgent.StartAsync(agent, args);
+            await DeckFileSeed.AddAsync(Factory, deck, "third.txt");
+            using var response = await DeckFileAgent.PutAsync(Factory, started, "bytes");
+            refused = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("message").GetString();
+        }
+
+        refused.ShouldBe("This deck already has third.txt.");
+    }
+
     [TestCase("name", "file_name_taken")]
     [TestCase("full", "files_full")]
     [TestCase("removed", "file_not_found")]
@@ -285,6 +342,22 @@ public class DeckFileTransferTests : DeckFileFixture
     }
 
     [Test]
+    public async Task Upload_WhenADeclaredLengthWasRefused_ShouldStillTakeAFileAtTheSameAddress()
+    {
+        var deck = await DeckWithSlideAsync();
+        await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
+        var started = await DeckFileAgent.StartAsync(agent, new { deck, name = "big.bin" });
+        using var content = new StreamContent(new GeneratedStream(DeckFileLimits.BYTES_MAX + 1));
+        content.Headers.ContentLength = DeckFileLimits.BYTES_MAX + 1;
+        using var refused = await DeckFileAgent.PutAsync(Factory, started, content);
+        refused.StatusCode.ShouldBe(HttpStatusCode.RequestEntityTooLarge);
+
+        using var response = await DeckFileAgent.PutAsync(Factory, started, "smaller");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+    }
+
+    [Test]
     public async Task List_WhenAFileIsListed_ShouldGiveAnAddressThatDownloadsIt()
     {
         var deck = await DeckWithSlideAsync();
@@ -324,6 +397,7 @@ public class DeckFileTransferTests : DeckFileFixture
     [TestCase("removed")]
     [TestCase("expired")]
     [TestCase("approval")]
+    [TestCase("deck")]
     public async Task Download_WhenItMayNoLongerBeGiven_ShouldBeGone(string why)
     {
         var person = TestUser.NewApproved();
@@ -340,6 +414,9 @@ public class DeckFileTransferTests : DeckFileFixture
                 break;
             case "expired":
                 Clock.Advance(TimeSpan.FromMinutes(11));
+                break;
+            case "deck":
+                await SlideCalls.OkAsync(agent, "delete_deck", new { deck, confirmed = true });
                 break;
             default:
                 (await SetAccessAsync(person, UserAccess.Rejected)).ShouldBe(1);
