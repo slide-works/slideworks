@@ -24,22 +24,22 @@ namespace SlideWorks.WebApi.Tests.DeckFiles;
 [TestFixture]
 public class DeckFileContractTests : ApiTestFixture
 {
+    // The id the link stub's sample names.
     private const string FILE = "df_3kLm9QpXa2Bz";
-    private const string SLIDE = "6f1d2c3b-0000-4000-8000-000000000003";
 
     // Every route under /api/decks/{id}/files: its name, method, path, success status and the sample member it answers.
     private static readonly (string Name, string Method, string Path, HttpStatusCode Status, string? Sample)[] ROUTES =
     [
         ("add", "POST", "?name=worksheet.pdf", HttpStatusCode.Created, "file"),
-        ("get", "GET", $"/{FILE}", HttpStatusCode.OK, "detail"),
-        ("change", "PUT", $"/{FILE}", HttpStatusCode.OK, "file"),
-        ("link", "PUT", $"/{FILE}/slides/{SLIDE}", HttpStatusCode.OK, "file"),
-        ("unlink", "DELETE", $"/{FILE}/slides/{SLIDE}", HttpStatusCode.OK, "file"),
-        ("replace", "POST", $"/{FILE}/versions", HttpStatusCode.OK, "file"),
-        ("use", "POST", $"/{FILE}/versions/1/use", HttpStatusCode.OK, "file"),
-        ("content", "GET", $"/{FILE}/versions/1/content", HttpStatusCode.OK, null),
-        ("remove", "DELETE", $"/{FILE}", HttpStatusCode.NoContent, null),
-        ("restore", "POST", $"/{FILE}/restore", HttpStatusCode.OK, "file"),
+        ("get", "GET", "/{file}", HttpStatusCode.OK, "detail"),
+        ("change", "PUT", "/{file}", HttpStatusCode.OK, "file"),
+        ("link", "PUT", "/{file}/slides/{slide}", HttpStatusCode.OK, "file"),
+        ("unlink", "DELETE", "/{file}/slides/{slide}", HttpStatusCode.OK, "file"),
+        ("replace", "POST", "/{file}/versions", HttpStatusCode.OK, "file"),
+        ("use", "POST", "/{file}/versions/1/use", HttpStatusCode.OK, "file"),
+        ("content", "GET", "/{file}/versions/1/content", HttpStatusCode.OK, null),
+        ("remove", "DELETE", "/{file}", HttpStatusCode.NoContent, null),
+        ("restore", "POST", "/{file}/restore", HttpStatusCode.OK, "file"),
     ];
 
     private static readonly string[] CALLERS = ["owner", "parentOwner", "write", "read", "teamWrite", "teamRead", "parentWrite", "privateNamed", "linkOnly", "anonymous", "pending"];
@@ -57,13 +57,14 @@ public class DeckFileContractTests : ApiTestFixture
     {
         var deck = await SharingApi.CreateDeckAsync(Client);
         var (_, _, _, status, sample) = ROUTES.Single(r => r.Name == route);
+        var (file, slide) = await SeedAsync(deck, TestUser.Sam);
 
-        using var response = await CallAsync(Client, deck, route);
+        using var response = await CallAsync(Client, deck, route, file, slide);
 
         response.StatusCode.ShouldBe(status, await response.Content.ReadAsStringAsync());
         if (sample is not null)
         {
-            await ShouldBeSampleAsync(response, sample);
+            ShouldHaveTheShapeOf(await response.Content.ReadAsStringAsync(), sample);
         }
         if (route == "content")
         {
@@ -90,6 +91,7 @@ public class DeckFileContractTests : ApiTestFixture
     public async Task Files_WhenTheCallerMayNotEdit_ShouldBeRefused(string caller)
     {
         var (deck, person) = await DeckForAsync(caller);
+        var (file, slide) = await SeedAsync(deck, caller == "parentOwner" ? TestUser.Alex : TestUser.Sam);
         using var client = ClientFor(person);
         // Waiting for approval answers as the deck's own routes do.
         using var deckPage = await client.GetAsync($"/api/decks/{deck}");
@@ -104,7 +106,7 @@ public class DeckFileContractTests : ApiTestFixture
 
         foreach (var route in ROUTES)
         {
-            using var response = await CallAsync(client, deck, route.Name);
+            using var response = await CallAsync(client, deck, route.Name, file, slide);
             var body = await response.Content.ReadAsStringAsync();
 
             response.StatusCode.ShouldBe(refusal ?? route.Status, $"{route.Name}: {body}");
@@ -214,10 +216,21 @@ public class DeckFileContractTests : ApiTestFixture
         return deck;
     }
 
-    private static async Task<HttpResponseMessage> CallAsync(HttpClient client, string deck, string route)
+    // A slide and a file on it, made as the deck's owner.
+    private async Task<(string File, Guid Slide)> SeedAsync(string deck, TestUser owner)
+    {
+        await using var agent = await McpTestClient.ConnectAsAsync(Factory, owner);
+        await AddQuoteSlideAsync(agent, deck);
+        var seeded = await DeckFileSeed.AddAsync(Factory, deck, versions: ["sample file"u8.ToArray()], slides: [1], note: "One copy for each table.");
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        return (seeded.Id, db.Slides.Single(s => s.DeckId == deck).Id);
+    }
+
+    private static async Task<HttpResponseMessage> CallAsync(HttpClient client, string deck, string route, string file, Guid slide)
     {
         var (_, method, path, _, _) = ROUTES.Single(r => r.Name == route);
-        using var request = new HttpRequestMessage(new HttpMethod(method), $"/api/decks/{deck}/files{path}");
+        using var request = new HttpRequestMessage(new HttpMethod(method), $"/api/decks/{deck}/files{path.Replace("{file}", file).Replace("{slide}", slide.ToString())}");
         if (route is "add" or "replace")
         {
             request.Content = new ByteArrayContent([1, 2, 3]);
@@ -239,6 +252,13 @@ public class DeckFileContractTests : ApiTestFixture
 
     private static async Task ShouldBeSampleAsync(HttpResponseMessage response, string member)
         => ShouldBeSample(await response.Content.ReadAsStringAsync(), member);
+
+    // The sample's members and their kinds; the values are the seeded rows'.
+    private static void ShouldHaveTheShapeOf(string json, string member)
+    {
+        var sample = JsonDocument.Parse(File.ReadAllText(Path.Combine(JsonShape.ScreensDirectory(), "deck-files.json"))).RootElement.GetProperty(member);
+        JsonShape.AssertMatches(JsonDocument.Parse(json).RootElement, sample, member, member == "detail" ? "file.note" : "note");
+    }
 
     private static void ShouldBeSample(string json, string member)
     {
