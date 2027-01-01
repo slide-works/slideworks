@@ -48,6 +48,13 @@ public class DeckFileNamesTests
         DeckFileNames.FirstFree(name, ["Notes.pdf", "NOTES (2).pdf", ".env"]).ShouldBe(expected);
     }
 
+    [TestCase("notes (2).pdf", "notes (2) (2).pdf")]
+    [TestCase("Report (2026).pdf", "Report (2026) (2).pdf")]
+    public void Number_WhenTheNameEndsInANumber_ShouldKeepIt(string name, string expected)
+    {
+        DeckFileNames.FirstFree(name, [name]).ShouldBe(expected);
+    }
+
     [TestCase("a.pdf", "PDF")]
     [TestCase("a.tar.gz", "GZ")]
     [TestCase("a.sketch", "FILE")]
@@ -61,6 +68,12 @@ public class DeckFileNamesTests
 
     [TestCase(1, "1 B")]
     [TestCase(86016, "84 KB")]
+    [TestCase(1023, "1023 B")]
+    [TestCase(1024, "1 KB")]
+    [TestCase(1_048_524, "1023.9 KB")]
+    [TestCase(1_048_525, "1 MB")]
+    [TestCase(1_048_575, "1 MB")]
+    [TestCase(1_048_576, "1 MB")]
     [TestCase(1_258_291, "1.2 MB")]
     [TestCase(DeckFileLimits.BYTES_MAX, "50 MB")]
     public void Size_ShouldReadInTheNearestUnit(long bytes, string expected)

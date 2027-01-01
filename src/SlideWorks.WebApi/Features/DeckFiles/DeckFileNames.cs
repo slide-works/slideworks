@@ -33,7 +33,8 @@ public static class DeckFileNames
     public static string SizeLabel(long bytes) => bytes switch
     {
         < KB => string.Create(CultureInfo.InvariantCulture, $"{bytes} B"),
-        < MB => string.Create(CultureInfo.InvariantCulture, $"{bytes / (double)KB:0.#} KB"),
+        // Under a MB only while the KB shown stays under 1024.
+        _ when Math.Round(bytes / (double)KB, 1, MidpointRounding.AwayFromZero) < KB => string.Create(CultureInfo.InvariantCulture, $"{bytes / (double)KB:0.#} KB"),
         _ => string.Create(CultureInfo.InvariantCulture, $"{bytes / (double)MB:0.#} MB"),
     };
 
