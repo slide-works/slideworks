@@ -161,6 +161,7 @@ class StubAgent:
     """Answers as the app does, and refuses the layout named in refuses."""
 
     refuses = None
+    unknown = None
 
     def __init__(self, url, name):
         self.url = url
@@ -183,19 +184,38 @@ class StubAgent:
     def tool(self, name, arguments):
         if name == "add_slide" and arguments["layout"] == self.refuses:
             raise mcp.Refused(f"add_slide: {self.refuses}.question: required")
+        if name == "add_slide" and arguments["layout"] == self.unknown:
+            raise mcp.Refused(f"add_slide: layout: unknown layout '{self.unknown}' (known: title, poll)")
+        if name == "add_slide" and self.unknown in arguments:
+            raise mcp.Refused(f"add_slide: {self.unknown}: unknown argument")
         return {"deck": "new", "uploadUrl": "http://app/upload", "image": "img_1"}
 
 
 class MakeDeckTests(unittest.TestCase):
-    def make(self, refuses=None, draw=lambda: b""):
+    def make(self, refuses=None, draw=lambda: b"", unknown=None):
         with mock.patch.object(deck, "Agent", StubAgent), mock.patch.object(deck, "draw_board", draw), \
-                mock.patch.object(StubAgent, "refuses", refuses):
+                mock.patch.object(StubAgent, "refuses", refuses), mock.patch.object(StubAgent, "unknown", unknown):
             return deck.make_deck("http://app", "sam@example.com", "x")
 
     def test_a_refusal_names_the_slide_and_starts_no_talk(self):
         with self.assertRaisesRegex(mcp.Refused, r"^slide 3 \(scales\): add_slide: scales.question: required$"):
             self.make(refuses="scales")
         self.assertFalse([path for _, path in StubAgent.calls if path.endswith("/live")])
+
+    def test_an_older_copy_gets_the_slides_it_knows_and_says_which_are_left_out(self):
+        whole = self.make()
+        made = self.make(unknown="scales")
+        self.assertEqual(([], ["scales"]), (whole["leftOut"], made["leftOut"]))
+        # Guests and films go by these numbers, so they are the older deck's own.
+        self.assertEqual([{**slide, "number": number} for number, slide in
+                          enumerate([slide for slide in whole["slides"] if slide["layout"] != "scales"], 1)], made["slides"])
+
+    def test_an_older_copy_leaves_out_a_slide_with_a_setting_it_does_not_know(self):
+        made = self.make(unknown="timer")
+        timed = [slide["layout"] for slide in deck.SLIDES if "timer" in slide]
+        self.assertTrue(timed)
+        self.assertEqual([layout if layout == "timer" else f"{layout} with timer" for layout in timed], made["leftOut"])
+        self.assertEqual(len(deck.SLIDES) - len(timed), len(made["slides"]))
 
     def test_a_picture_that_can_not_be_drawn_names_the_slide(self):
         def draw():
@@ -210,7 +230,7 @@ class MakeDeckTests(unittest.TestCase):
 
     def test_says_where_the_deck_is_and_what_is_on_each_slide(self):
         made = self.make()
-        self.assertEqual({"url", "deck", "code", "joinUrl", "presenterUrl", "slides"}, set(made))
+        self.assertEqual({"url", "deck", "code", "joinUrl", "presenterUrl", "slides", "leftOut"}, set(made))
         self.assertEqual("http://app/decks/new/present", made["presenterUrl"])
         self.assertEqual({"number": 3, "layout": "scales", "title": "How ready are we for the next one?"},
                          made["slides"][2])

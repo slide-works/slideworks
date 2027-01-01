@@ -48,6 +48,8 @@ demo-python tools/demo/guests.py --deck demo-deck.json --guests 30 --seconds 20
 
 `joinUrl` is the guest page on this copy, whatever address the slides print.
 
+An older copy, started to film how things were, gets the slides it knows. The slide types it doesn't know are in `leftOut` and on a `LEFT OUT` line: they are new since then.
+
 ## What to film
 
 - **The big screen:** `<url>/d/<deck>?present`, 1920x1080, in a browser signed in as the same account. It follows the presenter.
