@@ -187,6 +187,7 @@ function wheelDeck(entries: readonly string[]) {
     layout: 'wheel',
     steps: 1,
     slots: { headline: 'Who shares their check first?', entries: [...entries] },
+    wheel: { key: WHEEL_KEY },
   } as PresenterSlide;
   return view;
 }
@@ -223,6 +224,17 @@ async function open(
 }
 
 const spin = { command: 'spin', key: WHEEL_KEY };
+
+test('PresenterWindow_WhenOnAWheelSlide_ShouldDrawTheNowPictureFromTheState', async ({
+  mount,
+  page,
+}) => {
+  await open(mount, page, { wheel: landedWheel() });
+  const now = page.getByTestId('presenter-now');
+  await expect(now.locator('[aria-label="Wheel, stopped on Noor"]')).toHaveCount(1);
+  // A preview never spins it.
+  await expect(now.locator('[data-wheel-spin]')).toHaveCount(0);
+});
 
 test('PresenterWindow_WhenWIsPressedAndHeld_ShouldSpinOnce', async ({ mount, page }) => {
   const { hub } = await open(mount, page);
