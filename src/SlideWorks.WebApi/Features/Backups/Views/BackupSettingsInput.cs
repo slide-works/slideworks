@@ -1,13 +1,11 @@
-using System.Text.Json.Serialization;
-
 namespace SlideWorks.WebApi.Features.Backups;
 
 // PUT /api/admin/backups. A null Passphrase keeps the saved one.
 public sealed record BackupSettingsInput(
-    [property: JsonRequired] bool Enabled,
+    bool? Enabled,
     BackupDestinationInput? Destination,
-    string Cron,
-    [property: JsonRequired] int Keep,
+    string? Cron,
+    int? Keep,
     string? Passphrase)
 {
     // Never prints the passphrase.
