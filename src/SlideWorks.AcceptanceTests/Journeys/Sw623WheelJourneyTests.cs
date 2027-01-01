@@ -53,15 +53,16 @@ public partial class Sw623WheelJourneyTests : AcceptanceTest
 
         await presenter.PressAsync("ArrowRight");
 
-        await Expect(panel.Chip).ToHaveTextAsync("Spinning", new() { Timeout = PUSH_TIMEOUT });
-        await Expect(screen.Result).ToContainTextAsync("Spinning", new() { Timeout = PUSH_TIMEOUT });
         await Expect(card.State).ToHaveTextAsync("Spinning…", new() { Timeout = PUSH_TIMEOUT });
-        await Expect(screen.Picked).ToHaveCountAsync(0);
-        await Expect(now.Picked).ToHaveCountAsync(0);
 
+        // Reloaded at once: the page has to be back inside the spin's five real seconds.
         await phone.ReloadAsync();
 
         await Expect(card.State).ToHaveTextAsync("Spinning…", new() { Timeout = PUSH_TIMEOUT });
+        await Expect(panel.Chip).ToHaveTextAsync("Spinning", new() { Timeout = PUSH_TIMEOUT });
+        await Expect(screen.Result).ToContainTextAsync("Spinning", new() { Timeout = PUSH_TIMEOUT });
+        await Expect(screen.Picked).ToHaveCountAsync(0);
+        await Expect(now.Picked).ToHaveCountAsync(0);
 
         await LandAsync(Context, guestContext);
 
@@ -222,8 +223,15 @@ public partial class Sw623WheelJourneyTests : AcceptanceTest
         await Expect(player.Layer(2)).ToHaveAttributeAsync("data-active", "true");
         spins.Ids.ShouldBeEmpty();
 
-        await Page.Keyboard.PressAsync("ArrowRight");
-        await Page.Keyboard.PressAsync("ArrowRight");
+        // Both from one task of the page, so the server can't answer the first before the second is made.
+        await Page.EvaluateAsync(
+            """
+            () => {
+                for (let press = 0; press < 2; press++) {
+                    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+                }
+            }
+            """);
 
         await Expect(wheel.Result).ToContainTextAsync("Spinning", new() { Timeout = PUSH_TIMEOUT });
         await LandAsync(Context);
@@ -320,15 +328,24 @@ public partial class Sw623WheelJourneyTests : AcceptanceTest
         // The answers to this page's own calls that carried a wheel.
         public int WheelAnswers => Volatile.Read(ref _wheelAnswers);
 
+        // One frame can hold several of SignalR's messages, each ended by its record separator.
         private void Read(string frame)
         {
+            foreach (var message in frame.Split('\u001e', StringSplitOptions.RemoveEmptyEntries))
+            {
+                ReadMessage(message);
+            }
+        }
+
+        private void ReadMessage(string message)
+        {
             // SignalR's message type 3 is the answer to a call.
-            if (frame.StartsWith("{\"type\":3,", StringComparison.Ordinal) && frame.Contains("\"wheel\":{", StringComparison.Ordinal))
+            if (message.StartsWith("{\"type\":3,", StringComparison.Ordinal) && message.Contains("\"wheel\":{", StringComparison.Ordinal))
             {
                 Interlocked.Increment(ref _wheelAnswers);
             }
 
-            foreach (Match match in SpinId().Matches(frame))
+            foreach (Match match in SpinId().Matches(message))
             {
                 _ids[match.Groups[1].Value] = true;
             }
