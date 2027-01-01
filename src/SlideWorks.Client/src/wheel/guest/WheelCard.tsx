@@ -1,4 +1,6 @@
+import { splitWords } from '../../captions/rows/splitWords';
 import { useT } from '../../i18n/useT';
+import { graphemeCount } from '../../slides/wheel/slices';
 import {
   beforeNames,
   cardName,
@@ -12,11 +14,17 @@ import type { Wheel } from '../types';
 import { useSpin } from '../useSpin';
 import { GUEST_WHEEL_TEST_IDS as IDS } from './testIds';
 
-// The card's large words are as large as the longest of them allows, up to maxRem, so that a word is cut only where it
-// is too long at the smallest size: a phone at 200% text has little width to give.
+// A long entry starts smaller, as it does beside the wheel on the slide.
+const LONG_ABOVE = 14;
+const LONG_MAX_REM = 1.75;
+
+// The card's large words are as large as the longest of them allows, up to maxRem. A word is what the browser's word
+// segmenter finds, as Thai wraps between words it writes no spaces between. The smallest size gives way to the card's
+// width, so that at 200% text a word of a dozen letters is still not cut in two.
 const sizeFor = (words: string, maxRem: number) => {
-  const longest = Math.max(...words.split(/\s+/).map((word) => word.length));
-  return `clamp(0.75rem, ${140 / Math.max(longest, 1)}cqw, ${maxRem}rem)`;
+  const longest = Math.max(...splitWords(words, 'th').map((word) => graphemeCount(word.text)), 1);
+  const max = graphemeCount(words) > LONG_ABOVE ? Math.min(maxRem, LONG_MAX_REM) : maxRem;
+  return `clamp(min(1.25rem, 12cqw), ${140 / longest}cqw, ${max}rem)`;
 };
 
 // A guest's card for the wheel of the slide on screen (C11), where "Nothing to answer yet" stands otherwise. While the

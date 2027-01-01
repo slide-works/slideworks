@@ -2,6 +2,8 @@ import { act, createElement, useContext, useEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { GUEST_COUNTDOWN_TEST_IDS as COUNTDOWN } from '../countdown/guest/testIds';
+import { pausedElsewhere } from '../test-support/fixtures/countdown';
 import { audienceState, guestView } from '../test-support/fixtures/guestStates';
 import { landedWheel, spinningWith } from '../test-support/fixtures/wheel';
 import { GUEST_WHEEL_TEST_IDS as IDS } from '../wheel/guest/testIds';
@@ -117,6 +119,7 @@ describe('GuestFollowing wheel', () => {
     expect(card()?.textContent).toContain('Spinning…');
     expect(card()?.textContent).not.toContain('Noor');
     expect(card()?.textContent).not.toContain('Ploy');
+    expect(card()?.textContent).not.toContain('Picked');
     expect(heard()).toBe('');
 
     await pass(1);
@@ -143,6 +146,15 @@ describe('GuestFollowing wheel', () => {
     expect(card()?.textContent).toContain('นูร์');
     expect(heard()).toBe('Picked: Noor');
     expect(byId(IDS.announce)!.firstChild).toBe(words);
+  });
+
+  it('keeps another slide’s countdown as a strip over the wheel’s card', async () => {
+    await show(on(stood(), { countdown: pausedElsewhere() }));
+
+    const strip = byId(COUNTDOWN.strip)!;
+    expect(strip).not.toBeNull();
+    expect(byId(COUNTDOWN.card)).toBeNull();
+    expect(strip.compareDocumentPosition(card()!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
   it('says a spin that a reload came into the middle of', async () => {

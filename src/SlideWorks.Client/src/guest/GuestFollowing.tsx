@@ -282,14 +282,14 @@ export function GuestFollowing({
   const ownCountdown = countdown?.here && !answering ? countdown : undefined;
   const otherCountdown =
     countdown && !ownCountdown && countdown.state !== 'ready' ? countdown : undefined;
-  // Held sideways the chip stands in for both, unless the slide on the phone draws this countdown itself: not behind a
-  // black screen, and not once its timer is removed.
   // The slide's wheel takes the waiting card's place, with the headline the guest's slide has.
   const headline = (current?.slots as { headline?: unknown } | undefined)?.headline;
   const wheel = state.wheel && {
     wheel: state.wheel,
     headline: typeof headline === 'string' ? headline : undefined,
   };
+  // Held sideways the chip stands in for both, unless the slide on the phone draws this countdown itself: not behind a
+  // black screen, and not once its timer is removed.
   const drawn = countdown?.here && current?.timer !== undefined && !current.black;
   const chipCountdown = drawn ? undefined : (ownCountdown ?? otherCountdown);
   const pollBars: PollScreenSource =

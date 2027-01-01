@@ -197,6 +197,32 @@ test('Guest_WhenTheyReloadMidSpinThenSwitchLanguageAndReconnect_ShouldHearThePic
   expect(await heard()).toEqual(['Picked: Noor']);
 });
 
+test('Guest_WhenTheLanguageChangesMidSpin_ShouldHearThePickOnceAtTheEndInTheNewOne', async ({
+  mount,
+  page,
+}) => {
+  const { hub, seq } = await live(page, mount, state(turning(5_000)));
+  const heard = await listen(page);
+  await advance(page, 1_000);
+
+  hub.setLanguageReply({
+    ...state({ ...turning(4_000), last: { index: 1, name: 'Nur' } }, 'de'),
+    seq: seq() + 1,
+  });
+  await id(page, GUEST_TEST_IDS.languageChip).click();
+  await id(page, GUEST_TEST_IDS.languageOption).filter({ hasText: 'Deutsch' }).click();
+  // The switch arrived mid-spin: the card is in German, and names nothing yet.
+  await expect(id(page, IDS.state)).toHaveText('Dreht sich…');
+  await expect(card(page)).not.toContainText('Nur');
+  await expect(card(page)).not.toContainText('Ausgewählt');
+  expect(await heard()).toEqual([]);
+
+  await advance(page, 5_000);
+
+  await expect(id(page, IDS.state)).toHaveText('Nur');
+  expect(await heard()).toEqual(['Ausgewählt: Nur']);
+});
+
 test('Guest_WhenAQuickPollOpensOnTheWheelSlide_ShouldSeeItAndThenTheWheelAgain', async ({
   mount,
   page,
@@ -287,6 +313,16 @@ for (const language of ['en', 'de', 'th'] as const) {
       ['landed', landed({ before: ['Ploy', 'Ben'] }), false],
       ['two words', landed({ last: { index: 1, name: 'Kittipong Srisuwanwong' } }), false],
       ['a Thai name', landed({ last: { index: 1, name: 'กิตติพงษ์ ศรีสุวรรณวงศ์' } }), false],
+      [
+        'a long topic',
+        landed({ last: { index: 1, name: 'How we review each other’s changes' } }),
+        false,
+      ],
+      [
+        'a long Thai topic',
+        landed({ last: { index: 1, name: 'การทบทวนโค้ดและการทดสอบระบบอัตโนมัติ' } }),
+        false,
+      ],
       // 40 characters and no space: it has to wrap somewhere.
       ['40 characters', landed({ last: { index: 1, name: LONG } }), true],
     ] as const) {
