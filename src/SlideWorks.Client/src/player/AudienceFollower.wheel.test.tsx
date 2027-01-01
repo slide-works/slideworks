@@ -1,7 +1,7 @@
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { WHEEL_FAILED } from '../live/useLiveDrive';
+import { WHEEL_FAILED } from '../wheel/presenter/useWheelCommands';
 import type { PresentationConnection } from '../presentation/types';
 import type { Presentation } from '../presentation/usePresentation';
 import { presentationState } from '../test-support/fixtures/presenting';

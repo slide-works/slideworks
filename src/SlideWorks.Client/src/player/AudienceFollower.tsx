@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from 'react';
 import type { DeckPlayView } from '../api/types';
 import { COUNTDOWN_FAILED } from '../countdown/CountdownSource';
 import type { CountdownCommand } from '../countdown/types';
-import { WHEEL_FAILED } from '../live/useLiveDrive';
+import { WHEEL_FAILED } from '../wheel/presenter/useWheelCommands';
 import type { PresentationUpdate } from '../presentation/types';
 import { deviceLabel } from '../presentation/deviceLabel';
 import { usePresentation } from '../presentation/usePresentation';

@@ -7,7 +7,8 @@ import type { PresentationConnection } from '../presentation/types';
 import { clientId, type Presentation } from '../presentation/usePresentation';
 import { presentationState } from '../test-support/fixtures/presenting';
 import type { Wheel } from '../wheel/types';
-import { useLiveDrive, WHEEL_FAILED } from './useLiveDrive';
+import { WHEEL_FAILED } from '../wheel/presenter/useWheelCommands';
+import { useLiveDrive } from './useLiveDrive';
 
 // The presentation is driven by hand, so a test holds a move unanswered for as long as it likes.
 const fake = vi.hoisted(() => ({ presentation: null as unknown }));

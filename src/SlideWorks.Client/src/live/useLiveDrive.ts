@@ -17,10 +17,10 @@ import type {
   PresentationUpdate,
 } from '../presentation/types';
 import { clientId, usePresentation } from '../presentation/usePresentation';
+import { WHEEL_FAILED } from '../wheel/presenter/useWheelCommands';
 import type { WheelCommand } from '../wheel/types';
 
 const PUBLISH_FAILED = 'Guests may not be following: could not publish your position.';
-export const WHEEL_FAILED = "Couldn't change the wheel. Check your connection and try again.";
 const SLOW_JOIN_MS = 1000;
 const REFUSED = 'Guests cannot follow: the presentation refused this player.';
 
