@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using SlideWorks.WebApi.Features.DeckFiles;
 using SlideWorks.WebApi.Tests.Decks;
@@ -114,6 +115,40 @@ public class DeckFileToolTests : DeckFileFixture
         again.ShouldBe("That file is no longer in this deck.");
         (await ListedAsync(agent, deck)).ShouldBeEmpty();
         (await ReadDbAsync(db => db.ActivityEntries.Where(e => e.DeckId == deck && e.Tool == "remove_deck_file").CountAsync())).ShouldBe(1);
+    }
+
+    // A listed name is typed by any editor, so no command may be a template the agent fills with it.
+    [Test]
+    public async Task ToolList_WhenADescriptionGivesACommand_ShouldLeaveNoPlaceForAListedName()
+    {
+        await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
+
+        var tools = (await agent.Client.ListToolsAsync())
+            .Where(t => t.Name is "upload_deck_file" or "list_deck_files" or "update_deck_file" or "remove_deck_file")
+            .ToList();
+
+        tools.Count.ShouldBe(4);
+        var texts = tools.SelectMany(t => t.ProtocolTool.InputSchema.GetProperty("properties").EnumerateObject()
+            .Select(p => p.Value.GetProperty("description").GetString()!)
+            .Prepend(t.Description));
+        Regex.Matches(string.Join('\n', texts), "<[^<>]*>").Select(m => m.Value).ShouldBe(["<download_url>"]);
+        tools.Single(t => t.Name == "list_deck_files").Description.ShouldContain("curl -o handout.pdf \"<download_url>\"");
+    }
+
+    [TestCase("it's.txt", @"'it'\''s.txt'")]
+    [TestCase("say \"hi\".txt", "'say \"hi\".txt'")]
+    [TestCase("a$(id>pwn).txt", "'a$(id>pwn).txt'")]
+    [TestCase("a`id`.txt", "'a`id`.txt'")]
+    [TestCase("a;id.txt", "'a;id.txt'")]
+    [TestCase("-rf.txt", "./-rf.txt")]
+    public async Task Upload_WhenTheNameMeansSomethingToAShell_ShouldQuoteItInTheCurlLine(string name, string word)
+    {
+        var deck = await DeckWithSlideAsync();
+        await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
+
+        var started = await DeckFileAgent.StartAsync(agent, new { deck, name });
+
+        started.GetProperty("curl").GetString().ShouldBe($"curl -T {word} \"{started.GetProperty("upload_url").GetString()}\"");
     }
 
     [TestCase("upload_deck_file")]
