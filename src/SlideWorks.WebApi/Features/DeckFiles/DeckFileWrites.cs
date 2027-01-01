@@ -15,10 +15,16 @@ public class DeckFileWrites(AppDbContext db, IActivityLog activity, IDeckEvents 
 
     // change runs inside the transaction: it checks what it relies on, changes entities on this request's AppDbContext
     // and gives the activity sentence, without the prefix, or null when there was nothing to change (nothing is then
-    // written or sent). The context is cleared first, so change reads every row fresh: query what you change inside it.
+    // written or sent). A context with unsaved changes is refused, and what it merely tracks is dropped first, so change
+    // reads every row fresh: query what you change inside it.
     public async Task RunAsync(
         string deckId, DeckFileActor actor, string? tool, Func<CancellationToken, Task<string?>> change, CancellationToken cancellationToken)
     {
+        if (db.ChangeTracker.HasChanges())
+        {
+            throw new InvalidOperationException("A deck file write needs a context with no unsaved changes: save them first.");
+        }
+
         db.ChangeTracker.Clear();
         var committed = false;
         try

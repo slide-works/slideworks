@@ -30,6 +30,7 @@ public class DeckFileWritesTests : DeckFileFixture
         var deck = await DeckWithSlideAsync();
         var before = await StateAsync(deck);
         using var marker = Subscribe(deck);
+        Clock.Advance(TimeSpan.FromMinutes(1));
 
         var saved = await AddAsync(deck, "notes.pdf");
 
@@ -217,6 +218,74 @@ public class DeckFileWritesTests : DeckFileFixture
         refused.Error.ShouldBe("slide_unknown");
         (await RowCountAsync(deck)).ShouldBe(0);
         (await BlobExistsAsync(deck, received.VersionId)).ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task Add_WhenALiveSlideIsGiven_ShouldLinkTheNewFileToIt()
+    {
+        var deck = await DeckWithSlideAsync();
+        var slide = await SlideIdAsync(deck);
+
+        var saved = await SaveAsync(NewFile(deck, "a.pdf") with { SlideIds = [slide] }, await ReceiveAsync(deck));
+
+        (await ReadDbAsync(db => db.DeckFileSlides.Where(l => l.FileId == saved.FileId).Select(l => l.SlideId).ToListAsync())).ShouldBe([slide]);
+    }
+
+    [Test]
+    public async Task Add_WhenTwoFilesOfOneNameArriveAtOnce_ShouldRefuseOne()
+    {
+        var deck = await DeckWithSlideAsync();
+        var first = await ReceiveAsync(deck);
+        var second = await ReceiveAsync(deck);
+
+        var saves = new[] { SaveAsync(NewFile(deck, "same.pdf"), first), SaveAsync(NewFile(deck, "same.pdf"), second) };
+        await Task.WhenAll(saves).ContinueWith(_ => { }, TaskScheduler.Default);
+
+        var refused = saves.Where(s => s.IsFaulted).ShouldHaveSingleItem();
+        refused.Exception!.InnerException.ShouldBeOfType<DeckFileRefusedException>().Error.ShouldBe("file_name_taken");
+        var loser = refused == saves[0] ? first : second;
+        var winner = refused == saves[0] ? second : first;
+        (await BlobExistsAsync(deck, loser.VersionId)).ShouldBeFalse();
+        (await BlobExistsAsync(deck, winner.VersionId)).ShouldBeTrue();
+        (await RowCountAsync(deck)).ShouldBe(1);
+    }
+
+    [Test]
+    public async Task Write_WhenTheContextHasUnsavedChanges_ShouldRefuseAndKeepThem()
+    {
+        var deck = await DeckWithSlideAsync();
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var row = await db.Decks.SingleAsync(d => d.Id == deck);
+        row.Revision++;
+        var ran = false;
+        Task<string?> Change(CancellationToken ct)
+        {
+            ran = true;
+            return Task.FromResult<string?>(null);
+        }
+
+        await Should.ThrowAsync<InvalidOperationException>(() => scope.ServiceProvider.GetRequiredService<DeckFileWrites>()
+            .RunAsync(deck, Sam, null, Change, CancellationToken.None));
+
+        ran.ShouldBeFalse();
+        db.ChangeTracker.HasChanges().ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task Write_WhenASaveIsRefused_ShouldLeaveNothingToSave()
+    {
+        var deck = await DeckWithSlideAsync();
+        var slide = await SlideIdAsync(deck);
+        var received = await ReceiveAsync(deck);
+        // The slide link is on the context by the time the note is refused.
+        var save = NewFile(deck, "a.pdf") with { SlideIds = [slide], Note = new string('a', DeckFileLimits.NOTE_MAX + 1) };
+        await using var scope = Factory.Services.CreateAsyncScope();
+
+        var refused = await Should.ThrowAsync<DeckFileRefusedException>(() => Store(scope).SaveAsync(save, received, CancellationToken.None));
+
+        refused.Error.ShouldBe("note_too_long");
+        scope.ServiceProvider.GetRequiredService<AppDbContext>().ChangeTracker.HasChanges().ShouldBeFalse();
     }
 
     private Task<Guid> SlideIdAsync(string deck) => ReadDbAsync(db => db.Slides.Where(s => s.DeckId == deck).Select(s => s.Id).SingleAsync());
