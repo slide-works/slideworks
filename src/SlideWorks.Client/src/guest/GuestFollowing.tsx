@@ -18,6 +18,8 @@ import { useT } from '../i18n/useT';
 import { UnliveQuizContext } from '../quiz/slides/UnliveQuizContext';
 import { PollScreenProvider, type PollScreenSource } from '../slides/PollContext';
 import { SlideRenderer } from '../slides/SlideRenderer';
+import { WheelAnnouncement } from '../wheel/guest/WheelAnnouncement';
+import { WheelSourceProvider } from '../wheel/WheelSource';
 import { useQuestions } from '../qa/guest/useQuestions';
 import type { PollBarsSeen } from '../polls/guest/PollAnswerLive';
 import type { SlideDeck } from '../slides/slots';
@@ -69,6 +71,7 @@ function MirroredSlide({
   poll,
   quizOpened,
   countdown,
+  wheel,
 }: {
   view: GuestView;
   current: AudienceCurrent;
@@ -85,6 +88,7 @@ function MirroredSlide({
   // The quiz's question on screen has opened, so the slots have its options.
   quizOpened: boolean;
   countdown: AudienceState['countdown'];
+  wheel: AudienceState['wheel'];
 }) {
   const { code = '' } = useParams();
   const frame = useRef<HTMLDivElement>(null);
@@ -122,6 +126,8 @@ function MirroredSlide({
     () => ({ countdown: countdown ?? null, settled: true }),
     [countdown],
   );
+  // Without spin: a tap on a guest's wheel does nothing.
+  const wheelSource = useMemo(() => ({ wheel: wheel ?? null }), [wheel]);
   const slide =
     current.layout === 'join'
       ? { ...current, slots: { ...current.slots, count: 'hidden' as const } }
@@ -160,12 +166,14 @@ function MirroredSlide({
                 <UnliveQuizContext value={quizOpened}>
                   <PollScreenProvider source={poll}>
                     <CountdownSourceProvider source={countdownSource}>
-                      <SlideRenderer
-                        slide={{ ...slide, number: current.index, part: null, deepDive: false }}
-                        deck={deck}
-                        total={current.count}
-                        step={current.step}
-                      />
+                      <WheelSourceProvider source={wheelSource}>
+                        <SlideRenderer
+                          slide={{ ...slide, number: current.index, part: null, deepDive: false }}
+                          deck={deck}
+                          total={current.count}
+                          step={current.step}
+                        />
+                      </WheelSourceProvider>
                     </CountdownSourceProvider>
                   </PollScreenProvider>
                 </UnliveQuizContext>
@@ -276,6 +284,12 @@ export function GuestFollowing({
     countdown && !ownCountdown && countdown.state !== 'ready' ? countdown : undefined;
   // Held sideways the chip stands in for both, unless the slide on the phone draws this countdown itself: not behind a
   // black screen, and not once its timer is removed.
+  // The slide's wheel takes the waiting card's place, with the headline the guest's slide has.
+  const headline = (current?.slots as { headline?: unknown } | undefined)?.headline;
+  const wheel = state.wheel && {
+    wheel: state.wheel,
+    headline: typeof headline === 'string' ? headline : undefined,
+  };
   const drawn = countdown?.here && current?.timer !== undefined && !current.black;
   const chipCountdown = drawn ? undefined : (ownCountdown ?? otherCountdown);
   const pollBars: PollScreenSource =
@@ -367,6 +381,7 @@ export function GuestFollowing({
         />
       )}
       {countdown && <CountdownAnnouncement countdown={countdown} />}
+      <WheelAnnouncement wheel={state.wheel} slide={current?.index} />
       {withListen(
         <GuestQa code={code} state={state} status={status} presenter={view.presenterName}>
           {onQuestionWaiting && <QuestionWaiting onChange={onQuestionWaiting} />}
@@ -405,6 +420,7 @@ export function GuestFollowing({
                     poll={pollBars}
                     quizOpened={quizOpened}
                     countdown={state.countdown}
+                    wheel={state.wheel}
                   />
                 </div>
                 <LandscapeLayer
@@ -465,7 +481,7 @@ export function GuestFollowing({
               </div>
             )}
             <div
-              className={`order-2 flex flex-1 flex-col ${(question || ownCountdown) && !two ? '' : 'min-h-0'} [@media(orientation:landscape)_and_(max-height:500px)]:hidden ${two ? `${styles.act} min-h-0` : ''}`}
+              className={`order-2 flex flex-1 flex-col ${(question || ownCountdown || wheel) && !two ? '' : 'min-h-0'} [@media(orientation:landscape)_and_(max-height:500px)]:hidden ${two ? `${styles.act} min-h-0` : ''}`}
             >
               {otherCountdown && <CountdownStrip countdown={otherCountdown} />}
               {current?.layout === 'word-cloud' ? (
@@ -493,6 +509,7 @@ export function GuestFollowing({
                   slide={current?.index}
                   qaSlide={current?.layout === 'qa'}
                   countdown={ownCountdown}
+                  wheel={wheel}
                   status={status}
                   presenter={view.presenterName}
                   onPollBars={setBars}
