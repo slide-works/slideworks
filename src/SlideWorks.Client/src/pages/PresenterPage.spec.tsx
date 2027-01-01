@@ -11,6 +11,7 @@ import { stubApi } from '../test-support/stubApi';
 import { stubDeckHub, type StubPresentationOptions } from '../test-support/stubDeckHub';
 import { settle } from '../test-support/gate';
 import { PHONE, SIDEWAYS, SMALL_PHONE } from '../test-support/phone';
+import { WHEEL_PANEL_TEST_IDS } from '../wheel/presenter/testIds';
 
 const view = presenterView();
 const deckId = view.id;
@@ -32,9 +33,10 @@ async function openPresenter(
   page: Page,
   mount: (component: React.JSX.Element, options: typeof route) => Promise<unknown>,
   presentation: StubPresentationOptions = { state: paused() },
+  served = view,
 ) {
   const hub = await stubDeckHub(page, { presentation });
-  await stubApi(page, { '/api/me': { json: me }, [presenterPath]: { json: view } });
+  await stubApi(page, { '/api/me': { json: me }, [presenterPath]: { json: served } });
   await mount(<AppRoutes />, route);
   return hub;
 }
@@ -567,4 +569,35 @@ test.describe('on a small tablet', () => {
       expect(hit).toBe('presenter-audience-reopen');
     }
   });
+});
+
+test('PresenterPage_WhenTheDeckHasAWheel_ShouldListWAndShowNoPanelElsewhere', async ({
+  mount,
+  page,
+}) => {
+  const wheeled = presenterView();
+  wheeled.slides[1] = {
+    ...wheeled.slides[1],
+    layout: 'wheel',
+    slots: { headline: 'Who goes first?', entries: ['Noor', 'Ben'] },
+  } as (typeof wheeled.slides)[number];
+  const hub = await openPresenter(page, mount, { state: paused() }, wheeled);
+  await waitUntilLive(page);
+
+  await expect(page.getByTestId(WHEEL_PANEL_TEST_IDS.panel)).toHaveCount(0);
+  await page.keyboard.press('w');
+  await page.keyboard.press('?');
+  await expect(page.getByTestId('keys-help-row').filter({ hasText: 'wheel' })).toHaveText(
+    'WSpin the wheel',
+  );
+  expect(hub.wheels).toEqual([]);
+});
+
+test('PresenterPage_WhenTheDeckHasNoWheel_ShouldNotListW', async ({ mount, page }) => {
+  await openPresenter(page, mount);
+  await waitUntilLive(page);
+
+  await page.keyboard.press('?');
+  await expect(page.getByTestId('keys-help-row').first()).toBeVisible();
+  await expect(page.getByTestId('keys-help-row').filter({ hasText: 'wheel' })).toHaveCount(0);
 });

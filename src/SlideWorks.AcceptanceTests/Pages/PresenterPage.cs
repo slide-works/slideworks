@@ -12,6 +12,9 @@ public sealed class PresenterPage(IPage page)
 
     public ILocator Root => page.GetByTestId("presenter-page");
 
+    // The wheel's panel, on a wheel slide.
+    public WheelPanel Wheel => new(page);
+
     // Shown while the window joins the presentation, before it can be driven.
     public ILocator Connecting => page.GetByTestId("presenter-connecting");
 

@@ -16,6 +16,7 @@ export function PresenterGrid({
   deckId,
   questionsOpen,
   countdown,
+  wheel = false,
   now,
   next,
   panels,
@@ -27,6 +28,8 @@ export function PresenterGrid({
   questionsOpen: boolean;
   // Given while the countdown's panel is among the panels (SW-614): running, and the panel's test id.
   countdown?: { running: boolean; testId: string } | null;
+  // True while the wheel's panel is among the panels (SW-623).
+  wheel?: boolean;
   now: ReactNode;
   next: ReactNode;
   panels: ReactNode;
@@ -43,6 +46,7 @@ export function PresenterGrid({
     open.control !== null ||
     quickOpen !== null ||
     Boolean(countdown) ||
+    wheel ||
     (tablet !== null && (poll.error !== null || open.error !== null));
   const classes = presenterGridClasses(tablet, { notes: Boolean(notes), panel: panelOpen });
   const panelsBox = useRef<HTMLDivElement>(null);
