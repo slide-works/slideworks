@@ -22,6 +22,7 @@ public class AudienceWheelTests : PollTestFixture
     private const string NOOR = "Noor";
     private const string NOOR_TH = "นูร์";
     private const string NOOR_JA = "ヌール";
+    private const string OTHER_NOOR_TH = "หนูร์";
     private const string PLOY = "Ploy";
     private const string PLOY_TH = "พลอย";
 
@@ -88,6 +89,39 @@ public class AudienceWheelTests : PollTestFixture
 
         var state = await NextStateAsync(thai);
         state.GetProperty("current").GetProperty("slots").GetProperty("entries")[1].GetString().ShouldBe("นอรา");
+        state.GetProperty("wheel").GetProperty("last").GetProperty("name").GetString().ShouldBe(NOOR);
+    }
+
+    [Test]
+    public async Task State_WhenTwoEntriesShareAName_ShouldNameThePickedOnesTranslation()
+    {
+        var deck = await TranslatedDeckAsync();
+        await StoreAsync(deck.Id, 1, "wheel", SlotsOf(["Ben", NOOR, NOOR, "Mateo"]));
+        await Seed.LinesAsync(deck.Id, 1, Lines(
+            "th", ("/headline", "ใครต่อไป", "Who goes next?"), ("/entries/1", NOOR_TH, NOOR), ("/entries/2", OTHER_NOOR_TH, NOOR)));
+        await using var thai = await JoinedAsync(deck, "th");
+
+        await TellAsync(deck, 1, SecondPicked(deck));
+
+        var wheel = (await NextStateAsync(thai)).GetProperty("wheel");
+        wheel.GetProperty("last").GetProperty("index").GetInt32().ShouldBe(2);
+        wheel.GetProperty("last").GetProperty("name").GetString().ShouldBe(OTHER_NOOR_TH);
+    }
+
+    // Picked at index 2, which the slide has since given to Ploy.
+    [Test]
+    public async Task State_WhenThePickedNameHasMovedSinceTheSpin_ShouldNameItByItsStoredName()
+    {
+        var deck = await TranslatedDeckAsync();
+        await StoreAsync(deck.Id, 1, "wheel", SlotsOf(["Ben", NOOR, PLOY, "Mateo"]));
+        await Seed.LinesAsync(deck.Id, 1, Lines(
+            "th", ("/headline", "ใครต่อไป", "Who goes next?"), ("/entries/1", NOOR_TH, NOOR), ("/entries/2", PLOY_TH, PLOY)));
+        await using var thai = await JoinedAsync(deck, "th");
+
+        await TellAsync(deck, 1, SecondPicked(deck));
+
+        var state = await NextStateAsync(thai);
+        state.GetProperty("current").GetProperty("slots").GetProperty("entries")[1].GetString().ShouldBe(NOOR_TH);
         state.GetProperty("wheel").GetProperty("last").GetProperty("name").GetString().ShouldBe(NOOR);
     }
 
@@ -203,6 +237,11 @@ public class AudienceWheelTests : PollTestFixture
     // Slide 1's wheel, spun this moment.
     private PresentationWheel Spinning(WheelDeck deck)
         => PresentationWheel.From(deck.Key, _spun, Now, TimeSpan.Zero, Clock.GetUtcNow());
+
+    // Slide 1's wheel with the Noor at index 2 just picked.
+    private PresentationWheel SecondPicked(WheelDeck deck)
+        => PresentationWheel.From(
+            deck.Key, _spun with { Off = [], Last = new WheelPick(2, NOOR), Before = [] }, Now, TimeSpan.Zero, Clock.GetUtcNow());
 
     // Slides 1 and 3 are wheels with the same entries, slide 2 a quote. Translations are on, with slide 1 in th and ja.
     private async Task<WheelDeck> TranslatedDeckAsync()

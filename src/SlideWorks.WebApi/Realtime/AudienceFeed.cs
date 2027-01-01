@@ -303,7 +303,8 @@ public sealed class AudienceFeed : IDisposable
             // D24: FallbackLines already leaves out emphasis entries; taken as it is.
             language != settings.Primary || settings.Enabled ? new AudienceLanguage(language, fallbackLines) : null,
             AudienceCountdowns.Of(live.Presentation?.Countdown, slide?.Id, current?.Timer is not null),
-            current is null ? null : AudienceWheels.Of(live.Presentation?.Wheel, slide, SlideJson.Slots(slide!), current.Slots));
+            // The slide's stored slots are read only when a wheel is on: this runs for every publish and language.
+            current is null || live.Presentation?.Wheel is not { } wheel ? null : AudienceWheels.Of(wheel, slide, SlideJson.Slots(slide!), current.Slots));
         return state with { Group = AudienceSlideGroups.Name(deckId, language) };
     }
 
