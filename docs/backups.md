@@ -13,7 +13,7 @@ SlideWorks can back itself up on a schedule. Each run writes one encrypted file 
 | Uploaded files in the app's own Postgres database | Yes, as part of the database |
 | Uploaded files in S3 | No. See [Files in S3](#files-in-s3). |
 | Environment variables, `.env` and the compose file | No. Keep a copy somewhere else. |
-| Previews, picture drafts, drawn pictures and half-finished uploads | No |
+| Previews, picture drafts, drawn pictures and half-finished uploads | No, unless uploaded files are in the app's own Postgres database. The dump then holds the whole blob table, these included. |
 | Logs, translation models, live-talk state in Redis | No |
 
 A file in the data folder that can't be read doesn't stop the run. The log names it, and the page says how many files were missing. A symbolic link, or a file with a name the file store refuses, is left out and logged. If a folder can't be listed at all, the run fails.
@@ -135,7 +135,21 @@ mkdir -p "$HOME/slideworks-restore" && cd "$HOME/slideworks-restore"
 
 ### A test restore
 
-This applies when the real server is still running. The restored database holds the live server's destination, passphrase and list of backups. Switch the schedule off as shown in step 5 and don't press **Back up now** until you have set a new destination: a run from the copy counts the live backups as its own and deletes the oldest. Don't give the copy the live `SLIDEWORKS_BLOB_S3_CONNECTION` either. Restoring and using the copy would write into the live files. Use a copy of that bucket.
+This applies when the real server is still running. Use another machine. If it has to be the same machine, do this before step 1:
+
+1. Make a separate clone and point `COMPOSE_FILE` at it.
+2. In that clone's `src/docker-compose.yml`, change the published port, for example to `127.0.0.1:8081:8080`, and use that port in step 7.
+3. Give the copy a project name of its own, and export it again in any new shell:
+
+   ```sh
+   export COMPOSE_PROJECT_NAME=slideworks-test
+   ```
+
+Compose otherwise names the project after the folder, `src` in every clone. Step 1 would then replace the live container, and step 5 would move the live database aside.
+
+On either machine, don't give the copy the live server's `SLIDEWORKS_DB_CONNECTION`, `SLIDEWORKS_BLOB_DB_CONNECTION`, `SLIDEWORKS_BLOB_S3_CONNECTION` or `SLIDEWORKS_REDIS_CONNECTION`. Through the first three it would write into the live data and files, and through Redis it would share live talks with the real server. Point them at copies or leave them unset.
+
+The restored database also holds the live server's destination, passphrase and list of backups. Switch the schedule off as shown in step 5 and don't press **Back up now** until you have set a new destination: a run from the copy counts the live backups as its own and deletes the oldest.
 
 ### 1. Set up, but don't start
 
@@ -166,6 +180,7 @@ sudo chown -R "$(id -u):$(id -g)" backup
 Let the container read what you downloaded:
 
 ```sh
+chmod go+rx .
 chmod -R u=rwX,go=rX backup
 ls backup/database
 ```
@@ -184,8 +199,8 @@ The ending before `.slbk` tells you what it is:
 Type the passphrase without putting it in your shell history:
 
 ```sh
-read -rs SLIDEWORKS_BACKUP_PASSPHRASE && export SLIDEWORKS_BACKUP_PASSPHRASE
 mkdir -p restore
+IFS= read -rs SLIDEWORKS_BACKUP_PASSPHRASE && export SLIDEWORKS_BACKUP_PASSPHRASE
 ```
 
 Replace the file name with yours. For a `.tar`:
@@ -235,7 +250,7 @@ Then put the database and the sign-in keys in the data volume, owned by the app'
 docker compose run --rm --no-deps --user root --entrypoint sh -v "$PWD/restore:/restore:ro" slide-works -c '
   set -e
   mkdir /data/before-restore
-  for f in /data/slide-works.db /data/slide-works.db-wal /data/slide-works.db-shm /data/slide-works-keys; do
+  for f in /data/slide-works.db /data/slide-works.db-journal /data/slide-works.db-wal /data/slide-works.db-shm /data/slide-works-keys; do
     if [ -e "$f" ]; then mv "$f" /data/before-restore/; fi
   done
   cp /restore/database.sqlite /data/slide-works.db
@@ -246,17 +261,45 @@ docker compose run --rm --no-deps --user root --entrypoint sh -v "$PWD/restore:/
 
 If `mkdir` says the folder exists, you did this step before. Use another folder name, so you don't overwrite what you moved the first time.
 
-**Postgres.** Restore into a new, empty database, as the user SlideWorks connects with. Set `PGHOST`, `PGUSER` and `PGPASSWORD` for the new server and export them. If the server runs on this machine, add `--network host` to each command and use `PGHOST=localhost`.
+**Postgres.** Restore into a new, empty database, as the user SlideWorks connects with. Say where the new server is, then type that user's password at the silent prompt. Change `PGPORT` and `PGSSLMODE` if your server needs something else.
 
 ```sh
-docker run --rm -e PGHOST -e PGUSER -e PGPASSWORD postgres:18 createdb slideworks
-docker run --rm -e PGHOST -e PGUSER -e PGPASSWORD -v "$PWD/restore:/restore:ro" postgres:18 \
+export PGHOST=db.example.com PGUSER=slideworks
+export PGPORT=5432 PGSSLMODE=prefer
+IFS= read -rs PGPASSWORD && export PGPASSWORD
+```
+
+If the server runs on this machine, use `PGHOST=localhost` and add `--network host` to each `docker run` below. Create the database:
+
+```sh
+docker run --rm -e PGHOST -e PGPORT -e PGUSER -e PGPASSWORD -e PGSSLMODE postgres:18 createdb slideworks
+```
+
+Load the dump into a Postgres 17 or newer server with:
+
+```sh
+docker run --rm -e PGHOST -e PGPORT -e PGUSER -e PGPASSWORD -e PGSSLMODE -v "$PWD/restore:/restore:ro" postgres:18 \
   pg_restore --no-owner --no-privileges --exit-on-error -d slideworks /restore/database.dump
-docker run --rm -e PGHOST -e PGUSER -e PGPASSWORD postgres:18 \
+```
+
+For Postgres 16 or older, use this instead. Those servers don't know one setting that `pg_restore` 18 sends, so this takes it out of the top of the script and leaves your data as it is:
+
+```sh
+docker run --rm -e PGHOST -e PGPORT -e PGUSER -e PGPASSWORD -e PGSSLMODE -v "$PWD/restore:/restore:ro" postgres:18 \
+  bash -c 'set -o pipefail
+    pg_restore --no-owner --no-privileges -f - /restore/database.dump |
+      sed "1,/^SET client_encoding/{/^SET transaction_timeout/d;}" |
+      psql -q -v ON_ERROR_STOP=1 -d slideworks'
+```
+
+Then switch the schedule off:
+
+```sh
+docker run --rm -e PGHOST -e PGPORT -e PGUSER -e PGPASSWORD -e PGSSLMODE postgres:18 \
   psql -d slideworks -c 'UPDATE "BackupSettings" SET "Enabled" = false'
 ```
 
-The last command prints `UPDATE 1`. Point `SLIDEWORKS_DB_CONNECTION` at this database. The sign-in keys are in it.
+It prints `UPDATE 1`. Point `SLIDEWORKS_DB_CONNECTION` at this database, and `SLIDEWORKS_BLOB_DB_CONNECTION` too if uploaded files are in the app's database. The sign-in keys are in it.
 
 ### 6. Restore the files
 
@@ -285,10 +328,10 @@ It skips files that are in the store already. `--overwrite` replaces them. The e
 
 ```sh
 docker compose up -d
-curl -fsS http://localhost:8080/health
+curl --retry 30 --retry-delay 2 --retry-all-errors -fsS http://localhost:8080/health
 ```
 
-Sign in and open a few decks with images. On the **Backups** page the schedule is off. The run that made your backup was still going when the database was copied, so it shows as failed, with "The backup stopped before it finished." If the page says **Secrets needed**, type the passphrase and secret key again.
+Sign in and open a few decks with images. On the **Backups** page the schedule is off. The run that made your backup was still going when the database was copied, so it shows as failed. In the first minute it says "The backup stopped before it finished.", and after that "Abandoned: the instance running it stopped." If the page says **Secrets needed**, type the passphrase and secret key again.
 
 ### 8. Move backups to a new place
 
@@ -299,9 +342,15 @@ Do this after every restore.
 3. Wait until the run says done.
 4. Keep the old place until you are sure you have everything back. Then delete it by hand: SlideWorks no longer prunes it, and it still holds the backup you restored from.
 
-Last, remove the unencrypted copy of your data:
+Last, once you have everything back, remove the unencrypted copies of your data:
 
 ```sh
-unset SLIDEWORKS_BACKUP_PASSPHRASE
+unset SLIDEWORKS_BACKUP_PASSPHRASE PGPASSWORD
 rm -r restore
+```
+
+After a SQLite restore, step 5 also left what it replaced, the old database and sign-in keys, in the data volume. Delete that too, along with any other folder name you used there:
+
+```sh
+docker compose run --rm --no-deps --user root --entrypoint rm slide-works -rf /data/before-restore
 ```
