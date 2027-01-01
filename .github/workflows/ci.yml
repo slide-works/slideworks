@@ -195,6 +195,8 @@ jobs:
       - run: find tools/agent -maxdepth 1 -type f \( -name '*.sh' -o ! -name '*.*' \) -print0 | xargs -0 shellcheck -x
       # The team directory sync ships in the image.
       - run: shellcheck src/directory-sync/slideworks-directory-sync
+      # The demo deck and its scripted guests. Python from the runner image; the tests need nothing installed.
+      - run: python3 -m unittest discover -s tools/demo/tests
 
   frontend:
     runs-on: ubuntu-latest
