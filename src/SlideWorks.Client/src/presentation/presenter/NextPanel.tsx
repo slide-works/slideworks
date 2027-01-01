@@ -3,6 +3,7 @@ import type { NextPreview } from '../navigate';
 import { UnliveQuizContext } from '../../quiz/slides/UnliveQuizContext';
 import { stepWords } from '../../wheel/presenterView';
 import type { Wheel } from '../../wheel/types';
+import { WheelSourceProvider } from '../../wheel/WheelSource';
 import { PresenterThumb } from '../PresenterThumb';
 import { TABLET_NEXT_CLASSES } from './presenterLayout';
 
@@ -53,11 +54,14 @@ export function NextPanel({
           </p>
         ) : (
           <UnliveQuizContext value={true}>
-            <PresenterThumb
-              view={view}
-              slide={preview.slide}
-              step={preview.kind === 'step' ? preview.step : 0}
-            />
+            {/* A step is of the slide on screen, so its picture has the room's wheel; any other stands still. */}
+            <WheelSourceProvider source={preview.kind === 'step' && wheel ? { wheel } : undefined}>
+              <PresenterThumb
+                view={view}
+                slide={preview.slide}
+                step={preview.kind === 'step' ? preview.step : 0}
+              />
+            </WheelSourceProvider>
           </UnliveQuizContext>
         )}
       </div>

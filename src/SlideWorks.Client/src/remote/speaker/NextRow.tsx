@@ -3,6 +3,7 @@ import { PresenterThumb } from '../../presentation/PresenterThumb';
 import { deepDivesAhead, type NextPreview } from '../../presentation/navigate';
 import { stepWords } from '../../wheel/presenterView';
 import type { Wheel } from '../../wheel/types';
+import { WheelSourceProvider } from '../../wheel/WheelSource';
 
 type Props = {
   view: PresenterView;
@@ -45,7 +46,7 @@ function deepDiveNote(
 }
 
 // The next row: a thumbnail of what Next shows, the words for it, and the deep dives it steps over (or that lie
-// ahead while they aren't skipped).
+// ahead while they aren't skipped). A step is of the slide on screen, so its picture has the room's wheel.
 export function NextRow({ view, slide, preview, deepDives, skipDeepDives, wheel }: Props) {
   const note = deepDiveNote(slide, preview, deepDives, skipDeepDives);
   return (
@@ -57,11 +58,13 @@ export function NextRow({ view, slide, preview, deepDives, skipDeepDives, wheel 
         {preview.kind === 'end' ? (
           <div className="aspect-video w-full bg-slate-800" />
         ) : (
-          <PresenterThumb
-            view={view}
-            slide={preview.slide}
-            step={preview.kind === 'step' ? preview.step : 0}
-          />
+          <WheelSourceProvider source={preview.kind === 'step' && wheel ? { wheel } : undefined}>
+            <PresenterThumb
+              view={view}
+              slide={preview.slide}
+              step={preview.kind === 'step' ? preview.step : 0}
+            />
+          </WheelSourceProvider>
         )}
       </div>
       <div>

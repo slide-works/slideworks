@@ -6,7 +6,9 @@ import type { PresentationState } from '../presentation/types';
 import { guestView } from '../test-support/fixtures/guestStates';
 import { presentationState, presenterView } from '../test-support/fixtures/presenting';
 import { me } from '../test-support/fixtures/screens';
-import { landedWheel, readyWheel, WHEEL_KEY } from '../test-support/fixtures/wheel';
+import { SLIDE_WHEEL_TEST_IDS } from '../slides/wheel/testIds';
+import { WHEEL_SLIDE_TEST_IDS } from '../slides/layouts/wheelTestIds';
+import { landedWheel, readyWheel, spinningWith, WHEEL_KEY } from '../test-support/fixtures/wheel';
 import { stubApi } from '../test-support/stubApi';
 import { stubDeckHub, type StubPresentationOptions } from '../test-support/stubDeckHub';
 import { stubPollControlApi } from '../test-support/stubPollControlApi';
@@ -122,6 +124,43 @@ test('SpeakerPage_WhenNextIsTheWheelsStep_ShouldSayWhatItDoes', async ({ mount, 
   await expect(page.getByTestId('speaker-previous')).toHaveAccessibleName(
     `Previous: slide 8: ${served.slides[7].headline}`,
   );
+});
+
+test('SpeakerPage_WhenNextIsAStepOfTheWheel_ShouldDrawItWithTheRoomsWheel', async ({
+  mount,
+  page,
+}) => {
+  const served = wheelOnEight({ key: WHEEL_KEY });
+  // Mateo has been taken off and nothing is picked.
+  const state = paused({ slide: 8, step: 0, wheel: { ...readyWheel(), on: 3, off: [2] } });
+  const hub = await openOnWheel(page, served, state);
+  await mount(<AppRoutes />, route);
+  await live(page);
+  const picture = page.getByTestId('speaker-next-row');
+  const result = picture.getByTestId(SLIDE_WHEEL_TEST_IDS.result);
+  const picked = picture.getByTestId(SLIDE_WHEEL_TEST_IDS.picked);
+  const drawing = picture.getByTestId(WHEEL_SLIDE_TEST_IDS.drawing);
+  const outline = picture.getByTestId(SLIDE_WHEEL_TEST_IDS.outline);
+
+  await expect(picture.getByTestId(SLIDE_WHEEL_TEST_IDS.slice)).toHaveText([
+    'Ploy',
+    'Noor',
+    'Yuki',
+  ]);
+  await expect(result).toHaveText('3 on the wheel');
+  await expect(picked).toHaveCount(0);
+
+  // Back at step 0 while the room's wheel turns. Its spin outlasts the test.
+  hub.pushState({ ...state, seq: 50, wheel: spinningWith(60_000) });
+  await expect(result).toHaveText('Spinning');
+  await expect(drawing).toHaveAttribute('aria-label', 'Wheel, spinning');
+  await expect(picked).toHaveCount(0);
+  await expect(outline).toHaveCount(0);
+
+  hub.pushState({ ...state, seq: 51, wheel: landedWheel() });
+  await expect(picked).toHaveText('Noor');
+  await expect(drawing).toHaveAttribute('aria-label', 'Wheel, stopped on Noor');
+  await expect(outline).toHaveCount(1);
 });
 
 test('SpeakerPage_WhenALayoutNamedWheelHasNoWheel_ShouldKeepARevealsWords', async ({
