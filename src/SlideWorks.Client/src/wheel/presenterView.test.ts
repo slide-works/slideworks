@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { wheelView, type WheelViewInput } from './presenterView';
+import { stepWords, wheelView, type WheelViewInput } from './presenterView';
 import type { Wheel, WheelCommand } from './types';
 
 const KEY = 'aaaa';
@@ -264,4 +264,23 @@ test('thousands are separated', () => {
   const shown = view({ wheel: wheel({ total: 5000, on: 4997, off: [0, 1, 2] }) });
   expect(shown.count).toBe('4,997 of 5,000 on the wheel');
   expect(shown.strip).toBe('Wheel · 4,997 on it');
+});
+
+describe("the words for a slide's next step", () => {
+  const wheelSlide = { steps: 1, wheel: { key: KEY } };
+
+  test.each([
+    ['nothing picked', wheel(), 'spin the wheel'],
+    ['no state yet', null, 'spin the wheel'],
+    ['a pick to show again', landed, 'show the result'],
+  ])('a wheel with %s', (_, state, words) => {
+    expect(stepWords(wheelSlide, 1, state)).toBe(words);
+  });
+
+  // A template's own layout named `wheel` has no key, so it arrives like any other slide.
+  test('a slide without a wheel counts its reveals, whatever the state holds', () => {
+    expect(stepWords({ steps: 4 }, 2, null)).toBe('reveal 2 of 4');
+    expect(stepWords({ steps: 1 }, 1, landed)).toBe('reveal 1 of 1');
+    expect(stepWords(undefined, 2, null)).toBe('reveal 2 of 2');
+  });
 });

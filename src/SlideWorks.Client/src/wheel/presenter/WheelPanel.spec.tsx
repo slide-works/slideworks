@@ -14,6 +14,10 @@ import {
   WHEEL_KEY,
 } from '../../test-support/fixtures/wheel';
 import { openPresenterWindow, presenterWindowRoute } from '../../test-support/openPresenterWindow';
+import { pollControlView } from '../../test-support/fixtures/pollStates';
+import { POLL_PANEL_TEST_IDS } from '../../polls/testIds';
+import { settle } from '../../test-support/gate';
+import { stubPollControlApi } from '../../test-support/stubPollControlApi';
 import { fontsLoaded } from '../../test-support/phone';
 import { TABLET_SIZES } from '../../test-support/tabletSizes';
 import { wheelView, type WheelViewInput } from '../presenterView';
@@ -588,6 +592,52 @@ test.describe('on a tablet', () => {
     await expect(countdown).toBeFocused();
     await expect(lead).toHaveCount(0);
     await expect(page.getByTestId('presenter-notes')).toBeInViewport({ ratio: 1 });
+  });
+
+  // The way down to the countdown is the wheel's alone, and only while a countdown runs.
+  test('PresenterWindow_WhenTheCountdownUnderTheWheelEnds_ShouldStopLeadingDownToIt', async ({
+    mount,
+    page,
+  }) => {
+    const { push } = await open(mount, page, { entries: FIFTY, longNotes: true });
+    await fontsLoaded(page);
+    const lead = page.getByTestId('presenter-panel-open');
+    push({ wheel: ready(FIFTY), countdown: runningWith(90_000) });
+    await expect(lead).toHaveText('Countdown running ↓');
+
+    push({ wheel: ready(FIFTY) });
+
+    await expect(page.getByTestId(COUNTDOWN_PANEL_TEST_IDS.panel)).toHaveCount(0);
+    await expect(page.getByTestId(IDS.tick)).toHaveCount(50);
+    await expect(lead).toHaveCount(0);
+  });
+
+  test('PresenterWindow_WhenTheCountdownIsOutOfSightWithoutAWheel_ShouldNotLeadDownToIt', async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize(TABLET_SIZES.duoSideways);
+    const opened = await openPresenterWindow(page, { longNotes: true });
+    // A closed poll's panel is above the countdown's and pushes it out of the low box.
+    await stubPollControlApi(page, presenterView().id, {
+      polls: [pollControlView('closed', { slide: 9 })],
+    });
+    await mount(<AppRoutes />, presenterWindowRoute);
+    await expect(page.getByTestId('presenter-now')).toBeVisible();
+    opened.hub.pushState({
+      ...opened.state,
+      seq: undefined,
+      slide: 9,
+      countdown: runningWith(90_000),
+    });
+    await expect(page.getByTestId(POLL_PANEL_TEST_IDS.panel)).toBeVisible();
+    await fontsLoaded(page);
+    const countdown = page.getByTestId(COUNTDOWN_PANEL_TEST_IDS.panel);
+    await expect(countdown).toHaveCount(1);
+    await expect(countdown).not.toBeInViewport();
+    await settle(page);
+
+    await expect(page.getByTestId('presenter-panel-open')).toHaveCount(0);
   });
 
   test('screenshot: WheelPanel in the window on a tablet', async ({ mount, page }) => {

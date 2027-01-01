@@ -6,6 +6,7 @@ import { HistoryButtons } from '../test-support/HistoryButtons';
 import { LocationProbe } from '../test-support/LocationProbe';
 import type { PresentationState } from '../presentation/types';
 import { presentationState, presenterView } from '../test-support/fixtures/presenting';
+import { landedWheel, readyWheel, WHEEL_KEY } from '../test-support/fixtures/wheel';
 import { deckPage, me } from '../test-support/fixtures/screens';
 import { stubApi } from '../test-support/stubApi';
 import { stubDeckHub, type StubPresentationOptions } from '../test-support/stubDeckHub';
@@ -44,6 +45,19 @@ async function openPresenter(
 async function waitUntilLive(page: Page) {
   await expect(page.getByTestId('presenter-now')).toBeVisible();
   await expect(page.getByTestId('presenter-page')).toBeFocused();
+}
+
+// Slide 8 made a wheel slide. Without a key it is a template's own layout named `wheel`, which has no wheel.
+function wheelOnEight(wheel: { key: string } | undefined) {
+  const served = presenterView();
+  served.slides[7] = {
+    ...served.slides[7],
+    layout: 'wheel',
+    slots: { headline: 'Who goes first?', entries: ['Ploy', 'Noor', 'Mateo', 'Yuki'] },
+    steps: 1,
+    wheel,
+  } as (typeof served.slides)[number];
+  return served;
 }
 
 // Lets the page run its pending work, so a call it should not make has had its chance.
@@ -91,6 +105,48 @@ test('PresenterPage_WhenSlideHasReveals_ShouldStepThemAndShowTheNextReveal', asy
   await expect(page.getByTestId('presenter-position')).toHaveText('3.1 / 16');
   await expect(page.getByTestId('presenter-next-label')).toHaveText('reveal 2 of 4');
   expect(hub.updates).toEqual([{ slide: 3, step: 1, black: false, skipDeepDives: false }]);
+});
+
+test('PresenterPage_WhenNextIsTheWheelsStep_ShouldSayWhatItDoes', async ({ mount, page }) => {
+  const served = wheelOnEight({ key: WHEEL_KEY });
+  const state = paused({ slide: 8, step: 0, wheel: readyWheel() });
+  const hub = await openPresenter(page, mount, { state }, served);
+  await waitUntilLive(page);
+  const label = page.getByTestId('presenter-next-label');
+  const next = page.getByTestId('presenter-next-button');
+  await expect(label).toHaveText('spin the wheel');
+  await expect(next).toHaveAccessibleName('Next: spin the wheel');
+
+  // Back at step 0 with a pick, Next shows it and doesn't spin.
+  hub.pushState({ ...state, seq: 50, wheel: landedWheel() });
+  await expect(label).toHaveText('show the result');
+  await expect(next).toHaveAccessibleName('Next: show the result');
+
+  // From the slide after, Previous names the wheel's slide alone.
+  hub.pushState(paused({ seq: 51, slide: 9, step: 0 }));
+  await expect(page.getByTestId('presenter-count')).toHaveText('9 / 16');
+  await expect(page.getByTestId('presenter-previous')).toHaveAccessibleName(
+    `Previous: slide 8: ${served.slides[7].headline}`,
+  );
+});
+
+test('PresenterPage_WhenALayoutNamedWheelHasNoWheel_ShouldKeepARevealsWords', async ({
+  mount,
+  page,
+}) => {
+  const served = wheelOnEight(undefined);
+  const hub = await openPresenter(page, mount, { state: paused({ slide: 8, step: 0 }) }, served);
+  await waitUntilLive(page);
+  await expect(page.getByTestId('presenter-next-label')).toHaveText('reveal 1 of 1');
+  await expect(page.getByTestId('presenter-next-button')).toHaveAccessibleName(
+    'Next: reveal 1 of 1',
+  );
+
+  hub.pushState(paused({ seq: 50, slide: 9, step: 0 }));
+  await expect(page.getByTestId('presenter-count')).toHaveText('9 / 16');
+  await expect(page.getByTestId('presenter-previous')).toHaveAccessibleName(
+    `Previous: slide 8: ${served.slides[7].headline}, reveal 1`,
+  );
 });
 
 test('PresenterPage_WhenSkipDeepDivesOn_ShouldNameTheSkippedSlideInNext', async ({

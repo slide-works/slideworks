@@ -21,7 +21,8 @@ export function SpeakerNotes({ view, slide, step, lastKnown }: Props) {
     >
       <div className="mb-1.5 flex gap-1.5 text-[10px] font-medium tracking-widest text-slate-500 uppercase">
         <span>{lastKnown ? `Notes for slide ${slide} (last known)` : 'Notes'}</span>
-        {steps > 0 && (
+        {/* A wheel's one step is the spin, not a reveal. */}
+        {steps > 0 && !shown?.wheel && (
           <span data-testid="speaker-notes-step">
             · reveal {step} of {steps}
           </span>

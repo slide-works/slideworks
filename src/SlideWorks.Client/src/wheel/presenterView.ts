@@ -1,6 +1,6 @@
 // What the presenter's screens say about a wheel (C9), so the presenter window and the remote can't differ. Pure: the
 // caller says whether it is spinning. English only, as the presenter's screens are.
-import type { Wheel, WheelRequest } from './types';
+import type { SlideWheel, Wheel, WheelRequest } from './types';
 
 export type WheelViewInput = {
   // Missing until the presentation is joined.
@@ -40,6 +40,17 @@ export type WheelView = {
 
 // A longer entry can be a topic, so a button says "it".
 const LONGEST_NAMED = 20;
+
+// What Next is called when it is a step of a slide: "reveal k of n", except on a slide with a wheel, where it spins.
+// With a pick already there (the presenter went back to step 0) it shows that result again. Neither tells the name.
+export function stepWords(
+  slide: { steps: number; wheel?: SlideWheel } | undefined,
+  step: number,
+  wheel: Pick<Wheel, 'last'> | null | undefined,
+): string {
+  if (!slide?.wheel) return `reveal ${step} of ${slide?.steps ?? step}`;
+  return wheel?.last ? 'show the result' : 'spin the wheel';
+}
 
 const grouped = new Intl.NumberFormat('en');
 

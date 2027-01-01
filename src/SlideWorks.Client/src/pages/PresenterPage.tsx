@@ -65,7 +65,7 @@ import { useDeckRealtime } from '../realtime/useDeckRealtime';
 import { JoinProvider } from '../slides/JoinContext';
 import { WheelPanel } from '../wheel/presenter/WheelPanel';
 import { useWheelCommands } from '../wheel/presenter/useWheelCommands';
-import { wheelView } from '../wheel/presenterView';
+import { stepWords, wheelView } from '../wheel/presenterView';
 import { useSpin } from '../wheel/useSpin';
 
 type Load =
@@ -413,6 +413,7 @@ function PresenterWindow() {
                   preview={controls.preview}
                   deepDivesAhead={controls.deepDivesAhead}
                   skipDeepDives={state.skipDeepDives}
+                  wheel={state.wheel ?? null}
                 />
               }
               panels={
@@ -710,16 +711,20 @@ function usePresenterControls(
     timer: (cmd) => runTimer(cmd),
     preview,
     deepDivesAhead: deepDivesAhead(pos, deepDives),
-    nextName: nextNameOf(view, preview),
+    nextName: nextNameOf(view, preview, state.wheel),
     previousName:
       previous === pos ? 'Previous: this is the start' : `Previous: ${placeOf(view, previous)}`,
   };
 }
 
-function nextNameOf(view: PresenterView, preview: ReturnType<typeof nextPreview>): string {
+function nextNameOf(
+  view: PresenterView,
+  preview: ReturnType<typeof nextPreview>,
+  wheel: PresentationState['wheel'],
+): string {
   switch (preview.kind) {
     case 'step':
-      return `Next: reveal ${preview.step} of ${view.slides[preview.slide - 1]?.steps ?? preview.step}`;
+      return `Next: ${stepWords(view.slides[preview.slide - 1], preview.step, wheel)}`;
     case 'slide':
       return `Next: ${placeOf(view, { slide: preview.slide, step: 0 })}`;
     case 'end':
@@ -727,11 +732,13 @@ function nextNameOf(view: PresenterView, preview: ReturnType<typeof nextPreview>
   }
 }
 
-// "slide 9: The difference is when the customer gets to answer", or "slide 3, reveal 4".
+// "slide 9: The difference is when the customer gets to answer", or "slide 3, reveal 4". A wheel's step is not a
+// reveal, so its slide is named alone.
 function placeOf(view: PresenterView, pos: Position): string {
   const headline = view.slides[pos.slide - 1]?.headline;
   const slide = headline ? `slide ${pos.slide}: ${headline}` : `slide ${pos.slide}`;
-  return pos.step > 0 ? `${slide}, reveal ${pos.step}` : slide;
+  const reveals = pos.step > 0 && !view.slides[pos.slide - 1]?.wheel;
+  return reveals ? `${slide}, reveal ${pos.step}` : slide;
 }
 
 // Focuses the window once it can be driven, so its keys work without a click.
