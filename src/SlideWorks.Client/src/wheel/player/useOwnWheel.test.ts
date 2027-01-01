@@ -10,7 +10,9 @@ vi.mock('../api', () => ({ spinWheel: vi.fn() }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 // Slides 2 and 3 are wheels.
-const slides = [{}, { wheel: { key: 'a' } }, { wheel: { key: 'b' } }];
+const slots = { entries: ['Ben', 'Noor', 'Yuki'] };
+const slides = [{}, { wheel: { key: 'a' }, slots }, { wheel: { key: 'b' }, slots }];
+const unspun = (key: string) => ({ key, total: 3, on: 3, off: [], before: [] });
 
 // Each call waits until the test answers it.
 const calls: {
@@ -95,7 +97,8 @@ describe('useOwnWheel', () => {
       before: ['Alex'],
     });
     expect(own!.wheelAt(2)?.last?.name).toBe('Ben');
-    expect(own!.wheelAt(3)).toBeNull();
+    expect(own!.wheelAt(3)).toEqual(unspun('b'));
+    expect(own!.wheelAt(1)).toBeNull();
     expect([own!.entryStep(1), own!.entryStep(2), own!.entryStep(3)]).toEqual([undefined, 1, 0]);
   });
 
@@ -164,8 +167,8 @@ describe('useOwnWheel', () => {
     await expect(late).resolves.toBe(false);
 
     await render();
-    expect(own!.wheelAt(2)).toBeNull();
-    expect(own!.wheelAt(3)).toBeNull();
+    expect(own!.wheelAt(2)).toEqual(unspun('a'));
+    expect(own!.wheelAt(3)).toEqual(unspun('b'));
     await press('spin');
     expect(calls[2]!.body.last).toBeNull();
   });

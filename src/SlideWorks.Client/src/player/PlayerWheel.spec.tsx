@@ -13,10 +13,11 @@ import { gate } from '../test-support/gate';
 import { mountPlayer } from '../test-support/mountPlayer';
 import { stubDeckHub, type StubPresentationState } from '../test-support/stubDeckHub';
 import type { Wheel } from '../wheel/types';
-import { WheelFollower, WheelPlayer } from './test-support/WheelPlayer';
+import { AudienceFollower } from './AudienceFollower';
+import { Player } from './Player';
 
-// The wheel in the player (SW-623 C10). The drawing is stood in for by StandInWheelLayout, and the route of C6 is
-// answered here. The page's clock is held still and moved by hand.
+// The wheel in the player (SW-623 C10), drawn by the wheel layout. The route of C6 is answered here. The page's clock is
+// held still and moved by hand.
 
 const OTHER_KEY = 'b'.repeat(32);
 
@@ -55,8 +56,14 @@ const deck: DeckPlayView = {
 };
 
 const slide = (page: Page, number: number) => page.getByTestId(`player-slide-${number}`);
-const wheelAt = (page: Page, number = 2) => slide(page, number).getByTestId('stand-in-wheel');
-const result = (page: Page, number = 2) => slide(page, number).getByTestId('stand-in-result');
+const wheelAt = (page: Page, number = 2) => slide(page, number).getByTestId('wheel-drawing');
+
+// What the wheel says it shows (C8): the drawing is one image to a screen reader.
+const UNSPUN = 'Wheel with 4 entries';
+const SPINNING = 'Wheel, spinning';
+const STOPPED = 'Wheel, stopped on Noor';
+const shows = (page: Page, label: string, number = 2) =>
+  expect(wheelAt(page, number)).toHaveAttribute('aria-label', label);
 
 async function onSlide(page: Page, number: number, step = 0) {
   await expect(slide(page, number)).toHaveAttribute('data-active', 'true');
@@ -110,7 +117,7 @@ const land = (page: Page) => page.clock.runFor(5000);
 const alone = async (mount: Parameters<typeof mountPlayer>[0], page: Page, hash = '#2') => {
   await holdClock(page, hash);
   const spins = await stubSpins(page);
-  await mountPlayer(mount, page, <WheelPlayer deck={deck} />);
+  await mountPlayer(mount, page, <Player deck={deck} />);
   return spins;
 };
 
@@ -120,10 +127,10 @@ test('Player_WhenNextIsPressedAloneOnAWheel_ShouldSpinAndThenGoOn', async ({ mou
   await page.keyboard.press('ArrowRight');
 
   await onSlide(page, 2, 1);
-  await expect(result(page)).toHaveText('Spinning');
+  await shows(page, SPINNING);
   expect(sent).toEqual([{ key: WHEEL_KEY, body: { off: [], picked: [], last: null, before: [] } }]);
   await land(page);
-  await expect(result(page)).toHaveText('Noor');
+  await shows(page, STOPPED);
   await page.keyboard.press('ArrowRight');
   await onSlide(page, 3);
   expect(sent).toHaveLength(1);
@@ -142,7 +149,7 @@ test('Player_WhenNextIsPressedTwiceQuickly_ShouldAskOnceAndStay', async ({ mount
 
   await onSlide(page, 2, 1);
   // W during the turn.
-  await expect(result(page)).toHaveText('Spinning');
+  await shows(page, SPINNING);
   await page.keyboard.press('w');
   await wheelAt(page).click();
   // Once it has landed, W spins again with what the last answer held.
@@ -165,7 +172,7 @@ test('Player_WhenALandedPickIsComeBackTo_ShouldNotSpinOnNext', async ({ mount, p
 
   await page.keyboard.press('ArrowLeft');
   await onSlide(page, 2, 0);
-  await expect(result(page)).toHaveText('Noor');
+  await shows(page, STOPPED);
   await page.keyboard.press('ArrowRight');
   await onSlide(page, 2, 1);
   await page.keyboard.press('ArrowRight');
@@ -214,7 +221,7 @@ test('Player_WhenAnotherWheelIsSpun_ShouldKeepEachWheelsPicks', async ({ mount, 
   await page.keyboard.press('4');
   await page.keyboard.press('Enter');
   await onSlide(page, 4);
-  await expect(result(page, 4)).toHaveText('Not spun');
+  await shows(page, UNSPUN, 4);
   await page.keyboard.press('ArrowRight');
   await onSlide(page, 4, 1);
 
@@ -223,7 +230,7 @@ test('Player_WhenAnotherWheelIsSpun_ShouldKeepEachWheelsPicks', async ({ mount, 
   await page.keyboard.press('2');
   await page.keyboard.press('Enter');
   await onSlide(page, 2, 1);
-  await expect(result(page)).toHaveText('Noor');
+  await shows(page, STOPPED);
 });
 
 test('Player_WhenTheAnswerComesAfterTheSlideIsLeft_ShouldKeepThePickAndStayPut', async ({
@@ -261,7 +268,7 @@ test('Player_WhenTheSpinFails_ShouldSayItAndLetNextSpinAgain', async ({ mount, p
     mount,
     page,
     <LiveSessionProvider deckId={deck.id} initial={notLive}>
-      <WheelPlayer deck={deck} />
+      <Player deck={deck} />
     </LiveSessionProvider>,
   );
 
@@ -284,7 +291,7 @@ test('Player_WhenTheSpinFails_ShouldSayItAndLetNextSpinAgain', async ({ mount, p
 test('Player_WhenTheLeftOfAWheelIsClicked_ShouldSpinAndNotGoBack', async ({ mount, page }) => {
   const { sent } = await alone(mount, page);
 
-  // The stand-in lies in the stage's left third, where a click goes back.
+  // The wheel's middle is in the stage's left third, where a click goes back.
   await wheelAt(page).click();
 
   await onSlide(page, 2, 1);
@@ -297,7 +304,7 @@ test('Player_WhenTheLeftOfAWheelIsClicked_ShouldSpinAndNotGoBack', async ({ moun
 test('Player_WhenAViewerPressesNextOnAWheel_ShouldGoPastItInOnePress', async ({ mount, page }) => {
   await holdClock(page, '#1');
   const spins = await stubSpins(page);
-  await mountPlayer(mount, page, <WheelPlayer deck={{ ...deck, isOwner: false }} />);
+  await mountPlayer(mount, page, <Player deck={{ ...deck, isOwner: false }} />);
 
   await page.keyboard.press('ArrowRight');
   await onSlide(page, 2);
@@ -330,11 +337,7 @@ test('Player_WhenWIsTypedAsFeedback_ShouldSpinNothing', async ({ mount, page }) 
   await page.route(`**/api/decks/${deck.id}/feedback`, (route) =>
     route.fulfill({ json: { slides: [] } }),
   );
-  await mountPlayer(
-    mount,
-    page,
-    <WheelPlayer deck={{ ...deck, isOwner: false, canComment: true }} />,
-  );
+  await mountPlayer(mount, page, <Player deck={{ ...deck, isOwner: false, canComment: true }} />);
   await page.getByTestId('player-feedback-button').click();
   const box = page.getByTestId('player-feedback-panel').getByRole('textbox');
 
@@ -354,19 +357,19 @@ test('Player_WhenTheDeckGoesLiveAndEnds_ShouldForgetWhatWasSpunAlone', async ({ 
   });
   const owned = (live: boolean) => (
     <JoinProvider deckId={deck.id} join={live ? join : notJoined} owner>
-      <WheelPlayer deck={deck} />
+      <Player deck={deck} />
     </JoinProvider>
   );
   const player = await mountPlayer(mount, page, owned(false));
   await page.keyboard.press('ArrowRight');
   await onSlide(page, 2, 1);
   await land(page);
-  await expect(result(page)).toHaveText('Noor');
+  await shows(page, STOPPED);
 
   await player.update(owned(true));
   await player.update(owned(false));
 
-  await expect(result(page)).toHaveText('Not spun');
+  await shows(page, UNSPUN);
   await page.keyboard.press('w');
   await expect.poll(() => sent.length).toBe(2);
   expect(sent[1].body).toEqual({ off: [], picked: [], last: null, before: [] });
@@ -391,7 +394,7 @@ async function follow(
   await holdClock(page);
   const hub = await stubDeckHub(page, { presentation: { state: roomState(connected) } });
   if (who === 'window') {
-    await mountPlayer(mount, page, <WheelFollower deck={deck} />);
+    await mountPlayer(mount, page, <AudienceFollower deck={deck} />);
     await expect(page.getByTestId('audience-mode')).toHaveAttribute('data-following', 'true');
   } else {
     const live = liveView(true);
@@ -400,12 +403,12 @@ async function follow(
       mount,
       page,
       <LiveSessionProvider deckId={deck.id} initial={live}>
-        <WheelPlayer deck={deck} />
+        <Player deck={deck} />
       </LiveSessionProvider>,
     );
     await expect(page.getByTestId('player')).toHaveAttribute('data-driving', 'true');
   }
-  await expect(result(page)).toHaveText('Not spun');
+  await shows(page, UNSPUN);
   return hub;
 }
 

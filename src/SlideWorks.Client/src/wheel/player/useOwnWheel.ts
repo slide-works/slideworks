@@ -5,12 +5,14 @@ import { spinWheel } from '../api';
 import { receivedWheel } from '../received';
 import type { SlideWheel, Wheel } from '../types';
 
-type Slide = { wheel?: SlideWheel };
+// slots has entries on a slide with a wheel.
+type Slide = { wheel?: SlideWheel; slots?: object };
 
 // Slides are numbered from 1.
 export type OwnWheel = {
   // The step a wheel slide is come to at (C4): 1 with a last pick, else 0. Undefined for any other slide.
   entryStep(slide: number): number | undefined;
+  // The slide's wheel, spun or not, as a presentation's state has it (C3). Null for a slide that isn't a wheel.
   wheelAt(slide: number): Wheel | null;
   // Next from step 0. Null where it is an ordinary step. Otherwise the step is to be taken when this answers true: it
   // answers false for a press while an answer is on its way, and for a call that failed or was forgotten.
@@ -22,6 +24,12 @@ export type OwnWheel = {
 type Wheels = ReadonlyMap<string, Wheel>;
 
 const NONE: Wheels = new Map();
+
+// Every entry on it and no pick: a wheel nothing has happened to.
+function unspun(key: string, slots: object | undefined): Wheel {
+  const { length } = (slots as { entries: string[] }).entries;
+  return { key, total: length, on: length, off: [], before: [] };
+}
 
 function turning({ spin }: Wheel): boolean {
   if (!spin) return false;
@@ -90,8 +98,12 @@ export function useOwnWheel(
     [enabled, keyAt, wheels],
   );
   const wheelAt = useCallback(
-    (slide: number) => wheels.get(keyAt(slide) ?? '') ?? null,
-    [keyAt, wheels],
+    (slide: number) => {
+      const key = keyAt(slide);
+      if (key === undefined) return null;
+      return wheels.get(key) ?? unspun(key, slides[slide - 1].slots);
+    },
+    [keyAt, slides, wheels],
   );
   const next = useCallback(
     (slide: number) => {
