@@ -10,6 +10,10 @@ export type BrowserProxy = { server: string; bypass: string };
 
 const THIS_MACHINE = 'localhost,127.0.0.1';
 
+// The fixtures' made-up servers, such as the one their profile pictures are on. No real site can have a name under
+// .example (RFC 2606), so a request to one is refused like any other, without failing the test.
+const MADE_UP = /^(https?:\/\/)?[^/:]+\.example(:\d+)?(\/|$)/;
+
 export async function outsideGuard(): Promise<BrowserProxy> {
   // The main process only lists the tests and starts the workers. Each worker loads the config again, and with it this.
   if (process.env.TEST_WORKER_INDEX === undefined) {
@@ -35,6 +39,7 @@ export async function outsideGuard(): Promise<BrowserProxy> {
 
 // Thrown on its own turn, so it reaches Playwright rather than the server's event handler.
 function refuse(address: string) {
+  if (MADE_UP.test(address)) return;
   setImmediate(() => {
     throw new Error(
       `A test tried to reach ${address}. Tests can't use the internet: answer the address with page.route.`,
