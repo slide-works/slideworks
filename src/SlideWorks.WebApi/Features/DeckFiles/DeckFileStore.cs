@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Blobs;
 using SlideWorks.WebApi.Features.DeckFiles.Data;
+using SlideWorks.WebApi.Infrastructure.Database;
 
 namespace SlideWorks.WebApi.Features.DeckFiles;
 
@@ -153,11 +154,15 @@ public class DeckFileStore(AppDbContext db, IBlobStore blobs, DeckFileWrites wri
         db.DeckFileSlides.AddRange(wanted.Except(links.Select(l => l.SlideId)).Select(id => new DeckFileSlide { FileId = fileId, SlideId = id }));
     }
 
-    // Reads the version row afresh: a commit whose answer was lost has written it, and then its blob stays.
+    // Reads the version row afresh: a commit whose answer was lost has written it, and then its blob stays. That commit
+    // may still be landing, so the read takes the deck's lock first, which the write holds until its row can be seen.
+    // The write's own transaction is over by now; were it not, beginning another would fail and the blob would stay.
     private async Task DropUncommittedAsync(string deckId, Guid versionId)
     {
         try
         {
+            await using var transaction = await db.Database.BeginTransactionAsync(CancellationToken.None);
+            await db.LockDecksAsync([deckId], CancellationToken.None);
             if (await db.DeckFileVersions.AsNoTracking().AnyAsync(v => v.Id == versionId, CancellationToken.None))
             {
                 return;

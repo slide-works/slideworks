@@ -1,8 +1,11 @@
 using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Blobs;
 using SlideWorks.WebApi.Features.DeckFiles;
+using SlideWorks.WebApi.Features.DeckFiles.Data;
+using SlideWorks.WebApi.Infrastructure.Database;
 using SlideWorks.WebApi.Tests.Images.Drafts.Adopt;
 using SlideWorks.WebApi.Tests.Support.Storage;
 
@@ -135,6 +138,39 @@ public class DeckFileStoreTests : DeckFileFixture
         await Should.ThrowAsync<IOException>(() => SaveAsync(NewFile(deck, "a.pdf"), received));
 
         (await RowCountAsync(deck)).ShouldBe(1);
+        (await BlobExistsAsync(deck, received.VersionId)).ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task Save_WhenTheRowIsStillBeingCommitted_ShouldWaitForItAndKeepTheBlob()
+    {
+        var deck = await DeckWithSlideAsync();
+        var received = await ReceiveAsync(deck);
+        await using var landing = Factory.Services.CreateAsyncScope();
+        var db = landing.ServiceProvider.GetRequiredService<AppDbContext>();
+        // Stands for a commit whose connection dropped: the deck's lock is held and the row is not visible yet.
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        await db.LockDecksAsync([deck]);
+        var file = DeckFile.NewId();
+        db.DeckFiles.Add(new DeckFile { Id = file, DeckId = deck, Name = "a.pdf", NameKey = "a.pdf", CurrentVersion = 1 });
+        db.DeckFileVersions.Add(new DeckFileVersion
+        {
+            Id = received.VersionId,
+            FileId = file,
+            Number = 1,
+            Sha256 = received.Sha256,
+            Bytes = received.Bytes,
+            ActorName = Sam.Name,
+        });
+        await db.SaveChangesAsync();
+        await using var scope = Factory.Services.CreateAsyncScope();
+
+        // A cancelled request fails before it can take the lock, so only the look for the row is left to wait for it.
+        var saving = Task.Run(() => Store(scope).SaveAsync(NewFile(deck, "b.pdf"), received, new CancellationToken(canceled: true)));
+        await Task.WhenAny(saving, Task.Delay(TimeSpan.FromSeconds(1)));
+        await transaction.CommitAsync();
+
+        await Should.ThrowAsync<OperationCanceledException>(() => saving);
         (await BlobExistsAsync(deck, received.VersionId)).ShouldBeTrue();
     }
 
