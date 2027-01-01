@@ -25,7 +25,10 @@ public sealed record DeckPlaySlide(
     // The slide with slots already merged in a language (TranslationMerge.For); the rest of the slide is the same, and its
     // timer and wheel are read with the slide's own slots.
     public static DeckPlaySlide From(Slide slide, ResolvedTemplate template, JsonElement slots)
-        => new(slide.Position + 1, slide.Layout, slide.Part, slide.DeepDive, SurfaceOf(slide, template), slide.Steps, slots, SlideTimerView.Of(slide, SlideJson.Slots(slide)), SlideWheelView.Of(slide, SlideJson.Slots(slide)));
+    {
+        var own = SlideJson.Slots(slide);
+        return new(slide.Position + 1, slide.Layout, slide.Part, slide.DeepDive, SurfaceOf(slide, template), slide.Steps, slots, SlideTimerView.Of(slide, own), SlideWheelView.Of(slide, own));
+    }
 
     // The slide's resolved surface, for every slide view (K6): the one the slide stores, else its layout's own as the
     // deck's template finds the layout. A layout that takes either surface, or one the template does not know, is light.

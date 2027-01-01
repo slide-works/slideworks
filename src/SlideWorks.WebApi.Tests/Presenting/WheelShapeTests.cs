@@ -72,6 +72,11 @@ public class WheelShapeTests : ApiTestFixture
     [TestCase("\"\"")]
     [TestCase("0")]
     [TestCase("\"0\"")]
+    [TestCase("\"spin,spin\"")]
+    [TestCase("\"keepIn,takeOff\"")]
+    [TestCase("\"spin, reset\"")]
+    [TestCase("\"Spin\"")]
+    [TestCase("\" spin\"")]
     public void Request_WhenTheCommandIsNoCommand_ShouldBeRefused(string command)
     {
         foreach (var options in new[] { MvcOptions(), HubOptions() })
