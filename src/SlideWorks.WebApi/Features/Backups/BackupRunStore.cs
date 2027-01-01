@@ -5,10 +5,12 @@ using SlideWorks.WebApi.Infrastructure.Database;
 
 namespace SlideWorks.WebApi.Features.Backups;
 
-// The run log. Every write is one insert or one conditional update, so a write that comes late does nothing once its row
-// has moved on.
+// The run log. Every write is one insert or conditional updates, so a write that comes late does nothing once its row has
+// moved on. A prune's updates are one transaction.
 public sealed class BackupRunStore(IServiceScopeFactory scopes) : IBackupRunStore
 {
+    private const string PRUNE_LOCK = "backup-prune";
+
     public Task<IReadOnlyList<Guid>> RunningAsync(CancellationToken cancellationToken) =>
         WithDbAsync<IReadOnlyList<Guid>>(async db => await db.BackupRuns
             .Where(r => r.State == BackupRunState.Running)
@@ -73,6 +75,10 @@ public sealed class BackupRunStore(IServiceScopeFactory scopes) : IBackupRunStor
         string destinationId, int keepCount, DateTimeOffset now, CancellationToken cancellationToken) =>
         WithDbAsync<IReadOnlyList<BackupRun>>(async db =>
         {
+            // All or nothing: a row marked by a claim that then failed would never be claimed again, and its archive
+            // would stay at the destination.
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+            await db.LockAsync(PRUNE_LOCK, cancellationToken);
             var stored = NewestFirst(db.BackupRuns
                 .AsNoTracking()
                 .Where(r => r.DestinationId == destinationId && r.DatabaseObjectKey != null && r.PrunedAt == null
@@ -97,6 +103,7 @@ public sealed class BackupRunStore(IServiceScopeFactory scopes) : IBackupRunStor
                 }
             }
 
+            await transaction.CommitAsync(cancellationToken);
             return claimed;
         });
 
