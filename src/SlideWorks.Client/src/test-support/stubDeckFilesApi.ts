@@ -23,8 +23,11 @@ export type DeckFilesStub = {
   // The deck's slides, so a link knows a slide's number.
   slides?: { id: string; number: number }[];
   // Answered to the next calls that write, in order, in place of doing them; 'network-down' gets no answer, and
-  // `held` does the write once it resolves.
-  answers?: (DeckFileRefusal | 'network-down' | { held: Promise<void> } | 'ok')[];
+  // `held` does the write once it resolves. A taken name is not one of them: its answer names the file that has it, so
+  // give the stub that file.
+  answers?: (
+    Exclude<DeckFileRefusal, 'file_name_taken'> | 'network-down' | { held: Promise<void> } | 'ok'
+  )[];
 };
 
 export type DeckFilesStubState = {
@@ -80,10 +83,7 @@ export async function stubDeckFilesApi(
     const answer = answers.shift() ?? 'ok';
     if (answer === 'network-down') return route.abort('connectionrefused');
     if (typeof answer === 'object') await answer.held;
-    else if (answer !== 'ok') {
-      const named = url.searchParams.get('name') ?? '';
-      return refuse(route, answer, named);
-    }
+    else if (answer !== 'ok') return refuse(route, answer);
 
     const live = () => kept.filter((k) => !k.removed);
     const taken = (name: string, except?: Kept) =>
@@ -95,11 +95,11 @@ export async function stubDeckFilesApi(
       let name = url.searchParams.get('name') ?? '';
       if (name === '') return refuse(route, 'file_name_invalid');
       if (size() === '0 B') return refuse(route, 'file_empty');
-      if (full()) return refuse(route, 'files_full');
       const same = taken(name);
       if (same && url.searchParams.get('keepBoth') !== 'true') {
         return refuse(route, 'file_name_taken', same.detail.file.name, same.detail.file.id);
       }
+      if (full()) return refuse(route, 'files_full');
       name = freeName(name, (candidate) => taken(candidate) !== undefined);
       const slideId = url.searchParams.get('slide');
       const slide = slides.find((s) => s.id === slideId);
@@ -173,7 +173,7 @@ function versionOf(number: number, size: string, inUse: boolean) {
   return {
     number,
     size,
-    actor: 'You',
+    actor: 'Sam Rivera',
     actorKind: 'person' as const,
     isMe: true,
     atLabel: 'just now',
