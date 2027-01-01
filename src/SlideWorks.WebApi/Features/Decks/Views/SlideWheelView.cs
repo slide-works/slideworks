@@ -8,9 +8,8 @@ namespace SlideWorks.WebApi.Features.Decks.Views;
 // from it.
 public sealed record SlideWheelView(string Key)
 {
-    private const string WHEEL_LAYOUT = "wheel";
-
-    // Null for every other layout. The slots are the deck's own, never a translation's.
+    // Null for every other layout, and for slots that don't read as a wheel's (a template's own `wheel` layout may have
+    // any), so no client takes such a slide for a wheel. The slots are the deck's own, never a translation's.
     public static SlideWheelView? Of(Slide slide, JsonElement slots) =>
-        slide.Layout == WHEEL_LAYOUT ? new SlideWheelView(DeckWheel.KeyOf(slide.Id, slots)) : null;
+        DeckWheel.Read(slide.Id, slide.Layout, slots.GetRawText()) is null ? null : new SlideWheelView(DeckWheel.KeyOf(slide.Id, slots));
 }

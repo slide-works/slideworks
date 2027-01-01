@@ -48,6 +48,26 @@ public class WheelViewTests : ApiTestFixture
         page[0].TryGetProperty("wheel", out _).ShouldBeFalse();
     }
 
+    // A template's own layout named `wheel` may have any slots.
+    [TestCase("""{"headline":"Who's next?"}""")]
+    [TestCase("""{"headline":"Who's next?","entries":"Ben, Noor"}""")]
+    [TestCase("""{"headline":"Who's next?","entries":[1,2]}""")]
+    public async Task Views_WhenAWheelSlidesSlotsCantBeRead_ShouldLeaveTheWheelOff(string slots)
+    {
+        var deck = await OwnDeckAsync();
+        await MakeFirstSlideAWheelAsync(deck, slots);
+
+        var play = await SlidesAsync($"/api/play/{deck}");
+        var presenter = await SlidesAsync($"/api/decks/{deck}/presenter");
+
+        foreach (var slides in new[] { play, presenter })
+        {
+            slides.GetArrayLength().ShouldBe(PresentingSeed.SLIDES);
+            slides[0].GetProperty("layout").GetString().ShouldBe("wheel");
+            slides[0].TryGetProperty("wheel", out _).ShouldBeFalse();
+        }
+    }
+
     [Test]
     public async Task JoinCode_WhenTheSlideOnScreenIsAWheel_ShouldGiveTheGuestsSlideNoKey()
     {
@@ -152,13 +172,13 @@ public class WheelViewTests : ApiTestFixture
     }
 
     // Turns slide 1 into a wheel on its row, and returns the key its views should carry.
-    private async Task<string> MakeFirstSlideAWheelAsync(string deck)
+    private async Task<string> MakeFirstSlideAWheelAsync(string deck, string slots = WHEEL_SLOTS)
     {
         await using var scope = Factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var slide = await db.Slides.SingleAsync(s => s.DeckId == deck && s.DeletedAt == null && s.Position == 0);
         slide.Layout = "wheel";
-        slide.SlotsJson = WHEEL_SLOTS;
+        slide.SlotsJson = slots;
         slide.Steps = 1;
         await db.SaveChangesAsync();
         return slide.Id.ToString("N");
