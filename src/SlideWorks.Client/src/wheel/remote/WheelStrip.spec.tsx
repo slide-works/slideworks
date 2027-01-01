@@ -3,11 +3,15 @@ import type { Page } from 'playwright/test';
 import { AppRoutes } from '../../AppRoutes';
 import type { PresenterView as DeckView } from '../../api/types';
 import type { PresentationState } from '../../presentation/types';
+import { QA_STRIP_TEST_IDS } from '../../qa/testIds';
+import { QUICK_STRIP_TEST_IDS as QUICK } from '../../quickPolls/remote/testIds';
+import { QUICK_POLL_TEST_IDS } from '../../quickPolls/testIds';
 import {
   presentationControl,
   presentationState,
   presenterView,
 } from '../../test-support/fixtures/presenting';
+import { quickPollControl } from '../../test-support/fixtures/quickPollStates';
 import { me } from '../../test-support/fixtures/screens';
 import {
   landedWheel,
@@ -18,29 +22,31 @@ import {
 import {
   expectNoSidewaysScroll,
   expectTouchSize,
+  expectUncovered,
   fontsLoaded,
   PHONE,
   SIDEWAYS,
   SMALL_PHONE,
 } from '../../test-support/phone';
 import { notesInView } from '../../test-support/remoteInView';
+import { deckId as liveDeckId, POLL_SLIDE, stubRemote } from '../../test-support/remoteLive';
 import { stubApi } from '../../test-support/stubApi';
 import { stubDeckHub } from '../../test-support/stubDeckHub';
 import { stubPollControlApi } from '../../test-support/stubPollControlApi';
 import type { Wheel } from '../types';
 import { WHEEL_STRIP_TEST_IDS as IDS } from './testIds';
 
-const SEND_FAILED = "That didn't reach the talk, so nothing changed. Try again.";
+const FAILED = "Couldn't change the wheel. Check your connection and try again.";
 const LONG = 'Kittipongsrisuwanwongsrisuwanwongsriswan';
 const ENTRIES = ['Ploy', 'Noor', 'Mateo', 'Yuki'];
 
 test.use(PHONE);
 
-// Slide 8 is a wheel.
-function wheelDeck(): DeckView {
+// One slide is a wheel: slide 8, unless another is asked for.
+function wheelDeck(slide = 8): DeckView {
   const view = presenterView();
-  view.slides[7] = {
-    ...view.slides[7],
+  view.slides[slide - 1] = {
+    ...view.slides[slide - 1],
     layout: 'wheel',
     slots: { headline: 'Who shares their check first?', entries: ENTRIES },
     steps: 1,
@@ -91,6 +97,27 @@ async function openRemote(
   const push = (to: Partial<PresentationState>) =>
     hub.pushState({ ...start, seq: undefined, ...to });
   return { hub, push };
+}
+
+// The remote with a quick poll, the wheel, questions and the join code, all at once.
+async function openBesideAll(mount: Mount, page: Page) {
+  const hub = await stubRemote(page, true);
+  const view = wheelDeck(POLL_SLIDE);
+  await page.route(`**/api/decks/${liveDeckId}/presenter`, (r) => r.fulfill({ json: view }));
+  await stubPollControlApi(page, liveDeckId, {
+    polls: [quickPollControl('yesNo', 'open', { slide: POLL_SLIDE })],
+  });
+  await mount(<AppRoutes />, { hooksConfig: { route: `/remote/${liveDeckId}` } });
+  await expect(page.getByTestId('speaker-join-bar')).toBeVisible();
+  hub.pushState({
+    ...presentationState({ slide: POLL_SLIDE, timer: { state: 'paused', elapsedMs: 760000 } }),
+    seq: undefined,
+    wheel: landedWheel(),
+  });
+  await expect(fold(page)).toHaveText('Wheel · Noor');
+  await expect(page.getByTestId(QUICK.fold)).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByTestId(QA_STRIP_TEST_IDS.fold)).toContainText('3 open · 1 to review');
+  await fontsLoaded(page);
 }
 
 const strip = (page: Page) => page.getByTestId(IDS.strip);
@@ -309,6 +336,7 @@ test('WheelStrip_WhenAnotherPhoneTakesControlWhileOpen_ShouldKeepTheLineAndDropT
   await expect(labels(page)).toHaveCount(0);
   await expect(fold(page)).toHaveText('Wheel · Noor');
   await expect(fold(page)).toBeDisabled();
+  await expect(fold(page)).toHaveAttribute('aria-expanded', 'false');
   await expect(page.getByTestId('captions-control-take-control')).toBeFocused();
 });
 
@@ -343,9 +371,49 @@ test('WheelStrip_WhenAPressFails_ShouldSaySoAndClearItAtTheNextPress', async ({ 
 
   await page.getByTestId(IDS.spin).click();
 
-  await expect(page.getByTestId('speaker-error')).toHaveText(SEND_FAILED);
+  await expect(page.getByTestId('speaker-error')).toHaveText(FAILED);
   await page.getByTestId(IDS.spin).click();
   await expect(page.getByTestId('speaker-error')).toHaveCount(0);
+});
+
+test('WheelStrip_WhenSpinIsTappedWhileTheWheelTurns_ShouldSendNothing', async ({ mount, page }) => {
+  await page.clock.install({ time: 0 });
+  const { hub, push } = await openRemote(mount, page);
+  await unfold(page);
+  await holdClock(page);
+  push({ wheel: spinningWith(3_000) });
+  await expect(fold(page)).toHaveText('Wheel · Spinning');
+  // Past the guard, so only the button being off holds this tap back.
+  await page.clock.runFor(500);
+  const box = (await page.getByTestId(IDS.spin).boundingBox())!;
+
+  await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+  await answered(page);
+
+  expect(hub.wheels).toEqual([]);
+});
+
+test('WheelStrip_WhenSpinIsTappedAsItsSpinLands_ShouldWaitHalfASecond', async ({ mount, page }) => {
+  await page.clock.install({ time: 0 });
+  const { hub, push } = await openRemote(mount, page);
+  await unfold(page);
+  await holdClock(page);
+  push({ wheel: spinningWith(3_000) });
+  await expect(fold(page)).toHaveText('Wheel · Spinning');
+  await page.clock.runFor(3_000);
+  await expect(page.getByTestId(IDS.spin)).toHaveText('Spin again');
+  const tap = async () => {
+    const box = (await page.getByTestId(IDS.spin).boundingBox())!;
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    await answered(page);
+  };
+
+  await tap();
+  expect(hub.wheels).toEqual([]);
+
+  await page.clock.runFor(500);
+  await tap();
+  await expect.poll(() => hub.wheels).toEqual([{ command: 'spin', key: WHEEL_KEY }]);
 });
 
 test('WheelStrip_WhenTheSlideIsNotAWheel_ShouldDrawNothing', async ({ mount, page }) => {
@@ -357,7 +425,6 @@ test('WheelStrip_WhenTheSlideIsNotAWheel_ShouldDrawNothing', async ({ mount, pag
   await expect(strip(page)).toHaveCount(0);
 });
 
-// A poll's strip comes first and keeps its place, the wheel's after the others.
 test('WheelStrip_WhenTheRemoteDrawsTheNowSlide_ShouldGiveItTheWheel', async ({ mount, page }) => {
   await openRemote(mount, page, { wheel: landedWheel() });
 
@@ -385,42 +452,88 @@ test.describe('320x568', () => {
     for (const button of await labels(page).all()) await expectTouchSize(button);
   });
 
-  test('WheelStrip_WhenTheTextIsTwiceTheSize_ShouldCutNoWordInTwo', async ({ mount, page }) => {
-    await openRemote(mount, page, { wheel: landedWheel() });
-    await page.addStyleTag({ content: 'html { font-size: 200% }' });
-    await fontsLoaded(page);
-    await unfold(page);
+  for (const [width, name] of [
+    [320, 'Noor'],
+    [320, 'Alexandra'],
+    [390, 'Alexandra'],
+  ] as const) {
+    test(`WheelStrip_WhenTwiceTheSizeAt${width}With${name}_ShouldCutNoWordInTwo`, async ({
+      mount,
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 640 });
+      await openRemote(mount, page, { wheel: pickedAs(1, name) });
+      await page.addStyleTag({ content: 'html { font-size: 200% }' });
+      await fontsLoaded(page);
+      await unfold(page);
 
-    // The status bar's timer is wider than this screen at this size, so the strip is measured by itself.
-    const over = await strip(page).evaluate((root) =>
-      [root, ...root.querySelectorAll('*')]
-        .filter((e) => {
-          const box = e.getBoundingClientRect();
-          return box.right > window.innerWidth || e.scrollWidth > e.clientWidth + 1;
-        })
-        .map((e) => e.outerHTML.slice(0, 120)),
-    );
-    expect(over).toEqual([]);
-    // Every word of every button sits on one line.
-    const cut = await strip(page).evaluate((root) => {
-      const found: string[] = [];
-      let words = 0;
-      for (const node of root.querySelectorAll('button')) {
-        // The fold button's words are in a span, a button's are its own.
-        const text = (node.querySelector('span') ?? node).firstChild!;
-        for (const match of text.textContent!.matchAll(/\S+/g)) {
-          const range = document.createRange();
-          range.setStart(text, match.index);
-          range.setEnd(text, match.index + match[0].length);
-          words++;
-          if (range.getClientRects().length > 1) found.push(match[0]);
+      // The status bar's timer is wider than this screen at this size, so the strip is measured by itself.
+      const over = await strip(page).evaluate((root) =>
+        [root, ...root.querySelectorAll('*')]
+          .filter((e) => {
+            const box = e.getBoundingClientRect();
+            return box.right > window.innerWidth || e.scrollWidth > e.clientWidth + 1;
+          })
+          .map((e) => e.outerHTML.slice(0, 120)),
+      );
+      expect(over).toEqual([]);
+      // Every word of every button sits on one line.
+      const cut = await strip(page).evaluate((root) => {
+        const found: string[] = [];
+        let words = 0;
+        for (const node of root.querySelectorAll('button')) {
+          // The fold button's words are in a span, a button's are its own.
+          const text = (node.querySelector('span') ?? node).firstChild!;
+          for (const match of text.textContent!.matchAll(/\S+/g)) {
+            const range = document.createRange();
+            range.setStart(text, match.index);
+            range.setEnd(text, match.index + match[0].length);
+            words++;
+            if (range.getClientRects().length > 1) found.push(match[0]);
+          }
         }
-      }
-      return { found, words };
+        return { found, words };
+      });
+      expect(cut.words).toBeGreaterThanOrEqual(10);
+      expect(cut.found).toEqual([]);
     });
-    expect(cut.words).toBeGreaterThanOrEqual(10);
-    expect(cut.found).toEqual([]);
-  });
+  }
+
+  // A quick poll's strip, the wheel's and the questions': the most a wheel's slide has.
+  for (const [width, height] of [
+    [320, 568],
+    [360, 640],
+    [390, 664],
+  ]) {
+    test(`WheelStrip_WhenBesideAPollAndTheQuestionsAt${width}x${height}_ShouldLeaveTwoLinesOfNotes`, async ({
+      mount,
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await openBesideAll(mount, page);
+
+      await expect(page.locator('fieldset > section')).toHaveCount(3);
+      expect((await notesInView(page)).lines).toBeGreaterThanOrEqual(2);
+      await expectTouchSize(fold(page));
+      await expectUncovered(page.getByTestId('speaker-next'));
+      await expectNoSidewaysScroll(page);
+    });
+  }
+});
+
+test('WheelStrip_WhenBesideAPollAndTheQuestions_ShouldStandBetweenThem', async ({
+  mount,
+  page,
+}) => {
+  await openBesideAll(mount, page);
+
+  await expect
+    .poll(() =>
+      page
+        .locator('fieldset > section')
+        .evaluateAll((strips) => strips.map((s) => s.getAttribute('data-testid'))),
+    )
+    .toEqual([QUICK_POLL_TEST_IDS.strip, IDS.strip, QA_STRIP_TEST_IDS.strip]);
 });
 
 test.describe('held sideways', () => {

@@ -20,7 +20,7 @@ type Props = {
 };
 
 const BUTTON =
-  'min-h-11 max-w-full min-w-11 grow basis-[40%] rounded-[9px] border px-2 py-1 text-center text-xs leading-tight font-semibold wrap-break-word focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-300 aria-disabled:opacity-50 aria-busy:opacity-60 forced-colors:border-2 ' +
+  'min-h-11 max-w-full min-w-[40%] grow basis-auto rounded-[9px] border px-2 py-1 text-center text-xs leading-tight font-semibold wrap-break-word focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-300 aria-disabled:opacity-50 aria-busy:opacity-60 forced-colors:border-2 ' +
   OFF_LOOK;
 const PLAIN = `${BUTTON} border-white/10 bg-white/10 text-slate-100`;
 const PRIMARY = `${BUTTON} border-transparent bg-[#3b5bdb] text-white`;
@@ -76,6 +76,9 @@ export function WheelStrip({ wheel, connected, readOnly, onPress, setWheel }: Pr
 
   if (!wheel) return null;
 
+  // Without control there is nothing under the line, so it mustn't look open.
+  const expanded = open && shown.length > 0;
+
   const toggleFold = () => {
     if (guarded.current) return;
     // Folding takes the controls away: focus inside the strip goes to the line, not to the page.
@@ -125,12 +128,12 @@ export function WheelStrip({ wheel, connected, readOnly, onPress, setWheel }: Pr
         )
           focused.current = null;
       }}
-      className={`${rootClass} grid grid-cols-1 content-start rounded-xl border border-gray-800 bg-[#111827]`}
+      className={`wheel-strip ${rootClass} grid grid-cols-1 content-start rounded-xl border border-gray-800 bg-[#111827]`}
     >
-      <StripFoldButton testId={IDS.fold} label={view.strip} open={open} onToggle={toggleFold}>
+      <StripFoldButton testId={IDS.fold} label={view.strip} open={expanded} onToggle={toggleFold}>
         {view.strip}
       </StripFoldButton>
-      {open && shown.length > 0 && (
+      {expanded && (
         // Two to a row; one alone, or the third, takes the whole row.
         <div className="flex flex-wrap gap-1.5 px-2.5 pb-2.5 [@media(max-height:600px)]:gap-1 [@media(max-height:600px)]:px-1.5 [@media(max-height:600px)]:pb-1.5">
           {shown.map(button)}

@@ -13,6 +13,7 @@ import type { PresentationState, PresentationUpdate } from '../presentation/type
 import { usePresentation, type Presentation } from '../presentation/usePresentation';
 import { CountdownStrip } from '../countdown/remote/CountdownStrip';
 import type { CountdownCommand } from '../countdown/types';
+import { WHEEL_FAILED } from '../wheel/presenter/useWheelCommands';
 import { WheelStrip } from '../wheel/remote/WheelStrip';
 import type { WheelCommand } from '../wheel/types';
 import { useLiveSessionContext } from '../live/LiveSessionProvider';
@@ -425,7 +426,8 @@ function SpeakerMode({
   const pressWheel = useCallback(
     (command: WheelCommand, key: string, index?: number) => {
       return setWheel(command, key, index).catch((error: unknown) => {
-        setError(SEND_FAILED);
+        // Not SEND_FAILED: a spin the server took can still fail on the way back.
+        setError(WHEEL_FAILED);
         throw error;
       });
     },
@@ -524,9 +526,10 @@ function SpeakerMode({
               </div>
             )}
             {/* A foldable's cover screen is wide and short: a narrower slide leaves room for the notes. */}
-            {/* With a countdown between two other strips there is a second row of them: a short upright screen gives it
-                the room from the slide, as much as its height asks, so two lines of notes stay in view. */}
-            <div className="relative mx-auto w-full pointer-coarse:[@media(orientation:portrait)_and_(min-width:440px)_and_(max-width:599px)_and_(max-height:700px)]:max-w-[calc(75dvh-90px)] [@media(orientation:portrait)_and_(max-height:712px)]:[main:has(fieldset>section~.countdown-strip~section)_&]:max-w-[max(14rem,calc(178dvh-870px))]">
+            {/* With a countdown between two other strips, or a wheel among three or more, there is a second row of them: a
+                short upright screen gives it the room from the slide, as much as its height asks, so two lines of notes
+                stay in view. */}
+            <div className="relative mx-auto w-full pointer-coarse:[@media(orientation:portrait)_and_(min-width:440px)_and_(max-width:599px)_and_(max-height:700px)]:max-w-[calc(75dvh-90px)] [@media(orientation:portrait)_and_(max-height:712px)]:[main:has(fieldset>:is(section~.countdown-strip~section,.wheel-strip~section~section,section~.wheel-strip~section,section~section~.wheel-strip))_&]:max-w-[max(14rem,calc(178dvh-870px))]">
               <FoldSwitchBar
                 to="window"
                 changed={unfolded}
