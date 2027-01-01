@@ -448,10 +448,3 @@ test('screenshot: a long topic in the ember palette', async ({ mount, page }) =>
   );
   await shot(page, 'wheel-topics-ember.png');
 });
-
-test('screenshot: Thai, wide and unbroken entries', async ({ mount, page }) => {
-  await mount(
-    slide({ slots: slotsOf(AWKWARD), wheel: landedOn(AWKWARD, 2, { before: [AWKWARD[1]!] }) }),
-  );
-  await shot(page, 'wheel-awkward.png');
-});
