@@ -531,6 +531,7 @@ test('the slide list shows each slide its open feedback count, and the open slid
   await expect(thumbs.nth(1).getByTestId('feedback-count-badge')).toHaveCount(0);
 
   await thumbs.nth(0).getByTestId('deck-thumb-select').click();
+  await page.getByTestId('slide-details-tab-feedback').click();
   await expect(page.getByTestId('feedback-thread-fb-1')).toBeVisible();
   await expect(page.getByTestId('feedback-thread-fb-2')).toBeVisible();
 });
@@ -548,9 +549,10 @@ test('the open slide feedback panel refetches on a feedbackChanged event', async
   });
   await mount(<AppRoutes />, route);
   await page.getByTestId('deck-thumb').first().getByTestId('deck-thumb-select').click();
+  await page.getByTestId('slide-details-tab-feedback').click();
   await expect(page.getByTestId('feedback-list-empty')).toBeVisible();
-  // One read for the slide list's badge (mount) and one for the open slide's own useFeedback(deckId) (AuthorFeedbackPanel
-  // reads independently of the badge, per useFeedback.ts's own contract).
+  // One read for the slide list's badge (mount) and one for AuthorFeedbackPanel when the Feedback tab is clicked
+  // (SW-2184: the panel is lazy-mounted and reads on first mount, same count as before the tab bar).
   await expect.poll(() => feedbackReads).toBe(2);
 
   await page.route(`**${deckPath}/feedback`, (r) => {

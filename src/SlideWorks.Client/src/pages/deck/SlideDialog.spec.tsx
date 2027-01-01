@@ -309,9 +309,9 @@ test('SlideDialog_WhenTheOpenSlideIsDeletedByAReRead_ShouldShowTheLastSlide', as
   });
   await mount(app, at('#4'));
   await expect(title(page)).toHaveText('Slide 4 of 4');
-  // Two joins: the deck page's own, and the open slide's AuthorFeedbackPanel's (SW-2070 D1), which calls
-  // useFeedback(deckId) itself and so holds its own, separate live subscription for as long as the dialog is open.
-  await expect.poll(() => hub.joined).toEqual([deckPage.id, deckPage.id]);
+  // One join: the deck page's own. SW-2184's tab bar lazy-mounts AuthorFeedbackPanel only when the Feedback tab is
+  // active, so its separate useFeedback subscription does not start until the tab is clicked.
+  await expect.poll(() => hub.joined).toEqual([deckPage.id]);
   await expect.poll(() => reads).toBe(2);
 
   hub.push({ type: 'deckChanged', deckId: deckPage.id });
@@ -567,6 +567,7 @@ for (const [name, width, height] of [
     await mount(<AppRoutes />, at('#2'));
     await expect(page.getByTestId(QA.slideReactions)).toBeVisible();
     await expect(page.getByTestId('deck-thumbs')).toHaveAttribute('data-checks-measured', 'true');
+    await page.getByTestId('slide-details-tab-feedback').click();
     const first = page.getByTestId('feedback-thread-fb-waiting');
     await expect(first).toBeVisible();
     await page.evaluate(() => document.fonts.ready);

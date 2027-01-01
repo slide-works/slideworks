@@ -12,7 +12,6 @@ const srcDir = new URL('../', import.meta.url);
 
 // A surface with no picture of its own, and why. A new surface gets a screenshot test instead of a line here.
 const DRAWN_ELSEWHERE: Record<string, string> = {
-  feedback: 'drawn in pages/deck and player, where it is mounted',
   'admin/directory': 'no picture when this test was added',
   'admin/speech': 'no picture when this test was added',
   'admin/translations/log/talk': 'no picture when this test was added',
