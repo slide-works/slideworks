@@ -7,7 +7,7 @@ using SlideWorks.WebApi.Tests.Support;
 namespace SlideWorks.AcceptanceTests.Journeys;
 
 // SW-623's wheel on the real app with the real draw: an agent puts the wheel on over MCP, and the presenter window, the
-// big screen, the phone remote and a guest's phone are real pages. No test knows which name will
+// big screen, the phone remote, a guest's phone and the player on its own are real pages. No test knows which name will
 // come, so each compares the screens with each other. A spin is counted by the spin.id its states carry, never by a name.
 // The five seconds of a spin pass by moving the pages' clocks and the app's.
 public partial class Sw623WheelJourneyTests : AcceptanceTest
@@ -177,6 +177,71 @@ public partial class Sw623WheelJourneyTests : AcceptanceTest
         spins.Ids.Count.ShouldBe(1);
     }
 
+    [Test]
+    public async Task Owner_WhenRehearsingAlone_ShouldSpinAndThenGoLiveWithAFreshWheel()
+    {
+        var deckId = await CreateDeckAsync("Ben", "Noor", "Ploy", "Mateo");
+        await Context.Clock.InstallAsync();
+        await SignIn.AsAsync(Page, TestUser.Sam);
+        var asked = new ConcurrentQueue<string>();
+        Page.Request += (_, request) =>
+        {
+            if (request.Url.EndsWith("/spin", StringComparison.Ordinal))
+            {
+                asked.Enqueue(request.Url);
+            }
+        };
+        var spins = new SpinWatch(Page);
+        var player = new PlayerPage(Page);
+        await player.GotoAsync(deckId);
+        await Expect(player.Layer(1)).ToHaveAttributeAsync("data-active", "true", new() { Timeout = PUSH_TIMEOUT });
+        var wheel = new SlideWheel(player.Slide(2));
+
+        await Page.Keyboard.PressAsync("ArrowRight");
+        await Expect(player.Layer(2)).ToHaveAttributeAsync("data-active", "true");
+        await Expect(wheel.Result).ToContainTextAsync("4 on the wheel");
+        await Page.Keyboard.PressAsync("ArrowRight");
+        await Expect(wheel.Result).ToContainTextAsync("Spinning", new() { Timeout = PUSH_TIMEOUT });
+        await Expect(wheel.Picked).ToHaveCountAsync(0);
+        await LandAsync(Context);
+        await Expect(wheel.Picked).ToHaveTextAsync(AnEntry(), new() { Timeout = PUSH_TIMEOUT });
+        asked.Count.ShouldBe(1);
+
+        var response = await Page.APIRequest.PostAsync($"/api/decks/{deckId}/live", new APIRequestContextOptions
+        {
+            Headers = new Dictionary<string, string> { ["Origin"] = AcceptanceApp.BaseUrl },
+        });
+        response.Status.ShouldBe(200, await response.TextAsync());
+
+        // The rehearsal's pick is gone. The player holds presses until the server has answered its move onto the wheel, so
+        // the next press waits for that answer.
+        await Expect(wheel.Picked).ToHaveCountAsync(0, new() { Timeout = PUSH_TIMEOUT });
+        await Expect(wheel.Result).ToContainTextAsync("4 on the wheel");
+        var answered = await Eventually.ReadAsync(() => Task.FromResult(spins.WheelAnswers), count => count > 0);
+        answered.ShouldBeGreaterThan(0, "the server never answered the player's move onto the wheel");
+        await Expect(player.Layer(2)).ToHaveAttributeAsync("data-active", "true");
+        spins.Ids.ShouldBeEmpty();
+
+        await Page.Keyboard.PressAsync("ArrowRight");
+        await Page.Keyboard.PressAsync("ArrowRight");
+
+        await Expect(wheel.Result).ToContainTextAsync("Spinning", new() { Timeout = PUSH_TIMEOUT });
+        await LandAsync(Context);
+        await Expect(wheel.Picked).ToHaveTextAsync(AnEntry(), new() { Timeout = PUSH_TIMEOUT });
+        // The spin is drawn from the room's state, which can reach the player before the answer to its own move, and it
+        // ignores presses until that answer (C10). The address takes the step once the answer is in.
+        await Expect(Page).ToHaveURLAsync(StepOneOfTheWheel());
+
+        await Page.Keyboard.PressAsync("ArrowRight");
+
+        await Expect(player.Layer(3)).ToHaveAttributeAsync("data-active", "true", new() { Timeout = PUSH_TIMEOUT });
+        spins.Ids.Count.ShouldBe(1, "two quick presses of Next spin once");
+        asked.Count.ShouldBe(1, "a live talk's spin is the hub's, not the player's own");
+    }
+
+    [GeneratedRegex("#2\\.1$")]
+    private static partial Regex StepOneOfTheWheel();
+
     [GeneratedRegex("^(Ben|Noor|Ploy|Mateo)$")]
     private static partial Regex AnEntry();
 
@@ -245,14 +310,24 @@ public partial class Sw623WheelJourneyTests : AcceptanceTest
     private sealed partial class SpinWatch
     {
         private readonly ConcurrentDictionary<string, bool> _ids = new();
+        private int _wheelAnswers;
 
         public SpinWatch(IPage page)
             => page.WebSocket += (_, socket) => socket.FrameReceived += (_, frame) => Read(frame.Text ?? string.Empty);
 
         public IReadOnlyCollection<string> Ids => [.. _ids.Keys];
 
+        // The answers to this page's own calls that carried a wheel.
+        public int WheelAnswers => Volatile.Read(ref _wheelAnswers);
+
         private void Read(string frame)
         {
+            // SignalR's message type 3 is the answer to a call.
+            if (frame.StartsWith("{\"type\":3,", StringComparison.Ordinal) && frame.Contains("\"wheel\":{", StringComparison.Ordinal))
+            {
+                Interlocked.Increment(ref _wheelAnswers);
+            }
+
             foreach (Match match in SpinId().Matches(frame))
             {
                 _ids[match.Groups[1].Value] = true;
