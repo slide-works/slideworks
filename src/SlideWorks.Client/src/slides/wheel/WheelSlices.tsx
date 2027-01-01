@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import {
   entryText,
   fillOf,
+  isStacked,
   segmentOf,
   slicePath,
   SLICE_RADIUS,
@@ -13,8 +14,7 @@ import { SLIDE_WHEEL_TEST_IDS as IDS } from './testIds';
 import { useMeasure } from './useMeasure';
 import styles from './Wheel.module.css';
 
-// Thai stacks marks above and below its letters, so its two lines stand further apart.
-const lineHeightOf = (line: string) => (/\p{Script=Thai}/u.test(line) ? 1.3 : 1.12);
+const lineHeightOf = (line: string) => (isStacked(line) ? 1.3 : 1.12);
 
 type WheelSlicesProps = {
   slices: Slice[];

@@ -1,7 +1,9 @@
+import pairs from '@contracts/contrast-pairs.json';
 import { describe, expect, it } from 'vitest';
 import {
   baseSize,
   breaksOf,
+  clearRoom,
   cutTo,
   entryText,
   fillOf,
@@ -15,6 +17,14 @@ import {
   wordsOf,
   type Measure,
 } from './slices';
+
+type Fs = { readFileSync(path: URL, encoding: 'utf8'): string };
+const fs = (
+  globalThis as unknown as { process: { getBuiltinModule(id: 'node:fs'): Fs } }
+).process.getBuiltinModule('node:fs');
+// Vite would make an asset of a URL written out in one piece.
+const here = import.meta.url;
+const css = fs.readFileSync(new URL('Wheel.module.css', here), 'utf8');
 
 // Every letter as wide as 0.6 of the size.
 const measure: Measure = (text, size) => graphemeCount(text) * size * 0.6;
@@ -103,6 +113,57 @@ describe('slices', () => {
     expect(lines.some((line) => line.endsWith('…'))).toBe(true);
     for (const line of lines) {
       expect(measure(line, size)).toBeLessThanOrEqual(roomFor(size, 1, count));
+    }
+  });
+
+  it('shrinks a long entry above 14 entries, to 22 px at the least, before it cuts it', () => {
+    const name = 'Alexandra Papadopoulos';
+    // At 30 entries the base is 26 px, where 22 letters of 0.6 of the size are 343 wide, and 317 at 24 px.
+    const text = entryText(`${name}!!`, 30, measure);
+    expect(text).toEqual({ size: 22, lines: [`${name}!!`] });
+    expect(entryText(name, 30, measure)).toEqual({ size: 24, lines: [name] });
+
+    const cut = entryText('W'.repeat(40), 30, measure);
+    expect(cut.size).toBe(22);
+    expect(cut.lines[0]).toMatch(/…$/);
+  });
+
+  it.each([
+    ['capitals', 'W'.repeat(40), 1],
+    ['Thai', 'ผู้รู้'.repeat(12), 1.4],
+  ])('cuts long %s at 50 entries where they stay between the dividers', (_case, name, ink) => {
+    const {
+      size,
+      lines: [line],
+    } = entryText(name, 50, measure);
+    expect(line).toMatch(/…$/);
+    // The slice at the inner end of the line is as wide as the ink is tall.
+    const inner = 422 - measure(line!, size);
+    expect((2 * Math.PI * inner) / 50).toBeGreaterThanOrEqual(ink * size);
+  });
+
+  it('keeps a whole entry the room it has at 50, and gives Thai less', () => {
+    expect(clearRoom('Sam', 22, 50)).toBeLessThan(roomFor(22, 1, 50));
+    expect(clearRoom('น้ำผึ้ง', 22, 50)).toBeLessThan(clearRoom('Sam', 22, 50));
+    // 20 letters are 264 wide: over the 247 a cut one keeps, inside the 273 a whole one may have.
+    expect(entryText('W'.repeat(20), 50, measure).lines).toEqual(['W'.repeat(20)]);
+  });
+
+  it('writes no entry on a fill the palette check doesn’t hold it to', () => {
+    const token = (fill: number, shape: string) => {
+      const rule = new RegExp(
+        `\\.slices \\[data-fill='${fill}'\\] ${shape} \\{\\s*fill: var\\(--sw-([a-z0-9-]+)\\);`,
+      );
+      const found = rule.exec(css)?.[1];
+      expect(found, `${fill} ${shape}`).toBeDefined();
+      return found!;
+    };
+    const checked = pairs
+      .filter((pair) => pair.needed >= 4.5 && !('over' in pair))
+      .map((pair) => [pair.fore, pair.back].sort().join(' on '));
+    for (const fill of [0, 1, 2, 3]) {
+      const drawn = [token(fill, ':is\\(path, circle\\)'), token(fill, 'text')].sort().join(' on ');
+      expect(checked, `fill ${fill}`).toContain(drawn);
     }
   });
 

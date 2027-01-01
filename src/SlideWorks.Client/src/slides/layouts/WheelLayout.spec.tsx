@@ -351,6 +351,101 @@ test('less motion: nothing turns, and the pick shows at the same moment', async 
   await expect(page.getByTestId(WHEEL.picked)).toHaveText('Mira');
 });
 
+// The slide of a translated deck: German entries, while the wheel keeps the names as they are stored.
+const TOPICS = ['Flaky tests', 'Slow builds', 'Code review', 'On call'];
+const GERMAN = ['Wackelige Tests', 'Langsame Builds', 'Code-Prüfung', 'Bereitschaft'];
+
+// The places of the slices that are bright while others are faded.
+const litSlices = (page: Page) =>
+  page.getByTestId(WHEEL.slice).evaluateAll((all) => {
+    const lit = all.flatMap((slice, i) => (slice.getAttribute('class') ? [] : [i]));
+    return lit.length === all.length ? [] : lit;
+  });
+
+test('a translated slide turns, lands and lights the picked slice', async ({ mount, page }) => {
+  await page.clock.install();
+  // The stored name is the English one.
+  await mount(slide({ slots: slotsOf(GERMAN), wheel: spinningOn(TOPICS, 1, 1000) }));
+
+  await expect.poll(() => turns(page)).toBe(1);
+  await page.clock.runFor(1100);
+  await expect(page.getByTestId(WHEEL.picked)).toHaveText('Slow builds');
+  expect(await angle(page)).toBe(-90);
+  await expect.poll(() => litSlices(page)).toEqual([1]);
+});
+
+test('a rename of the picked entry after landing doesn’t move the wheel', async ({
+  mount,
+  page,
+}) => {
+  const wheel = landedOn(TOPICS, 1);
+  const component = await mount(slide({ slots: slotsOf(TOPICS), wheel }));
+  expect(await angle(page)).toBe(-90);
+
+  const renamed = TOPICS.map((topic, i) => (i === 1 ? 'Slow pipelines' : topic));
+  await component.update(slide({ slots: slotsOf(renamed), wheel }));
+
+  await expect(page.getByTestId(WHEEL.slice).nth(1)).toHaveText('Slow pipelines');
+  expect(await angle(page)).toBe(-90);
+  expect(await litSlices(page)).toEqual([1]);
+  await expect(page.getByTestId(WHEEL.picked)).toHaveText('Slow builds');
+});
+
+test('a pick whose place the slide no longer has lights none and doesn’t move the wheel', async ({
+  mount,
+  page,
+}) => {
+  const wheel = landedOn(TOPICS, 3);
+  const component = await mount(slide({ slots: slotsOf(TOPICS), wheel }));
+  expect(await angle(page)).toBe(90);
+
+  await component.update(slide({ slots: slotsOf(TOPICS.slice(0, 3)), wheel }));
+
+  await expect(page.getByTestId(WHEEL.slice)).toHaveCount(3);
+  expect(await angle(page)).toBe(90);
+  expect(await litSlices(page)).toEqual([]);
+  await expect(page.getByTestId(WHEEL.picked)).toHaveText('On call');
+});
+
+// The result's line height, in sizes of its font.
+const leading = (page: Page) =>
+  page.getByTestId(WHEEL.picked).evaluate((el) => {
+    const { fontSize, lineHeight } = getComputedStyle(el);
+    return Math.round((parseFloat(lineHeight) / parseFloat(fontSize)) * 100) / 100;
+  });
+
+test('a Thai result on two lines has room between them', async ({ mount, page }) => {
+  const entries = ['ผู้รู้ปู่กู้ดูอยู่ปู่รู้ ที่นี่ปี่ชี้ที่นี่', 'Sam'];
+  const component = await mount(slide({ slots: slotsOf(entries), wheel: landedOn(entries, 0) }));
+  await fontsLoaded(page);
+  expect(await leading(page)).toBe(1.3);
+
+  await component.update(slide({ slots: slotsOf(entries), wheel: landedOn(entries, 1) }));
+  await expect(page.getByTestId(WHEEL.picked)).toHaveText('Sam');
+  expect(await leading(page)).toBe(1.06);
+});
+
+test('a long name is whole on a wheel of 30', async ({ mount, page }) => {
+  await mount(slide({ slots: slotsOf(NAMES.slice(0, 30)), wheel: liveOf(30) }));
+  await fontsLoaded(page);
+
+  const text = page.getByTestId(WHEEL.slice).nth(24).locator('text');
+  await expect(text).toHaveText('Alexandra Papadopoulos');
+  expect(Number(await text.getAttribute('font-size'))).toBeGreaterThanOrEqual(22);
+});
+
+test('the number on the wheel stands out', async ({ mount, page }) => {
+  await mount(slide({ wheel: readyWheel(), slots: SLOTS }));
+
+  const number = page.getByTestId(WHEEL.result).locator('b');
+  await expect(number).toHaveText(String(readyWheel().on));
+  await expect(number).toHaveCSS('font-weight', '700');
+  const headline = await page
+    .getByTestId(IDS.headline)
+    .evaluate((el) => getComputedStyle(el).color);
+  await expect(number).toHaveCSS('color', headline);
+});
+
 // The awkward entries: no space, wide capitals, Thai and an emoji.
 const AWKWARD = [
   'Supercalifragilisticexpialidocious-names',

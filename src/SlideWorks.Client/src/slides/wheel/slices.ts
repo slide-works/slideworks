@@ -9,8 +9,9 @@ export const TEXT_END = 422;
 // The widest an entry is set, and how near the middle it may come, clear of the hub.
 const TEXT_ROOM = 330;
 const HUB_CLEAR = 75;
-// The smallest an entry is shrunk to before it ends in "…" on a wheel with two lines.
+// The smallest an entry is shrunk to before it ends in "…": on a wheel with two lines, and on one with more entries.
 const TWO_LINE_FLOOR = 24;
+const ONE_LINE_FLOOR = 22;
 const TWO_LINE_START = 34;
 
 export const TURNS = 6;
@@ -77,6 +78,19 @@ export const graphemeCount = (text: string) => graphemes(text).length;
 
 const THAI = /\p{Script=Thai}/u;
 
+// Thai stacks marks above and below its letters, so its lines stand further apart.
+export const isStacked = (text: string) => THAI.test(text);
+
+// How tall a line's ink is, in sizes of its type: from a capital to a tail, or a Thai mark to a vowel under.
+const INK = 1;
+const STACKED_INK = 1.4;
+
+// The room of a line on a wheel with more than 14 entries whose ink stays between the dividers at its inner end.
+export function clearRoom(name: string, size: number, count: number): number {
+  const tall = (isStacked(name) ? STACKED_INK : INK) * size;
+  return Math.min(roomFor(size, 1, count), TEXT_END - (tall * count) / (2 * Math.PI));
+}
+
 // Every place a text may be broken over two lines: at a space, and between two Thai words, which have none.
 export function breaksOf(text: string): [string, string][] {
   const parts = Array.from(new Intl.Segmenter('th', { granularity: 'word' }).segment(text));
@@ -118,13 +132,23 @@ export function cutTo(line: string, size: number, room: number, measure: Measure
 
 export type EntryText = { size: number; lines: string[] };
 
-// How an entry is set along its slice. Up to 14 entries a long one takes two lines, smaller if it must; above that,
-// or if it still doesn't fit, it ends in "…".
+// Above 14 entries an entry is one line, shrunk if it must be. One that is still too long is cut a little short of the
+// room a whole one has, where its first letter would sit on the divider. Thai needs that room even when whole.
+function oneLine(name: string, count: number, measure: Measure): EntryText {
+  for (let size = baseSize(count); size >= ONE_LINE_FLOOR; size -= 2) {
+    const room = isStacked(name) ? clearRoom(name, size, count) : roomFor(size, 1, count);
+    if (measure(name, size) <= room) return { size, lines: [name] };
+  }
+  const size = ONE_LINE_FLOOR;
+  return { size, lines: [cutTo(name, size, clearRoom(name, size, count), measure)] };
+}
+
+// How an entry is set along its slice. Up to 14 entries a long one takes two lines, smaller if it must, and ends in
+// "…" if it still doesn't fit.
 export function entryText(name: string, count: number, measure: Measure): EntryText {
+  if (count > 14) return oneLine(name, count, measure);
   const base = baseSize(count);
-  const one = roomFor(base, 1, count);
-  if (measure(name, base) <= one) return { size: base, lines: [name] };
-  if (count > 14) return { size: base, lines: [cutTo(name, base, one, measure)] };
+  if (measure(name, base) <= roomFor(base, 1, count)) return { size: base, lines: [name] };
 
   const breaks = breaksOf(name);
   // The break whose longer line is the shortest.

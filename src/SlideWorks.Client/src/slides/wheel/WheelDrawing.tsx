@@ -29,16 +29,17 @@ export function WheelDrawing({ slots }: WheelDrawingProps) {
 
   const slices = slicesOf(slots.entries, live?.off);
   const last = live?.last;
-  const position = last
-    ? slices.findIndex((slice) => slice.index === last.index && slice.name === last.name)
-    : -1;
+  // By its place in the list alone: the wheel keeps the name as it is stored, and the slide's may be a translation of
+  // it, or an edit.
+  const position = last ? slices.findIndex((slice) => slice.index === last.index) : -1;
   // Neither is known here before the wheel stops.
   const landed = spinning ? -1 : position;
   const name = spinning ? undefined : last?.name;
 
   // Where the wheel stands when it isn't turning. While it turns, this is where it stood, which the turn starts from.
   const [stood, setStood] = useState(() => restAngle(Math.max(0, landed), slices.length));
-  const stands = spinning ? stood : landed < 0 ? 0 : restAngle(landed, slices.length);
+  // A pick with no slice leaves the wheel where it is.
+  const stands = landed >= 0 ? restAngle(landed, slices.length) : spinning || last ? stood : 0;
   if (stands !== stood) setStood(stands);
 
   const turning = useRef<HTMLDivElement>(null);
