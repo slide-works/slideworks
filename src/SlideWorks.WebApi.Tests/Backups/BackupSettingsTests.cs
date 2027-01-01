@@ -110,6 +110,15 @@ public class BackupSettingsTests : ApiTestFixture
     }
 
     [Test]
+    public async Task Save_WhenTheFirstSaveHasNoPassphrase_ShouldRefuseAndSaveNothing()
+    {
+        var refused = await Should.ThrowAsync<InvalidOperationException>(() => SaveAsync(S3(SECRET_KEY), null));
+
+        refused.Message.ShouldNotContain(SECRET_KEY);
+        (await ReadAsync()).ShouldBeNull();
+    }
+
+    [Test]
     public async Task Save_WhenTwoFirstSavesRunAtOnce_ShouldMakeOneRow()
     {
         await Task.WhenAll(

@@ -37,6 +37,12 @@ public sealed class BackupSettings(IServiceScopeFactory scopes, IDataProtectionP
         var row = await db.BackupSettings.SingleOrDefaultAsync(cancellationToken);
         if (row is null)
         {
+            if (newPassphrase is null)
+            {
+                throw new InvalidOperationException("The first save of the backup settings needs a passphrase.");
+            }
+
+
             row = new BackupSettingsRow { Id = BackupSettingsRow.ONLY_ID };
             db.BackupSettings.Add(row);
         }
