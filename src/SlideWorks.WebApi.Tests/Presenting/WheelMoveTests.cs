@@ -1,6 +1,8 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.SignalR.Client;
+using SlideWorks.WebApi.Realtime.LiveState;
 
 namespace SlideWorks.WebApi.Tests.Presenting;
 
@@ -170,6 +172,48 @@ public class WheelMoveTests : WheelFixture
 
         (Step(black), SpinId(black)).ShouldBe((1, SpinId(spun)));
         (Step(shown), SpinId(shown)).ShouldBe((1, SpinId(spun)));
+    }
+
+    // Step 1 with no last pick and enough to spin for: only the step it was at before keeps black from spinning.
+    [Test]
+    public async Task Update_WhenBlackGoesOnAndOffAfterAStepWithNoSpin_ShouldNotSpin()
+    {
+        var (deck, key) = await WheelDeckAsync(["Ben", "Noor"]);
+        var presenter = await PresentAsync(deck);
+        await presenter.UpdateAsync(deck, WHEEL, 0);
+        await presenter.SetWheelAsync(deck, Command("takeOff", key, 0));
+        await presenter.UpdateAsync(deck, WHEEL, 1);
+        var back = await presenter.SetWheelAsync(deck, Command("putBack", key, 0));
+        Draw.Queue(0);
+
+        var black = await presenter.UpdateAsync(deck, WHEEL, 1, black: true);
+        var shown = await presenter.UpdateAsync(deck, WHEEL, 1);
+
+        (Step(back), Wheel(back).GetProperty("canSpin").GetBoolean()).ShouldBe((1, true));
+        (Step(black), Last(black), Spinning(black)).ShouldBe((1, null, false));
+        (Step(shown), Last(shown), Spinning(shown)).ShouldBe((1, null, false));
+    }
+
+    // A server from before wheels writes a state with neither of its wheel members.
+    [Test]
+    public async Task Update_WhenTheStoredStateHasNoWheelMembers_ShouldComeToTheWheelAndSpin()
+    {
+        var (deck, key) = await WheelDeckAsync();
+        var presenter = await PresentAsync(deck);
+        await presenter.UpdateAsync(deck, 3, 0);
+        var stored = (await Store.GetAsync<JsonElement>(LiveKeys.Present(deck)))!;
+        var old = JsonNode.Parse(stored.Value.GetRawText())!.AsObject();
+        old.Remove("wheels").ShouldBeTrue();
+        old.Remove("wheelOnScreen").ShouldBeTrue();
+        (await Store.CompareAndSetAsync(LiveKeys.Present(deck), stored.Version, JsonSerializer.SerializeToElement(old), LiveKeys.AreaTtl))
+            .ShouldBeTrue();
+
+        var arrived = await presenter.UpdateAsync(deck, WHEEL, 0);
+        Draw.Queue(1);
+        var next = await presenter.UpdateAsync(deck, WHEEL, 1);
+
+        (Step(arrived), Wheel(arrived).GetProperty("key").GetString(), Spinning(arrived)).ShouldBe((0, key, false));
+        (Step(next), Last(next), Spinning(next)).ShouldBe((1, "Noor", true));
     }
 
     [Test]

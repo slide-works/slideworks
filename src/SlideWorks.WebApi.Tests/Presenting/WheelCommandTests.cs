@@ -37,6 +37,20 @@ public class WheelCommandTests : WheelFixture
     }
 
     [Test]
+    public async Task SetWheel_WhenAnEditPutAWheelUnderTheRoom_ShouldAnswerWithTheWheel()
+    {
+        var (deck, _) = await DeckAsync();
+        var presenter = await PresentAsync(deck);
+        var key = await StoreWheelAsync(deck, 1, Four);
+        Draw.Queue(2);
+
+        var spun = await presenter.SetWheelAsync(deck, Command("spin", key));
+
+        HasWheel(spun).ShouldBeTrue();
+        (Step(spun), Wheel(spun).GetProperty("key").GetString(), Last(spun), Spinning(spun)).ShouldBe((1, key, "Ploy", true));
+    }
+
+    [Test]
     public async Task SetWheel_WhenTakeOffThenPutBack_ShouldChangeWhoIsOn()
     {
         var (deck, key) = await WheelDeckAsync();
