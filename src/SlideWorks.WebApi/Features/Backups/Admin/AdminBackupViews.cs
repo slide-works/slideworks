@@ -52,18 +52,26 @@ public class AdminBackupViews(
     }
 
     // The lock is asked for only when the newest run reads as running. A run writes its result before it lets go of the
-    // lock, so one that finished between the two reads is read again rather than taken for dead.
+    // lock, so one that finished between the two reads is read again rather than taken for dead. A newer run may have
+    // started by then, and the lock is asked about that one.
     private async Task<(IReadOnlyList<BackupRun> Recent, bool LockHeld)> RecentRunsAsync(CancellationToken cancellationToken)
     {
         var recent = await runs.RecentAsync(RUNS_SHOWN, cancellationToken);
-        if (recent is not [{ State: BackupRunState.Running }, ..])
+        while (recent is [{ State: BackupRunState.Running } newest, ..])
         {
-            return (recent, false);
+            if (await backupLock.IsHeldAsync(cancellationToken))
+            {
+                return (recent, true);
+            }
+
+            recent = await runs.RecentAsync(RUNS_SHOWN, cancellationToken);
+            if (recent is [var latest, ..] && latest.Id == newest.Id)
+            {
+                break;
+            }
         }
 
-        return await backupLock.IsHeldAsync(cancellationToken)
-            ? (recent, true)
-            : (await runs.RecentAsync(RUNS_SHOWN, cancellationToken), false);
+        return (recent, false);
     }
 
     private BackupPageState State(SavedBackupSettings? saved, IReadOnlyList<BackupRun> recent, bool lockHeld, BackupRun? lastSuccess)

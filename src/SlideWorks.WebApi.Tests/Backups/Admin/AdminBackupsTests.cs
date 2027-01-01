@@ -159,8 +159,40 @@ public class AdminBackupsTests : AdminBackupsFixture
 
         view.GetProperty("state").GetString().ShouldBe("ok");
         view.GetProperty("runs")[0].GetProperty("result").GetString().ShouldBe("done");
-        FinishingLock.OnAsked = null;
     }
+
+    // The run that was read finishes and another instance starts one, both before the runs are read again.
+    [Test]
+    public async Task View_WhenAnotherRunStartsWhileItIsRead_ShouldCallThatOneRunning()
+    {
+        await SaveSettingsAsync();
+        await AddRunAsync(BackupRunState.Running, TimeSpan.FromMinutes(5));
+        IBackupLease? lease = null;
+        var asked = 0;
+        FinishingLock.OnAsked = async () =>
+        {
+            if (++asked == 1)
+            {
+                await WithDbAsync(db => db.BackupRuns
+                    .ExecuteUpdateAsync(set => set.SetProperty(r => r.State, BackupRunState.Succeeded)));
+                await AddRunAsync(BackupRunState.Running, TimeSpan.Zero);
+            }
+            else
+            {
+                lease = await Factory.Services.GetRequiredService<IBackupLock>().TryTakeAsync(default);
+            }
+        };
+
+        var view = await ViewAsync();
+
+        view.GetProperty("state").GetString().ShouldBe("running");
+        view.GetProperty("runs")[0].GetProperty("result").GetString().ShouldBe("running");
+        view.GetProperty("runs")[1].GetProperty("result").GetString().ShouldBe("done");
+        await lease!.DisposeAsync();
+    }
+
+    [TearDown]
+    public void ForgetTheLock() => FinishingLock.OnAsked = null;
 
     [TestCase(true)]
     [TestCase(false)]
@@ -284,6 +316,7 @@ public class AdminBackupsTests : AdminBackupsFixture
         BackupStatusWords.Took(TimeSpan.FromSeconds(seconds)).ShouldBe(words);
     }
 
+    [TestCase(BackupFilesPlace.Archive, true, "Each backup holds the database, the sign-in keys and every uploaded file.")]
     [TestCase(BackupFilesPlace.Database, true, "Uploaded files are in the same database, so every backup has them.")]
     [TestCase(BackupFilesPlace.S3, false, "Uploaded files are in S3 and are not in these backups. Turn on versioning for that bucket.")]
     public void Files_WhenElsewhere_ShouldSayWhetherTheyAreIn(BackupFilesPlace place, bool included, string note)

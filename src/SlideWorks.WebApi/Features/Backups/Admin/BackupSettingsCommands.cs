@@ -10,7 +10,8 @@ namespace SlideWorks.WebApi.Features.Backups;
 [RegisterPerRequest]
 public class BackupSettingsCommands(
     IBackupSettings settings, BackupSettingsRules rules, IBackupDestinationFactory destinations, IBackupTrigger trigger,
-    AdminBackupViews views, ICurrentActor actor, ILogger<BackupSettingsCommands> logger)
+    AdminBackupViews views, ICurrentActor actor, TimeProvider clock,
+    ILogger<BackupSettingsCommands> logger)
 {
     public const string CHOOSE_DESTINATION = "Choose where backups go: an S3 bucket or a folder.";
 
@@ -29,6 +30,10 @@ public class BackupSettingsCommands(
     public const string SHUTTING_DOWN = "SlideWorks is shutting down. Try again in a minute.";
 
     public const string TEST_FAILED = "The connection test failed unexpectedly. The server log names the kind of error.";
+
+    public const string TEST_TIMED_OUT = "The destination didn't answer within 30 seconds. Check the address and try again.";
+
+    private static readonly TimeSpan PROBE_TIME = TimeSpan.FromSeconds(30);
 
     public async Task<AdminBackupsView> SaveAsync(BackupSettingsInput? input, CancellationToken cancellationToken)
     {
@@ -65,6 +70,24 @@ public class BackupSettingsCommands(
             destination = destination with { S3 = s3 with { SecretKey = saved!.Destination.S3!.SecretKey } };
         }
 
+        // The package's S3 client waits for weeks. The wait ends at the deadline even when the probe, or disposing of the
+        // destination, doesn't heed its token or blocks its thread, as a hung network share does.
+        using var deadline = new CancellationTokenSource(PROBE_TIME, clock);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token, cancellationToken);
+        var token = linked.Token;
+        var probing = Task.Run(() => ProbeAsync(destination, token), token);
+        try
+        {
+            return await probing.WaitAsync(token);
+        }
+        catch (Exception) when (deadline.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            return new BackupTestView(false, TEST_TIMED_OUT);
+        }
+    }
+
+    private async Task<BackupTestView> ProbeAsync(BackupDestinationConfig destination, CancellationToken cancellationToken)
+    {
         string failure;
         try
         {
