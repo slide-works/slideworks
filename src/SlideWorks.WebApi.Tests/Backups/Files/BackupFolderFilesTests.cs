@@ -60,7 +60,7 @@ public class BackupFolderFilesTests : BackupFileSourceContract
     [Test]
     public async Task List_WhenTheDataFolderHoldsTheDatabase_ShouldListOnlyUploadedFiles()
     {
-        string[] uploads = ["images/deck/one", "templates/template/two", "avatars/user/three", "page-files/four"];
+        string[] uploads = ["images/deck/one", "templates/template/two", "avatars/user/three", "page-files/four", "deck-files/deck/five"];
         string[] others =
         [
             "slide-works.db", "slide-works.db-wal", "slide-works-keys/key-one.xml", "images/.uploads/half", "images/deck/one.abc.tmp",

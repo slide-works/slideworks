@@ -14,7 +14,7 @@ namespace SlideWorks.WebApi.Tests.Backups.Files;
 [TestFixture]
 public class RestoreCommandTests
 {
-    private static readonly string[] Keys = ["images/deck/one", "templates/template/two", "avatars/user/three", "page-files/four"];
+    private static readonly string[] Keys = ["images/deck/one", "templates/template/two", "avatars/user/three", "page-files/four", "deck-files/deck/five"];
 
     private string _root = "";
 

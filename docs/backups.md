@@ -8,8 +8,8 @@ SlideWorks can back itself up on a schedule. Each run writes one encrypted file 
 |---|---|
 | The database (SQLite or Postgres) | Yes |
 | Sign-in keys | Yes. With SQLite they are the `slide-works-keys` folder beside the database. With Postgres they are rows in the database. |
-| Uploaded files in the data folder | Yes: everything under `images/`, `templates/`, `avatars/` and `page-files/` |
-| Uploaded files in a Postgres blob database of their own | Yes, the same four folders |
+| Uploaded files in the data folder | Yes: everything under `images/`, `templates/`, `avatars/`, `page-files/` and `deck-files/` |
+| Uploaded files in a Postgres blob database of their own | Yes, the same five folders |
 | Uploaded files in the app's own Postgres database | Yes, as part of the database |
 | Uploaded files in S3 | No. See [Files in S3](#files-in-s3). |
 | Environment variables, `.env` and the compose file | No. Keep a copy somewhere else. |
@@ -24,7 +24,7 @@ When `SLIDEWORKS_BLOB_S3_CONNECTION` is set, uploaded files are not copied. Prot
 
 - Turn on versioning.
 - Keep old versions for at least as long as your oldest backup.
-- Add no lifecycle rule that expires objects under `images/`, `templates/`, `avatars/` or `page-files/` (below your `prefix`, if you set one).
+- Add no lifecycle rule that expires objects under `images/`, `templates/`, `avatars/`, `page-files/` or `deck-files/` (below your `prefix`, if you set one).
 
 ## Set it up
 

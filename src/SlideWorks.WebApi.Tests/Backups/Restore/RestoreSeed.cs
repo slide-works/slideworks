@@ -122,7 +122,8 @@ public static class RestoreSeed
 
     public static string NewFolder() => Directory.CreateDirectory($"/tmp/slideworks-restore-{Guid.NewGuid():N}").FullName;
 
-    // Through the public routes: a deck with an image of more than a megabyte, a page with a file, and an avatar.
+    // Through the public routes: a deck with an image of more than a megabyte and a file kept with
+    // it, a page with a file, and an avatar.
     public static async Task<Seeded> SeedAsync(Server server)
     {
         var admin = server.SignedInAs(TestUser.Ada);
@@ -145,6 +146,12 @@ public static class RestoreSeed
         }
 
         files[$"/api/images/{image.GetProperty("image").GetString()}"] = picture;
+
+        var handout = new byte[300_000];
+        new Random(2).NextBytes(handout);
+        var kept = (await JsonAsync(await admin.PostAsync($"/api/decks/{deck}/files?name=handout.bin", new ByteArrayContent(handout))))
+            .GetProperty("id").GetString()!;
+        files[$"/api/decks/{deck}/files/{kept}/versions/1/content"] = handout;
 
         var script = Encoding.UTF8.GetBytes(string.Concat(Enumerable.Range(0, 5000).Select(line => $"print({line})\n")));
         var file = (await JsonAsync(await admin.PostAsync("/api/page-files?name=run.py", new ByteArrayContent(script))))
@@ -171,7 +178,7 @@ public static class RestoreSeed
     {
         var deck = await client.GetStringAsync(seeded.DeckPath);
         deck.ShouldContain(seeded.DeckTitle);
-        seeded.Files.Count.ShouldBe(3);
+        seeded.Files.Count.ShouldBe(4);
         foreach (var (path, bytes) in seeded.Files)
         {
             using var response = await client.GetAsync(path);

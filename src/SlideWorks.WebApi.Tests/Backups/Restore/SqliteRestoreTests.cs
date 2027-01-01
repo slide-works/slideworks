@@ -59,7 +59,7 @@ public class SqliteRestoreTests
         (await ScalarAsync(database, "SELECT \"State\" FROM \"BackupRuns\"")).ShouldBe("Running");
         await ScalarAsync(database, "UPDATE \"BackupSettings\" SET \"Enabled\" = 0");
         var output = await RestoreSeed.RestoreBlobsAsync(downloaded, new() { ["SLIDEWORKS_DATA_PATH"] = data });
-        output.ShouldContain("Restored 3, skipped 0");
+        output.ShouldContain("Restored 4, skipped 0");
 
         var commands = new SqlCommandCounter();
         var later = new FakeTimeProvider(clock.GetUtcNow().AddHours(1));
@@ -93,9 +93,9 @@ public class SqliteRestoreTests
         var s3Install = await FilesInTheArchiveAsync(
             "s3-install", new() { [BlobStoreServices.S3_CONNECTION] = S3Server.ToSetting(bucket) });
 
-        folderInstall.Seeded.ShouldBe(3);
-        folderInstall.Found.Count.ShouldBe(3, string.Join(", ", folderInstall.Entries));
-        s3Install.Seeded.ShouldBe(3);
+        folderInstall.Seeded.ShouldBe(4);
+        folderInstall.Found.Count.ShouldBe(4, string.Join(", ", folderInstall.Entries));
+        s3Install.Seeded.ShouldBe(4);
         s3Install.Entries.ShouldContain("database.sqlite");
         s3Install.Found.ShouldBeEmpty();
     }

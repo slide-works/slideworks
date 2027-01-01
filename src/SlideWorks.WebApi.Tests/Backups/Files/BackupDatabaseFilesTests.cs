@@ -64,14 +64,14 @@ public class BackupDatabaseFilesTests : BackupFileSourceContract
                 $"""
                 INSERT INTO {PostgresBlobSchema.TABLE} (key, content_type, bytes, size_bytes, created_at)
                 SELECT folder || '/' || letter || n, 'text/plain', ''::bytea, 0, now()
-                FROM generate_series(1, 600) AS n, unnest(ARRAY['a', 'A']) AS letter, unnest(ARRAY['images', 'page-files', 'previews']) AS folder
+                FROM generate_series(1, 600) AS n, unnest(ARRAY['a', 'A']) AS letter, unnest(ARRAY['images', 'deck-files', 'previews']) AS folder
                 """,
                 connection);
             await insert.ExecuteNonQueryAsync();
         }
 
         await AddAsync("images/.uploads/half", new MemoryStream([1]), "text/plain");
-        var expected = (from folder in new[] { "images", "page-files" }
+        var expected = (from folder in new[] { "images", "deck-files" }
                         from letter in new[] { "a", "A" }
                         from n in Enumerable.Range(1, 600)
                         select $"{folder}/{letter}{n}").ToList();

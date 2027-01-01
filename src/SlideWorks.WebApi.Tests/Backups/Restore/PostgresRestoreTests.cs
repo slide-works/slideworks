@@ -48,12 +48,12 @@ public class PostgresRestoreTests
         var archive = Path.Combine(restore, "backup.tar");
         await RestoreSeed.DecryptAsync(lost.Downloaded, archive);
         var entries = await RestoreSeed.UnpackAsync(archive, restore);
-        entries.Count(entry => entry.StartsWith("files/", StringComparison.Ordinal)).ShouldBe(3);
+        entries.Count(entry => entry.StartsWith("files/", StringComparison.Ordinal)).ShouldBe(4);
         var restored = await RestoreDatabaseAsync(Path.Combine(restore, "database.dump"));
         var restoredFiles = Track(TestDb.CreateEmpty());
         var output = await RestoreSeed.RestoreBlobsAsync(
             lost.Downloaded, new() { [BlobStoreServices.DB_CONNECTION] = restoredFiles });
-        output.ShouldContain("Restored 3, skipped 0");
+        output.ShouldContain("Restored 4, skipped 0");
 
         await ShouldComeBackAsync(lost, restored, restoredFiles);
     }

@@ -19,7 +19,10 @@ public sealed class BlobKeyLister(BlobStoreChoice choice, IConfiguration configu
         ORDER BY key LIMIT @limit
         """;
 
-    private static readonly string[] Folders = ["images", "templates", "avatars", "page-files"];
+    private static readonly string[] FolderNames = ["images", "templates", "avatars", "page-files", "deck-files"];
+
+    // The blob store's folders whose files a backup copies. BlobWriterGuardTests holds every writer against this list.
+    public static IReadOnlyList<string> Folders => FolderNames;
 
     // Hidden files count, and a folder that can't be read is an error, not an empty one.
     private static readonly EnumerationOptions Everything = new() { AttributesToSkip = 0, IgnoreInaccessible = false };
@@ -35,7 +38,7 @@ public sealed class BlobKeyLister(BlobStoreChoice choice, IConfiguration configu
     {
         var parts = key.Split('/');
         return parts.Length > 1
-            && Folders.Contains(parts[0], StringComparer.Ordinal)
+            && FolderNames.Contains(parts[0], StringComparer.Ordinal)
             && !parts.Any(part => part.StartsWith('.'))
             && !key.EndsWith(BlobKey.TEMP_SUFFIX, StringComparison.Ordinal);
     }
@@ -47,7 +50,7 @@ public sealed class BlobKeyLister(BlobStoreChoice choice, IConfiguration configu
         var pending = new Stack<(DirectoryInfo Directory, string Key)>();
         foreach (var entry in Entries(new DirectoryInfo(choice.Description)))
         {
-            if (Folders.Contains(entry.Name, StringComparer.Ordinal) && !IsLink(entry, entry.Name) && entry is DirectoryInfo folder)
+            if (FolderNames.Contains(entry.Name, StringComparer.Ordinal) && !IsLink(entry, entry.Name) && entry is DirectoryInfo folder)
             {
                 pending.Push((folder, entry.Name));
             }
@@ -150,7 +153,7 @@ public sealed class BlobKeyLister(BlobStoreChoice choice, IConfiguration configu
     {
         await using var command = dataSource.CreateCommand(PAGE_SQL);
         command.Parameters.AddWithValue("last", last);
-        command.Parameters.AddWithValue("folders", Folders);
+        command.Parameters.AddWithValue("folders", FolderNames);
         command.Parameters.AddWithValue("limit", PAGE_SIZE);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         var keys = new List<string>();
