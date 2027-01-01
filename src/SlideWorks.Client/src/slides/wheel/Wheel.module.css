@@ -1,0 +1,184 @@
+/* The wheel slide beside its headline (SW-623 C8), in canvas px on the slide itself: the wheel 920 across at 84, 80,
+   the pointer at its right side and the text column from 1110, 720 wide. */
+.wheel {
+  position: absolute;
+  top: 80px;
+  left: 84px;
+  width: 920px;
+  height: 920px;
+  /* The turning square's corners are outside the circle, and a click there isn't one on the wheel. */
+  overflow: hidden;
+  border-radius: 50%;
+}
+
+.wheel[data-wheel-spin] {
+  cursor: pointer;
+}
+
+.turning,
+.slices,
+.hub {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.slices {
+  font-family: var(--sw-font-head);
+  font-weight: 700;
+}
+
+.slices g[data-fill] {
+  transition: opacity 300ms;
+}
+
+.slices path,
+.slices circle {
+  stroke: var(--sw-night);
+  stroke-width: 5px;
+}
+
+.slices [data-fill='0'] :is(path, circle) {
+  fill: var(--sw-accent);
+}
+
+.slices [data-fill='0'] text {
+  fill: var(--sw-on-accent);
+}
+
+.slices [data-fill='1'] :is(path, circle) {
+  fill: var(--sw-accent-light);
+}
+
+.slices [data-fill='2'] :is(path, circle) {
+  fill: var(--sw-accent-dark);
+}
+
+.slices [data-fill='2'] text {
+  fill: var(--sw-on-accent);
+}
+
+.slices [data-fill='3'] :is(path, circle) {
+  fill: var(--sw-accent-past);
+}
+
+.slices [data-fill='1'] text,
+.slices [data-fill='3'] text {
+  fill: var(--sw-accent-dark);
+}
+
+.slices .dim {
+  opacity: 0.34;
+}
+
+.hub {
+  pointer-events: none;
+}
+
+.rim {
+  fill: none;
+  stroke: var(--sw-accent-glow);
+  stroke-opacity: 0.5;
+  stroke-width: 2px;
+}
+
+.axle {
+  fill: var(--sw-night);
+}
+
+.pin {
+  fill: var(--sw-accent-glow);
+}
+
+.pointer {
+  position: absolute;
+  top: 504px;
+  left: 978px;
+  width: 72px;
+  height: 72px;
+  background: var(--sw-stamp);
+  clip-path: polygon(0 50%, 100% 0, 100% 100%);
+}
+
+/* Centred on the pointer's height. */
+.result {
+  position: absolute;
+  top: 405px;
+  left: 1110px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: 720px;
+  height: 270px;
+}
+
+.label {
+  margin: 0;
+  color: var(--sw-night-2);
+  font: 400 38px/1.3 var(--sw-font-body);
+}
+
+.landed {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.name {
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  color: var(--sw-night-ink);
+  font: 800 136px/1.06 var(--sw-font-head);
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+
+.before {
+  position: absolute;
+  top: 745px;
+  left: 1110px;
+  width: 720px;
+  color: var(--sw-night-2);
+}
+
+.before p {
+  margin: 0;
+  color: var(--sw-accent-glow);
+  font: 600 26px/1 var(--sw-font-body);
+}
+
+.before ol {
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+  font: 400 36px/1.45 var(--sw-font-body);
+}
+
+.before li {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* With less motion the wheel doesn't turn, and the pick fades in when everyone else's wheel stops. */
+@media (prefers-reduced-motion: reduce) {
+  .landed {
+    animation: appear 300ms;
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (forced-colors: active) {
+  .pointer {
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
+}

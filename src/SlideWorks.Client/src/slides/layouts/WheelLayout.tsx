@@ -12,11 +12,13 @@ const HEADLINE_FIT: FitBudget = { start: 60, floor: 48, lines: 2, lineHeight: 1.
 // A wheel that picks one entry at random (dark, no chrome): the wheel at the left and the headline beside it.
 export function WheelLayout({ slots, step }: LayoutProps<'wheel'>) {
   const ref = useRef<HTMLHeadingElement>(null);
-  useFitText(ref, HEADLINE_FIT, slots.headline);
+  // A slide made on a template's own `wheel` layout may have a headline that isn't text.
+  const headline = typeof slots.headline === 'string' ? slots.headline : '';
+  useFitText(ref, HEADLINE_FIT, headline);
   return (
     <div data-testid={IDS.root} className="sw-layout">
       <h2 ref={ref} data-testid={IDS.headline} className={styles.headline}>
-        {slots.headline}
+        {headline}
       </h2>
       <WheelDrawing slots={slots} step={step} />
     </div>
