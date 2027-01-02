@@ -22,7 +22,7 @@ public class JoinController(GuestViews views, IGuestFiles files) : ApiController
         var view = await views.GetAsync(code, lang is null ? null : UiLanguageRouteConstraint.CodeOf(lang), HttpContext.Connection.RemoteIpAddress);
         if (view.HasFiles)
         {
-            await files.RememberAsync(code, Request, Response, HttpContext.RequestAborted);
+            await files.RememberAsync(code, view.State.DeckId, Request, Response, HttpContext.RequestAborted);
         }
         return view;
     }

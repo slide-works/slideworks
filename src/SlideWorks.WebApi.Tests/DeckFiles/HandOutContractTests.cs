@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Threading.Channels;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -17,6 +18,7 @@ using SlideWorks.WebApi.Tests.Decks;
 using SlideWorks.WebApi.Tests.Mcp;
 using SlideWorks.WebApi.Tests.Realtime;
 using SlideWorks.WebApi.Tests.Support;
+using SlideWorks.WebApi.Tests.Support.Storage;
 
 namespace SlideWorks.WebApi.Tests.DeckFiles;
 
@@ -27,8 +29,13 @@ namespace SlideWorks.WebApi.Tests.DeckFiles;
 [CancelAfter(60000)]
 public class HandOutContractTests : ApiTestFixture
 {
+    private readonly HashSet<string> _refreshFails = [];
+
     protected override Action<IServiceCollection>? ConfigureTestServices => services =>
+    {
         services.AddSingleton<SettablePresentations>().AddSingleton<IPresentations>(provider => provider.GetRequiredService<SettablePresentations>());
+        services.Decorate<IAudienceRelay>((_, inner) => new FailingRefresh(inner, _refreshFails));
+    };
 
     private SettablePresentations Presentations => Factory.Services.GetRequiredService<SettablePresentations>();
 
@@ -103,24 +110,37 @@ public class HandOutContractTests : ApiTestFixture
         var joined = await guest.Connection.InvokeAsync<JsonElement>("JoinAudience", code);
         Ids(joined).ShouldBe([file]);
 
-        await using (var scope = Factory.Services.CreateAsyncScope())
-        {
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            await scope.ServiceProvider.GetRequiredService<DeckFileWrites>().RunAsync(
-                deck,
-                new DeckFileActor(TestUser.Sam.Name, ActorKind.Person, ActorVia.Web, null),
-                null,
-                async ct =>
-                {
-                    (await db.DeckFiles.SingleAsync(f => f.Id == file, ct)).ToAudience = false;
-                    return "kept budget.xlsx for presenters";
-                },
-                CancellationToken.None);
-        }
+        await KeepForPresentersAsync(deck, file);
         var pushed = await NextStateAsync(guest);
 
         pushed.TryGetProperty("files", out _).ShouldBeFalse();
         (await CurrentAsync(deck, null)).Files.ShouldBeNull();
+    }
+
+    // A repeat of a committed write changes nothing and sends nothing, so the event can't wait for the phones.
+    [Test]
+    public async Task Write_WhenThePhonesRefreshFails_ShouldStillSayTheFilesChanged()
+    {
+        var (deck, _) = await GoLiveAsync();
+        var file = (await DeckFileSeed.AddAsync(Factory, deck, "budget.xlsx", toAudience: true)).Id;
+        var changed = Channel.CreateUnbounded<DeckEvent>();
+        using var subscription = Factory.Services.GetRequiredService<IDeckEvents>().Subscribe(deck, published =>
+        {
+            if (published is DeckFilesChanged)
+            {
+                changed.Writer.TryWrite(published);
+            }
+            return Task.CompletedTask;
+        });
+        _refreshFails.Add(deck);
+
+        await Should.ThrowAsync<LiveUnavailableException>(() => KeepForPresentersAsync(deck, file));
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        (await changed.Reader.ReadAsync(timeout.Token)).DeckId.ShouldBe(deck);
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var row = await scope.ServiceProvider.GetRequiredService<AppDbContext>().DeckFiles.SingleAsync(f => f.Id == file);
+        row.ToAudience.ShouldBeFalse();
     }
 
     [Test]
@@ -214,7 +234,7 @@ public class HandOutContractTests : ApiTestFixture
         using var response = await Client.SendAsync(request);
 
         response.StatusCode.ShouldNotBe(HttpStatusCode.MethodNotAllowed);
-        response.Content.Headers.ContentType?.MediaType.ShouldBe("application/json");
+        response.Content.Headers.ContentType.ShouldNotBeNull().MediaType.ShouldBe("application/json");
     }
 
     [Test]
@@ -237,6 +257,23 @@ public class HandOutContractTests : ApiTestFixture
         using var response = await Client.PostAsync($"/api/decks/{deck}/live", null);
         response.EnsureSuccessStatusCode();
         return (deck, (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString()!);
+    }
+
+    // A write through DeckFileWrites, as the audience switch makes it.
+    private async Task KeepForPresentersAsync(string deck, string file)
+    {
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await scope.ServiceProvider.GetRequiredService<DeckFileWrites>().RunAsync(
+            deck,
+            new DeckFileActor(TestUser.Sam.Name, ActorKind.Person, ActorVia.Web, null),
+            null,
+            async ct =>
+            {
+                (await db.DeckFiles.SingleAsync(f => f.Id == file, ct)).ToAudience = false;
+                return "kept budget.xlsx for presenters";
+            },
+            CancellationToken.None);
     }
 
     private async Task MoveAsync(string deck, int slide)
@@ -277,5 +314,17 @@ public class HandOutContractTests : ApiTestFixture
     {
         var json = JsonSerializer.Serialize(record, JsonSerializerOptions.Web);
         JsonNode.DeepEquals(JsonNode.Parse(json), JsonNode.Parse(sample.GetProperty(member).GetRawText())).ShouldBeTrue($"{member}: {json}");
+    }
+
+    private sealed class FailingRefresh(IAudienceRelay inner, HashSet<string> failing) : IAudienceRelay
+    {
+        public Task<AudienceState?> CurrentAsync(string deckId, string? language) => inner.CurrentAsync(deckId, language);
+
+        public Task StartedAsync(string deckId) => inner.StartedAsync(deckId);
+
+        public Task EndedAsync(string deckId) => inner.EndedAsync(deckId);
+
+        public Task RefreshAsync(string deckId)
+            => failing.Contains(deckId) ? throw new LiveUnavailableException("The refresh failed.", null) : inner.RefreshAsync(deckId);
     }
 }

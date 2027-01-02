@@ -17,6 +17,7 @@ public interface IGuestFiles
     // The bytes behind a link's token.
     Task<GuestFileContent> OpenLinkAsync(string token, CancellationToken cancellationToken);
 
-    // Called by GET /api/join/{code} when the deck offers a file: keeps who this phone is for the deck.
-    Task RememberAsync(string code, HttpRequest request, HttpResponse response, CancellationToken cancellationToken);
+    // Called by GET /api/join/{code} when the deck offers a file: keeps who this phone is for the deck. deckId is the
+    // code's deck, which never goes on the wire.
+    Task RememberAsync(string code, string deckId, HttpRequest request, HttpResponse response, CancellationToken cancellationToken);
 }

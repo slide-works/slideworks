@@ -53,7 +53,14 @@ public class DeckFileWrites(AppDbContext db, IActivityLog activity, IDeckEvents 
         }
 
         // The phones first (C7): the room's files are part of its state, which no deck event makes it compose again.
-        await audience.RefreshAsync(deckId);
-        await events.PublishAsync(new DeckFilesChanged(deckId));
+        try
+        {
+            await audience.RefreshAsync(deckId);
+        }
+        finally
+        {
+            // The write is committed and a repeat of it changes nothing, so the event goes out also when the refresh failed.
+            await events.PublishAsync(new DeckFilesChanged(deckId));
+        }
     }
 }

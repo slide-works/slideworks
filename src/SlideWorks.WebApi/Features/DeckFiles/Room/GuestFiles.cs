@@ -20,5 +20,5 @@ public class GuestFiles : IGuestFiles
     public Task<GuestFileContent> OpenLinkAsync(string token, CancellationToken cancellationToken)
         => Task.FromException<GuestFileContent>(DeckFileRefusals.FileNotFound());
 
-    public Task RememberAsync(string code, HttpRequest request, HttpResponse response, CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task RememberAsync(string code, string deckId, HttpRequest request, HttpResponse response, CancellationToken cancellationToken) => Task.CompletedTask;
 }
