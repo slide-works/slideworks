@@ -25,7 +25,8 @@ const JOINED_MS = 2000;
 
 // Picks the one screen for the phase and the connection status, and lays the reconnecting banner and the privacy sheet
 // over it. The phase comes from the state; this never works it out. Outside the talk it also holds the guest's files
-// (SW-569 C11): on the Thanks page, which a guest with files gets in the lobby too.
+// (SW-569 C11): on the Thanks page, which a guest with files gets in the lobby too. A phone that showed files before the lobby reads the
+// list there whether or not the view says hasFiles.
 export function GuestScreens({
   view,
   state,
@@ -86,7 +87,7 @@ export function GuestScreens({
   const [hadFiles, setHadFiles] = useState(false);
   if (!hadFiles && state.files?.length) setHadFiles(true);
   const lobby = state.phase === 'lobby';
-  const wantsFiles = (ended && (hadFiles || view.hasFiles === true)) || (lobby && !!view.hasFiles);
+  const wantsFiles = (ended || lobby) && (hadFiles || view.hasFiles === true);
   const after = useFilesAfter(code, state.phase, wantsFiles);
   const list = after.result !== 'failed' && after.result?.files.length ? after.result : null;
   const thanks = <GuestEnded view={view} code={code} files={list} />;

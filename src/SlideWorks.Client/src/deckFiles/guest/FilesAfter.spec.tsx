@@ -432,6 +432,85 @@ const TWO: GuestFilesView = {
   until: '4 January',
 };
 
+test('a phone that drops back from the Thanks page to the lobby, hasFiles unset, keeps its files', async ({
+  mount,
+  page,
+}) => {
+  const second = held();
+  const asked = await reads(page, TWO, second.answer);
+  const view = guestView('live');
+  const component = await mount(screens({ view, state: LIVE_WITH_FILES }));
+  await component.update(screens({ view, state: ENDED }));
+  await expect(page.getByTestId(FILES.row)).toHaveCount(2);
+  await component.update(screens({ view, state: LOBBY }));
+  await expect.poll(() => asked.length).toBe(2);
+  await expect(page.getByTestId(FILES.row)).toHaveCount(2);
+  await arrived(page, () => second.release(TWO));
+  await expect(page.getByTestId(FILES.row)).toHaveCount(2);
+  await expect(page.getByTestId(GUEST_TEST_IDS.lobby)).toHaveCount(0);
+});
+
+test('a phone that had files and slept through the end reads them in the lobby', async ({
+  mount,
+  page,
+}) => {
+  const asked = await reads(page, TWO);
+  const view = guestView('live');
+  const component = await mount(screens({ view, state: LIVE_WITH_FILES }));
+  await component.update(screens({ view, state: LOBBY }));
+  await expect(page.getByTestId(FILES.row)).toHaveCount(2);
+  expect(asked).toHaveLength(1);
+});
+
+test('a phone that had no files, hasFiles unset, makes no request back in the lobby', async ({
+  mount,
+  page,
+}) => {
+  const asked = await reads(page, NONE);
+  const view = guestView('live');
+  const component = await mount(screens({ view, state: LIVE }));
+  await component.update(screens({ view, state: LOBBY }));
+  await expect(page.getByTestId(GUEST_TEST_IDS.lobby)).toBeVisible();
+  await expect(page.getByRole('status')).toHaveCount(0);
+  expect(asked).toEqual([]);
+  // The collector hears the read of a deck that has files.
+  await component.update(screens({ view: withFiles('lobby') }));
+  await expect.poll(() => asked.length).toBe(1);
+});
+
+// The screen that follows Loading in the lobby: the Thanks page, or the lobby when there is nothing to show.
+for (const [screen, answer, id] of [
+  ['the Thanks page', SOME, GUEST_TEST_IDS.ended],
+  ['the lobby', NONE, GUEST_TEST_IDS.lobby],
+] as const) {
+  test(`${screen} arriving under the open privacy sheet leaves the focus there, and Escape closes it`, async ({
+    mount,
+    page,
+  }) => {
+    const first = held();
+    await reads(page, first.answer);
+    await mount(screens({ view: withFiles('lobby') }));
+    await openPrivacy(page).click();
+    await expect(page.getByTestId(GUEST_TEST_IDS.privacyClose)).toBeFocused();
+    first.release(answer);
+    await expect(page.getByTestId(id)).toBeVisible();
+    await expect(page.getByTestId(GUEST_TEST_IDS.privacyClose)).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId(GUEST_TEST_IDS.privacySheet)).toHaveCount(0);
+    await expect(openPrivacy(page)).toBeFocused();
+  });
+
+  test(`${screen} arriving with no sheet open puts the focus on its heading`, async ({
+    mount,
+    page,
+  }) => {
+    await reads(page, answer);
+    await mount(screens({ view: withFiles('lobby') }));
+    await expect(page.getByTestId(id)).toBeVisible();
+    await expect(heading(page)).toBeFocused();
+  });
+}
+
 test('screenshot: thanks for joining with files', async ({ mount, page }) => {
   await reads(page, TWO);
   await mount(screens({ view: withFiles('ended') }));
