@@ -48,6 +48,7 @@ import { SpeakerNotes } from '../remote/speaker/SpeakerNotes';
 import { StatusBar } from '../remote/speaker/StatusBar';
 import { StripRow } from '../remote/speaker/StripFold';
 import { useWakeLock } from '../remote/speaker/useWakeLock';
+import '../remote/speaker/handOutRoom.css';
 
 type Load =
   | { kind: 'loading' }
@@ -491,7 +492,7 @@ function SpeakerMode({
           data-testid="speaker-middle"
           className="flex min-h-0 flex-1 flex-col overflow-y-auto sideways:contents pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:contents"
         >
-          <div className="mt-2 grid shrink-0 gap-3 pointer-coarse:[@media(max-height:600px)]:mt-1 pointer-coarse:[@media(max-height:600px)]:gap-1 sideways:col-start-1 pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:col-start-1 sideways:row-span-2 pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:row-span-2 sideways:row-start-2 pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:row-start-2 sideways:min-h-0 pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:min-h-0 sideways:content-start pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:content-start sideways:overflow-y-auto pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:overflow-y-auto">
+          <div className="speaker-top mt-2 grid shrink-0 gap-3 pointer-coarse:[@media(max-height:600px)]:mt-1 pointer-coarse:[@media(max-height:600px)]:gap-1 sideways:col-start-1 pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:col-start-1 sideways:row-span-2 pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:row-span-2 sideways:row-start-2 pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:row-start-2 sideways:min-h-0 pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:min-h-0 sideways:content-start pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:content-start sideways:overflow-y-auto pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:overflow-y-auto">
             {/* Once the screen is no longer a phone's, the line over the slide offers the window instead. */}
             {!unfolded && (
               <PresenterWindowNote
@@ -520,10 +521,10 @@ function SpeakerMode({
               </div>
             )}
             {/* A foldable's cover screen is wide and short: a narrower slide leaves room for the notes. */}
-            {/* With a countdown between two other strips, or a wheel among three or more, there is a second row of them,
-                and the hand-out strip over any strip is another: a short upright screen gives it the room from the
-                slide, as much as its height asks, so two lines of notes stay in view. */}
-            <div className="relative mx-auto w-full pointer-coarse:[@media(orientation:portrait)_and_(min-width:440px)_and_(max-width:599px)_and_(max-height:700px)]:max-w-[calc(75dvh-90px)] [@media(orientation:portrait)_and_(max-height:712px)]:[main:has(fieldset>:is(section~.countdown-strip~section,.wheel-strip~section~section,section~.wheel-strip~section,section~section~.wheel-strip))_&]:max-w-[max(14rem,calc(178dvh-870px))] [@media(orientation:portrait)_and_(max-height:712px)]:[main[data-testid]:has(.hand-out-strip~fieldset>section)_&]:max-w-[max(9rem,calc(178dvh-870px))]">
+            {/* With a countdown between two other strips, or a wheel among three or more, there is a second row of them:
+                a short upright screen gives it the room from the slide, as much as its height asks, so two lines of
+                notes stay in view. With files to hand out, handOutRoom.css does this instead. */}
+            <div className="speaker-slide relative mx-auto w-full pointer-coarse:[@media(orientation:portrait)_and_(min-width:440px)_and_(max-width:599px)_and_(max-height:700px)]:max-w-[calc(75dvh-90px)] [@media(orientation:portrait)_and_(max-height:712px)]:[main:has(fieldset>:is(section~.countdown-strip~section,.wheel-strip~section~section,section~.wheel-strip~section,section~section~.wheel-strip))_&]:max-w-[max(14rem,calc(178dvh-870px))]">
               <FoldSwitchBar
                 to="window"
                 changed={unfolded}
@@ -550,7 +551,7 @@ function SpeakerMode({
           </div>
           {/* Beside the slide, the status line's row is empty on this side unless the banner is in it. */}
           <div
-            className={`flex grow flex-col ${other === null ? NOTES_FROM_TOP : NOTES_UNDER_BANNER} sideways:col-start-2 pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:col-start-2 sideways:min-h-0 pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:min-h-0 sideways:overflow-y-auto pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:overflow-y-auto`}
+            className={`speaker-below flex grow flex-col ${other === null ? NOTES_FROM_TOP : NOTES_UNDER_BANNER} sideways:col-start-2 pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:col-start-2 sideways:min-h-0 pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:min-h-0 sideways:overflow-y-auto pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:overflow-y-auto`}
           >
             {/* Outside the row, so it is readable while another phone holds control. */}
             <HandOutStrip
@@ -594,7 +595,7 @@ function SpeakerMode({
               />
               <QaStrip deckId={id} />
             </StripRow>
-            <div className="relative mt-3 min-h-32 shrink-0 grow pointer-coarse:[@media(max-height:600px)]:mt-1">
+            <div className="speaker-notes-room relative mt-3 min-h-32 shrink-0 grow pointer-coarse:[@media(max-height:600px)]:mt-1">
               <div className="absolute inset-0 flex flex-col">
                 <SpeakerNotes view={view} slide={state.slide} step={state.step} lastKnown={!live} />
               </div>

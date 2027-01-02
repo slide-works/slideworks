@@ -19,7 +19,7 @@ import {
 import { qaControlView } from '../../test-support/fixtures/qaStates';
 import { stubQaControlApi } from '../../test-support/stubQaControlApi';
 import { POLL_STRIP_TEST_IDS } from '../../polls/testIds';
-import { notesInView } from '../../test-support/remoteInView';
+import { notesInView, previewCovered } from '../../test-support/remoteInView';
 import { deckId, POLL_SLIDE, stubRemote } from '../../test-support/remoteLive';
 import { TABLET_SIZES } from '../../test-support/tabletSizes';
 import type { PresenterFile } from '../types';
@@ -163,6 +163,8 @@ test('HandOutPlaces_WhenEnterFollowsATypedNumberOnHandOut_ShouldHandOutAndStay',
   await talk.ready();
   await page.keyboard.press('7');
   await expect(page.getByTestId('typed-slide')).toHaveText(/7/);
+  // Off until the live session is read.
+  await expect(page.getByTestId(CARD.press)).toBeEnabled();
   await page.getByTestId(CARD.press).focus();
 
   await page.keyboard.press('Enter');
@@ -476,13 +478,13 @@ test.describe('on the remote', () => {
 
 const notes = 'Keep each slice under a week.\n'.repeat(12);
 
-// A card, a timed poll's strip and a countdown's.
-async function remoteWithAFile(page: Page) {
+// A card, a timed poll's strip and a countdown's, and with `questions` theirs too.
+async function remoteWithAFile(page: Page, questions: boolean) {
   const hub = await stubRemote(page, true);
-  // No questions: they would be a third strip.
-  await stubQaControlApi(page, deckId, {
-    control: qaControlView('live', { live: false, questions: [] }),
-  });
+  if (!questions)
+    await stubQaControlApi(page, deckId, {
+      control: qaControlView('live', { live: false, questions: [] }),
+    });
   const view = presenterView();
   view.slides[POLL_SLIDE - 1].notes = notes;
   await page.route(`**/api/decks/${deckId}/presenter`, (route) =>
@@ -491,30 +493,87 @@ async function remoteWithAFile(page: Page) {
   return hub;
 }
 
-for (const scale of [100, 200]) {
-  test(`HandOutPlaces_At320x568With${scale}PercentText_ShouldLeaveTwoLinesOfNotes`, async ({
+async function showEverything(page: Page, hub: Awaited<ReturnType<typeof stubRemote>>, n: number) {
+  await expect(page.getByTestId(POLL_STRIP_TEST_IDS.fold)).toContainText('s left');
+  hub.pushState({
+    ...presentationState({ slide: POLL_SLIDE, timer: { state: 'paused', elapsedMs: 760000 } }),
+    seq: undefined,
+    countdown: runningWith(18 * 60_000),
+  });
+  await expect(page.getByTestId(STRIP.press)).toBeVisible();
+  await expect(page.locator('fieldset > section')).toHaveCount(n);
+  await fontsLoaded(page);
+}
+
+test.describe('on a short phone with other strips', () => {
+  test.use({ hasTouch: true });
+
+  for (const [width, height] of [
+    [320, 568],
+    [360, 640],
+    [390, 664],
+  ]) {
+    for (const [questions, lines] of [
+      [false, 2],
+      [true, width === 320 ? 1 : 2],
+    ] as const) {
+      test(`HandOutPlaces_At${width}x${height}${questions ? 'WithQuestions' : ''}_ShouldShow${lines}LinesOfNotes`, async ({
+        mount,
+        page,
+      }) => {
+        await page.setViewportSize({ width, height });
+        const hub = await remoteWithAFile(page, questions);
+        await mount(<AppRoutes />, { hooksConfig: { route: `/remote/${deckId}` } });
+        await showEverything(page, hub, questions ? 3 : 2);
+
+        await expect
+          .poll(async () => (await notesInView(page)).lines)
+          .toBeGreaterThanOrEqual(lines);
+        await expectUncovered(page.getByTestId('speaker-next'));
+        await expectUncovered(page.getByTestId(STRIP.press));
+        expect(await previewCovered(page)).toBe(0);
+        await expectNoSidewaysScroll(page);
+      });
+    }
+  }
+
+  test('HandOutPlaces_At320x568With200PercentText_ShouldLeaveTwoLinesOfNotes', async ({
     mount,
     page,
   }) => {
     await page.setViewportSize({ width: 320, height: 568 });
-    const hub = await remoteWithAFile(page);
+    const hub = await remoteWithAFile(page, false);
     await mount(<AppRoutes />, { hooksConfig: { route: `/remote/${deckId}` } });
-    await expect(page.getByTestId(POLL_STRIP_TEST_IDS.fold)).toContainText('s left');
-    hub.pushState({
-      ...presentationState({ slide: POLL_SLIDE, timer: { state: 'paused', elapsedMs: 760000 } }),
-      seq: undefined,
-      countdown: runningWith(18 * 60_000),
-    });
-    await expect(page.getByTestId(STRIP.press)).toBeVisible();
-    await expect(page.locator('fieldset > section')).toHaveCount(2);
-    await fontsLoaded(page);
-    await page.addStyleTag({ content: `html { font-size: ${scale}% }` });
-    if (scale > 100) await page.getByTestId('speaker-notes').scrollIntoViewIfNeeded();
+    await showEverything(page, hub, 2);
+    await page.addStyleTag({ content: 'html { font-size: 200% }' });
+    await page.getByTestId('speaker-notes').scrollIntoViewIfNeeded();
 
     await expect.poll(async () => (await notesInView(page)).lines).toBeGreaterThanOrEqual(2);
     await expectUncovered(page.getByTestId('speaker-next'));
-    if (scale === 100) await expectNoSidewaysScroll(page);
     const strip = await box(page, STRIP.strip);
     expect(strip.x + strip.width).toBeLessThanOrEqual(320);
   });
-}
+
+  test('HandOutPlaces_WithTheScreenBlack_ShouldKeepTheNoticeUnderTheSlide', async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 640 });
+    const hub = await remoteWithAFile(page, false);
+    await mount(<AppRoutes />, { hooksConfig: { route: `/remote/${deckId}` } });
+    await showEverything(page, hub, 2);
+    hub.pushState({
+      ...presentationState({ slide: POLL_SLIDE, black: true }),
+      seq: undefined,
+      countdown: runningWith(18 * 60_000),
+    });
+
+    const notice = page.getByTestId('speaker-black-notice');
+    await expect(notice).toBeVisible();
+    const at = await box(page, 'speaker-black-notice');
+    const slide = await box(page, 'speaker-now');
+    const next = await box(page, 'speaker-next-row');
+    expect(at.y).toBeGreaterThanOrEqual(slide.y + slide.height);
+    expect(at.y + at.height).toBeLessThanOrEqual(next.y);
+  });
+});

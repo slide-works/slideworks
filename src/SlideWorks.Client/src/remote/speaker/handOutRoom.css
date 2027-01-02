@@ -1,0 +1,55 @@
+/* The phone remote with files to hand out (SW-569 C9), upright: the slide gives up as much height as the rest needs, so
+   the notes stay in view. It is worked out from the heights that are really there. Nothing here applies without the
+   hand-out strip. */
+@media (orientation: portrait) {
+  main[data-testid='speaker-page']:has(.hand-out-strip) {
+    /* The slide and Next become items of the scrolling column, so the slide can be the one that shrinks. */
+    .speaker-top {
+      display: contents;
+    }
+
+    .speaker-top > * {
+      margin-top: 0.5rem;
+    }
+
+    @media (max-height: 600px) {
+      .speaker-top > * {
+        margin-top: 0.25rem;
+      }
+    }
+
+    /* As high as the picture at its full width, and down to 64 px when the rest doesn't fit. */
+    .speaker-slide {
+      container-type: size;
+      flex: 0 1 auto;
+      height: calc((min(100vw, 28rem) - 2rem) * 9 / 16);
+      min-height: 64px;
+      max-width: none;
+
+      [data-testid='speaker-now'] {
+        justify-self: center;
+        width: 100%;
+        max-width: calc(100cqh * 16 / 9);
+      }
+    }
+
+    /* With the notice under the picture that the room sees a black screen. */
+    .speaker-slide:has([data-testid='speaker-black-notice']) {
+      height: calc((min(100vw, 28rem) - 2rem) * 9 / 16 + 2.5rem);
+      min-height: 6.5rem;
+
+      [data-testid='speaker-now'] {
+        max-width: calc((100cqh - 2.5rem) * 16 / 9);
+      }
+    }
+
+    .speaker-below {
+      flex-shrink: 0;
+    }
+
+    /* The label and two lines. */
+    .speaker-notes-room {
+      min-height: 5.5rem;
+    }
+  }
+}
