@@ -2014,6 +2014,8 @@ namespace SlideWorks.WebApi.Migrations.Postgres
                         .IsUnique()
                         .HasDatabaseName("IX_PollRounds_PollId_SessionId_Number");
 
+                    b.HasIndex(new[] { "SessionId" }, "IX_PollRounds_SessionId");
+
                     b.ToTable("PollRounds", t =>
                         {
                             t.HasCheckConstraint("CK_PollRounds_Kind_SlideId", "(\"Kind\" IN ('Slide', 'Quiz') AND \"SlideId\" IS NOT NULL) OR (\"Kind\" IN ('Qa', 'Quick') AND \"SlideId\" IS NULL)");

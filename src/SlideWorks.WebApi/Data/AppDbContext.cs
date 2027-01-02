@@ -357,6 +357,8 @@ public abstract class AppDbContext(DbContextOptions options) : DbContext(options
             // At most one round per session and kind without ClosedAt (draft or open, D12; SW-9 Q2), so two opens can never
             // both land, and a slide round and a Q&A round can be open side by side.
             round.HasIndex(r => new { r.SessionId, r.Kind }).IsUnique().HasFilter("\"ClosedAt\" IS NULL").HasDatabaseName("IX_PollRounds_SessionId_Kind_Open");
+            // A talk's results read its closed rounds, which the index above leaves out (SW-12 D17).
+            round.HasIndex(r => r.SessionId, "IX_PollRounds_SessionId");
             round.Property(r => r.Kind).HasConversion<string>();
             round.Property(r => r.Final).HasConversion(
                 final => final == null ? null : JsonSerializer.Serialize(final, JsonSerializerOptions.Web),
