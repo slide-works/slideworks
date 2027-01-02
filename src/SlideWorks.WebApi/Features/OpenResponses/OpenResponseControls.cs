@@ -45,6 +45,7 @@ public class OpenResponseControls(
     public const string NOT_LIVE = "not_live";
     public const string NOT_AN_OPEN_RESPONSE = "Open-response slide not found";
     private const string LIMIT_SLOT = "limit";
+    private const string QUESTION_SLOT = "question";
     private const int ADDED_SECONDS = 10;
 
     public async Task<OpenResponseControlView> ViewAsync(string deckId, int slide)
@@ -379,6 +380,7 @@ public class OpenResponseControls(
             OpenResponseId = response.Id,
             SessionId = session,
             Number = number,
+            Question = QuestionOf(located.At.SlotsJson),
             OpenedAt = now,
             LimitMs = limit * 1000,
             ClosesAt = limit is { } seconds ? now.AddSeconds(seconds) : null,
@@ -445,6 +447,18 @@ public class OpenResponseControls(
         { OpenedAt: not null } => OpenResponsePhase.Open,
         _ => OpenResponsePhase.Draft,
     };
+
+    // Every word-cloud and open-text slide has the slot: both layouts require it.
+    private static string QuestionOf(string slotsJson)
+    {
+        using var slots = JsonDocument.Parse(slotsJson);
+        if (!slots.RootElement.TryGetProperty(QUESTION_SLOT, out var question) || question.GetString() is not { } text)
+        {
+            throw new InvalidOperationException("A word-cloud or open-text slide is stored without its question.");
+        }
+
+        return text;
+    }
 
     // Null without the slot. The slot's validation keeps it a whole number, which may be written as 30.0.
     private static int? LimitSecondsOf(string slotsJson)

@@ -861,6 +861,9 @@ namespace SlideWorks.WebApi.Migrations.Postgres
                     b.Property<int>("PeakJoined")
                         .HasColumnType("integer");
 
+                    b.Property<DateTimeOffset?>("ResultsFirstReadAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTimeOffset>("StartedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -1382,6 +1385,9 @@ namespace SlideWorks.WebApi.Migrations.Postgres
 
                     b.Property<DateTimeOffset?>("OpenedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Question")
+                        .HasColumnType("text");
 
                     b.Property<DateTimeOffset?>("RevealedAt")
                         .HasColumnType("timestamp with time zone");
@@ -2007,6 +2013,8 @@ namespace SlideWorks.WebApi.Migrations.Postgres
                     b.HasIndex("PollId", "SessionId", "Number", "Kind")
                         .IsUnique()
                         .HasDatabaseName("IX_PollRounds_PollId_SessionId_Number");
+
+                    b.HasIndex(new[] { "SessionId" }, "IX_PollRounds_SessionId");
 
                     b.ToTable("PollRounds", t =>
                         {

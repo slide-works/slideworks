@@ -11,7 +11,9 @@ import {
 } from '../test-support/fixtures/lookViewOf';
 import { deckPage, me, sharing } from '../test-support/fixtures/screens';
 import { longerDeckPage } from '../test-support/fixtures/longerDecks';
+import { talkList } from '../test-support/fixtures/talkResults';
 import { translationsSample } from '../test-support/fixtures/translationsView';
+import { RESULTS_TEST_IDS as RESULTS } from './results/testIds';
 import { feedbackStates } from '../test-support/feedbackStates';
 import { stubApi } from '../test-support/stubApi';
 import { gate, settle } from '../test-support/gate';
@@ -627,4 +629,21 @@ test('screenshot: slide list with feedback badges in both colours', async ({ mou
   await expect(page.getByTestId('deck-thumbs')).toHaveAttribute('data-checks-measured', 'true');
   await page.evaluate(() => document.fonts.ready);
   await expect(page.getByTestId('deck-thumbs')).toHaveScreenshot('deck-feedback-badges.png');
+});
+
+test('DeckPage_WhenTheViewerCannotEdit_ShouldAskForNoResults', async ({ mount, page }) => {
+  const asked: string[] = [];
+  page.on('request', (request) => asked.push(new URL(request.url()).pathname));
+  await stubApi(page, {
+    '/api/me': { json: me },
+    [deckPath]: { json: { ...deckPage, canEdit: false, isOwner: false, access: 'view' } },
+    [`${deckPath}/results`]: { json: talkList },
+  });
+  await mount(<AppRoutes />, route);
+  await expect(page.getByTestId('deck-thumb')).toHaveCount(3);
+  await settle(page);
+
+  expect(asked).toContain(deckPath);
+  expect(asked).not.toContain(`${deckPath}/results`);
+  await expect(page.getByTestId(RESULTS.link)).toHaveCount(0);
 });

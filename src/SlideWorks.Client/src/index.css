@@ -55,6 +55,12 @@
   --breakpoint-list: 56.25rem;
 }
 
+/* The other talk's colour where two are compared: the second bar and its mark in the legend. `static`, because a CSS
+   module's var() alone doesn't make Tailwind write a theme colour. */
+@theme static {
+  --color-accent-pale: color-mix(in srgb, var(--color-accent) 35%, var(--color-panel));
+}
+
 @layer base {
   :root {
     color-scheme: light;

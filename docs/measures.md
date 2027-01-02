@@ -603,3 +603,85 @@ order by time desc
 
 **Keep in step:** the SQL reads `BackupRuns` and its `State` and `StartedAt` columns. The Seq filter is the message in the
 `ShipLean.Backups` package's `BackupJob`, so check it when that package is upgraded.
+
+## Session results read (SW-12)
+
+**What it counts:** the share of talks with answers whose results were read within 7 days of ending. A read is the first
+one by anyone: the results page (also when the talk is only the one compared with), the CSV download or an agent's
+`get_results`. The target is 50% by 28 February 2027.
+
+**Where it reads from:**
+
+- `AudienceSessions` has one row for each talk. `ResultsFirstReadAt` is set by the first read of an ended talk and stays
+  null until then. It never says who read.
+- A talk counts when a guest answered it, by the rule of the results page's talk list: a poll, question or quiz answer
+  (`PollAnswers` on a round that isn't Q&A), a word or a text (`OpenEntries`, hidden or not), or a Q&A question that wasn't
+  withdrawn and isn't only waiting for approval (a hidden one counts). An upvote isn't an answer.
+- A talk that ended less than 7 days ago by the database's clock is left out, because it still has time to be read.
+
+**Parameters:** `@from` (inclusive) and `@to` (exclusive), as UTC date-times. A talk is in the window when it ended in it.
+Start `@from` no earlier than the day this version was deployed: there was no results page before it, so older talks count as unread.
+
+**Columns:** `talks` (answered talks in the window), `read_in_week` and `share`, the Measure, from 0 to 1. A window with no
+such talk gives no row.
+
+SQLite:
+
+```sql
+WITH bounds AS (
+  SELECT ((CAST(strftime('%s', @from) AS INTEGER) * 10000000 + 621355968000000000) / 1000) << 11 AS lo,
+         ((CAST(strftime('%s', @to) AS INTEGER) * 10000000 + 621355968000000000) / 1000) << 11 AS hi,
+         ((CAST(strftime('%s', 'now', '-7 days') AS INTEGER) * 10000000 + 621355968000000000) / 1000) << 11 AS week_ago,
+         (7 * 86400 * 10000000 / 1000) << 11 AS week
+),
+answered AS (
+  SELECT CASE WHEN s."ResultsFirstReadAt" - s."EndedAt" <= b.week THEN 1 ELSE 0 END AS in_week
+  FROM "AudienceSessions" s, bounds b
+  WHERE s."EndedAt" >= b.lo AND s."EndedAt" < b.hi AND s."EndedAt" <= b.week_ago
+    AND (EXISTS (SELECT 1 FROM "PollRounds" r
+                 JOIN "PollAnswers" a ON a."RoundId" = r."Id"
+                 WHERE r."SessionId" = s."Id" AND r."Kind" <> 'Qa')
+      OR EXISTS (SELECT 1 FROM "OpenRounds" r
+                 JOIN "OpenEntries" e ON e."RoundId" = r."Id"
+                 WHERE r."SessionId" = s."Id")
+      OR EXISTS (SELECT 1 FROM "PollRounds" r
+                 JOIN "Questions" q ON q."RoundId" = r."Id"
+                 WHERE r."SessionId" = s."Id" AND q."WithdrawnAt" IS NULL
+                   AND (q."HiddenAt" IS NOT NULL OR q."State" <> 'Waiting')))
+)
+SELECT talks, read_in_week, ROUND(1.0 * read_in_week / talks, 4) AS share
+FROM (SELECT COUNT(*) AS talks, COALESCE(SUM(in_week), 0) AS read_in_week FROM answered) AS totals
+WHERE talks > 0;
+```
+
+Postgres:
+
+```sql
+WITH bounds AS (
+  SELECT CAST(@from AS timestamp) AT TIME ZONE 'UTC' AS lo,
+         CAST(@to AS timestamp) AT TIME ZONE 'UTC' AS hi
+),
+answered AS (
+  SELECT CASE WHEN s."ResultsFirstReadAt" <= s."EndedAt" + INTERVAL '168 hours' THEN 1 ELSE 0 END AS in_week
+  FROM "AudienceSessions" s, bounds b
+  WHERE s."EndedAt" >= b.lo AND s."EndedAt" < b.hi AND s."EndedAt" <= now() - INTERVAL '168 hours'
+    AND (EXISTS (SELECT 1 FROM "PollRounds" r
+                 JOIN "PollAnswers" a ON a."RoundId" = r."Id"
+                 WHERE r."SessionId" = s."Id" AND r."Kind" <> 'Qa')
+      OR EXISTS (SELECT 1 FROM "OpenRounds" r
+                 JOIN "OpenEntries" e ON e."RoundId" = r."Id"
+                 WHERE r."SessionId" = s."Id")
+      OR EXISTS (SELECT 1 FROM "PollRounds" r
+                 JOIN "Questions" q ON q."RoundId" = r."Id"
+                 WHERE r."SessionId" = s."Id" AND q."WithdrawnAt" IS NULL
+                   AND (q."HiddenAt" IS NOT NULL OR q."State" <> 'Waiting')))
+)
+SELECT talks, read_in_week, ROUND(1.0 * read_in_week / talks, 4) AS share
+FROM (SELECT COUNT(*) AS talks, COALESCE(SUM(in_week), 0) AS read_in_week FROM answered) AS totals
+WHERE talks > 0;
+```
+
+**Keep in step:** the queries read `Id`, `EndedAt` and `ResultsFirstReadAt` from `AudienceSessions`; `Id`, `SessionId` and
+`Kind` from `PollRounds`; `RoundId` from `PollAnswers`; `Id` and `SessionId` from `OpenRounds`; `RoundId` from
+`OpenEntries`; and `RoundId`, `State`, `HiddenAt` and `WithdrawnAt` from `Questions`. `ResultsReadQueryTests` runs them as
+written and fails when they drift. The rule for an answered talk is also in `TalkListReader`.

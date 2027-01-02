@@ -34,6 +34,7 @@ import { RemotePickPage } from './pages/RemotePickPage';
 import { PrintPage } from './pages/PrintPage';
 import { QuizResultsPage } from './pages/quizResults/QuizResultsPage';
 import { RenderPage } from './pages/RenderPage';
+import { ResultsPage } from './pages/results/ResultsPage';
 import { SignInPage } from './pages/SignInPage';
 import { SpeakerPage } from './pages/SpeakerPage';
 import { SpeakerViewPage } from './pages/SpeakerViewPage';
@@ -110,6 +111,7 @@ const routes: RouteObject[] = [
       { path: 'decks/trash', element: <DeckTrashPage /> },
       { path: 'decks/:id', element: <DeckPage /> },
       { path: 'decks/:id/quiz-results', element: <QuizResultsPage /> },
+      { path: 'decks/:id/results', element: <ResultsPage /> },
       { path: 'templates', element: <TemplatesPage /> },
       { path: 'templates/:id/edit', element: <TemplateEditor /> },
       { path: 'templates/:id/layouts/:name', element: <LayoutReviewPage /> },

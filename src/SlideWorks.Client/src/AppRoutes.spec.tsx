@@ -22,6 +22,7 @@ import { TEMPLATES_TEST_IDS } from './templates/testIds';
 import { PLAYBOOKS_TEST_IDS } from './playbooks/testIds';
 import { PAGES_TEST_IDS } from './playbooks/pages/testIds';
 import { stubPagesApi } from './test-support/stubPagesApi';
+import { RESULTS_TEST_IDS } from './pages/results/testIds';
 
 test('signed out → /signin', async ({ mount, page }) => {
   await stubApi(page, { '/api/me': { status: 401, json: { error: 'Not signed in' } } });
@@ -248,6 +249,13 @@ test('pending person on /remote lands on /pending', async ({ mount, page }) => {
   );
   await expect(page.getByTestId('pending-page')).toBeAttached();
   await expect(page.getByTestId('location')).toHaveText('/pending');
+});
+
+test('AppRoutes_WhenResults_ShouldRenderTheResultsPageInsideTheShell', async ({ mount, page }) => {
+  await stubApi(page, { '/api/me': { json: me } });
+  await mount(<AppRoutes />, { hooksConfig: { route: '/decks/some-deck/results' } });
+  await expect(page.getByTestId('app-shell')).toBeVisible();
+  await expect(page.getByTestId(RESULTS_TEST_IDS.empty)).toBeVisible();
 });
 
 test('templates routes resolve', async ({ mount, page }) => {

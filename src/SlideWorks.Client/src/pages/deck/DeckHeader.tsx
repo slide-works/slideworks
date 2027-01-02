@@ -4,6 +4,7 @@ import { Avatar } from '../../components/Avatar';
 import { FilesButton } from '../../deckFiles/FilesButton';
 import { TalkLength } from '../../presentation/TalkLength';
 import { SHARING_TONE } from '../decks/sharingTone';
+import { ResultsLink } from '../results/ResultsLink';
 import { DeleteDeckButton } from './DeleteDeckButton';
 import { PresentMenu } from './PresentMenu';
 import { AccessPill } from './AccessPill';
@@ -11,6 +12,8 @@ import { sharingLabel } from './sharingLabel';
 
 type DeckHeaderProps = {
   view: DeckPageView;
+  // Goes up when a talk may have ended.
+  talkChanges: number;
   onShare(): void;
   onDeleted(): void;
   reread(): Promise<void>;
@@ -43,6 +46,7 @@ function useStacked() {
 // Features bring, Share and Present.
 export function DeckHeader({
   view,
+  talkChanges,
   onShare,
   onDeleted,
   reread,
@@ -51,6 +55,10 @@ export function DeckHeader({
 }: DeckHeaderProps) {
   const count = view.slides.length;
   const stacked = useStacked();
+  // Only a person who can edit the deck asks for its results.
+  const results = view.canEdit && (
+    <ResultsLink key={`results-${view.id}`} deckId={view.id} talkChanges={talkChanges} />
+  );
   const share = view.isOwner && (
     <button
       key="share"
@@ -136,7 +144,10 @@ export function DeckHeader({
         </span>
       )}
       <div className="flex flex-wrap items-center gap-2 max-sm:w-full sm:ml-auto">
-        {stacked ? [present, files, share, talk, remove] : [files, share, remove, talk, present]}
+        {/* Stacked, Results is after the talk length: it arrives late, and would take Share's place under a finger. */}
+        {stacked
+          ? [present, files, share, talk, results, remove]
+          : [results, files, share, remove, talk, present]}
       </div>
     </div>
   );

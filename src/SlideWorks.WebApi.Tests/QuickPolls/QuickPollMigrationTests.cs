@@ -8,16 +8,17 @@ using SlideWorks.Core.Polls.Quiz;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Accounts;
 using SlideWorks.WebApi.Features.Decks;
-using SlideWorks.WebApi.Features.Live;
 using SlideWorks.WebApi.Features.Polls.Data;
 using SlideWorks.WebApi.Features.Quiz.Data;
 using SlideWorks.WebApi.Features.Slides;
+using SlideWorks.WebApi.Tests.Support;
 using SlideWorks.WebApi.Tests.Support.Storage;
 
 namespace SlideWorks.WebApi.Tests.QuickPolls;
 
 // Sw619QuickPolls on a database with poll and Q&A rows in it, on the run's own database kind. No host starts. The tables the
-// migration leaves alone are written with the model; polls, rounds and answers with SQL, in their shape from before it.
+// migration leaves alone are written with the model, except the talk; it, polls, rounds and answers with SQL, in their shape
+// from before it.
 [TestFixture]
 public class QuickPollMigrationTests
 {
@@ -92,14 +93,14 @@ public class QuickPollMigrationTests
     {
         var at = TimeProvider.System.GetUtcNow();
         var owner = new User { Id = Guid.NewGuid(), Email = "sam@team.example", Name = "Sam Rivera", CreatedAt = at };
-        var session = new AudienceSession { Id = Guid.NewGuid(), DeckId = DECK, StartedAt = at };
         db.AddRange(
             owner,
             new Deck { Id = DECK, Slug = "talk", Title = "Talk", PartsJson = "[]", OwnerId = owner.Id, Template = "talk", Palette = "cobalt", JoinCode = "ABC234", CreatedAt = at, UpdatedAt = at },
             new Slide { Id = rows.Slide, DeckId = DECK, Layout = "poll", SlotsJson = """{"question":"Which?","options":["One","Two"]}""" },
-            new Slide { Id = rows.QuizSlide, DeckId = DECK, Position = 1, Layout = "quiz", SlotsJson = "{}" },
-            session);
-        db.Add(new QuizRun { Id = rows.QuizRun, SlideId = rows.QuizSlide, SessionId = session.Id, Number = 1, Scoring = QuizScoringMode.Speed, StartedAt = at });
+            new Slide { Id = rows.QuizSlide, DeckId = DECK, Position = 1, Layout = "quiz", SlotsJson = "{}" });
+        await db.SaveChangesAsync();
+        var session = await OldSchemaSessionSeed.InsertAsync(db, DECK, at);
+        db.Add(new QuizRun { Id = rows.QuizRun, SlideId = rows.QuizSlide, SessionId = session, Number = 1, Scoring = QuizScoringMode.Speed, StartedAt = at });
         await db.SaveChangesAsync();
 
         // SQLite stores a time as the integer SqliteAppDbContext's converter makes.
@@ -113,19 +114,19 @@ public class QuickPollMigrationTests
             rows.QaPoll, DECK);
         await db.Database.ExecuteSqlRawAsync(
             """INSERT INTO "PollRounds" ("Id", "PollId", "Kind", "SlideId", "SessionId", "Number", "OpenedAt", "ClosedAt", "JoinedAtClose", "Final") VALUES ({0}, {1}, 'Slide', {2}, {3}, 1, {4}, {4}, 2, {5})""",
-            rows.Closed, rows.Poll, rows.Slide, session.Id, time, FINAL);
+            rows.Closed, rows.Poll, rows.Slide, session, time, FINAL);
         await db.Database.ExecuteSqlRawAsync(
             """INSERT INTO "PollRounds" ("Id", "PollId", "Kind", "SlideId", "SessionId", "Number", "OpenedAt", "LimitMs", "ClosesAt") VALUES ({0}, {1}, 'Slide', {2}, {3}, 2, {4}, 30000, {4})""",
-            rows.Open, rows.Poll, rows.Slide, session.Id, time);
+            rows.Open, rows.Poll, rows.Slide, session, time);
         await db.Database.ExecuteSqlRawAsync(
             """INSERT INTO "PollRounds" ("Id", "PollId", "Kind", "SessionId", "Number", "OpenedAt") VALUES ({0}, {1}, 'Qa', {2}, 1, {3})""",
-            rows.Qa, rows.QaPoll, session.Id, time);
+            rows.Qa, rows.QaPoll, session, time);
         await db.Database.ExecuteSqlRawAsync(
             """INSERT INTO "Polls" ("Id", "Kind", "SlideId", "DeckId", "Pick", "Results", "Opens", "Privacy", "Answers", "Quiz") VALUES ({0}, 'Slide', {1}, {2}, 'One', 'Live', 'Manual', 'Private', 'Choice', {3})""",
             rows.QuizPoll, rows.QuizSlide, DECK, QUIZ);
         await db.Database.ExecuteSqlRawAsync(
             """INSERT INTO "PollRounds" ("Id", "PollId", "Kind", "SlideId", "SessionId", "Number", "OpenedAt", "ClosedAt", "QuizRunId", "Question", "Correct") VALUES ({0}, {1}, 'Quiz', {2}, {3}, 1, {4}, {4}, {5}, 2, 1)""",
-            rows.QuizRound, rows.QuizPoll, rows.QuizSlide, session.Id, time, rows.QuizRun);
+            rows.QuizRound, rows.QuizPoll, rows.QuizSlide, session, time, rows.QuizRun);
         foreach (var round in new[] { rows.Closed, rows.Qa })
         {
             await db.Database.ExecuteSqlRawAsync(

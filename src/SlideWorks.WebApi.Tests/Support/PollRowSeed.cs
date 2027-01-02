@@ -171,24 +171,51 @@ public sealed class PollRowSeed(IServiceProvider services)
         return answer;
     }
 
-    // Closes the round: ClosedAt, JoinedAtClose and Final (the slide's option texts now, the count per option and how many
-    // answered, from the answer rows). With answerShown, the answer is shown too. It counts the rows and writes the close in
+    // Closes the round: ClosedAt, JoinedAtClose and Final (the slide's question and option texts now, the count per option,
+    // how many answered, from the answer rows, and on a poll its form). With answerShown, the answer is shown too, and a
+    // guess's real number is kept. With asBefore, Final is that of a round closed before it kept the question, the form and
+    // the real number (SW-12 K3). It counts the rows and writes the close in
     // one write transaction (BEGIN IMMEDIATE), as Polls.CloseAsync does, so an answer that commits around it is either in
     // Final or refused as stale by the answer writer.
-    public async Task<PollRound> CloseAsync(Guid roundId, int joinedAtClose, bool answerShown = false)
+    public async Task<PollRound> CloseAsync(Guid roundId, int joinedAtClose, bool answerShown = false, bool asBefore = false)
     {
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         await using var transaction = await db.Database.BeginTransactionAsync();
         var round = await db.PollRounds.SingleAsync(r => r.Id == roundId);
         var now = Now(scope);
-        round.Final = await FinalAsync(db, round);
+        var final = await FinalAsync(db, round);
+        if (asBefore)
+        {
+            final = final with { Question = null, Form = null };
+        }
+        else if (answerShown && (await db.Polls.AsNoTracking().SingleAsync(p => p.Id == round.PollId)).Answer is { } real)
+        {
+            final = final with { Real = real };
+        }
+        round.Final = final;
         round.ClosedAt = now;
         round.JoinedAtClose = joinedAtClose;
         round.AnswerShownAt = answerShown ? now : null;
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
         return round;
+    }
+
+    // Opens a closed round again as reopening leaves it: no close and no Final, and the poll's time limit started again.
+    public async Task ReopenAsync(Guid roundId)
+    {
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var round = await db.PollRounds.SingleAsync(r => r.Id == roundId);
+        round.ClosedAt = null;
+        round.JoinedAtClose = null;
+        round.AnswerShownAt = null;
+        round.Final = null;
+        var limit = await db.Polls.AsNoTracking().Where(p => p.Id == round.PollId).Select(p => p.LimitSeconds).SingleAsync();
+        round.LimitMs = limit * 1000;
+        round.ClosesAt = limit is { } seconds ? Now(scope).AddSeconds(seconds) : null;
+        await db.SaveChangesAsync();
     }
 
     // Gives a round a time limit: limitMs in all, running out at closesAt.
@@ -226,14 +253,15 @@ public sealed class PollRowSeed(IServiceProvider services)
             return new PollFinal(asked, Counts(asked, answers.Select(a => a.Picks)), answers.Count);
         }
         var slide = await db.Slides.AsNoTracking().SingleAsync(s => s.Id == round.SlideId);
-        var (_, texts) = PollReader.ContentOf(slide.Layout, slide.SlotsJson);
+        var (question, texts) = PollReader.ContentOf(slide.Layout, slide.SlotsJson);
         if (QuestionTypes.Find(slide.Layout) is not { } type)
         {
-            return new PollFinal(texts, Counts(texts, answers.Select(a => a.Picks)), answers.Count);
+            var form = await db.Polls.AsNoTracking().Where(p => p.Id == round.PollId).Select(p => p.Answers).SingleAsync();
+            return new PollFinal(texts, Counts(texts, answers.Select(a => a.Picks)), answers.Count, Question: question, Form: form);
         }
         using var slots = JsonDocument.Parse(slide.SlotsJson);
         var values = answers.Select(a => a.Values).OfType<IReadOnlyList<int>>().ToList();
-        return new PollFinal(texts, [], values.Count, type.Count(type.Ask(slots.RootElement), texts.Count, values), type.Guesses(values));
+        return new PollFinal(texts, [], values.Count, type.Count(type.Ask(slots.RootElement), texts.Count, values), type.Guesses(values), question);
     }
 
     private static List<int> Counts(IReadOnlyList<string> options, IEnumerable<IReadOnlyList<int>> answers)

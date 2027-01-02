@@ -602,6 +602,14 @@ public static class ScreenShapes
     // answer has a null pick and time.
     public static readonly JsonShapeOptions QuizResults = new() { NullablePaths = ["run.people[].answers[].pick", "run.people[].answers[].elapsedMs"] };
 
+    // The results routes (talk-results.json "list", "talk" and "answers", SW-12 K2, K5). Each kind of round has its own
+    // answers, so nothing inside one is compared here: TalkResultsShapeTests reads every one into its record.
+    public static readonly JsonShapeOptions TalkResults = new()
+    {
+        NullablePaths = ["talk.averageAnswered", "talk.questions[].slide", "talk.questions[].slideId", "answers.next"],
+        OpaquePaths = ["talk.questions[].rounds[].answers"],
+    };
+
     // quiz-actions.json (C7, C8): the bodies of the quiz's routes. Nothing in them is null.
     public static readonly JsonShapeOptions QuizActions = new();
 
@@ -661,6 +669,7 @@ public static class ScreenShapes
         "round-clock.json" => RoundClock,
         "quiz.json" => QuizFile(),
         "quiz-results.json" => QuizResults,
+        "talk-results.json" => TalkResults,
         "questions.json" => _questionsFile,
         "qa-room.json" => _qaRoomFile,
         "guest-questions.json" => _guestQuestionsFile,

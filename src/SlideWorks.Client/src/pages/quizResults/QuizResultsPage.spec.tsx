@@ -1,11 +1,9 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
 import resultsJson from '@contracts/screens/quiz-results.json' with { type: 'json' };
-import type { DeckPageView } from '../../api/types';
 import type { QuizResults, QuizResultsList } from '../../quiz/types';
 import { AppRoutes } from '../../AppRoutes';
 import { deckPage, me } from '../../test-support/fixtures/screens';
-import { settle } from '../../test-support/gate';
 import { stubApi } from '../../test-support/stubApi';
 import { QUIZ_RESULTS_TEST_IDS as IDS } from './testIds';
 
@@ -15,14 +13,6 @@ const [newest, older] = list.sessions;
 const deckPath = `/api/decks/${deckPage.id}`;
 const resultsPath = `${deckPath}/quiz-results`;
 const route = { hooksConfig: { route: `/decks/${deckPage.id}/quiz-results` } };
-const deckRoute = { hooksConfig: { route: `/decks/${deckPage.id}` } };
-
-const quizDeck: DeckPageView = {
-  ...deckPage,
-  slides: deckPage.slides.map((slide, i) =>
-    i === 1 ? { ...slide, layout: 'quiz' } : slide,
-  ) as DeckPageView['slides'],
-};
 
 // Twenty questions and this many people, the second with a long name in Arabic.
 function big(people: number): QuizResults {
@@ -171,46 +161,6 @@ test('shows the refusal to someone who cannot present', async ({ mount, page }) 
 
   await expect(page.getByTestId(IDS.failed)).toHaveText(error);
   await expect(page.getByTestId(IDS.table)).toHaveCount(0);
-});
-
-test('links the deck page to a result', async ({ mount, page }) => {
-  await stubApi(page, {
-    '/api/me': { json: me },
-    [deckPath]: { json: quizDeck },
-    [resultsPath]: { json: list },
-  });
-  await mount(<AppRoutes />, deckRoute);
-
-  await expect(page.getByTestId(IDS.link)).toHaveAttribute(
-    'href',
-    `/decks/${deckPage.id}/quiz-results`,
-  );
-});
-
-test('has no link without a result', async ({ mount, page }) => {
-  let asked = 0;
-  await stubApi(page, { '/api/me': { json: me }, [deckPath]: { json: quizDeck } });
-  await page.route(`**${resultsPath}`, (call) => {
-    asked += 1;
-    return call.fulfill({ json: { sessions: [] } });
-  });
-  await mount(<AppRoutes />, deckRoute);
-
-  await expect(page.getByTestId('deck-title')).toBeVisible();
-  await expect.poll(() => asked).toBeGreaterThan(0);
-  await expect(page.getByTestId(IDS.link)).toHaveCount(0);
-});
-
-test('asks nothing about results on a deck without a quiz', async ({ mount, page }) => {
-  const asked: string[] = [];
-  page.on('request', (request) => asked.push(new URL(request.url()).pathname));
-  await stubApi(page, { '/api/me': { json: me }, [deckPath]: { json: deckPage } });
-  await mount(<AppRoutes />, deckRoute);
-  await expect(page.getByTestId('deck-thumb')).toHaveCount(3);
-  await settle(page);
-
-  expect(asked).toContain(deckPath);
-  expect(asked).not.toContain(resultsPath);
 });
 
 test('screenshot: the results of three questions', async ({ mount, page }) => {

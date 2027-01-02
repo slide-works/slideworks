@@ -835,6 +835,9 @@ namespace SlideWorks.WebApi.Migrations
                     b.Property<int>("PeakJoined")
                         .HasColumnType("INTEGER");
 
+                    b.Property<long?>("ResultsFirstReadAt")
+                        .HasColumnType("INTEGER");
+
                     b.Property<long>("StartedAt")
                         .HasColumnType("INTEGER");
 
@@ -1356,6 +1359,9 @@ namespace SlideWorks.WebApi.Migrations
 
                     b.Property<long?>("OpenedAt")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("Question")
+                        .HasColumnType("TEXT");
 
                     b.Property<long?>("RevealedAt")
                         .HasColumnType("INTEGER");
@@ -1981,6 +1987,8 @@ namespace SlideWorks.WebApi.Migrations
                     b.HasIndex("PollId", "SessionId", "Number", "Kind")
                         .IsUnique()
                         .HasDatabaseName("IX_PollRounds_PollId_SessionId_Number");
+
+                    b.HasIndex(new[] { "SessionId" }, "IX_PollRounds_SessionId");
 
                     b.ToTable("PollRounds", t =>
                         {

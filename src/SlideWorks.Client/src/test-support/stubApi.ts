@@ -1,6 +1,7 @@
 import type { Page } from 'playwright/test';
 import quickPolls from '@contracts/screens/quick-polls.json' with { type: 'json' };
 import { SAMPLE_IMAGE_ID } from './fixtures/layoutSlots';
+import { emptyTalkList } from './fixtures/talkResults';
 
 type StubbedResponse = { status?: number; json?: unknown } | 'network-down';
 
@@ -12,6 +13,8 @@ const SQUARE =
   '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="#8a9bb8"/></svg>';
 // The deck page asks for the last talk's quick polls. None unless a test says otherwise.
 const QUICK_POLLS = /\/api\/decks\/[^/]+\/quick-polls$/;
+// And for the talks with results, to link to them. None unless a test says otherwise.
+const RESULTS = /\/api\/decks\/[^/]+\/results$/;
 
 // A video slide's poster and player, which come from YouTube. The poster is the size of a real one.
 const POSTER =
@@ -35,7 +38,7 @@ export async function stubYouTube(page: Page) {
 // Answers API calls at the network boundary in component tests, so the page
 // under test makes its real requests and renders the real responses. Keys are
 // paths such as '/api/me'. The sample image and the test data's pictures are always served, and so are
-// YouTube's poster and player and an empty list of quick polls.
+// YouTube's poster and player, and empty lists of quick polls and of talks with results.
 export async function stubApi(page: Page, responses: Record<string, StubbedResponse>) {
   // On the context, so a test's own page.route for one of these wins whether it comes before or after this call.
   await page
@@ -43,6 +46,7 @@ export async function stubApi(page: Page, responses: Record<string, StubbedRespo
     .route(PICTURES, (route) => route.fulfill({ body: SQUARE, contentType: 'image/svg+xml' }));
   await stubYouTube(page);
   await page.context().route(QUICK_POLLS, (route) => route.fulfill({ json: quickPolls.emptyList }));
+  await page.context().route(RESULTS, (route) => route.fulfill({ json: emptyTalkList }));
   await page.route(`**/api/images/${SAMPLE_IMAGE_ID}`, (route) =>
     route.fulfill({ path: 'src/test-support/fixtures/sample-image.png', contentType: 'image/png' }),
   );

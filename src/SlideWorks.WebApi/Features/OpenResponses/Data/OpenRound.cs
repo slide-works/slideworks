@@ -10,6 +10,9 @@ public class OpenRound
     public Guid SessionId { get; set; }
     public int Number { get; set; }
     public int Revision { get; set; }
+    // The slide's question as the round opened. Null on a quick poll's round, whose own row has the wording, and on a
+    // round opened before questions were kept.
+    public string? Question { get; set; }
     public DateTimeOffset? OpenedAt { get; set; }
     public DateTimeOffset? ClosedAt { get; set; }
     // The round's full time in milliseconds, any added time included, and when it runs out. Both null without a limit,

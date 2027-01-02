@@ -1,11 +1,9 @@
 namespace SlideWorks.AcceptanceTests.Pages;
 
-// Who picked what at /decks/{id}/quiz-results, inside the signed-in shell, and the deck page's link to it (SW-11 C14).
+// Who picked what at /decks/{id}/quiz-results, inside the signed-in shell (SW-11 C14).
 public sealed class QuizResultsPage(IPage page)
 {
     public static string PathFor(string deckId) => $"/decks/{deckId}/quiz-results";
-
-    public ILocator Link => page.GetByTestId("quiz-results-link");
 
     public ILocator Page => page.GetByTestId("quiz-results-page");
 

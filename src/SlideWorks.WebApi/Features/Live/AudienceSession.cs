@@ -17,4 +17,7 @@ public class AudienceSession
 
     // The first time the live state landed on a join slide, for the seconds-to-join measure (J8).
     public DateTimeOffset? JoinSlideFirstShownAt { get; set; }
+
+    // The first time the results of the ended session were read, for the results-read measure. Never who read them.
+    public DateTimeOffset? ResultsFirstReadAt { get; set; }
 }

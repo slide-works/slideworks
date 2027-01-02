@@ -6,16 +6,16 @@ using SlideWorks.Core.OpenResponses;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Accounts;
 using SlideWorks.WebApi.Features.Decks;
-using SlideWorks.WebApi.Features.Live;
 using SlideWorks.WebApi.Features.OpenResponses.Data;
 using SlideWorks.WebApi.Features.Slides;
+using SlideWorks.WebApi.Tests.Support;
 using SlideWorks.WebApi.Tests.Support.Storage;
 
 namespace SlideWorks.WebApi.Tests.QuickPolls;
 
 // Sw619QuickOpen on a database with word-cloud and open-text rows in it, on the run's own database kind. No host starts.
-// The tables the migration leaves alone are written with the model; the open responses and their rounds with SQL, in their shape
-// from before it.
+// The tables the migration leaves alone are written with the model, except the talk; it, the open responses and their rounds
+// with SQL, in their shape from before it.
 [TestFixture]
 public class QuickOpenMigrationTests
 {
@@ -52,16 +52,15 @@ public class QuickOpenMigrationTests
         await migrator.MigrateAsync(all[all.IndexOf(added) - 1]);
         var at = TimeProvider.System.GetUtcNow();
         var owner = new User { Id = Guid.NewGuid(), Email = "sam@team.example", Name = "Sam Rivera", CreatedAt = at };
-        var session = new AudienceSession { Id = Guid.NewGuid(), DeckId = DECK, StartedAt = at };
         var cloudSlide = new Slide { Id = Guid.NewGuid(), DeckId = DECK, Layout = "word-cloud", SlotsJson = """{"question":"One word?"}""" };
         var textSlide = new Slide { Id = Guid.NewGuid(), DeckId = DECK, Position = 1, Layout = "open-text", SlotsJson = """{"question":"Why?"}""" };
         db.AddRange(
             owner,
             new Deck { Id = DECK, Slug = "talk", Title = "Talk", PartsJson = "[]", OwnerId = owner.Id, Template = "talk", Palette = "cobalt", JoinCode = "ABC234", CreatedAt = at, UpdatedAt = at },
             cloudSlide,
-            textSlide,
-            session);
+            textSlide);
         await db.SaveChangesAsync();
+        var session = await OldSchemaSessionSeed.InsertAsync(db, DECK, at);
         var cloud = Guid.NewGuid();
         var text = Guid.NewGuid();
         await db.Database.ExecuteSqlRawAsync(
@@ -73,7 +72,7 @@ public class QuickOpenMigrationTests
         foreach (var (round, response) in new[] { (word, cloud), (answer, text) })
         {
             await db.Database.ExecuteSqlRawAsync(
-                """INSERT INTO "OpenRounds" ("Id", "OpenResponseId", "SessionId", "Number", "Revision") VALUES ({0}, {1}, {2}, 1, 0)""", round, response, session.Id);
+                """INSERT INTO "OpenRounds" ("Id", "OpenResponseId", "SessionId", "Number", "Revision") VALUES ({0}, {1}, {2}, 1, 0)""", round, response, session);
         }
         db.AddRange(
             new OpenEntry { Id = Guid.NewGuid(), RoundId = word, GuestId = "guest-1", Text = "Calm", TextKey = "calm", Arrival = 1, HiddenAt = at },

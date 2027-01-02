@@ -31,7 +31,7 @@ public class PlayerPageHtml(
         var index = (staticFiles.Value.FileProvider ?? environment.WebRootFileProvider).GetFileInfo(INDEX);
         if (!index.Exists)
         {
-            return Results.NotFound();
+            return Microsoft.AspNetCore.Http.Results.NotFound();
         }
         string html;
         await using (var stream = index.CreateReadStream())
@@ -39,7 +39,7 @@ public class PlayerPageHtml(
         {
             html = await text.ReadToEndAsync();
         }
-        return Results.Content(WithTags(html, await TagsAsync(deckId)), "text/html; charset=utf-8");
+        return Microsoft.AspNetCore.Http.Results.Content(WithTags(html, await TagsAsync(deckId)), "text/html; charset=utf-8");
     }
 
     private async Task<string> TagsAsync(string deckId)
