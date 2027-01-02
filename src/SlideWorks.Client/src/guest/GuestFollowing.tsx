@@ -2,6 +2,8 @@ import { CountdownSourceProvider } from '../countdown/CountdownSource';
 import { CountdownAnnouncement } from '../countdown/guest/CountdownAnnouncement';
 import { CountdownChip } from '../countdown/guest/CountdownChip';
 import { CountdownStrip } from '../countdown/guest/CountdownStrip';
+import { SlideFilesCard } from '../deckFiles/guest/SlideFilesCard';
+import { useSeatedFiles } from '../deckFiles/guest/useSeatedFiles';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
 import { languageName } from '@slideworks/core/i18n';
@@ -234,6 +236,7 @@ export function GuestFollowing({
   const t = useT();
   const { ui } = useAppLanguage();
   const current = state.current;
+  const filesHere = useSeatedFiles(state.files, status)?.filter((file) => file.here) ?? [];
   const reconnecting = status === 'reconnecting';
   const [sheetOpen, setSheetOpen] = useState(false);
   const landscape = useLandscape();
@@ -312,6 +315,17 @@ export function GuestFollowing({
           },
         }
       : null;
+  // In two panes the guest's answer comes first. With nothing to answer and no countdown of the slide's own, the files
+  // over the activity card take the room there is and the area scrolls, so the tabs stay on the screen. Otherwise the
+  // area is as tall as the files and the card, and a card that doesn't scroll by itself makes the page longer. A choice
+  // poll's page is bounded already, and the wheel sets its own height.
+  const heldRoom = answering || ownCountdown ? '' : wheel ? 'min-h-0' : 'min-h-28! [contain:size]';
+  // In one pane the reactions and tabs are pinned over a slide's files. A field or Send of the open-text and word cloud
+  // cards that takes the focus is scrolled clear of them, by the margin a file's Get has. The other cards have their own.
+  const clearOfFoot =
+    !two &&
+    filesHere.length > 0 &&
+    (current?.layout === 'open-text' || current?.layout === 'word-cloud');
   // The listen controller wraps the captions and the landscape layer; without a subtitles source there is nothing to
   // listen to and the page reads as off.
   const withListen = (node: ReactNode) =>
@@ -334,6 +348,12 @@ export function GuestFollowing({
       data-testid={GUEST_TEST_IDS.following}
       // In two panes a quick choice is held to the screen as a poll is: its answers scroll in the card.
       data-poll={choicePoll || (two && choiceCard) || undefined}
+      // In two panes, files over something to answer, or the slide's countdown or wheel: the slide is smaller, so what is
+      // under them is in view.
+      data-files-first={
+        (two && !choiceCard && filesHere.length > 0 && (answering || ownCountdown || wheel)) ||
+        undefined
+      }
       style={
         two ? ({ '--sw-right-pane': `${GUEST_RIGHT_PANE_WIDTH}px` } as CSSProperties) : undefined
       }
@@ -481,8 +501,18 @@ export function GuestFollowing({
               </div>
             )}
             <div
-              className={`order-2 flex flex-1 flex-col ${(question || ownCountdown || wheel) && !two ? '' : 'min-h-0'} [@media(orientation:landscape)_and_(max-height:500px)]:hidden ${two ? `${styles.act} min-h-0` : ''}`}
+              className={`order-2 flex flex-1 flex-col ${(question || ownCountdown || wheel || filesHere.length > 0) && !two ? '' : 'min-h-0'} [@media(orientation:landscape)_and_(max-height:500px)]:hidden ${two ? `${styles.act} ${filesHere.length === 0 ? 'min-h-0' : choiceCard ? 'min-h-0 overflow-y-auto' : heldRoom && `overflow-y-auto ${heldRoom}`}` : ''}${clearOfFoot ? ' [&_:is(input,textarea,button)]:scroll-mb-[calc(var(--sw-covered,0px)+0.25rem)]' : ''}`}
+              // A text area that takes the focus only has its caret scrolled into view, without the margin.
+              onFocus={
+                clearOfFoot
+                  ? ({ target }) => {
+                      if (target instanceof HTMLTextAreaElement)
+                        target.scrollIntoView({ block: 'nearest' });
+                    }
+                  : undefined
+              }
             >
+              <SlideFilesCard code={code} files={filesHere} />
               {otherCountdown && <CountdownStrip countdown={otherCountdown} />}
               {current?.layout === 'word-cloud' ? (
                 <WordCard

@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using SlideWorks.WebApi.Features.Decks;
 using SlideWorks.WebApi.Features.Join.Views;
 using SlideWorks.WebApi.Features.Live;
@@ -24,9 +25,11 @@ public sealed record PresenterView(
     int? TalkMinutes,
     string AudienceUrl,
     string RemoteUrl,
-    ScreenCaptionsView ScreenCaptions)
+    ScreenCaptionsView ScreenCaptions,
+    // Left off when the deck has no files (SW-569 C9).
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PresenterFile>? Files = null)
 {
-    public static PresenterView From(Deck deck, IEnumerable<Slide> slides, ResolvedTemplate template, LookView look, JoinView join, IPublicUrls urls, ScreenCaptionsView screenCaptions)
+    public static PresenterView From(Deck deck, IEnumerable<Slide> slides, ResolvedTemplate template, LookView look, JoinView join, IPublicUrls urls, ScreenCaptionsView screenCaptions, IReadOnlyList<PresenterFile> files)
         => new(
             deck.Id,
             deck.Slug,
@@ -39,5 +42,6 @@ public sealed record PresenterView(
             deck.TalkMinutes,
             $"{urls.Deck(deck.Id, deck.Slug)}?present",
             $"{urls.Base}/remote?deck={Uri.EscapeDataString(deck.Id)}",
-            screenCaptions);
+            screenCaptions,
+            files.Count == 0 ? null : files);
 }

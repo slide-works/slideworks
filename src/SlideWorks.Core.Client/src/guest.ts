@@ -16,7 +16,13 @@ export function isGuestId(value: string): boolean {
 }
 
 // The app's structural subset of GET /api/join/{code}'s GuestView (src/contracts/screens/guest.json).
-export type JoinSummary = { deckTitle: string; presenterName: string; state: AudienceStateSummary };
+export type JoinSummary = {
+  deckTitle: string;
+  presenterName: string;
+  state: AudienceStateSummary;
+  // The deck has files for the audience, so the web page has something to show outside a live talk too.
+  hasFiles?: true;
+};
 
 export type JoinResult = { view: JoinSummary; issuedGuestId: string | null };
 

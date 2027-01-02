@@ -41,6 +41,8 @@ builder.Services.AddSerilog((services, logger) =>
     var configuration = services.GetRequiredService<IConfiguration>();
     logger.ReadFrom.Configuration(configuration)
         .Enrich.FromLogContext()
+        // After FromLogContext, which adds the request's path: a one-time file address is a credential (SW-569 C4, C11).
+        .Enrich.With(new DownloadTokenRedaction())
         .Enrich.WithProperty("Application", "slide-works")
         .WriteTo.Console();
     var seqUrl = configuration["SLIDEWORKS_SEQ_URL"];

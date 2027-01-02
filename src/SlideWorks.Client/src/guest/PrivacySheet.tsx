@@ -1,5 +1,6 @@
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { SIDE_SHEET_WIDTH } from '@slideworks/core/layout/foldLayout';
+import { filesPrivacyNote } from '../deckFiles/guest/texts';
 import { useT } from '../i18n/useT';
 import { useGuestLayout } from './layout/useGuestLayout';
 import { SheetHandle } from './SheetHandle';
@@ -21,7 +22,7 @@ const icon = (path: ReactNode) => (
 // Opens from "Guest · Privacy" in the footer: plain lines, no legal text. A bottom sheet on a phone, and on an
 // unfolded screen or a tablet a side sheet over the right pane, as the language sheet is. Focus goes to "Got it" on open; the page
 // that opened it puts focus back on the footer button when onClose runs.
-export function PrivacySheet({ onClose }: { onClose: () => void }) {
+export function PrivacySheet({ files = false, onClose }: { files?: boolean; onClose: () => void }) {
   const t = useT();
   const close = useRef<HTMLButtonElement>(null);
   const { sideSheets } = useGuestLayout();
@@ -58,6 +59,9 @@ export function PrivacySheet({ onClose }: { onClose: () => void }) {
       text: t('Outside a quiz, the presenter sees totals, not who answered what.'),
       icon: icon(<path d="M4 20V10M10 20V4M16 20v-8M22 20H2" />),
     },
+    ...(files
+      ? [{ text: filesPrivacyNote(t), icon: icon(<path d="M6 3h8l4 4v14H6zM14 3v4h4" />) }]
+      : []),
     {
       text: t('No ads, no trackers, no third-party scripts.'),
       icon: icon(<path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z" />),

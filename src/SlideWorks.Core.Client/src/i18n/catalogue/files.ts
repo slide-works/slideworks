@@ -3,6 +3,7 @@
 // and no require.context, so Vite, Playwright CT and Metro all read it the same way.
 import common from './source/common.json' with { type: 'json' };
 import countdown from './source/countdown.json' with { type: 'json' };
+import deckFiles from './source/deck-files.json' with { type: 'json' };
 import guestLanguage from './source/guest-language.json' with { type: 'json' };
 import guestListen from './source/guest-listen.json' with { type: 'json' };
 import guestShell from './source/guest-shell.json' with { type: 'json' };
@@ -36,6 +37,7 @@ import zhHant from './zh-Hant.json' with { type: 'json' };
 export const sourceFiles = [
   common,
   countdown,
+  deckFiles,
   guestLanguage,
   guestListen,
   guestShell,

@@ -347,6 +347,57 @@ namespace SlideWorks.WebApi.Migrations
                     b.ToTable("DeckFileDownloads", (string)null);
                 });
 
+            modelBuilder.Entity("SlideWorks.WebApi.Features.DeckFiles.Data.DeckFileGuestLink", b =>
+                {
+                    b.Property<string>("TokenHash")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("ExpiresAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("FileId")
+                        .IsRequired()
+                        .HasMaxLength(15)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("GuestId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("TokenHash");
+
+                    b.HasIndex("FileId");
+
+                    b.HasIndex("SessionId");
+
+                    b.ToTable("DeckFileGuestLinks", (string)null);
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.DeckFiles.Data.DeckFileHandout", b =>
+                {
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("FileId")
+                        .HasMaxLength(15)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("At")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("SessionId", "FileId");
+
+                    b.HasIndex("FileId");
+
+                    b.ToTable("DeckFileHandouts", (string)null);
+                });
+
             modelBuilder.Entity("SlideWorks.WebApi.Features.DeckFiles.Data.DeckFileSlide", b =>
                 {
                     b.Property<string>("FileId")
@@ -3114,6 +3165,36 @@ namespace SlideWorks.WebApi.Migrations
                     b.HasOne("SlideWorks.WebApi.Features.DeckFiles.Data.DeckFileVersion", null)
                         .WithMany()
                         .HasForeignKey("VersionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.DeckFiles.Data.DeckFileGuestLink", b =>
+                {
+                    b.HasOne("SlideWorks.WebApi.Features.DeckFiles.Data.DeckFile", null)
+                        .WithMany()
+                        .HasForeignKey("FileId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SlideWorks.WebApi.Features.Live.AudienceSession", null)
+                        .WithMany()
+                        .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.DeckFiles.Data.DeckFileHandout", b =>
+                {
+                    b.HasOne("SlideWorks.WebApi.Features.DeckFiles.Data.DeckFile", null)
+                        .WithMany()
+                        .HasForeignKey("FileId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SlideWorks.WebApi.Features.Live.AudienceSession", null)
+                        .WithMany()
+                        .HasForeignKey("SessionId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

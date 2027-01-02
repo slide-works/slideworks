@@ -7,9 +7,10 @@ using SlideWorks.WebApi.Realtime;
 namespace SlideWorks.WebApi.Features.DeckFiles;
 
 // The one way a deck's files are written (SW-569 C1): under the deck's lock, one activity entry in the same transaction,
+// the audience refreshed and
 // one DeckFilesChanged after the commit. Deck.Revision and UpdatedAt never move for a file.
 [RegisterPerRequest]
-public class DeckFileWrites(AppDbContext db, IActivityLog activity, IDeckEvents events)
+public class DeckFileWrites(AppDbContext db, IActivityLog activity, IDeckEvents events, PhoneRefreshes phones)
 {
     public const string ACTIVITY_PREFIX = "files: ";
 
@@ -51,6 +52,16 @@ public class DeckFileWrites(AppDbContext db, IActivityLog activity, IDeckEvents 
             }
         }
 
+        await AnnounceAsync(deckId);
+    }
+
+    // Tells the phones, then the screens, what the deck's files are now. RunAsync does it after each commit. A caller that
+    // finds its write already made does it too, since the first telling may have failed.
+    public async Task AnnounceAsync(string deckId)
+    {
+        // The phones first (C7): the room's files are part of its state, which no deck event makes it compose again. A failed
+        // refresh doesn't fail the committed write: it is tried again later, and the event goes out now.
+        await phones.RefreshAsync(deckId);
         await events.PublishAsync(new DeckFilesChanged(deckId));
     }
 }

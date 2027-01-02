@@ -14,6 +14,8 @@ export type GuestView = {
   state: AudienceState;
   // The 16 catalogue languages a live deck offers the guest (D21), null in the lobby and after the talk.
   translations: GuestTranslations | null;
+  // There when the deck has a file for the audience (SW-569 C11), whatever the phase.
+  hasFiles?: true;
 };
 
 // One language a guest can pick (SW-883 K5): its name in its own script, its English name, the short label for the

@@ -140,6 +140,10 @@ public abstract class AppDbContext(DbContextOptions options) : DbContext(options
 
     public DbSet<DeckFileDownload> DeckFileDownloads => Set<DeckFileDownload>();
 
+    public DbSet<DeckFileHandout> DeckFileHandouts => Set<DeckFileHandout>();
+
+    public DbSet<DeckFileGuestLink> DeckFileGuestLinks => Set<DeckFileGuestLink>();
+
     public DbSet<PlaybookVisibilityChange> PlaybookVisibilityChanges => Set<PlaybookVisibilityChange>();
     public DbSet<OpenResponse> OpenResponses => Set<OpenResponse>();
     public DbSet<OpenRound> OpenRounds => Set<OpenRound>();
@@ -641,6 +645,24 @@ public abstract class AppDbContext(DbContextOptions options) : DbContext(options
             download.Property(d => d.FileId).HasMaxLength(idLength);
             download.HasOne<DeckFile>().WithMany().HasForeignKey(d => d.FileId).OnDelete(DeleteBehavior.Restrict);
             download.HasOne<DeckFileVersion>().WithMany().HasForeignKey(d => d.VersionId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<DeckFileHandout>(handout =>
+        {
+            handout.ToTable("DeckFileHandouts");
+            handout.HasKey(h => new { h.SessionId, h.FileId });
+            handout.Property(h => h.FileId).HasMaxLength(idLength);
+            handout.HasOne<AudienceSession>().WithMany().HasForeignKey(h => h.SessionId).OnDelete(DeleteBehavior.Restrict);
+            handout.HasOne<DeckFile>().WithMany().HasForeignKey(h => h.FileId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<DeckFileGuestLink>(link =>
+        {
+            link.ToTable("DeckFileGuestLinks");
+            link.HasKey(l => l.TokenHash);
+            link.Property(l => l.FileId).HasMaxLength(idLength);
+            link.HasOne<DeckFile>().WithMany().HasForeignKey(l => l.FileId).OnDelete(DeleteBehavior.Restrict);
+            link.HasOne<AudienceSession>().WithMany().HasForeignKey(l => l.SessionId).OnDelete(DeleteBehavior.Restrict);
         });
     }
 

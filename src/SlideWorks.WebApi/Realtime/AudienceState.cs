@@ -11,6 +11,7 @@ namespace SlideWorks.WebApi.Realtime;
 // QaRoom for the slide on screen (SW-9 Q1, Q3), null in every phase but live. Language is the language the state is composed
 // in (SW-883 K5), null while translations are off. Countdown is left off when there is nothing to show (SW-614 C3). Group is the slide-state group the relay sends the state to; it never
 // goes on the wire. Wheel is there only while the slide on screen is a wheel (SW-623 C5).
+// Files (SW-569 C10) are those RoomFiles gives the session, left off when it has none and in every phase but live.
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
 [JsonDerivedType(typeof(AudienceState), "audienceState")]
 public record AudienceState(
@@ -23,7 +24,8 @@ public record AudienceState(
     JsonElement? Room,
     AudienceLanguage? Language,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AudienceCountdown? Countdown = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AudienceWheel? Wheel = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AudienceWheel? Wheel = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<AudienceFile>? Files = null)
     : AudienceEvent(DeckId)
 {
     // The slide-state group (AudienceSlideGroups.Name) the relay sends the state to. Set after any `with`, since `with` copies it.

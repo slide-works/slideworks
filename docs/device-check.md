@@ -173,6 +173,28 @@ table was seeded before it existed needs it added in the **Speech to text** tab 
     [R8 log check](#r8-traps-android-release-builds) with subtitles started in the middle (the Speech path check there):
     no `NoSuchFieldError` from the sherpa-onnx classes.
 
+### H. Get a file (guest)
+
+The app can't download inside its page, so **Get** hands the file's address to the phone's own browser. Needs: a live
+talk of a deck whose audience has two files from the start, a PDF and a ZIP (added under **Files** on the deck page,
+for the audience, with no slide), and the phone joined to it as a guest (step 3). Hold the phone upright: a short
+sideways screen hides the tabs. Step 42 needs a wait of more than 12 hours after step 41.
+
+37. Open the **Files** tab and tap **Get** on the PDF. **Expected:** the phone's browser (Chrome, Safari) opens and
+    shows or downloads the PDF. The app's page never shows the file itself.
+38. Go back to SlideWorks. **Expected:** the same talk is still on screen, on the Files tab, with no offline screen and
+    no reload. Open the Slide tab and move the slide in the presenter window: the phone follows.
+39. Repeat steps 37 and 38 with the ZIP. **Expected:** the browser downloads it (on an iPhone, Safari asks first); it is
+    in the phone's Downloads (Android) or the Files app (iPhone), and it opens.
+40. Set the phone's language to Thai, join again and **Get** the PDF. **Expected:** as steps 37 and 38.
+    Then set the language back.
+41. End the talk. Within 2 hours, force-stop SlideWorks, then open the talk's link pasted as in step 9 (without app
+    links, type the code on Home). **Expected:** the talk's page shows **Thanks for joining** with the PDF and the ZIP
+    and the last day they can be downloaded. **Get** on the PDF does as in steps 37 and 38, back on the same page.
+42. More than 12 hours later, on the same phone, without opening SlideWorks in between (so the app has dropped its guest
+    id), open the link or type the code again. **Expected:** the same page with both files, and **Get** still downloads
+    them.
+
 ## R8 traps (Android release builds)
 
 R8 in full mode keeps a class named by a `-keep` rule but not its constructor, and renames fields read only over JNI.
@@ -237,7 +259,7 @@ extended controls (Virtual sensors, Posture). A simulator check does not close a
 
 Record one row per device and build. Result is pass, fail (with the step) or n/a.
 
-| Date | Device and OS | Build (version, build number) | A Launch | B Guest | C App links | D Sign in | E Revoke and sign out | F Appearance | G Live speech | R8 log check | Notes |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| | Android | | | | | | | | | | |
-| | iPhone | | | | | | | | | | |
+| Date | Device and OS | Build (version, build number) | A Launch | B Guest | C App links | D Sign in | E Revoke and sign out | F Appearance | G Live speech | H Get a file | R8 log check | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| | Android | | | | | | | | | | | |
+| | iPhone | | | | | | | | | | | |

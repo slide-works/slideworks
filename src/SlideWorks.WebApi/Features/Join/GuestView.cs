@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using SlideWorks.WebApi.Features.Look.Views;
 using SlideWorks.WebApi.Realtime;
 
@@ -14,4 +15,6 @@ public sealed record GuestView(
     string JoinUrl,
     string JoinHostLabel,
     AudienceState State,
-    GuestTranslations? Translations);
+    GuestTranslations? Translations,
+    // The deck has a file for the audience (SW-569 C11), whatever the phase; left off otherwise.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool HasFiles = false);

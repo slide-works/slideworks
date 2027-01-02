@@ -41,14 +41,14 @@ jest.mock('../../listen/AppListenProvider', () => {
   return { ...actual, AppListenProvider: jest.fn(actual.AppListenProvider) };
 });
 type PageHooks = {
-  propsOf(target: string): {
+  propsOf(target: string | number): {
     source: unknown;
     injectedJavaScriptBeforeContentLoaded: string;
     pointerEvents?: string;
     onLoadEnd(): void;
     onError(): void;
   };
-  callsFor(target: string): { method: string; payload: string }[];
+  callsFor(target: string | number): { method: string; payload: string }[];
   emitMessage(data: string, target: string, url?: string): void;
   requestNavigation(url: string, target: string): boolean;
 };
@@ -315,6 +315,196 @@ describe('GuestScreen', () => {
     ).toBe(false);
     expect(open).toHaveBeenCalledWith('https://elsewhere.example/a');
     open.mockRestore();
+  });
+
+  describe('files outside the live talk', () => {
+    const states = {
+      lobby: anAudienceState({ phase: 'lobby', seq: 3, current: null }),
+      ended: anAudienceState({ phase: 'ended', seq: 3, current: null }),
+    };
+    const own = { lobby: joinTestIds.lobby, ended: joinTestIds.ended };
+    const joinWithFiles = (state: typeof live) => {
+      const hub = fakeHub();
+      hub.respond('JoinAudience', state);
+      fakeApi({ [joinRoute]: aJoinSummary({ state, hasFiles: true }) });
+      return hub;
+    };
+    const goLive = (hub: ReturnType<typeof fakeHub>) =>
+      act(async () => hub.emit('audienceEvent', { ...live, type: 'audienceState', seq: 4 }));
+
+    it.each(['ended', 'lobby'] as const)(
+      'GuestScreen_WhenFilesAndPhaseIs_%s_ShouldShowTheWebPage',
+      async (phase) => {
+        joinWithFiles(states[phase]);
+        await renderScreen(screenFor());
+
+        expect(await screen.findByTestId(guestScreenTestIds.pageHost)).toBeOnTheScreen();
+        expect(webViewProps().source).toMatchObject({ uri: pageUrl });
+        // The app's own state stays in view until the page has loaded.
+        expect(screen.getByTestId(own[phase])).toBeOnTheScreen();
+        await act(async () => webViewProps().onLoadEnd());
+        expect(screen.queryByTestId(own[phase])).toBeNull();
+        expect(webViewProps().pointerEvents).toBe('auto');
+      },
+    );
+
+    it('GuestScreen_WhenLobbyWithFilesGoesLive_ShouldKeepTheSamePage', async () => {
+      const hub = joinWithFiles(states.lobby);
+      await renderScreen(screenFor());
+      await screen.findByTestId(guestScreenTestIds.pageHost);
+      await act(async () => webViewProps().onLoadEnd());
+
+      await goLive(hub);
+
+      // Mount index 0: the first WebView is still the one on screen (a second load would have unmounted it).
+      expect(webViewProps()).toBe(webview.propsOf(0));
+      expect(webViewProps().pointerEvents).toBe('auto');
+      expect(screen.queryByTestId(joinTestIds.title)).toBeNull();
+    });
+
+    it.each([
+      ['loaded', true],
+      ['still loading', false],
+    ])('GuestScreen_WhenLiveWithFilesEndsAndPageIs_%s_ShouldKeepTheSamePage', async (_, loaded) => {
+      const hub = joinWithFiles(live);
+      await renderScreen(screenFor());
+      await screen.findByTestId(guestScreenTestIds.pageHost);
+      if (loaded) await act(async () => webViewProps().onLoadEnd());
+
+      await act(async () =>
+        hub.emit('audienceEvent', { ...states.ended, type: 'audienceState', seq: 4 }),
+      );
+
+      // Mount index 0: the first WebView is still the one on screen.
+      expect(webViewProps()).toBe(webview.propsOf(0));
+      if (!loaded) expect(screen.getByTestId(joinTestIds.ended)).toBeOnTheScreen();
+      await act(async () => webViewProps().onLoadEnd());
+      expect(screen.queryByTestId(joinTestIds.title)).toBeNull();
+    });
+
+    it('GuestScreen_WhenPageFailedAndTheConnectionDropped_ShouldOfferOneTryAgain', async () => {
+      const hub = joinWithFiles(states.lobby);
+      await renderScreen(screenFor());
+      await screen.findByTestId(guestScreenTestIds.pageHost);
+      await act(async () => webViewProps().onError());
+
+      await act(async () => hub.drop());
+
+      expect(screen.getByTestId(guestScreenTestIds.filesFailed)).toBeOnTheScreen();
+      expect(screen.getAllByTestId(guestScreenTestIds.retry)).toHaveLength(1);
+    });
+
+    it.each(['ended', 'lobby'] as const)(
+      'GuestScreen_WhenPageFailsAndPhaseIs_%s_ShouldShowThatPhase',
+      async (phase) => {
+        joinWithFiles(states[phase]);
+        await renderScreen(screenFor());
+        await screen.findByTestId(guestScreenTestIds.pageHost);
+
+        await act(async () => webViewProps().onError());
+
+        expect(screen.queryByTestId(guestScreenTestIds.pageHost)).toBeNull();
+        expect(screen.getByTestId(own[phase])).toBeOnTheScreen();
+        expect(screen.queryByTestId(joinTestIds.offline)).toBeNull();
+        expect(screen.getByTestId(guestScreenTestIds.filesFailed)).toHaveTextContent(
+          "Couldn't load the files.",
+        );
+
+        await fireEvent.press(screen.getByTestId(guestScreenTestIds.retry));
+
+        expect(await screen.findByTestId(guestScreenTestIds.pageHost)).toBeOnTheScreen();
+        expect(screen.getByTestId(own[phase])).toBeOnTheScreen();
+        expect(screen.queryByTestId(guestScreenTestIds.filesFailed)).toBeNull();
+        await act(async () => webViewProps().onLoadEnd());
+        expect(screen.queryByTestId(own[phase])).toBeNull();
+      },
+    );
+
+    it('GuestScreen_WhenPageFailedInTheLobbyAndTheTalkGoesLive_ShouldLoadItAgain', async () => {
+      const hub = joinWithFiles(states.lobby);
+      await renderScreen(screenFor());
+      await screen.findByTestId(guestScreenTestIds.pageHost);
+      await act(async () => webViewProps().onError());
+
+      await goLive(hub);
+
+      expect(await screen.findByTestId(guestScreenTestIds.pageHost)).toBeOnTheScreen();
+      expect(screen.queryByTestId(joinTestIds.offline)).toBeNull();
+    });
+  });
+
+  describe('navigation', () => {
+    let open: jest.SpiedFunction<typeof Linking.openURL>;
+    beforeEach(() => {
+      open = jest.spyOn(Linking, 'openURL').mockResolvedValue();
+    });
+    afterEach(() => open.mockRestore());
+
+    const onPage = async () => {
+      joinLive();
+      await renderScreen(screenFor());
+      await screen.findByTestId(guestScreenTestIds.pageHost);
+    };
+    const goTo = (url: string) => webview.requestNavigation(url, guestScreenTestIds.pageHost);
+
+    it.each(['', '/en', '/th', '/zh-hant', '/yue'])(
+      'GuestPageView_WhenDownloadAddressUnder_%s_ShouldOpenSystemBrowserAndStay',
+      async (segment) => {
+        await onPage();
+        const url = `${HOSTED_SERVER}${segment}/api/join/downloads/a-token_1`;
+
+        expect(goTo(url)).toBe(false);
+        expect(open.mock.calls).toEqual([[url]]);
+      },
+    );
+
+    it.each([
+      `/${code}`,
+      `/en/${code}`,
+      `/zh-hant/${code}`,
+      `/${code}?next=/api/join/downloads/a`,
+      `/${code}#/api/join/downloads/a`,
+      `/api/join/${code}/files/df_1/content`,
+      '/api/join/downloads',
+      '/api/join/downloadsx/a',
+    ])('GuestPageView_WhenOwnAddressIs_%s_ShouldLoadItInThePage', async (path) => {
+      await onPage();
+
+      expect(goTo(`${HOSTED_SERVER}${path}`)).toBe(true);
+      expect(open).not.toHaveBeenCalled();
+    });
+
+    // Another origin's address is an outside link, whatever its path says.
+    it.each([
+      `${HOSTED_SERVER}.elsewhere.example/api/join/downloads/a`,
+      `https://elsewhere.example/en/api/join/downloads/a`,
+      `https://elsewhere.example/?to=${HOSTED_SERVER}/api/join/downloads/a`,
+    ])('GuestPageView_WhenLookAlikeIs_%s_ShouldTreatItAsAnOutsideLink', async (url) => {
+      await onPage();
+
+      expect(goTo(url)).toBe(false);
+      expect(open.mock.calls).toEqual([[url]]);
+    });
+
+    it.each([`${HOSTED_SERVER}/api/join/downloads/a-token_1`, 'https://elsewhere.example/a'])(
+      'GuestPageView_WhenBrowserCannotOpen_%s_ShouldStayAndLogNothing',
+      async (url) => {
+        await onPage();
+        const logs = (['log', 'info', 'warn', 'error'] as const).map((level) =>
+          jest.spyOn(console, level).mockImplementation(() => undefined),
+        );
+        open.mockRejectedValue(new Error(`Could not open URL '${url}'`));
+
+        expect(goTo(url)).toBe(false);
+        await act(async () => undefined);
+
+        expect(open).toHaveBeenCalledTimes(1);
+        for (const log of logs) expect(log).not.toHaveBeenCalled();
+        expect(screen.getByTestId(guestScreenTestIds.pageHost)).toBeOnTheScreen();
+        expect(goTo(pageUrl)).toBe(true);
+        logs.forEach((log) => log.mockRestore());
+      },
+    );
   });
 
   describe('immersion', () => {

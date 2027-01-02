@@ -17,10 +17,11 @@ type Props = {
 export function NotesPanel({ notes, size, onSmaller, onLarger, tablet = false, place }: Props) {
   const box = useNotesPlace<HTMLDivElement>(place, notes, size);
   return (
+    // Under a hand-out card in the mouse window (data-hand-out) the notes shrink to the room that is left.
     <section
       data-testid="presenter-notes"
       aria-label="Notes"
-      className={`flex min-w-0 grow flex-col gap-2 ${tablet ? 'min-h-0' : ''}`}
+      className={`flex min-w-0 grow flex-col gap-2 ${tablet ? 'min-h-0' : 'lg:in-data-hand-out:min-h-0'}`}
     >
       <h2 className="flex items-center gap-2 text-[11px] font-semibold tracking-[0.12em] text-[#94a3b8] uppercase">
         Notes
@@ -48,7 +49,7 @@ export function NotesPanel({ notes, size, onSmaller, onLarger, tablet = false, p
       <div
         ref={box}
         data-testid="presenter-notes-body"
-        className={`grid ${tablet ? 'min-h-0 basis-0' : 'max-h-[50vh] min-h-36'} grow grid-cols-1 content-start gap-2 overflow-auto wrap-anywhere rounded-lg border border-[#1f2937] bg-[#111827] px-4 py-3 leading-normal`}
+        className={`grid ${tablet ? 'min-h-0 basis-0' : 'max-h-[50vh] min-h-36 lg:in-data-hand-out:min-h-0 lg:in-data-hand-out:basis-0'} grow grid-cols-1 content-start gap-2 overflow-auto wrap-anywhere rounded-lg border border-[#1f2937] bg-[#111827] px-4 py-3 leading-normal`}
         style={{ fontSize: `${size}px` }}
       >
         {notes ? (

@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using SlideWorks.WebApi.Features.DeckFiles.Contracts;
+using SlideWorks.WebApi.Features.DeckFiles.Room;
 using SlideWorks.WebApi.Features.Pages.Files;
 using SlideWorks.WebApi.Infrastructure;
 using SlideWorks.WebApi.Infrastructure.Identity;
@@ -10,7 +11,7 @@ namespace SlideWorks.WebApi.Features.DeckFiles;
 // A deck's files for the people who edit it. The body of an upload is the file itself.
 [Route("api/decks/{id}/files")]
 [DeckFileErrors]
-public class DeckFilesController(IDeckFiles files, ICurrentActor actor) : ApiControllerBase
+public class DeckFilesController(IDeckFiles files, IHandOuts handOuts, ICurrentActor actor) : ApiControllerBase
 {
     [HttpPost]
     [RawBody]
@@ -94,6 +95,14 @@ public class DeckFilesController(IDeckFiles files, ICurrentActor actor) : ApiCon
         var content = await files.OpenVersionAsync(id, file, number, actor, HttpContext.RequestAborted);
         return new PageFileResult(content.Name, content.ContentType, content.Content);
     }
+
+    [HttpPost("{file}/hand-out")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ErrorResponse>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<DeckFileErrorResponse>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<DeckFileErrorResponse>(StatusCodes.Status409Conflict)]
+    public Task<NoContentResult> HandOut(string id, string file) => NoContentAfter(handOuts.HandOutAsync(id, file, actor, HttpContext.RequestAborted));
 
     [HttpDelete("{file}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]

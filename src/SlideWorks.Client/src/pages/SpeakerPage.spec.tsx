@@ -448,10 +448,11 @@ test('a presenter view that fails to load says so, and Try again loads it', asyn
   page,
 }) => {
   let calls = 0;
+  let failing = true;
   await stubApi(page, { '/api/me': { json: me } });
   await page.route(`**${presenterPath}`, (r) => {
     calls += 1;
-    return calls === 1
+    return failing
       ? r.fulfill({ status: 500, json: { error: 'Something went wrong.' } })
       : r.fulfill({ json: view });
   });
@@ -459,6 +460,9 @@ test('a presenter view that fails to load says so, and Try again loads it', asyn
   await mount(<AppRoutes />, route);
 
   await expect(page.getByTestId('speaker-load-failed')).toContainText("Couldn't load this talk.");
+  // The first read and the one after joining the deck's events (SW-569 C9) have both failed.
+  await expect.poll(() => calls).toBe(2);
+  failing = false;
   await page.getByTestId('speaker-load-retry').click();
 
   await live(page);

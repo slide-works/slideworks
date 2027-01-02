@@ -1,14 +1,13 @@
-import { useEffect, useRef } from 'react';
 import { useT } from '../i18n/useT';
 import type { GuestView } from './guestView';
 import { GUEST_TEST_IDS } from './testIds';
+import { useHeadingFocus } from './useHeadingFocus';
 
 // Before Go live: early joiners wait here and the page moves on by itself. The deck's logo is not shown, because guest
 // images are only served while the session is live.
 export function GuestLobby({ view }: { view: GuestView }) {
   const t = useT();
-  const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => heading.current?.focus(), []);
+  const heading = useHeadingFocus();
 
   return (
     <main data-testid={GUEST_TEST_IDS.lobby} className="flex flex-1 flex-col gap-4 px-5 pt-5">

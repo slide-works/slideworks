@@ -41,7 +41,8 @@ const STATE = keys<Omit<PresentationState, 'countdown' | 'wheel'>>({
 });
 const TIMER = keys<PresentationTimer>({ state: true, elapsedMs: true });
 const CONNECTION = keys<PresentationConnection>({ clientId: true, role: true, label: true });
-const PRESENTER = keys<PresenterView>({
+// files is left off the sample: a deck with none (SW-569 C9).
+const PRESENTER = keys<Omit<PresenterView, 'files'>>({
   id: true,
   slug: true,
   title: true,

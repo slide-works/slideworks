@@ -78,4 +78,33 @@ public static class DeckFileSeed
         await db.SaveChangesAsync();
         return new SeededDeckFile(file.Id, versionIds);
     }
+
+    // Hands the file out in the session (the deck's open one when left out), as Hand out would by the deck's owner. It
+    // tells no phone: refresh the audience relay for that. The same holds for AddAsync.
+    public static async Task HandOutAsync(WebApplicationFactory<ApiMarker> factory, string deckId, string fileId, Guid? sessionId = null)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        db.DeckFileHandouts.Add(new DeckFileHandout
+        {
+            SessionId = sessionId ?? await db.AudienceSessions.Where(s => s.DeckId == deckId && s.EndedAt == null).Select(s => s.Id).SingleAsync(),
+            FileId = fileId,
+            At = scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow(),
+            UserId = await db.Decks.Where(d => d.Id == deckId).Select(d => d.OwnerId).SingleAsync(),
+        });
+        await db.SaveChangesAsync();
+    }
+
+    // Ends the deck's open session that many days ago, and gives its id. It writes the row only: nothing is sent to phones.
+    public static async Task<Guid> EndSessionAsync(WebApplicationFactory<ApiMarker> factory, string deckId, int daysAgo = 0)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var session = await db.AudienceSessions.SingleAsync(s => s.DeckId == deckId && s.EndedAt == null);
+        var endedAt = scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow().AddDays(-daysAgo);
+        session.StartedAt = endedAt.AddHours(-1);
+        session.EndedAt = endedAt;
+        await db.SaveChangesAsync();
+        return session.Id;
+    }
 }

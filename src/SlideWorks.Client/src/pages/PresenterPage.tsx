@@ -62,6 +62,10 @@ import { QaControlLive } from '../qa/presenter/QaControlLive';
 import { QaPanel } from '../qa/presenter/QaPanel';
 import { QuestionsToolBar } from '../qa/presenter/QuestionsToolBar';
 import { useDeckRealtime } from '../realtime/useDeckRealtime';
+import { useReReadOnJoin } from '../realtime/useReReadOnJoin';
+import { HandOutCard } from '../deckFiles/handout/HandOutCard';
+import type { HandOutSlotProps } from '../deckFiles/handout/useHandOut';
+import { useLiveSessionContext } from '../live/LiveSessionProvider';
 import { JoinProvider } from '../slides/JoinContext';
 import { WheelPanel } from '../wheel/presenter/WheelPanel';
 import { useWheelCommands } from '../wheel/presenter/useWheelCommands';
@@ -378,6 +382,14 @@ function PresenterWindow() {
                 countdown && { running: countdownRunning, testId: COUNTDOWN_PANEL_TEST_IDS.panel }
               }
               wheel={wheel !== null}
+              handOut={
+                <PresenterHandOut
+                  deckId={id}
+                  files={view.files ?? []}
+                  slide={state.slide}
+                  canPress={status === 'live'}
+                />
+              }
               notes={
                 notesShown && (
                   <NotesPanel
@@ -540,6 +552,12 @@ function entriesOf(view: PresenterView | null, slide: number): readonly string[]
   return shown?.layout === 'wheel' && Array.isArray(shown.slots.entries) ? shown.slots.entries : [];
 }
 
+// The hand-out card with the audience session's state, which is known only under JoinProvider.
+function PresenterHandOut(props: Omit<HandOutSlotProps, 'sessionLive'>) {
+  const { live } = useLiveSessionContext();
+  return <HandOutCard {...props} sessionLive={live} />;
+}
+
 // The live poll, open-response and Q&A controls for the presenter's slide, over the Now preview and the panels.
 function PresenterControls({
   deckId,
@@ -592,7 +610,7 @@ function PresenterError({ deckId, message }: { deckId: string; message: string }
 }
 
 // GET /api/decks/{id}/presenter (P3), read again on every change to the deck so an agent's edit mid-talk shows in
-// place. A failed re-read keeps the deck already shown and says so.
+// place, and after every join of the deck's events. A failed re-read keeps the deck already shown and says so.
 function usePresenterView(id: string): { load: Load; refreshFailed: boolean } {
   const [result, setResult] = useState<{ id: string; load: Load; refreshFailed: boolean } | null>(
     null,
@@ -609,7 +627,7 @@ function usePresenterView(id: string): { load: Load; refreshFailed: boolean } {
           : { id, load, refreshFailed: false },
       );
     };
-    getPresenterView(id).then(
+    return getPresenterView(id).then(
       (view) => show({ kind: 'loaded', view }),
       (error: unknown) => {
         if (error instanceof ApiError && error.status === 404) show({ kind: 'notFound' });
@@ -622,24 +640,9 @@ function usePresenterView(id: string): { load: Load; refreshFailed: boolean } {
     );
   }, [id]);
 
-  useEffect(() => {
-    read();
-    // Leaving the deck makes every read still in flight stale.
-    return () => {
-      latest.current += 1;
-    };
-  }, [read]);
-
-  // Events only arrive from the join on, so a rejoin after a reconnect reads again; the first join doesn't need to.
-  const joinedBefore = useRef(false);
-  useEffect(() => {
-    joinedBefore.current = false;
-  }, [id]);
-  const onJoined = useCallback(() => {
-    if (joinedBefore.current) read();
-    joinedBefore.current = true;
-  }, [read]);
-  useDeckRealtime(id, read, onJoined);
+  // Events only arrive from the join on, so each join reads again, the first one too.
+  const onJoined = useReReadOnJoin(read, latest);
+  useDeckRealtime(id, () => void read(), onJoined);
 
   return result?.id === id
     ? { load: result.load, refreshFailed: result.refreshFailed }

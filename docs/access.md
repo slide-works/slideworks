@@ -41,3 +41,20 @@ can't view the deck gets 404, and one who can view but not edit it gets 403 `not
 | Not signed in | No, 401 |
 | Signed in and waiting for approval | No, the same refusal as the deck page |
 | An agent working for someone who can edit | Not on these routes. The file tools follow the same rule as its person |
+
+### What a guest gets
+
+Guests aren't signed in. The join code finds the deck, and the phone's own cookies (`sw_guest` and `sw_files_<code>`)
+say who has been in the room. `Features/DeckFiles/Room/RoomFiles.cs` says which files a session has, and every list and
+download asks it again.
+
+| Guest | Do they get a file? |
+|---|---|
+| In the live session: a file for the audience that goes with no slide, or was handed out in this session | Yes |
+| In the live session: a presenters-only file, a removed one, or one not handed out yet | No, 404 |
+| Has the code but never joined | No: the list is empty and a download is 404 |
+| Joined an earlier session, with a new one open that they haven't joined | No, until they join it |
+| No session open, and they were in an earlier one | The files of the latest session they were in, through the seventh day (UTC) after it ended |
+| After that | No |
+| The deck is in Trash | No: the code finds nothing, and a link is 404 |
+| Holds a download link the app made (`/api/join/downloads/<token>`) | That one file for 10 minutes, on any device, while the guest it was made for still gets it in that session |

@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Http;
+using SlideWorks.WebApi.Features.DeckFiles.Room;
 using SlideWorks.WebApi.Features.Live;
 using SlideWorks.WebApi.Infrastructure.Identity;
 using SlideWorks.WebApi.Realtime;
@@ -18,7 +19,7 @@ public class AudienceRelayGuardTests
     public void Relay_ShouldNotDependOnTheCurrentActorOrTheHttpContext()
     {
         var assembly = typeof(AudienceRelay).Assembly;
-        var roots = new[] { typeof(AudienceRelay), typeof(AudienceFeed), typeof(AudienceRelayObserver), typeof(AudienceSessions) }
+        var roots = new[] { typeof(AudienceRelay), typeof(AudienceFeed), typeof(AudienceRelayObserver), typeof(AudienceSessions), typeof(RoomFiles) }
             .Concat(assembly.GetTypes().Where(t => t is { IsAbstract: false, IsInterface: false } && (typeof(IPresentations).IsAssignableFrom(t) || typeof(IAudienceSessions).IsAssignableFrom(t))))
             .Distinct()
             .ToList();

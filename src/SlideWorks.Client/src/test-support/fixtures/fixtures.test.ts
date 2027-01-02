@@ -91,7 +91,15 @@ import {
   teamSearch,
   deckFiles,
 } from './screens';
-import type { DeckFileVersion, DeckFileView } from '../../deckFiles/types';
+import type {
+  DeckFileVersion,
+  DeckFileView,
+  GuestFile,
+  GuestFileLink,
+  GuestFilesView,
+  PresenterFile,
+} from '../../deckFiles/types';
+import type { AudienceFile } from '../../guest/audienceEvents';
 import { playbookEditor, playbooks } from './playbooks';
 import type { PlaybookEditorView, PlaybookRowView, PlaybooksView } from '../../playbooks/types';
 
@@ -847,6 +855,36 @@ describe('screen JSON examples', () => {
       expect(ACTOR_KINDS).toContain(version.actorKind);
     }
     expect(deckPage.files).toEqual(deckFiles.files);
+  });
+
+  it('deck-files.json matches the hand-out types', () => {
+    for (const item of deckFiles.audienceFiles) {
+      expect(sorted(item)).toEqual(
+        keys<AudienceFile>({ id: true, name: true, kind: true, size: true, here: true }),
+      );
+    }
+    for (const item of deckFiles.presenterFiles) {
+      expect(sorted(item)).toEqual(
+        keys<PresenterFile>({
+          id: true,
+          name: true,
+          size: true,
+          audience: true,
+          note: true,
+          slides: true,
+          handedOut: true,
+        }),
+      );
+    }
+    for (const item of deckFiles.guestFiles.files) {
+      expect(sorted(item)).toEqual(
+        keys<GuestFile>({ id: true, name: true, kind: true, size: true }),
+      );
+    }
+    expect(sorted(deckFiles.guestFiles)).toEqual(
+      keys<GuestFilesView>({ files: true, until: true }),
+    );
+    expect(sorted(deckFiles.guestFileLink)).toEqual(keys<GuestFileLink>({ url: true }));
   });
 
   it('deck-page.json matches DeckPageView', () => {

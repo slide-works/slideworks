@@ -60,7 +60,15 @@ import type { AdminTranslationsView, TranslationTryResult } from '../../admin/tr
 import { DEFAULT_QA_TITLE } from '../../slides/layouts/qaTitle';
 import type { LayoutName, Slots } from '../../slides/slots';
 import { LAYOUT_SLOTS } from './layoutSlots';
-import type { DeckFileDetail, DeckFilesView, DeckFileView } from '../../deckFiles/types';
+import type {
+  DeckFileDetail,
+  DeckFilesView,
+  DeckFileView,
+  GuestFileLink,
+  GuestFilesView,
+  PresenterFile,
+} from '../../deckFiles/types';
+import type { AudienceFile } from '../../guest/audienceEvents';
 import type { JsonView, Widen } from './widen';
 
 // deck-files.json holds one member per answer; these are the ones the client reads.
@@ -68,6 +76,11 @@ type DeckFilesSample = {
   files: DeckFilesView;
   file: DeckFileView;
   detail: DeckFileDetail;
+  audienceFiles: AudienceFile[];
+  presenterFiles: PresenterFile[];
+  guestFiles: GuestFilesView;
+  guestFileLink: GuestFileLink;
+  notLive: { error: string; message: string };
 };
 
 export const meSending = meJson satisfies Widen<MeView> as MeView;

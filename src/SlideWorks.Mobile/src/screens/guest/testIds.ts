@@ -2,4 +2,5 @@
 export const guestScreenTestIds = {
   pageHost: 'guest-page-host',
   retry: 'guest-retry',
+  filesFailed: 'guest-files-failed',
 } as const;

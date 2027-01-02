@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { OPEN_PRESENTER_IDS } from '../../openResponses/presenter/testIds';
 import { useOpenResponsePanel } from '../../openResponses/presenter/useOpenResponseControl';
 import { usePollControl } from '../../polls/presenter/usePollControl';
@@ -10,7 +17,7 @@ import { QUICK_POLL_TEST_IDS } from '../../quickPolls/testIds';
 import { PANEL_OPEN, presenterGridClasses, type PresenterTablet } from './presenterLayout';
 
 // The window's parts in their places: the slide now, what is next, the open panels (a poll, a word cloud or open
-// answers, the questions) and the notes. presenterLayout.ts says where each goes.
+// answers, the questions), the files to hand out and the notes. presenterLayout.ts says where each goes.
 export function PresenterGrid({
   tablet,
   deckId,
@@ -21,6 +28,7 @@ export function PresenterGrid({
   next,
   panels,
   notes,
+  handOut,
   children,
 }: {
   tablet: PresenterTablet;
@@ -34,6 +42,10 @@ export function PresenterGrid({
   next: ReactNode;
   panels: ReactNode;
   notes: ReactNode;
+  // The hand-out card (SW-569 C9), above the notes. It stays mounted with nothing to show, and with the notes hidden
+  // it has the notes' place while it shows something. With a mouse it takes no height from the page: it scrolls in
+  // what the window has left, and leaves the notes half of it.
+  handOut: ReactNode;
   children: ReactNode;
 }) {
   const poll = usePollControl(deckId);
@@ -48,7 +60,10 @@ export function PresenterGrid({
     Boolean(countdown) ||
     wheel ||
     (tablet !== null && (poll.error !== null || open.error !== null));
-  const classes = presenterGridClasses(tablet, { notes: Boolean(notes), panel: panelOpen });
+  const [handOutSlot, handOutShown] = useCardShown();
+  const notesPlace = Boolean(notes) || handOutShown;
+  const classes = presenterGridClasses(tablet, { notes: notesPlace, panel: panelOpen });
+  const mouseCard = tablet === null && handOutShown;
   const panelsBox = useRef<HTMLDivElement>(null);
   useShowOpenedQuestions(panelsBox, questionsOpen, tablet !== null);
   // The open poll or answers on the slide, whose panel is the first in the box; else a running countdown.
@@ -105,11 +120,47 @@ export function PresenterGrid({
             {below && wayBack}
           </div>
         </div>
-        {notes && <div className={classes.notes}>{notes}</div>}
+        {/* With nothing to show it is out of sight and still there for a screen reader: a late answer is said here. */}
+        <div
+          className={
+            notesPlace ? `${classes.notes} ${mouseCard ? MOUSE_CARD_CELL : ''}` : 'sr-only'
+          }
+          data-hand-out={mouseCard || undefined}
+        >
+          {/* Over the notes, at most half of their place. Without them, all of it. */}
+          <div
+            ref={handOutSlot}
+            // 1rem is half of the notes' heading and the gap under it, so that their text keeps half its height.
+            className={`overflow-y-auto empty:hidden [scrollbar-color:#4a5670_transparent] [scrollbar-width:thin] ${notes ? `max-h-1/2 shrink-0 ${mouseCard ? 'lg:max-h-[calc(50%-1rem)]' : ''}` : 'min-h-0'}`}
+          >
+            {handOut}
+          </div>
+          {notes}
+        </div>
         {children}
       </div>
     </div>
   );
+}
+
+// The notes' cell with a card in it, in the mouse window's two columns: it gets the height that is left and asks for
+// none of its own, down to the lowest the notes go without a card (their heading and 9rem of text).
+const MOUSE_CARD_CELL = 'lg:min-h-44 lg:[contain:size]';
+
+// Whether the hand-out card is drawn in the box the ref goes on. Read from the page: only the card knows what it has
+// left after what was handed out on this screen.
+function useCardShown() {
+  const slot = useRef<HTMLDivElement>(null);
+  const [shown, setShown] = useState(false);
+  useLayoutEffect(() => {
+    const box = slot.current!;
+    const look = () => setShown(box.querySelector(':scope > .hand-out-card') !== null);
+    look();
+    const watcher = new MutationObserver(look);
+    watcher.observe(box, { childList: true });
+    return () => watcher.disconnect();
+  }, []);
+  return [slot, shown] as const;
 }
 
 // On a tablet the panels share one low box, and the questions open below an open poll or the answers, out of sight. When

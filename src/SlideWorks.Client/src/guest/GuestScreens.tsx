@@ -1,4 +1,8 @@
 import { useEffect, useState } from 'react';
+import { useParams } from 'react-router-dom';
+import { FilesAfterStatus } from '../deckFiles/guest/FilesAfter';
+import { useFilesAfter } from '../deckFiles/guest/useFilesAfter';
+import { useT } from '../i18n/useT';
 import type { AudienceStatus } from './useAudience';
 import type { AudienceState } from './audienceEvents';
 import { GuestEnded } from './GuestEnded';
@@ -11,6 +15,7 @@ import { GuestOffline } from './GuestOffline';
 import { GuestShell } from './GuestShell';
 import type { GuestView } from './guestView';
 import type { GuestLanguageControl } from './language/useGuestLanguage';
+import { GUEST_TEST_IDS } from './testIds';
 import type { Retry } from './useRetry';
 import { ReconnectingBanner } from './ReconnectingBanner';
 
@@ -19,7 +24,9 @@ import { ReconnectingBanner } from './ReconnectingBanner';
 const JOINED_MS = 2000;
 
 // Picks the one screen for the phase and the connection status, and lays the reconnecting banner and the privacy sheet
-// over it. The phase comes from the state; this never works it out.
+// over it. The phase comes from the state; this never works it out. Outside the talk it also holds the guest's files
+// (SW-569 C11): on the Thanks page, which a guest with files gets in the lobby too. A phone that showed files before the lobby reads the
+// list there whether or not the view says hasFiles.
 export function GuestScreens({
   view,
   state,
@@ -40,6 +47,8 @@ export function GuestScreens({
   // Tells the hub whether this phone is listening, passed on to the following screen.
   setListening: (listening: boolean) => Promise<void>;
 }) {
+  const t = useT();
+  const { code = '' } = useParams();
   const [joinedDone, setJoinedDone] = useState(false);
   const [questionWaiting, setQuestionWaiting] = useState(false);
   const [pollPicked, setPollPicked] = useState(false);
@@ -74,11 +83,27 @@ export function GuestScreens({
     return () => clearTimeout(timer);
   }, [live, ready]);
 
+  // Files added during the talk leave hasFiles unset, and the ended state names none: the phone remembers it had some.
+  const [hadFiles, setHadFiles] = useState(false);
+  if (!hadFiles && state.files?.length) setHadFiles(true);
+  const lobby = state.phase === 'lobby';
+  const wantsFiles = (ended || lobby) && (hadFiles || view.hasFiles === true);
+  const after = useFilesAfter(code, state.phase, wantsFiles);
+  const list = after.result !== 'failed' && after.result?.files.length ? after.result : null;
+  const thanks = <GuestEnded view={view} code={code} files={list} />;
+
   let screen;
-  if (ended) screen = <GuestEnded view={view} />;
+  if (ended) screen = thanks;
   else if (needsCookies) screen = <GuestNeedsCookies onRetry={onRetry} />;
   else if (offline) screen = <GuestOffline onRetry={onRetry} />;
-  else if (state.phase === 'lobby') screen = <GuestLobby view={view} />;
+  else if (lobby && list) screen = thanks;
+  else if (lobby && wantsFiles && after.result === null)
+    screen = (
+      <main className="flex flex-1 items-center justify-center">
+        <p data-testid={GUEST_TEST_IDS.loading}>{t('Loading')}</p>
+      </main>
+    );
+  else if (lobby) screen = <GuestLobby view={view} />;
   else if (!joinedDone) screen = <GuestJoined view={view} />;
   else
     screen = (
@@ -97,8 +122,15 @@ export function GuestScreens({
   const onPoll = activity?.type === 'poll' && activity.phase === 'open' && !activity.ask;
 
   return (
-    <GuestShell fill={following}>
+    <GuestShell fill={following} files={view.hasFiles || hadFiles}>
       {screen}
+      {wantsFiles && (ended || (!offline && !needsCookies)) && (
+        <FilesAfterStatus
+          failed={after.result === 'failed'}
+          retrying={after.retrying}
+          onRetry={after.retry}
+        />
+      )}
       {status === 'reconnecting' && !ended && (
         <ReconnectingBanner
           safe={

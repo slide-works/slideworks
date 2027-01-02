@@ -86,7 +86,7 @@ function ranged(
 
 const ID = (number: number) => `3f6a1c2e-9b47-4d58-a1f0-7c2e5b90d00${number}`;
 
-function liveViewOf(view: PresenterView, live: boolean): LiveView {
+export function liveViewOf(view: PresenterView, live: boolean): LiveView {
   return {
     sessionId: live ? 'session-1' : null,
     code: view.join.code,
