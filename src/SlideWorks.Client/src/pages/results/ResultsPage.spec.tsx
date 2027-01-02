@@ -449,11 +449,7 @@ test.describe('on the narrowest screen', () => {
   });
 
   test('ResultsPage_WhenTextIsDoubled_ShouldKeepEverythingInItsCard', async ({ mount, page }) => {
-    // Without the Q&A question: its rows (kinds/Questions.tsx) don't wrap at this size yet.
-    const questions = talk.questions.filter((question) =>
-      question.rounds.every((round) => round.answers.kind !== 'questions'),
-    );
-    await serve(page, { talks: [{ ...talk, questions }] });
+    await serve(page);
     await mount(<AppRoutes />, route);
     await page.addStyleTag({ content: 'html { font-size: 200% }' });
     // The sample has a question of an edited slide and one of a deleted slide.
