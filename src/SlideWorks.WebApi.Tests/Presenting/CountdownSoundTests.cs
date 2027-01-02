@@ -26,13 +26,18 @@ public class CountdownSoundTests : CountdownFixture
     {
         var (deck, _, presenter) = await OnBreakAsync();
         var screen = await JoinedAsync(deck, "k-screen", "audience");
-        presenter.Received();
 
         var answer = await screen.ReportCountdownSoundAsync(deck, blocked);
 
         SaysBlocked(answer).ShouldBe(blocked);
+        // The states of the joins and the move can still be on their way when those calls have answered.
+        var seq = answer.GetProperty("seq").GetInt64();
         var seen = await presenter.NextAsync();
-        seen.GetProperty("seq").GetInt64().ShouldBe(answer.GetProperty("seq").GetInt64());
+        while (seen.GetProperty("seq").GetInt64() < seq)
+        {
+            seen = await presenter.NextAsync();
+        }
+        seen.GetProperty("seq").GetInt64().ShouldBe(seq);
         SaysBlocked(seen).ShouldBe(blocked);
     }
 

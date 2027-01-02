@@ -3,6 +3,11 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ApiError, api } from '../api/client';
 import type { DeckPageLook, DeckPageView } from '../api/types';
 import { SharingDialog } from '../components/SharingDialog';
+import { useLeaveGuard } from '../components/unsaved/useLeaveGuard';
+import { DeckFilesDialog } from '../deckFiles/DeckFilesDialog';
+import type { DeckFileView } from '../deckFiles/types';
+import { DeckFilesContext, useDeckFiles } from '../deckFiles/useDeckFiles';
+import { DECK_FILES_TEST_IDS as FILES_IDS } from '../deckFiles/testIds';
 import type { FeedbackSlideThreads } from '../feedback/useFeedback';
 import { LookPanel } from '../look/LookPanel';
 import { QaControlLive } from '../qa/presenter/QaControlLive';
@@ -17,6 +22,7 @@ import { DeckHeader } from './deck/DeckHeader';
 import { SubtitleCorrections } from './deck/corrections/SubtitleCorrections';
 import { openFeedbackCounts } from '../feedback/openFeedbackCounts';
 import { SlideDialog } from './deck/SlideDialog';
+import { SLIDE_DIALOG_TEST_IDS } from './deck/testIds';
 import { SideCard } from './deck/SideCard';
 import { SlideGrid } from './deck/SlideGrid';
 import { useSlideChecks, type Measure } from './deck/useSlideChecks';
@@ -46,9 +52,6 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
       activeDeck.current = null;
     };
   }, [id]);
-  const onDeleted = () => {
-    if (activeDeck.current === id) void navigate('/decks', { replace: true });
-  };
   // Each read is stamped with its deck, so another deck's result never shows.
   const [result, setResult] = useState<{ id: string; load: Load } | null>(null);
   const load: Load = result?.id === id ? result.load : { kind: 'loading' };
@@ -143,6 +146,9 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
   // may have missed one.
   const [talkChanges, setTalkChanges] = useState(0);
   const talkChanged = () => setTalkChanges((value) => value + 1);
+  // Goes up when a file's detail may have changed: on filesChanged, and on a join.
+  const [filesSignal, setFilesSignal] = useState(0);
+  const filesChanged = () => setFilesSignal((value) => value + 1);
 
   useDeckRealtime(
     id,
@@ -150,9 +156,11 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
       void read();
       if ((event as unknown as { type: string }).type === 'feedbackChanged') void readFeedback();
       if (event.type === 'liveChanged') talkChanged();
+      if (event.type === 'filesChanged') filesChanged();
     },
     () => {
       talkChanged();
+      filesChanged();
       reReadOnJoin();
     },
   );
@@ -172,6 +180,47 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
   );
 
   const slides = load.kind === 'loaded' ? load.view.slides : null;
+
+  const showFiles = useCallback(
+    (deck: string, update: (items: DeckFileView[]) => DeckFileView[]) =>
+      setResult((current) => {
+        if (current?.id !== deck || current.load.kind !== 'loaded') return current;
+        const { view } = current.load;
+        const files = { ...view.files, items: update(view.files.items) };
+        return { id: deck, load: { kind: 'loaded', view: { ...view, files } } };
+      }),
+    [],
+  );
+  const loadedView = load.kind === 'loaded' ? load.view : null;
+  const files = useDeckFiles(id, {
+    view: loadedView?.files ?? null,
+    title: loadedView?.title ?? '',
+    slides: loadedView?.slides ?? [],
+    show: showFiles,
+    reread: () => void read(),
+    signal: filesSignal,
+  });
+  // An upload that is going, or waiting for an answer, would be lost by leaving.
+  const guard = useLeaveGuard({
+    unsaved: files.uploads.some((upload) => upload.state !== 'refused'),
+    what: 'upload',
+    failed: files.uploads.filter((upload) => upload.state === 'refused').length,
+  });
+  const onDeleted = () => {
+    if (activeDeck.current === id) guard.leave(() => void navigate('/decks', { replace: true }));
+  };
+  // Closing the Files window returns focus to what opened it. If that has gone, the slide window's title takes it while
+  // that window is open (the header is inert behind it, and the arrows are heard only inside it), else the header button.
+  const filesOpen = files.window !== null;
+  const wasFilesOpen = useRef(false);
+  useEffect(() => {
+    if (wasFilesOpen.current && !filesOpen && document.activeElement === document.body) {
+      const find = (testId: string) =>
+        root.current?.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+      (find(SLIDE_DIALOG_TEST_IDS.title) ?? find(FILES_IDS.button))?.focus();
+    }
+    wasFilesOpen.current = filesOpen;
+  }, [filesOpen]);
   const wasShown = shown?.id === id ? shown.number : null;
   const open =
     slides?.find((candidate) => candidate.number === asked) ??
@@ -248,6 +297,7 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
         <Link to="/decks" className="text-meta text-accent">
           Back to your decks
         </Link>
+        {guard.dialog}
       </section>
     );
   }
@@ -269,6 +319,7 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
             {load.message}
           </p>
         )}
+        {guard.dialog}
       </section>
     );
   }
@@ -346,32 +397,38 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
           onClose={closeSlide}
         />
       )}
+      {/* After the slide's window and beside it, so it opens over it and its keys stay its own. */}
+      <DeckFilesDialog />
     </>
   );
 
   return (
     <JoinProvider deckId={view.id} join={view.join} owner={view.canEdit}>
-      <section
-        ref={root}
-        data-testid="deck-page"
-        data-deck-id={view.id}
-        className="grid grid-cols-1 gap-5"
-      >
-        {/* One Q&A control for the card and the dialog's switches. */}
-        {view.canEdit ? (
-          <QaControlLive deckId={view.id} slide={null}>
-            {page}
-          </QaControlLive>
-        ) : (
-          page
-        )}
-        <SharingDialog
-          deckId={view.id}
-          open={sharing}
-          onClose={() => setSharing(false)}
-          onSaved={() => void read()}
-        />
-      </section>
+      {/* null for a person who can't edit: no button, paperclip or section, whatever the view holds. */}
+      <DeckFilesContext.Provider value={view.canEdit ? files : null}>
+        <section
+          ref={root}
+          data-testid="deck-page"
+          data-deck-id={view.id}
+          className="grid grid-cols-1 gap-5"
+        >
+          {/* One Q&A control for the card and the dialog's switches. */}
+          {view.canEdit ? (
+            <QaControlLive deckId={view.id} slide={null}>
+              {page}
+            </QaControlLive>
+          ) : (
+            page
+          )}
+          <SharingDialog
+            deckId={view.id}
+            open={sharing}
+            onClose={() => setSharing(false)}
+            onSaved={() => void read()}
+          />
+          {guard.dialog}
+        </section>
+      </DeckFilesContext.Provider>
     </JoinProvider>
   );
 }

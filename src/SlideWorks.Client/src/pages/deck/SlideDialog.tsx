@@ -91,7 +91,12 @@ export function SlideDialog({
       event.preventDefault();
       onClose();
     } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-      if ((event.target as Element).closest('input, textarea, select, [role="menu"]')) return;
+      if (
+        (event.target as Element).closest(
+          'input, textarea, select, [role="menu"], [role="tablist"]',
+        )
+      )
+        return;
       event.preventDefault();
       step(event.key === 'ArrowRight' ? 1 : -1);
     } else if (event.key === 'Tab' && event.shiftKey && event.target === heading.current) {

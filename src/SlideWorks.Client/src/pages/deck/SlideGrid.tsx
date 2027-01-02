@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { useDeckFilesContext } from '../../deckFiles/useDeckFiles';
 import type { DeckPageView, SlideFinding } from '../../api/types';
 import { slideDeckOf } from './slideDeckOf';
 import type { OpenFeedback } from '../../feedback/openFeedbackCounts';
@@ -26,6 +27,12 @@ export function SlideGrid({
   feedbackCounts,
 }: SlideGridProps) {
   const deck = useMemo(() => slideDeckOf(view), [view]);
+  // Null for a person who can't edit: no paperclips.
+  const files = useDeckFilesContext();
+  const fileCounts = new Map<string, number>();
+  for (const file of files?.items ?? []) {
+    for (const { id } of file.slides) fileCounts.set(id, (fileCounts.get(id) ?? 0) + 1);
+  }
   if (view.slides.length === 0) {
     return (
       <p
@@ -49,6 +56,7 @@ export function SlideGrid({
           deck={deck}
           total={view.slides.length}
           findings={findings.get(slide.number) ?? NO_FINDINGS}
+          fileCount={fileCounts.get(slide.id) ?? 0}
           feedbackCount={feedbackCounts.get(slide.number)?.open ?? 0}
           feedbackWaiting={feedbackCounts.get(slide.number)?.waiting ?? 0}
           selected={slide.number === selected}

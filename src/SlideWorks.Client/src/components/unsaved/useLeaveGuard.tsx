@@ -4,25 +4,52 @@ import { useBlocker, type BlockerFunction } from 'react-router-dom';
 import { ModalDialog } from '../sharing/ModalDialog';
 import { registerAsk } from './askToLeave';
 
+// The question for each kind of thing that leaving would lose.
+const typed = (what: string) => ({
+  title: 'Leave without saving?',
+  body: `Your changes to this ${what} aren't saved.`,
+  go: 'Leave without saving',
+});
+const WORDS = {
+  playbook: typed('playbook'),
+  page: typed('page'),
+  template: typed('template'),
+  upload: {
+    title: 'Stop the upload?',
+    body: "Your files aren't all uploaded. Leaving this page stops them.",
+    go: 'Stop and leave',
+  },
+};
+
 type Pending = { promise: Promise<boolean>; resolve(leave: boolean): void };
 
-// Stops text that is typed and not saved from being lost: asks before a move to another pathname, and has the browser
+// Stops typed text or a running upload from being lost: asks before a move to another pathname, and has the browser
 // ask before a reload, a close or an outside address. One per screen (the router allows one blocker); render `dialog`
 // once. `leave(go)` is for the app's own moves after a create or a delete: what `go` navigates to is not asked about.
 export function useLeaveGuard({
   unsaved,
   busy = false,
   what,
+  failed = 0,
 }: {
   unsaved: boolean;
   // A save is running: only the browser asks.
   busy?: boolean;
-  what: 'playbook' | 'page' | 'template';
+  what: keyof typeof WORDS;
+  // How many of the things that would be lost have failed. One that fails while the question is open keeps the person
+  // here to see it.
+  failed?: number;
 }): { dialog: ReactNode; leave(go: () => void): void } {
   const unsavedRef = useRef(unsaved);
   useLayoutEffect(() => {
     unsavedRef.current = unsaved;
   });
+  const failedRef = useRef(failed);
+  useLayoutEffect(() => {
+    failedRef.current = failed;
+  });
+  // failed, as it was when the question was asked.
+  const failedBefore = useRef(failed);
   const off = useRef(false);
   // Set after askToLeave is answered with "Leave": the move the caller then makes is not asked about. It lasts until
   // the next navigation, whatever the person taps meanwhile, or until the caller says with askAgain that it failed.
@@ -45,16 +72,22 @@ export function useLeaveGuard({
       passed.current = false;
       return false;
     }
-    return !off.current && unsavedRef.current;
+    if (off.current || !unsavedRef.current) return false;
+    failedBefore.current = failedRef.current;
+    return true;
   }, []);
   const blocker = useBlocker(shouldBlock);
 
-  // Saved while the question was open: there is nothing to ask about, so what was waiting goes ahead.
+  // Saved while the question was open: there is nothing to ask about, so what was waiting goes ahead. Failed instead:
+  // it is called off, so that the failure is seen.
   useEffect(() => {
     if (unsaved) return;
-    pending.current?.resolve(true);
+    const go = failedRef.current <= failedBefore.current;
+    pending.current?.resolve(go);
     pending.current = null;
-    if (blocker.state === 'blocked') blocker.proceed();
+    if (blocker.state !== 'blocked') return;
+    if (go) blocker.proceed();
+    else blocker.reset();
   }, [unsaved, blocker]);
 
   useEffect(() => {
@@ -67,6 +100,7 @@ export function useLeaveGuard({
             resolve = done;
           });
           pending.current = { promise, resolve };
+          failedBefore.current = failedRef.current;
           setAsking(true);
         }
         return pending.current.promise;
@@ -128,17 +162,17 @@ export function useLeaveGuard({
     >
       <div className="grid grid-cols-1 gap-4 p-5">
         <h2 id={titleId} className="text-base font-bold text-ink">
-          Leave without saving?
+          {WORDS[what].title}
         </h2>
         <p id={bodyId} className="text-meta text-ink-muted">
-          Your changes to this {what} aren&apos;t saved.
+          {WORDS[what].body}
         </p>
         <div className="flex flex-wrap justify-end gap-2">
           <button type="button" data-testid="leave-stay" className="btn-ghost" onClick={stay}>
             Stay
           </button>
           <button type="button" data-testid="leave-go" className="btn-danger" onClick={go}>
-            Leave without saving
+            {WORDS[what].go}
           </button>
         </div>
       </div>

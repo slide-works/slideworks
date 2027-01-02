@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useState } from 'react';
 import type { DeckPageView } from '../../api/types';
 import { Avatar } from '../../components/Avatar';
+import { FilesButton } from '../../deckFiles/FilesButton';
 import { TalkLength } from '../../presentation/TalkLength';
 import { SHARING_TONE } from '../decks/sharingTone';
 import { DeleteDeckButton } from './DeleteDeckButton';
@@ -61,6 +62,7 @@ export function DeckHeader({
       Share
     </button>
   );
+  const files = view.canEdit && <FilesButton key="files" />;
   // Apart from Share when stacked, so a finger aiming for one can't hit the other.
   const remove = view.isOwner && (
     <div key="delete" className="flex max-sm:ml-auto">
@@ -134,7 +136,7 @@ export function DeckHeader({
         </span>
       )}
       <div className="flex flex-wrap items-center gap-2 max-sm:w-full sm:ml-auto">
-        {stacked ? [present, share, talk, remove] : [share, remove, talk, present]}
+        {stacked ? [present, files, share, talk, remove] : [files, share, remove, talk, present]}
       </div>
     </div>
   );
