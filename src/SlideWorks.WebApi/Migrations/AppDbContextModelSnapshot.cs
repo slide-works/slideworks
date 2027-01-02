@@ -2332,6 +2332,30 @@ namespace SlideWorks.WebApi.Migrations
                         });
                 });
 
+            modelBuilder.Entity("SlideWorks.WebApi.Features.Settings.Data.ServerSettingRow", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("ChangedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid?>("ChangedByUserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Value")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Key");
+
+                    b.HasIndex("ChangedByUserId");
+
+                    b.ToTable("ServerSettings", (string)null);
+                });
+
             modelBuilder.Entity("SlideWorks.WebApi.Features.Sharing.DeckViewer", b =>
                 {
                     b.Property<string>("DeckId")
@@ -3549,6 +3573,14 @@ namespace SlideWorks.WebApi.Migrations
                         .HasForeignKey("SlideId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.Settings.Data.ServerSettingRow", b =>
+                {
+                    b.HasOne("SlideWorks.WebApi.Features.Accounts.User", null)
+                        .WithMany()
+                        .HasForeignKey("ChangedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("SlideWorks.WebApi.Features.Sharing.DeckViewer", b =>

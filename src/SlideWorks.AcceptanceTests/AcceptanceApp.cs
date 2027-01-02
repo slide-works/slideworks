@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using SlideWorks.AcceptanceTests.Support;
 using SlideWorks.WebApi;
 using SlideWorks.WebApi.Features.Images;
 using SlideWorks.WebApi.Features.TeamDirectory;
@@ -71,6 +72,9 @@ public class AcceptanceApp
     // OpenRouter, behind the named openrouter client: the key check, the model list and chat calls, scripted per model.
     public static FakeOpenRouter OpenRouter { get; } = new();
 
+    // What browsers under test may not reach: everything outside this machine.
+    public static OutsideProxy Outside { get; } = new();
+
     // Puts the seams back as they were before a journey stepped or scripted them: the clock, and the scripts, holds
     // and recorded requests of Llama and OpenRouter. Call it from the TearDown of any journey that does.
     // HubAborts has nothing to reset: it only
@@ -88,6 +92,7 @@ public class AcceptanceApp
     [OneTimeSetUp]
     public void StartApp()
     {
+        Outside.Start();
         _dbPath = Path.Combine(Path.GetTempPath(), $"slide-works-acceptance-{Guid.NewGuid():N}.db");
         _dataPath = Directory.CreateTempSubdirectory("slide-works-acceptance-data-").FullName;
         var port = FreePort();
@@ -152,9 +157,12 @@ public class AcceptanceApp
         try
         {
             _factory?.Dispose();
+            // What the last test's browser sent as it closed.
+            Outside.Take().ShouldBeEmpty("The last browser test tried to reach an address outside this machine.");
         }
         finally
         {
+            Outside.Dispose();
             if (_dbPath != null)
             {
                 foreach (var suffix in new[] { "", "-shm", "-wal" })

@@ -7,6 +7,7 @@ import { Brand } from './components/Brand';
 import { UserMenu } from './components/UserMenu';
 import { useNarrowScreen } from './components/useNarrowScreen';
 import { SECTIONS, sectionName } from './sections';
+import { UsageNotice } from './usage/UsageNotice';
 
 // The layout every signed-in page renders inside: the top bar, then the routed page.
 export function Shell({ me }: { me: MeView }) {
@@ -67,6 +68,7 @@ export function Shell({ me }: { me: MeView }) {
           </div>
         </div>
       </header>
+      {me.usageNotice && <UsageNotice />}
       <main className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
         <Outlet />
       </main>

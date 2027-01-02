@@ -7,6 +7,7 @@ import { usePhone } from '../../platform/usePhone';
 import { PhoneConnectDialog } from '../../presentation/PhoneConnectDialog';
 import { usePresenterTablet } from '../../presentation/presenter/presenterLayout';
 import { MIRRORED_NOTES_WARNING } from '../../presentation/presenter/mirrorWarning';
+import { countUse } from '../../usage/usage';
 
 const ITEM = 'flex items-start gap-2.5 rounded-panel px-2.5 py-2 text-ink hover:bg-panel-2';
 
@@ -118,6 +119,7 @@ export function PresentMenu({ view }: { view: DeckPageView }) {
     setPdfError(null);
     try {
       await downloadFile(`/api/decks/${view.id}/pdf`, `${view.slug}.pdf`);
+      countUse('deck.exported', { format: 'pdf' });
       setOpen(false);
       arrowRef.current?.focus();
     } catch (error) {

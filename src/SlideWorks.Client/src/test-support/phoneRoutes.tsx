@@ -11,6 +11,7 @@ import { PREVIEW_TEST_IDS } from '../previews/testIds';
 import { preview, PREVIEW_ID, slide, stubPreviewApi } from '../previews/testing/stubPreviewApi';
 import { QUIZ_RESULTS_TEST_IDS } from '../pages/quizResults/testIds';
 import { TEMPLATES_TEST_IDS } from '../templates/testIds';
+import { ADMIN_USAGE_TEST_IDS } from '../usage/testIds';
 import { AppRoutes } from '../AppRoutes';
 import { LocationProbe } from './LocationProbe';
 import { PALETTES, TEMPLATES, looksPaletteOf, looksTemplateOf } from './fixtures/lookViewOf';
@@ -23,6 +24,7 @@ import { livePresentations } from './fixtures/presenting';
 import {
   adminBackups,
   adminDirectory,
+  adminUsage,
   adminUsers,
   consent,
   deckPage,
@@ -396,6 +398,14 @@ export const SWEEP: Swept[] = [
           message: LONG,
         })),
       },
+    }),
+  },
+  {
+    route: '/admin/usage',
+    url: '/admin/usage',
+    ready: at(ADMIN_USAGE_TEST_IDS.toggle),
+    stubs: json({
+      '/api/admin/usage': { ...adminUsage, collector: `https://${LONG}.test/v1/findings` },
     }),
   },
   {

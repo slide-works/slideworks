@@ -11,5 +11,10 @@
   "access": "approved",
   "isAdmin": false,
   "pendingRequests": 0,
-  "adminMissing": false
+  "adminMissing": false,
+  "usage": {
+    "person": "3f0c9c1e-6a3b-4c55-8f0e-2b7f7f3f9a21",
+    "collector": "https://shiplean.app/v1/findings"
+  },
+  "usageNotice": false
 }

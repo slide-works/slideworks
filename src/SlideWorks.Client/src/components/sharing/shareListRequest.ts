@@ -1,4 +1,4 @@
-import type { SharingPersonUpdate, SharingTeamUpdate } from '../../api/types';
+import type { SharingPersonUpdate, SharingTeamUpdate, SharingView } from '../../api/types';
 import { FULL_EMAIL } from './PeopleField';
 import type { ShareListValue } from './ShareList';
 
@@ -44,4 +44,21 @@ export function shareListRequest(
     people: added === null ? people : [...people, { email: added, access: 'read' }],
     teams: value.teams.map(({ id, access }) => ({ id, access })),
   };
+}
+
+// Whether a save opened the deck to someone new: it is no longer private, its link now works, or a person or team joined
+// the list. Taking someone off or changing what they may do is not a new share.
+export function sharesMore(
+  before: Pick<SharingView, 'level' | 'people' | 'teams'>,
+  after: Pick<SharingView, 'level' | 'people' | 'teams'>,
+): boolean {
+  if (after.level === 'private') return false;
+  if (before.level === 'private' || (after.level === 'link' && before.level !== 'link'))
+    return true;
+  const people = new Set(before.people.map(({ email }) => email.toLowerCase()));
+  const teams = new Set(before.teams.map(({ id }) => id));
+  return (
+    after.people.some(({ email }) => !people.has(email.toLowerCase())) ||
+    after.teams.some(({ id }) => !teams.has(id))
+  );
 }

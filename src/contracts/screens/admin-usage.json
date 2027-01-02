@@ -1,0 +1,5 @@
+{
+  "on": true,
+  "lockedOff": false,
+  "collector": "https://shiplean.app/v1/findings"
+}
