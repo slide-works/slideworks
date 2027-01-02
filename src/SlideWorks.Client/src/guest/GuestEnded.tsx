@@ -1,9 +1,9 @@
-import { useEffect, useRef } from 'react';
 import { FilesAfterList } from '../deckFiles/guest/FilesAfter';
 import type { GuestFilesView } from '../deckFiles/types';
 import { useT } from '../i18n/useT';
 import type { GuestView } from './guestView';
 import { GUEST_TEST_IDS } from './testIds';
+import { useHeadingFocus } from './useHeadingFocus';
 
 // The session ended: a thank-you, linking to the slides only when the deck is shared by link. deckUrl is an absolute
 // app URL, so it is a plain anchor: the guest page may be on the join host, where a router link would stay on the wrong
@@ -19,8 +19,7 @@ export function GuestEnded({
   files: GuestFilesView | null;
 }) {
   const t = useT();
-  const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => heading.current?.focus(), []);
+  const heading = useHeadingFocus();
 
   return (
     <main
