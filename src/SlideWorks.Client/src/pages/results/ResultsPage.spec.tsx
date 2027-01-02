@@ -5,7 +5,9 @@ import { AppRoutes } from '../../AppRoutes';
 import { deckPage, me } from '../../test-support/fixtures/screens';
 import { emptyTalkList, talk, talkList } from '../../test-support/fixtures/talkResults';
 import { gate } from '../../test-support/gate';
+import { HistoryButtons } from '../../test-support/HistoryButtons';
 import { LocationProbe } from '../../test-support/LocationProbe';
+import { expectNoSidewaysScroll, expectTouchSize, SMALL_PHONE } from '../../test-support/phone';
 import { stubApi } from '../../test-support/stubApi';
 import { RESULTS_TEST_IDS as IDS } from './testIds';
 import type { TalkList, TalkView } from './types';
@@ -284,4 +286,128 @@ test('ResultsPage_WhenAQuickPollsSlideIsGone_ShouldShowNoPicture', async ({ moun
   await answered;
   await expect(page.getByTestId(IDS.cardSubline)).toContainText('Quick poll · asked on slide 11');
   await expect(page.getByTestId(IDS.cardSlide)).toHaveCount(0);
+});
+
+test('ResultsPage_WhenTheTalkIsRefused_ShouldSayWhoCanSeeIt', async ({ mount, page }) => {
+  await serve(page);
+  await page.route(`**${listPath}/${newest.id}`, (call) =>
+    call.fulfill({ status: 403, json: { error: 'Forbidden' } }),
+  );
+  await mount(<AppRoutes />, route);
+
+  await expect(page.getByTestId(IDS.forbidden)).toBeVisible();
+  await expect(page.getByTestId(IDS.title)).toHaveText('Results');
+  await expect(page.getByTestId(IDS.talk)).toHaveCount(0);
+  await expect(page.getByTestId(IDS.failed)).toHaveCount(0);
+});
+
+test('ResultsPage_WhenTheTalkIsNotFound_ShouldSayItAndKeepThePickers', async ({ mount, page }) => {
+  await serve(page);
+  await page.route(`**${listPath}/${newest.id}`, (call) =>
+    call.fulfill({ status: 404, json: { error: 'No such talk.' } }),
+  );
+  await mount(<AppRoutes />, route);
+
+  await expect(page.getByTestId(IDS.failed).getByRole('alert')).toHaveText('No such talk.');
+  await expect(page.getByTestId(IDS.retry)).toBeVisible();
+  await expect(page.getByTestId(IDS.talk)).toHaveValue(newest.id);
+  await expect(page.getByTestId(IDS.forbidden)).toHaveCount(0);
+  await expect(page.getByTestId(IDS.facts)).toHaveCount(0);
+});
+
+test('ResultsPage_WhenNobodyJoinedTheTalk_ShouldShowZeroAndNoAverage', async ({ mount, page }) => {
+  await serve(page, { talks: [{ ...talk, joined: 0, averageAnswered: null, questions: [] }] });
+  await mount(<AppRoutes />, route);
+
+  await expect(page.getByTestId(IDS.factJoined)).toHaveText('0 joined');
+  await expect(page.getByTestId(IDS.factAnswered)).toHaveCount(0);
+  await expect(page.getByTestId(IDS.nothingYet)).toBeVisible();
+});
+
+test('ResultsPage_WhenTheAddressNamesNoListedTalk_ShouldShowTheNewestAndLeaveIt', async ({
+  mount,
+  page,
+}) => {
+  await serve(page);
+  const address = `/decks/${deckPage.id}/results?talk=gone&compare=also-gone`;
+  await mount(
+    <LocationProbe>
+      <AppRoutes />
+    </LocationProbe>,
+    { hooksConfig: { route: address } },
+  );
+
+  await expect(page.getByTestId(IDS.card)).toHaveCount(talk.questions.length);
+  await expect(page.getByTestId(IDS.talk)).toHaveValue(newest.id);
+  await expect(page.getByTestId(IDS.compare)).toHaveValue('');
+  await expect(page.getByTestId('location')).toHaveText(address);
+});
+
+test('ResultsPage_WhenComparedWithItsOwnTalk_ShouldCompareWithNothing', async ({ mount, page }) => {
+  await serve(page);
+  await mount(<AppRoutes />, {
+    hooksConfig: { route: `/decks/${deckPage.id}/results?compare=${newest.id}` },
+  });
+
+  await expect(page.getByTestId(IDS.compare)).toHaveValue('');
+  // A switch is there only while nothing is compared.
+  await expect(page.getByTestId(IDS.rounds).first()).toBeVisible();
+});
+
+test('ResultsPage_WhenGoingBackAndForward_ShouldShowThatTalk', async ({ mount, page }) => {
+  await serve(page);
+  await mount(
+    <>
+      <HistoryButtons />
+      <AppRoutes />
+    </>,
+    route,
+  );
+  await expect(page.getByTestId(IDS.card)).toHaveCount(talk.questions.length);
+  await page.getByTestId(IDS.talk).selectOption(older.id);
+  await expect(page.getByTestId(IDS.card)).toHaveCount(1);
+
+  await page.getByTestId('history-back').click();
+  await expect(page.getByTestId(IDS.talk)).toHaveValue(newest.id);
+  await expect(page.getByTestId(IDS.card)).toHaveCount(talk.questions.length);
+
+  await page.getByTestId('history-forward').click();
+  await expect(page.getByTestId(IDS.talk)).toHaveValue(older.id);
+  await expect(page.getByTestId(IDS.card)).toHaveCount(1);
+});
+
+test.describe('on the narrowest screen', () => {
+  test.use(SMALL_PHONE);
+
+  test('ResultsPage_WhenTouched_ShouldHaveSelectsAFingerCanHit', async ({ mount, page }) => {
+    await serve(page);
+    await mount(<AppRoutes />, route);
+
+    await expectTouchSize(page.getByTestId(IDS.talk));
+    await expectTouchSize(page.getByTestId(IDS.compare));
+  });
+
+  test('ResultsPage_WhenTextIsDoubled_ShouldKeepEverythingInItsCard', async ({ mount, page }) => {
+    await serve(page);
+    await mount(<AppRoutes />, route);
+    await page.addStyleTag({ content: 'html { font-size: 200% }' });
+    // The sample has a question of an edited slide and one of a deleted slide.
+    await expect(page.getByTestId(IDS.edited)).toBeVisible();
+    await expect(page.getByTestId(IDS.deleted)).toBeVisible();
+
+    const outside = await page.getByTestId(IDS.card).evaluateAll((cards) =>
+      cards.flatMap((card) => {
+        const edge = card.getBoundingClientRect().right;
+        return [...card.querySelectorAll('*')]
+          .filter((each) => each.getBoundingClientRect().right > edge + 0.5)
+          .map((each) => each.textContent);
+      }),
+    );
+    expect(outside).toEqual([]);
+    for (const id of [IDS.talk, IDS.compare]) {
+      const box = (await page.getByTestId(id).boundingBox())!;
+      expect(box.width).toBeGreaterThanOrEqual(240);
+    }
+    await expectNoSidewaysScroll(page);
+  });
 });

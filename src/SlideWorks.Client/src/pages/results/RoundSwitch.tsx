@@ -6,16 +6,19 @@ import { roundLabel } from './words';
 export function RoundSwitch({
   rounds,
   shown,
+  labelledBy,
   onPick,
 }: {
   rounds: TalkRound[];
   shown: string;
+  // The card's title: one card's switch is then told from another's.
+  labelledBy: string;
   onPick: (roundId: string) => void;
 }) {
   return (
     <div
       role="group"
-      aria-label="Rounds"
+      aria-labelledby={labelledBy}
       data-testid={IDS.rounds}
       className="flex max-w-full flex-wrap self-start overflow-hidden rounded-panel border border-edge-strong"
     >

@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import type { DeckPageSlide } from '../../api/types';
 import { SlideRenderer } from '../../slides/SlideRenderer';
 import type { SlideDeck } from '../../slides/slots';
@@ -7,8 +8,9 @@ import { RESULTS_TEST_IDS as IDS } from './testIds';
 
 const SLIDE_WIDTH = 1920;
 
-// The slide a question was asked on, as the deck page's grid draws it, with nothing to press.
-export function SlidePicture({
+// The slide a question was asked on, as the deck page's grid draws it, with nothing to press. Memoised, so a live
+// refresh redraws no slide.
+export const SlidePicture = memo(function SlidePicture({
   slide,
   deck,
   total,
@@ -43,4 +45,4 @@ export function SlidePicture({
       </div>
     </div>
   );
-}
+});

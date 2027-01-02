@@ -32,13 +32,15 @@ export function QuestionCard({
   const round =
     question.rounds.find((each) => each.id === picked) ??
     question.rounds[question.rounds.length - 1];
+  // Opened, and not one answer came in: a hidden one is an answer.
+  const nobody = round.answered === 0 && !('hidden' in round.answers && round.answers.hidden > 0);
 
   return (
     <article data-testid={IDS.card} aria-labelledby={titleId} className="panel flex gap-5 p-4">
       {picture && <div className="w-40 shrink-0">{picture}</div>}
       <div className="grid min-w-0 flex-1 grid-cols-1 content-start gap-3">
         <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-          <div className="grid min-w-0 flex-1 basis-60 justify-items-start gap-1">
+          <div className="grid min-w-0 flex-1 basis-60 grid-cols-1 justify-items-start gap-1">
             <h3
               id={titleId}
               data-testid={IDS.cardTitle}
@@ -51,12 +53,12 @@ export function QuestionCard({
               {cardSubline(question, round, joined)}
             </p>
             {question.deleted && (
-              <span data-testid={IDS.deleted} className="pill pill-warn">
+              <span data-testid={IDS.deleted} className="pill pill-warn whitespace-normal">
                 Slide deleted since
               </span>
             )}
             {question.edited && (
-              <span data-testid={IDS.edited} className="pill pill-warn">
+              <span data-testid={IDS.edited} className="pill pill-warn whitespace-normal">
                 Slide edited since
               </span>
             )}
@@ -67,17 +69,30 @@ export function QuestionCard({
             )}
           </div>
           {question.rounds.length > 1 && !comparing && (
-            <RoundSwitch rounds={question.rounds} shown={round.id} onPick={setPicked} />
+            <RoundSwitch
+              rounds={question.rounds}
+              shown={round.id}
+              labelledBy={titleId}
+              onPick={setPicked}
+            />
           )}
         </div>
-        <KindBody
-          key={round.id}
-          answers={round.answers}
-          round={round}
-          deckId={deckId}
-          readAt={readAt}
-          other={compared.other}
-        />
+        {nobody && (
+          <p data-testid={IDS.nobody} className="text-meta text-ink-muted">
+            Opened, but nobody answered.
+          </p>
+        )}
+        {/* With nothing here, the kind still draws the other talk's bars. */}
+        {(!nobody || compared.other) && (
+          <KindBody
+            key={round.id}
+            answers={round.answers}
+            round={round}
+            deckId={deckId}
+            readAt={readAt}
+            other={compared.other}
+          />
+        )}
       </div>
     </article>
   );

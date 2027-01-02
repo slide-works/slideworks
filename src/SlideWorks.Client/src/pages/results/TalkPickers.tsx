@@ -21,11 +21,11 @@ export function TalkPickers({
   const others = talks.filter((each) => !each.live && each.id !== talk);
   return (
     <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-      <label className="flex w-full min-w-0 items-center gap-2 text-meta text-ink-muted sm:w-auto">
+      <label className="flex w-full min-w-0 flex-wrap items-center gap-2 text-meta text-ink-muted sm:w-auto">
         <span className="shrink-0">Talk</span>
         <select
           data-testid={IDS.talk}
-          className="field min-w-0 flex-1"
+          className="field min-w-0 flex-1 basis-40 pointer-coarse:min-h-11"
           value={talk}
           onChange={(event) => onTalk(event.target.value)}
         >
@@ -37,11 +37,11 @@ export function TalkPickers({
         </select>
       </label>
       {others.length > 0 && (
-        <label className="flex w-full min-w-0 items-center gap-2 text-meta text-ink-muted sm:w-auto">
+        <label className="flex w-full min-w-0 flex-wrap items-center gap-2 text-meta text-ink-muted sm:w-auto">
           <span className="shrink-0">Compare with</span>
           <select
             data-testid={IDS.compare}
-            className="field min-w-0 flex-1"
+            className="field min-w-0 flex-1 basis-40 pointer-coarse:min-h-11"
             value={compare ?? ''}
             onChange={(event) => onCompare(event.target.value || null)}
           >

@@ -1,4 +1,4 @@
-import { useRef, useState, useSyncExternalStore } from 'react';
+import { useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../../api/client';
 import type { DeckPageView } from '../../api/types';
@@ -66,7 +66,8 @@ export function ResultsPage() {
   const failure = list.state === 'failed' ? list : talk.state === 'failed' ? talk : null;
   const forbidden = failure?.status === 403;
   const loading = !failure && (list.state === 'loading' || (chosen && !shown));
-  const slideDeck = deck && slideDeckOf(deck);
+  // The same object until the deck is another one, so a memoised picture stays as it is.
+  const slideDeck = useMemo(() => deck && slideDeckOf(deck), [deck]);
 
   const retry = () => {
     // The button goes while it reads again; the focus must not go with it.
@@ -120,7 +121,7 @@ export function ResultsPage() {
           )}
           {comparison.legend}
           {comparison.problem}
-          {chosen && <LiveNote live={shown?.live ?? chosen.live} />}
+          {shown && <LiveNote live={shown.live} />}
           {loading && (
             <p data-testid={IDS.loading} role="status" className="text-meta text-ink-muted">
               Loading…
@@ -157,7 +158,7 @@ export function ResultsPage() {
                 />
               )}
               {shown.questions.map((question) => {
-                const slide = slideDeck && deck.slides.find((each) => each.id === question.slideId);
+                const slide = deck?.slides.find((each) => each.id === question.slideId);
                 return (
                   <QuestionCard
                     // By talk too: a round picked in one talk says nothing about another.
@@ -169,6 +170,8 @@ export function ResultsPage() {
                     comparing={compare !== null}
                     compared={comparison.of(question)}
                     picture={
+                      deck &&
+                      slideDeck &&
                       slide && (
                         <SlidePicture slide={slide} deck={slideDeck} total={deck.slides.length} />
                       )
