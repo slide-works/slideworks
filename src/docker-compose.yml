@@ -48,6 +48,10 @@ services:
       # use for a Postgres database (unset, the one in the image).
       - SLIDEWORKS_BACKUP_TEMP=${SLIDEWORKS_BACKUP_TEMP:-}
       - SLIDEWORKS_BACKUP_PG_DUMP=${SLIDEWORKS_BACKUP_PG_DUMP:-}
+      # Counts of the features people use, sent to the makers of SlideWorks. false turns them off.
+      - Findings__Enabled=${Findings__Enabled:-}
+      # Where they go. Unset: https://shiplean.app/v1/findings.
+      - Findings__Collector=${Findings__Collector:-}
       # Console only until SLIDEWORKS_SEQ_URL is set.
       - SLIDEWORKS_SEQ_URL=${SLIDEWORKS_SEQ_URL:-}
       - SLIDEWORKS_SEQ_API_KEY=${SLIDEWORKS_SEQ_API_KEY:-}

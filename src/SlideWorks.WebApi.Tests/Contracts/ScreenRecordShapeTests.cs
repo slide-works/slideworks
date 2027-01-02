@@ -6,7 +6,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using SlideWorks.Core.Look;
 using SlideWorks.Core.TranslationEngine;
-using SlideWorks.WebApi.Features.Checks;
 using SlideWorks.WebApi.Features.Accounts;
 using SlideWorks.WebApi.Features.Accounts.Admin;
 using SlideWorks.WebApi.Features.Accounts.Avatars;
@@ -14,6 +13,7 @@ using SlideWorks.WebApi.Features.Accounts.Profile;
 using SlideWorks.WebApi.Features.Accounts.Profile.Views;
 using SlideWorks.WebApi.Features.Activity;
 using SlideWorks.WebApi.Features.Backups;
+using SlideWorks.WebApi.Features.Checks;
 using SlideWorks.WebApi.Features.DeckFiles.Contracts;
 using SlideWorks.WebApi.Features.Decks;
 using SlideWorks.WebApi.Features.Decks.Families;
@@ -28,6 +28,8 @@ using SlideWorks.WebApi.Features.Slides;
 using SlideWorks.WebApi.Features.TeamDirectory;
 using SlideWorks.WebApi.Features.Templates;
 using SlideWorks.WebApi.Features.TranslationEngine.Admin;
+using SlideWorks.WebApi.Features.Usage;
+using SlideWorks.WebApi.Features.Usage.Admin;
 using SlideWorks.WebApi.Infrastructure.Identity;
 using SlideWorks.WebApi.Tests.Support;
 
@@ -358,9 +360,17 @@ public class ScreenRecordShapeTests : ApiTestFixture
         var response = await Client.GetFromJsonAsync<JsonElement>("/api/me");
 
         JsonShape.AssertMatches(response, "me.json", ScreenShapes.Me);
-        var record = Serialise(new MeView("sam@team.example", "Sam Rivera", "https://slideworks.example/avatars/sam-rivera.png", new AvatarView("SR", "teal", "https://slideworks.example/avatars/sam-rivera.png"), "Europe/London", "approved", false, 0, false));
+        var record = Serialise(new MeView("sam@team.example", "Sam Rivera", "https://slideworks.example/avatars/sam-rivera.png", new AvatarView("SR", "teal", "https://slideworks.example/avatars/sam-rivera.png"), "Europe/London", "approved", false, 0, false, new UsageView("3f0c9c1e-6a3b-4c55-8f0e-2b7f7f3f9a21", "https://shiplean.app/v1/findings"), false));
         JsonShape.AssertMatches(record, "me.json");
         SameJson(record, Example("me.json")).ShouldBeTrue(Differs(record, Example("me.json")));
+    }
+
+    [Test]
+    public void AdminUsage_ShouldMatchContract()
+    {
+        var record = Serialise(new AdminUsageView(true, false, "https://shiplean.app/v1/findings"));
+
+        SameJson(record, Example("admin-usage.json")).ShouldBeTrue(Differs(record, Example("admin-usage.json")));
     }
 
     [Test]

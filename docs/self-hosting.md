@@ -31,6 +31,8 @@ Every setting is an environment variable with the `SLIDEWORKS_` prefix, except `
 | `SLIDEWORKS_DATA_PATH` | No | The data folder for uploaded files. Default `/data`. Used only while neither blob setting is set. Deck images are stored under `images/<deck id>/` and uploaded templates' files under `templates/<template id>/` (see [Uploaded templates](#uploaded-templates)) Profile photos are stored under `avatars/<user id>/`, the files on pages under `page-files/` (see [playbooks.md](playbooks.md#files-on-a-page)), and the files kept with a deck under `deck-files/<deck id>/`. |
 | `SLIDEWORKS_BACKUP_TEMP` | No | Where a [built-in backup](backups.md) and a restore build their temporary files. The folder must exist. Default: the system temp folder (`/tmp` in the container). |
 | `SLIDEWORKS_BACKUP_PG_DUMP` | No | The `pg_dump` a backup of a Postgres database runs. Default: the one on `PATH`, which the image provides. |
+| `Findings__Enabled` | No | `false` turns [usage counts](#usage-counts) off, whatever an admin chooses. Default: on. |
+| `Findings__Collector` | No | Where [usage counts](#usage-counts) are sent. Default: `https://shiplean.app/v1/findings`. |
 | `SLIDEWORKS_SMTP_HOST` | For share emails | The SMTP server that sends the email a person gets when a deck is shared with them. Any SMTP server works. With no host set, no emails are sent: sharing still works and the person finds the deck under "Shared with you". See [Share email](#share-email). |
 | `SLIDEWORKS_SMTP_PORT` | No | The SMTP port, with STARTTLS. Default `587`. |
 | `SLIDEWORKS_SMTP_USERNAME` | No | The SMTP username, when the server needs one. |
@@ -123,6 +125,22 @@ One upgrade also changes stored data: it turns **Accent bar across the top** on,
   That writes `backup/slide-works.db` plus copies of the cookie keys, any images, profile photos, template files, page files and deck files, owned by root. `.backup` is safe while SlideWorks is writing; copying the `.db` file directly is not.
 - Keep `/data` on a local disk, such as a named Docker volume. Never bind-mount it onto a network share (NFS, SMB or 9p), because SQLite's locking corrupts the file there.
 - With SQLite, SlideWorks is a single instance: its live updates and rate limits are held in memory, so don't run two instances against one volume. To run more than one, see [Running more than one instance](#running-more-than-one-instance).
+
+### Usage counts
+
+SlideWorks tells its makers which features people use. This is on from the first start. Every admin sees a notice about it until one of them answers, and can turn it off on **Admin › Usage counts**. To keep it off from the first start, set `Findings__Enabled=false`.
+
+The counts go from two places to `Findings__Collector`: the browser of a person who is signed in, and the server when an agent calls a tool.
+
+| From | Sent |
+|---|---|
+| The browser | That a deck was created (`deck.created`), shared (`deck.shared`, with `named` or `link`) or exported (`deck.exported`, with `pdf`), or that a talk (`talk.started`) or a quick poll (`quick_poll.started`) was started. The browser adds what it adds to any request: the server's address, the browser's version and language, and the IP address. |
+| The server | The name of the tool, whether it worked, how long it took, the server's address, and what the agent's app says it is: its name and version, and its `User-Agent` and `originator` headers. |
+| Both | The time, and the person's id in SlideWorks, a random code. The collector keeps only a hash of it. |
+
+Names, email addresses, titles, slides, notes, questions, votes, a tool's arguments and its answer are never sent. Guests and the phone app aren't counted.
+
+Nothing waits for the collector. If it can't be reached, those counts are lost and SlideWorks works as before. A server that can't reach the internet needs no setting.
 
 ### Blob stores
 

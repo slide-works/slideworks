@@ -1,6 +1,7 @@
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig, devices } from '@playwright/experimental-ct-react';
 import { isAbsolute, relative, resolve } from 'node:path';
+import { outsideGuard } from './playwright/outsideGuard';
 import { contractsDir } from './vite.config';
 
 // tools/agent/ct-preview sets CT_PREVIEW_DIR: every screenshot is then written under that folder, outside the repo,
@@ -40,6 +41,8 @@ export default defineConfig({
   },
   use: {
     ...devices['Desktop Chrome'],
+    // No test reaches the internet: see outsideGuard.
+    launchOptions: { proxy: await outsideGuard() },
     // Tracing slows every test, so only CI's rerun of the failed tests sets CT_TRACE. Its playwright-report-<shard>
     // artifacts carry a trace for every test that failed twice.
     trace: process.env.CT_TRACE === 'retain-on-failure' ? 'retain-on-failure' : 'off',

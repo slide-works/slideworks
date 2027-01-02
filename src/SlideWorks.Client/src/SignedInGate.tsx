@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { ApiError, api } from './api/client';
 import type { MeView } from './api/types';
+import { startUsage } from './usage/usage';
 
 type Session =
   | { kind: 'checking' }
@@ -20,12 +21,18 @@ export function SignedInGate({ children }: { children: (me: MeView) => ReactNode
   useEffect(() => {
     let active = true;
     api.get<MeView>('/api/me').then(
-      (me) => active && setSession({ kind: 'signedIn', me }),
-      (error: unknown) =>
-        active &&
+      (me) => {
+        if (!active) return;
+        startUsage(me.usage);
+        setSession({ kind: 'signedIn', me });
+      },
+      (error: unknown) => {
+        if (!active) return;
+        startUsage(null);
         setSession({
           kind: error instanceof ApiError && error.status === 401 ? 'signedOut' : 'unreachable',
-        }),
+        });
+      },
     );
     return () => {
       active = false;

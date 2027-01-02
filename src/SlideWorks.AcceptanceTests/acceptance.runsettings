@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Found through RunSettingsFilePath in the project file. It gives Playwright a LaunchOptions of its own, which
+     OutsideProxy fills in: the browser's proxy has a port that is only known once the run has started. -->
+<RunSettings>
+  <Playwright>
+    <LaunchOptions>
+      <Headless>true</Headless>
+    </LaunchOptions>
+  </Playwright>
+</RunSettings>

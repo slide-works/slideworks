@@ -25,6 +25,7 @@ using SlideWorks.WebApi.Features.Qa.Data;
 using SlideWorks.WebApi.Features.QuickPolls.Data;
 using SlideWorks.WebApi.Features.Quiz.Data;
 using SlideWorks.WebApi.Features.Translations.Data;
+using SlideWorks.WebApi.Features.Settings.Data;
 using SlideWorks.WebApi.Features.Sharing;
 using SlideWorks.WebApi.Features.Sharing.Email;
 using SlideWorks.WebApi.Features.Sharing.Limits;
@@ -149,6 +150,8 @@ public abstract class AppDbContext(DbContextOptions options) : DbContext(options
     public DbSet<DeviceSignInCode> DeviceSignInCodes => Set<DeviceSignInCode>();
 
     public DbSet<TranslationEngineSettingsRow> TranslationEngineSettings => Set<TranslationEngineSettingsRow>();
+
+    public DbSet<ServerSettingRow> ServerSettings => Set<ServerSettingRow>();
 
     public DbSet<TranslationDebugSettingsRow> TranslationDebugSettings => Set<TranslationDebugSettingsRow>();
 
@@ -312,6 +315,7 @@ public abstract class AppDbContext(DbContextOptions options) : DbContext(options
         modelBuilder.ApplyConfiguration(new DeviceSignInCodeConfiguration());
 
         ConfigureTranslationEngine(modelBuilder);
+        ConfigureServerSettings(modelBuilder);
         ConfigureLiveSpeech(modelBuilder);
     }
 
@@ -817,6 +821,17 @@ public abstract class AppDbContext(DbContextOptions options) : DbContext(options
             });
         });
     }
+
+    // The server's simple settings, one row per key (SW-2307).
+    private static void ConfigureServerSettings(ModelBuilder modelBuilder)
+        => modelBuilder.Entity<ServerSettingRow>(setting =>
+        {
+            setting.ToTable("ServerSettings");
+            setting.HasKey(s => s.Key);
+            setting.Property(s => s.Key).HasMaxLength(ServerSettingRow.KEY_LENGTH);
+            setting.Property(s => s.Value).HasMaxLength(ServerSettingRow.VALUE_LENGTH);
+            setting.HasOne<User>().WithMany().HasForeignKey(s => s.ChangedByUserId).OnDelete(DeleteBehavior.Restrict);
+        });
 
     // SW-943's translation engine rows (K8): the one settings row and the language-pair overrides. A pair is stored once with
     // LangA < LangB by ordinal (SQLite's default BINARY collation compares the same way), and at most one live override (no

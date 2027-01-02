@@ -26,6 +26,7 @@ public static class McpSetup
                 options.ToolCollection ??= [];
                 options.ServerInstructions = "When the person asks you to use a playbook, or names a kind of deck they make often, call list_playbooks, then get_playbook, and follow its 'How to run it' steps. A page is a reusable prompt that can produce one or more slides. A playbook pulls pages together and points at a template. A template is the look and the allowed layouts. A deck is the result. Call try_page to try one page on its own.";
             })
+            .CountToolCalls()
             .WithHttpTransport(options => options.Stateless = true)
             .WithToolsFromAssembly(ApiMarker.Assembly)
             .WithMessageFilters(filters => filters.AddIncomingFilter(McpArgumentCheck.Unreadable))
