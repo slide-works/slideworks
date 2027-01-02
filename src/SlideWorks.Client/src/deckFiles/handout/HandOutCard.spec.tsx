@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/experimental-ct-react';
-import type { Page } from 'playwright/test';
+import type { Locator, Page } from 'playwright/test';
 import { AppRoutes } from '../../AppRoutes';
 import { deckFiles } from '../../test-support/fixtures/screens';
 import { FILE_SLIDE, handOutHarness } from '../../test-support/HandOutHarness';
@@ -281,7 +281,10 @@ test('HandOutCard_WithThreeFiles_ShouldGiveEachItsOwnButtonAndMessage', async ({
   expect(talk.writes).toEqual(['a', 'b', 'c'].map((letter) => `POST /df_${letter}/hand-out`));
 });
 
-test('HandOutCard_WhenDoubleClicked_ShouldHandOutOnlyThatFile', async ({ mount, page }) => {
+test('HandOutCard_WhenDoubleClicked_ShouldSendOneRequestAndNotShiftWhatIsBelow', async ({
+  mount,
+  page,
+}) => {
   const talk = await handOutHarness(page, { screen: 'presenter', files: three() });
   await mount(<AppRoutes />, talk.route);
   await talk.ready();
@@ -416,23 +419,255 @@ test('HandOutCard_WhenTheAnswerIsLostButTheReadShowsIt_ShouldSayItWasHandedOut',
   await expect(page.getByTestId(CARD.message)).toHaveCount(0);
 });
 
-// The height of the notes, and of the card's own place.
-const notesHeight = async (page: Page) =>
-  (await page.getByTestId('presenter-notes').boundingBox())!.height;
+// How much of an element is on the screen: inside the window and every box around it that cuts it off.
+const onScreen = (locator: Locator) =>
+  locator.evaluate((element) => {
+    const at = element.getBoundingClientRect();
+    let top = Math.max(at.top, 0);
+    let bottom = Math.min(at.bottom, window.innerHeight);
+    for (let box = element.parentElement; box; box = box.parentElement) {
+      if (getComputedStyle(box).overflowY === 'visible') continue;
+      const cut = box.getBoundingClientRect();
+      top = Math.max(top, cut.top);
+      bottom = Math.min(bottom, cut.bottom);
+    }
+    return Math.max(0, bottom - top);
+  });
 
-test('HandOutCard_WithThreeFiles_ShouldLeaveTheNotesHalfTheirHeight', async ({ mount, page }) => {
-  const talk = await handOutHarness(page, { screen: 'presenter', files: three() });
+const pageScroll = (page: Page) =>
+  page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+
+const bottomBar = (page: Page) => page.getByRole('navigation', { name: 'Presenter tools' });
+
+// The page doesn't scroll, and the whole bottom bar is on the screen.
+async function expectOneScreen(page: Page) {
+  expect(await pageScroll(page)).toBeLessThanOrEqual(0);
+  const bar = bottomBar(page);
+  expect(await onScreen(bar)).toBeCloseTo((await bar.boundingBox())!.height, 0);
+}
+
+const MIXED = () => [
+  file({ id: 'df_a', name: 'a.pdf' }),
+  file({ id: 'df_next', name: 'next.pdf', slides: [FILE_SLIDE + 1] }),
+  file({ id: 'df_two', name: 'two.pdf', slides: [FILE_SLIDE + 2] }),
+];
+
+for (const [width, height] of [
+  [1280, 720],
+  [1280, 800],
+  [1366, 768],
+  [1440, 900],
+]) {
+  for (const [set, files] of [
+    ['OneFile', () => three().slice(0, 1)],
+    ['TwoFiles', () => three().slice(0, 2)],
+    ['ThreeFiles', three],
+    [
+      'EightFiles',
+      () => [...'abcdefgh'].map((one) => file({ id: `df_${one}`, name: `${one}.pdf` })),
+    ],
+    ['OneNowOneNextOneInTwo', MIXED],
+  ] as const) {
+    test(`HandOutCard_With${set}At${width}By${height}_ShouldKeepOneScreenAndHalfTheNotes`, async ({
+      mount,
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      const talk = await handOutHarness(page, { screen: 'presenter', files: files() });
+      await mount(<AppRoutes />, talk.route);
+      await talk.ready();
+      await expect(page.getByTestId(CARD.card)).toBeVisible();
+      await fontsLoaded(page);
+      const text = page.getByTestId('presenter-notes-body');
+
+      await expectOneScreen(page);
+      const shared = await onScreen(text);
+      talk.moveTo(FILE_SLIDE + 3);
+      await expect(page.getByTestId(CARD.card)).toHaveCount(0);
+      await expectOneScreen(page);
+
+      expect(shared).toBeGreaterThanOrEqual((await onScreen(text)) / 2 - 1);
+    });
+  }
+}
+
+test('HandOutCard_WithEightFilesAndTheNotesHidden_ShouldKeepOneScreenAndReachTheLast', async ({
+  mount,
+  page,
+}) => {
+  const files = [...'abcdefgh'].map((one) => file({ id: `df_${one}`, name: `${one}.pdf` }));
+  const talk = await handOutHarness(page, { screen: 'presenter', files });
   await mount(<AppRoutes />, talk.route);
   await talk.ready();
-  await expect(page.getByTestId(CARD.press)).toHaveCount(3);
+  await expect(page.getByTestId(CARD.press)).toHaveCount(8);
+  await page.keyboard.press('n');
+  await expect(page.getByTestId('presenter-notes')).toHaveCount(0);
   await fontsLoaded(page);
-  const shared = await notesHeight(page);
+
+  await expectOneScreen(page);
+  await pressOf(page, 'h.pdf').scrollIntoViewIfNeeded();
+  await expectUncovered(pressOf(page, 'h.pdf'));
+});
+
+test('HandOutCard_WhenSpaceIsPressedAgainOnTheRow_ShouldNotMoveTheSlide', async ({
+  mount,
+  page,
+}) => {
+  const talk = await handOutHarness(page, { screen: 'presenter' });
+  await mount(<AppRoutes />, talk.route);
+  await talk.ready();
+  await expect(page.getByTestId(CARD.press)).toBeEnabled();
+  await page.getByTestId(CARD.press).focus();
+
+  await page.keyboard.press('Space');
+  await expect(page.getByTestId(CARD.file)).toBeFocused();
+  await page.keyboard.press('Space');
+  await page.keyboard.press('ArrowRight');
+
+  // The arrow's move, a step of this slide, is the only one.
+  await expect.poll(() => talk.hub.updates).toHaveLength(1);
+});
+
+test('HandOutCard_WhenSpaceIsHeldWhileAnotherScreenHandsTheFileOut_ShouldNotMoveTheSlide', async ({
+  mount,
+  page,
+}) => {
+  const talk = await handOutHarness(page, { screen: 'presenter' });
+  await mount(<AppRoutes />, talk.route);
+  await talk.ready();
+  await expect(page.getByTestId(CARD.press)).toBeEnabled();
+  await page.getByTestId(CARD.press).focus();
+
+  await page.keyboard.down('Space');
+  talk.handOutElsewhere(sample.id);
+  talk.filesChanged();
+  await expect(page.getByTestId(CARD.file)).toBeFocused();
+  // A key that is down already repeats.
+  for (let i = 0; i < 4; i += 1) await page.keyboard.down('Space');
+  await page.keyboard.up('Space');
+  await page.keyboard.press('ArrowRight');
+
+  await expect.poll(() => talk.hub.updates).toHaveLength(1);
+  expect(talk.writes).toEqual([]);
+});
+
+test('HandOutCard_WhenEnterIsHeldOnARefusedPress_ShouldSendOnce', async ({ mount, page }) => {
+  const talk = await handOutHarness(page, {
+    screen: 'presenter',
+    answers: ['not_live', 'not_live', 'not_live'],
+  });
+  await mount(<AppRoutes />, talk.route);
+  await talk.ready();
+  await expect(page.getByTestId(CARD.press)).toBeEnabled();
+  await page.getByTestId(CARD.press).focus();
+
+  await page.keyboard.down('Enter');
+  await expect(page.getByTestId(CARD.message)).toBeVisible();
+  for (let i = 0; i < 3; i += 1) {
+    await page.keyboard.down('Enter');
+    await expect(page.getByTestId(CARD.press)).toHaveAttribute('aria-busy', 'false');
+  }
+  await page.keyboard.up('Enter');
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => talk.hub.updates).toHaveLength(1);
+
+  expect(talk.writes).toEqual([`POST /${sample.id}/hand-out`]);
+});
+
+test('HandOutCard_WhenTheWindowLosesTheFocusDuringAPress_ShouldStillFocusTheRow', async ({
+  mount,
+  page,
+}) => {
+  const first = held();
+  const talk = await handOutHarness(page, { screen: 'presenter', answers: [first.answer] });
+  await mount(<AppRoutes />, talk.route);
+  await talk.ready();
+  await page.getByTestId(CARD.press).click();
+
+  // What a window that loses the focus sends: a blur, with the button still the active element.
+  await page.getByTestId(CARD.press).dispatchEvent('focusout', { bubbles: true });
+  await expect(page.getByTestId(CARD.press)).toBeFocused();
+  first.release();
+
+  await expect(page.getByTestId(CARD.given)).toBeVisible();
+  await expect(page.getByTestId(CARD.file)).toBeFocused();
+});
+
+test('HandOutCard_WhenTheSlideChangesAfterARefusal_ShouldEmptyTheStatusLine', async ({
+  mount,
+  page,
+}) => {
+  const talk = await handOutHarness(page, { screen: 'presenter', answers: ['not_live'] });
+  await mount(<AppRoutes />, talk.route);
+  await talk.ready();
+  await page.getByTestId(CARD.press).click();
+  await expect(status(page)).toContainText(sample.name);
 
   talk.moveTo(FILE_SLIDE + 1);
-  await expect(page.getByTestId(CARD.card)).toHaveCount(0);
 
-  expect(shared).toBeGreaterThanOrEqual((await notesHeight(page)) / 2 - 1);
+  await expect(page.getByTestId(CARD.card)).toHaveCount(0);
+  await expect(status(page)).toHaveText('');
 });
+
+test('HandOutCard_WithTheNotesHiddenAndNothingAhead_ShouldStillSayALateAnswer', async ({
+  mount,
+  page,
+}) => {
+  const first = held();
+  const talk = await handOutHarness(page, { screen: 'presenter', answers: [first.answer] });
+  await mount(<AppRoutes />, talk.route);
+  await talk.ready();
+  await page.getByTestId(CARD.press).click();
+  await page.keyboard.press('n');
+  await expect(page.getByTestId('presenter-notes')).toHaveCount(0);
+  talk.moveTo(FILE_SLIDE + 1);
+  await expect(page.getByTestId(CARD.card)).toHaveCount(0);
+  first.release();
+
+  // By role: a line that isn't drawn at all has none.
+  await expect(page.getByRole('status').filter({ hasText: sample.name })).toHaveText(
+    onPhones(sample.name),
+  );
+});
+
+test('HandOutCard_WithLargerText_ShouldGrowTheNameAndOnPaperWithIt', async ({ mount, page }) => {
+  const talk = await handOutHarness(page, {
+    screen: 'presenter',
+    files: [file({ audience: false })],
+  });
+  await mount(<AppRoutes />, talk.route);
+  await talk.ready();
+
+  await expect(page.getByTestId(CARD.name)).toHaveCSS('font-size', '14px');
+  await expect(page.getByTestId(CARD.paper)).toHaveCSS('font-size', '14px');
+  await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+  await expect(page.getByTestId(CARD.name)).toHaveCSS('font-size', '28px');
+  await expect(page.getByTestId(CARD.paper)).toHaveCSS('font-size', '28px');
+});
+
+for (const [name, viewport, text] of [
+  ['InANarrowWindow', { width: 890, height: 506 }, '100%'],
+  ['AtDoubleText', { width: 1280, height: 800 }, '200%'],
+] as const) {
+  test(`HandOutCard_WhenHandedOut${name}_ShouldNotMoveTheFileBelow`, async ({ mount, page }) => {
+    await page.setViewportSize(viewport);
+    const talk = await handOutHarness(page, { screen: 'presenter', files: three().slice(0, 2) });
+    await mount(<AppRoutes />, talk.route);
+    await talk.ready();
+    await page.evaluate((to) => (document.documentElement.style.fontSize = to), text);
+    await expect(pressOf(page, 'a.pdf')).toBeEnabled();
+    await fontsLoaded(page);
+    // Within the card, which scrolls.
+    const apart = async () =>
+      (await row(page, 'b.pdf').boundingBox())!.y - (await row(page, 'a.pdf').boundingBox())!.y;
+    const before = await apart();
+
+    await pressOf(page, 'a.pdf').click();
+    await expect(row(page, 'a.pdf').getByTestId(CARD.given)).toBeVisible();
+
+    expect(Math.abs((await apart()) - before)).toBeLessThanOrEqual(1);
+  });
+}
 
 const LONG = `${'a'.repeat(116)}.pdf`;
 

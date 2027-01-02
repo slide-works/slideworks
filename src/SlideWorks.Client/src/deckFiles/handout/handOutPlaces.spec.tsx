@@ -416,7 +416,8 @@ for (const [name, size] of [
       talk.moveTo(FILE_SLIDE + 1);
 
       await expect(page.getByTestId(CARD.card)).toHaveCount(0);
-      await expect.poll(() => handle.isVisible()).toBe(false);
+      // Out of sight and out of the grid, and not removed: its status line is still read out.
+      await expect.poll(() => handle.boundingBox()).toMatchObject({ width: 1, height: 1 });
     });
   });
 }

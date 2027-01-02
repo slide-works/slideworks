@@ -3,7 +3,7 @@ import type { Page } from 'playwright/test';
 import { AppRoutes } from '../../AppRoutes';
 import { deckFiles } from '../../test-support/fixtures/screens';
 import { foldHalfOpen, unfold } from '../../test-support/halfOpen';
-import { FILE_SLIDE, handOutHarness } from '../../test-support/HandOutHarness';
+import { handOutHarness } from '../../test-support/HandOutHarness';
 import {
   expectNoSidewaysScroll,
   expectTouchSize,
@@ -42,6 +42,7 @@ async function expectCardUsable(page: Page) {
 async function expectHalfTheNotesKeptAndEveryButton(
   page: Page,
   talk: Awaited<ReturnType<typeof handOutHarness>>,
+  served: PresenterFile[],
 ) {
   await expectCardUsable(page);
   const shared = await notesHeight(page);
@@ -49,7 +50,9 @@ async function expectHalfTheNotesKeptAndEveryButton(
   await expect(page.getByTestId('presenter-notes')).toHaveCount(0);
   await expectCardUsable(page);
   await page.keyboard.press('n');
-  talk.moveTo(FILE_SLIDE + 1);
+  // The same slide without its files: Now is a few pixels lower on another one.
+  served.splice(0);
+  talk.filesChanged();
   await expect(page.getByTestId(CARD.card)).toHaveCount(0);
   expect(shared).toBeGreaterThanOrEqual((await notesHeight(page)) / 2 - 1);
 }
@@ -66,12 +69,13 @@ for (const [name, size] of [
         mount,
         page,
       }) => {
-        const talk = await handOutHarness(page, { screen: 'presenter', files });
+        const served = [...files];
+        const talk = await handOutHarness(page, { screen: 'presenter', files: served });
         await mount(<AppRoutes />, talk.route);
         await talk.ready();
         await page.evaluate((to) => (document.documentElement.style.fontSize = to), text);
 
-        await expectHalfTheNotesKeptAndEveryButton(page, talk);
+        await expectHalfTheNotesKeptAndEveryButton(page, talk, served);
       });
     });
   }
@@ -85,11 +89,12 @@ test.describe('half open', () => {
     mount,
     page,
   }) => {
-    const talk = await handOutHarness(page, { screen: 'presenter', files });
+    const served = [...files];
+    const talk = await handOutHarness(page, { screen: 'presenter', files: served });
     await foldHalfOpen(page, TABLET_SIZES.ipad13Half);
     await mount(<AppRoutes />, talk.route);
     await talk.ready();
 
-    await expectHalfTheNotesKeptAndEveryButton(page, talk);
+    await expectHalfTheNotesKeptAndEveryButton(page, talk, served);
   });
 });
