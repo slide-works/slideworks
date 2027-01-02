@@ -176,6 +176,24 @@ public class PollDataTests : PollTestFixture
         replaced.Picks.ShouldBe(new[] { 1, 2 });
         replaced.Revision.ShouldBe(2);
         using var json = JsonDocument.Parse(rawFinal);
+        json.RootElement.EnumerateObject().Select(p => p.Name).ShouldBe(new[] { "options", "counts", "answered", "question", "form" });
+        json.RootElement.GetProperty("question").GetString().ShouldBe(PollSeed.QUESTION);
+        json.RootElement.GetProperty("form").GetString().ShouldBe("choice");
+    }
+
+    [Test]
+    public async Task PollRowSeed_WhenSeedingARoundFromBefore_ShouldWriteTheOldMembersOnly()
+    {
+        var seeded = await SeedPollAsync();
+        var round = await Rows.RoundAsync(seeded.SlideId, seeded.SessionId);
+        await Rows.AnswerAsync(round.Id, "guest-1", 0);
+
+        await Rows.CloseAsync(round.Id, joinedAtClose: 1, asBefore: true);
+
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var rawFinal = await db.Database.SqlQuery<string>($"SELECT \"Final\" AS \"Value\" FROM \"PollRounds\" WHERE \"Id\" = {round.Id}").SingleAsync();
+        using var json = JsonDocument.Parse(rawFinal);
         json.RootElement.EnumerateObject().Select(p => p.Name).ShouldBe(new[] { "options", "counts", "answered" });
     }
 

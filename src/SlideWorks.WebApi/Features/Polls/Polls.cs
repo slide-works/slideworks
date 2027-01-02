@@ -151,6 +151,11 @@ public class Polls(
             if (!shown)
             {
                 round.AnswerShownAt = clock.GetUtcNow();
+                if (settings.Answer is { } real)
+                {
+                    // Kept with the round (SW-12 K3): the slide's number may change later, and this is what the room saw.
+                    round.Final = round.Final! with { Real = real };
+                }
                 await db.SaveChangesAsync();
                 await RecordAsync(deckId, $"showed answer of poll on slide {slide}");
                 await transaction.CommitAsync();
