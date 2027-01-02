@@ -2,7 +2,7 @@ import type { Page } from 'playwright/test';
 import type { DeckFilesView, PresenterFile } from '../deckFiles/types';
 import type { PresentationState } from '../presentation/types';
 import { deckFiles } from './fixtures/screens';
-import { quickPollHarness } from './QuickPollHarness';
+import { liveViewOf, quickPollHarness } from './QuickPollHarness';
 import { stubDeckFilesApi, type DeckFilesStub } from './stubDeckFilesApi';
 
 // Component tests only (SW-569 C9): the presenter window or the phone remote with files to hand out, over a scripted hub.
@@ -63,6 +63,12 @@ export async function handOutHarness(
   const elsewhere = new Set<string>();
   let reads = 0;
   let readsFail = false;
+  let session = 1;
+  await page.route(`**/api/decks/${talk.deckId}/live`, (route) =>
+    route.fulfill({
+      json: { ...liveViewOf(talk.view, live), sessionId: live ? `session-${session}` : null },
+    }),
+  );
   await page.route(`**/api/decks/${talk.deckId}/presenter`, (route) => {
     reads += 1;
     if (readsFail) return route.fulfill({ status: 500, json: {} });
@@ -88,6 +94,14 @@ export async function handOutHarness(
     // Another screen hands the file out. No event is sent.
     handOutElsewhere(fileId: string) {
       elsewhere.add(fileId);
+    },
+    // The talk ends and a new one starts, with nothing handed out in it. The screen hears of it when its connection
+    // comes back.
+    newSession() {
+      session += 1;
+      api.handedOut.clear();
+      elsewhere.clear();
+      talk.hub.drop();
     },
     // The event the server sends after a hand out or a change to the deck's files.
     filesChanged() {

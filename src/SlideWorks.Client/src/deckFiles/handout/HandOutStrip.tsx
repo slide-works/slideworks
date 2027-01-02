@@ -8,7 +8,7 @@ import { useHandOut, type HandOutSlotProps } from './useHandOut';
 // another phone has control. SpeakerPage's short-screen rule finds it by its hand-out-strip class.
 // TODO: a plain stand-in; the designed strip, with its focus and announcements, replaces it.
 export function HandOutStrip({ deckId, files, slide, sessionLive, canPress }: HandOutSlotProps) {
-  const { busy, message, handOut, asHandedOut } = useHandOut(deckId, slide);
+  const { busy, messages, handOut, asHandedOut } = useHandOut(deckId, slide);
   const ahead = filesAhead(asHandedOut(files), slide);
   if (!anyAhead(ahead)) return null;
   const soon = (when: string, file: PresenterFile) => (
@@ -50,9 +50,9 @@ export function HandOutStrip({ deckId, files, slide, sessionLive, canPress }: Ha
             {file.audience && !file.handedOut && !sessionLive && (
               <p data-testid={IDS.notLive}>Works once the session is live.</p>
             )}
-            {message?.file === file.id && (
+            {messages.has(file.id) && (
               <p data-testid={IDS.message} role="alert" className="text-red-300">
-                {message.text}
+                {messages.get(file.id)}
               </p>
             )}
           </div>

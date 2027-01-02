@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { OPEN_PRESENTER_IDS } from '../../openResponses/presenter/testIds';
 import { useOpenResponsePanel } from '../../openResponses/presenter/useOpenResponseControl';
 import { usePollControl } from '../../polls/presenter/usePollControl';
@@ -22,7 +29,6 @@ export function PresenterGrid({
   panels,
   notes,
   handOut,
-  handOutShown,
   children,
 }: {
   tablet: PresenterTablet;
@@ -36,10 +42,9 @@ export function PresenterGrid({
   next: ReactNode;
   panels: ReactNode;
   notes: ReactNode;
-  // The hand-out card (SW-569 C9), above the notes. It stays mounted with nothing to show, and handOutShown says
-  // whether it has anything: with the notes hidden, it then has the notes' place.
+  // The hand-out card (SW-569 C9), above the notes. It stays mounted with nothing to show, and with the notes hidden
+  // it has the notes' place while it shows something.
   handOut: ReactNode;
-  handOutShown: boolean;
   children: ReactNode;
 }) {
   const poll = usePollControl(deckId);
@@ -54,6 +59,7 @@ export function PresenterGrid({
     Boolean(countdown) ||
     wheel ||
     (tablet !== null && (poll.error !== null || open.error !== null));
+  const [handOutSlot, handOutShown] = useCardShown();
   const notesPlace = Boolean(notes) || handOutShown;
   const classes = presenterGridClasses(tablet, { notes: notesPlace, panel: panelOpen });
   const panelsBox = useRef<HTMLDivElement>(null);
@@ -113,14 +119,35 @@ export function PresenterGrid({
           </div>
         </div>
         <div className={notesPlace ? classes.notes : 'hidden'}>
-          {/* At most half of a tablet's notes' place: the notes keep the rest. */}
-          <div className="max-h-1/2 shrink-0 overflow-y-auto empty:hidden">{handOut}</div>
+          {/* Over the notes, at most half of their place. Without them, all of it. */}
+          <div
+            ref={handOutSlot}
+            className={`overflow-y-auto empty:hidden ${notes ? 'max-h-1/2 shrink-0' : 'min-h-0'}`}
+          >
+            {handOut}
+          </div>
           {notes}
         </div>
         {children}
       </div>
     </div>
   );
+}
+
+// Whether the hand-out card is drawn in the box the ref goes on. Read from the page: only the card knows what it has
+// left after what was handed out on this screen.
+function useCardShown() {
+  const slot = useRef<HTMLDivElement>(null);
+  const [shown, setShown] = useState(false);
+  useLayoutEffect(() => {
+    const box = slot.current!;
+    const look = () => setShown(box.querySelector(':scope > .hand-out-card') !== null);
+    look();
+    const watcher = new MutationObserver(look);
+    watcher.observe(box, { childList: true });
+    return () => watcher.disconnect();
+  }, []);
+  return [slot, shown] as const;
 }
 
 // On a tablet the panels share one low box, and the questions open below an open poll or the answers, out of sight. When

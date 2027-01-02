@@ -63,7 +63,6 @@ import { QaPanel } from '../qa/presenter/QaPanel';
 import { QuestionsToolBar } from '../qa/presenter/QuestionsToolBar';
 import { useDeckRealtime } from '../realtime/useDeckRealtime';
 import { useReReadOnJoin } from '../realtime/useReReadOnJoin';
-import { anyAhead, filesAhead } from '../deckFiles/handout/filesAhead';
 import { HandOutCard } from '../deckFiles/handout/HandOutCard';
 import type { HandOutSlotProps } from '../deckFiles/handout/useHandOut';
 import { useLiveSessionContext } from '../live/LiveSessionProvider';
@@ -383,7 +382,6 @@ function PresenterWindow() {
                 countdown && { running: countdownRunning, testId: COUNTDOWN_PANEL_TEST_IDS.panel }
               }
               wheel={wheel !== null}
-              handOutShown={anyAhead(filesAhead(view.files ?? [], state.slide))}
               handOut={
                 <PresenterHandOut
                   deckId={id}

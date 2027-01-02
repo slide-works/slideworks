@@ -35,10 +35,13 @@ export type PresenterPollKeyActions = {
   showAnswer?(): void;
 };
 
-// A button spread with this is pressed by Enter even after a slide number was typed, which is dropped.
+// A button spread with this is pressed by Enter even after a slide number was typed, which is dropped. While it is
+// off (aria-disabled), Enter jumps as anywhere else.
 export const PRESSES_ENTER = { 'data-presses-enter': true } as const;
 const pressesEnter = (target: EventTarget | null) =>
-  target instanceof HTMLButtonElement && target.hasAttribute('data-presses-enter');
+  target instanceof HTMLButtonElement &&
+  target.hasAttribute('data-presses-enter') &&
+  target.getAttribute('aria-disabled') !== 'true';
 
 // Elements whose own keys win: typing in them never drives the talk (K12). A checkbox is not typing: it takes only Space.
 function isTyping(target: EventTarget | null): boolean {

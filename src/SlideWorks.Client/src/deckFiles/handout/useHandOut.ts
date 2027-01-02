@@ -19,8 +19,9 @@ export type HandOutSlotProps = {
 export type HandOut = {
   // The files whose press is on its way.
   busy: ReadonlySet<string>;
-  // Why the last press failed, and for which file. Gone with the next press, and when the slide changes.
-  message: { file: string; text: string } | null;
+  // Why a file's last press failed, by file id. A file's goes with its next press, and all of them when the slide
+  // changes.
+  messages: ReadonlyMap<string, string>;
   // Sends nothing while the same file's press is on its way.
   handOut(fileId: string): void;
   // The files with the ones handed out here marked so, until the session changes.
@@ -33,20 +34,20 @@ export function useHandOut(deckId: string, slide: number): HandOut {
   const session = useLiveSessionContext().liveView?.sessionId ?? null;
   const sending = useRef(new Set<string>());
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
-  const [given, setGiven] = useState<{ session: string | null; ids: ReadonlySet<string> }>({
-    session: null,
-    ids: new Set(),
-  });
+  // Each file handed out here, with the session it was pressed in.
+  const [given, setGiven] = useState<ReadonlyMap<string, string | null>>(new Map());
   // Counts the slide changes, so an answer that arrives after one says nothing.
   const [at, setAt] = useState({ slide, visit: 0 });
   if (at.slide !== slide) setAt({ slide, visit: at.visit + 1 });
-  const [failed, setFailed] = useState<{ file: string; text: string; visit: number } | null>(null);
+  const [failed, setFailed] = useState<ReadonlyMap<string, { text: string; visit: number }>>(
+    new Map(),
+  );
 
   const handOut = (fileId: string) => {
     if (sending.current.has(fileId)) return;
     sending.current.add(fileId);
     setBusy(new Set(sending.current));
-    setFailed(null);
+    setFailed((before) => new Map([...before].filter(([id]) => id !== fileId)));
     const { visit } = at;
     const sent = () => {
       sending.current.delete(fileId);
@@ -55,25 +56,23 @@ export function useHandOut(deckId: string, slide: number): HandOut {
     handOutDeckFile(deckId, fileId).then(
       () => {
         sent();
-        setGiven((before) => ({
-          session,
-          ids: new Set([...(before.session === session ? before.ids : []), fileId]),
-        }));
+        setGiven((before) => new Map(before).set(fileId, session));
       },
       (error: unknown) => {
         sent();
-        setFailed({ file: fileId, text: deckFileFailure(error).message, visit });
+        const text = deckFileFailure(error).message;
+        setFailed((before) => new Map(before).set(fileId, { text, visit }));
       },
     );
   };
 
   return {
     busy,
-    message: failed?.visit === at.visit ? failed : null,
+    messages: new Map(
+      [...failed].flatMap(([id, { text, visit }]) => (visit === at.visit ? [[id, text]] : [])),
+    ),
     handOut,
     asHandedOut: (files) =>
-      files.map((file) =>
-        given.session === session && given.ids.has(file.id) ? { ...file, handedOut: true } : file,
-      ),
+      files.map((file) => (given.get(file.id) === session ? { ...file, handedOut: true } : file)),
   };
 }

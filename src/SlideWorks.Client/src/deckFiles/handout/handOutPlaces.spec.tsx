@@ -263,6 +263,162 @@ test('HandOutPlaces_BeforeTheSessionIsLive_ShouldKeepHandOutOff', async ({ mount
   expect(talk.writes).toEqual([]);
 });
 
+const three = ['a', 'b', 'c'].map((letter) =>
+  file({ id: `df_${letter}`, name: `${letter}.pdf`, note: 'One each.' }),
+);
+// One file's part of the window's card.
+const row = (page: Page, name: string) => page.getByTestId(CARD.file).filter({ hasText: name });
+const pressOf = (page: Page, name: string) => row(page, name).getByTestId(CARD.press);
+const givenOf = (page: Page, name: string) => row(page, name).getByTestId(CARD.given);
+
+test('HandOutPlaces_WhenTwoFilesAreRefused_ShouldSayWhyUnderEach', async ({ mount, page }) => {
+  const held = new Promise<void>(() => {});
+  const talk = await handOutHarness(page, {
+    screen: 'presenter',
+    files: three.slice(0, 2),
+    answers: ['not_live', 'not_live', { held }],
+  });
+  await mount(<AppRoutes />, talk.route);
+  await talk.ready();
+
+  await pressOf(page, 'a.pdf').click();
+  await expect(row(page, 'a.pdf').getByTestId(CARD.message)).toHaveText(deckFiles.notLive.message);
+  await pressOf(page, 'b.pdf').click();
+
+  await expect(row(page, 'b.pdf').getByTestId(CARD.message)).toHaveText(deckFiles.notLive.message);
+  await expect(page.getByTestId(CARD.message)).toHaveCount(2);
+
+  // A press takes away its own file's message only.
+  await pressOf(page, 'a.pdf').click();
+  await expect(pressOf(page, 'a.pdf')).toHaveAttribute('aria-busy', 'true');
+  await expect(page.getByTestId(CARD.message)).toHaveCount(1);
+  await expect(row(page, 'b.pdf').getByTestId(CARD.message)).toBeVisible();
+});
+
+test('HandOutPlaces_WhenANewSessionStarts_ShouldOfferHandOutAgain', async ({ mount, page }) => {
+  const talk = await handOutHarness(page, { screen: 'presenter' });
+  await mount(<AppRoutes />, talk.route);
+  await talk.ready();
+  // Only what the window remembers can say it was handed out.
+  talk.failReads();
+  await page.getByTestId(CARD.press).click();
+  await expect(page.getByTestId(CARD.given)).toBeVisible();
+
+  talk.newSession();
+
+  await expect(page.getByTestId(CARD.press)).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId(CARD.given)).toHaveCount(0);
+});
+
+test('HandOutPlaces_WhenAnEarlierSessionsAnswerArrivesLate_ShouldKeepTheNewMarks', async ({
+  mount,
+  page,
+}) => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const talk = await handOutHarness(page, {
+    screen: 'presenter',
+    files: three,
+    answers: ['ok', { held }],
+  });
+  await mount(<AppRoutes />, talk.route);
+  await talk.ready();
+  talk.failReads();
+  await pressOf(page, 'c.pdf').click();
+  await expect(givenOf(page, 'c.pdf')).toBeVisible();
+  await pressOf(page, 'a.pdf').click();
+  await expect(pressOf(page, 'a.pdf')).toHaveAttribute('aria-busy', 'true');
+
+  talk.newSession();
+  // The window has the new session once c.pdf is offered again.
+  await expect(pressOf(page, 'c.pdf')).toBeVisible({ timeout: 15_000 });
+  await pressOf(page, 'b.pdf').click();
+  await expect(givenOf(page, 'b.pdf')).toBeVisible();
+  release();
+
+  await expect(pressOf(page, 'a.pdf')).toHaveAttribute('aria-busy', 'false');
+  await expect(givenOf(page, 'b.pdf')).toBeVisible();
+});
+
+test('HandOutPlaces_WhenHandOutIsOff_ShouldLetEnterJumpToTheTypedSlide', async ({
+  mount,
+  page,
+}) => {
+  const talk = await handOutHarness(page, { screen: 'presenter', live: false });
+  await mount(<AppRoutes />, talk.route);
+  await talk.ready();
+  await page.keyboard.press('7');
+  await expect(page.getByTestId('typed-slide')).toHaveText(/7/);
+  await page.getByTestId(CARD.press).focus();
+
+  await page.keyboard.press('Enter');
+
+  await expect.poll(() => talk.hub.updates.map((update) => update.slide)).toEqual([7]);
+  expect(talk.writes).toEqual([]);
+});
+
+for (const count of [2, 3]) {
+  test(`HandOutPlaces_With${count}FilesAndTheNotesHidden_ShouldGiveTheCardTheirPlace`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const talk = await handOutHarness(page, {
+      screen: 'presenter',
+      files: three.slice(0, count),
+    });
+    await mount(<AppRoutes />, talk.route);
+    await talk.ready();
+    await page.keyboard.press('n');
+    await expect(page.getByTestId('presenter-notes')).toHaveCount(0);
+    await expect(page.getByTestId(CARD.press)).toHaveCount(count);
+
+    // The whole card is drawn: its box has nothing to scroll, and the last button is on top.
+    await expect
+      .poll(() =>
+        page
+          .getByTestId(CARD.card)
+          .evaluate((card) => card.parentElement!.scrollHeight - card.parentElement!.clientHeight),
+      )
+      .toBe(0);
+    await expectUncovered(page.getByTestId(CARD.press).last());
+  });
+}
+
+for (const [name, size] of [
+  ['upright', TABLET_SIZES.ipad11Upright],
+  ['sideways', TABLET_SIZES.ipad11Sideways],
+] as const) {
+  test.describe(`tablet ${name}, handed out and not read again`, () => {
+    test.use({ hasTouch: true, viewport: size });
+
+    test('HandOutPlaces_WithTheNotesHidden_ShouldLeaveNoPlaceForWhatIsGiven', async ({
+      mount,
+      page,
+    }) => {
+      const talk = await handOutHarness(page, {
+        screen: 'presenter',
+        files: [file({ slides: [FILE_SLIDE, FILE_SLIDE + 2] })],
+      });
+      await mount(<AppRoutes />, talk.route);
+      await talk.ready();
+      await hideNotes(page);
+      // The notes' cell, which the card is in.
+      const cell = page.getByTestId(CARD.card).locator('xpath=../..');
+      const handle = (await cell.elementHandle())!;
+      talk.failReads();
+      await page.getByTestId(CARD.press).click();
+      await expect(page.getByTestId(CARD.given)).toBeVisible();
+      expect(await handle.isVisible()).toBe(true);
+
+      talk.moveTo(FILE_SLIDE + 1);
+
+      await expect(page.getByTestId(CARD.card)).toHaveCount(0);
+      await expect.poll(() => handle.isVisible()).toBe(false);
+    });
+  });
+}
+
 test.describe('on the remote', () => {
   test.use(PHONE);
 
