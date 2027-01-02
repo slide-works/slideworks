@@ -70,18 +70,21 @@ public class DeckFileCopiesTests
             await PostgresBlobSchema.ApplyAsync(dataSource, CancellationToken.None);
             await using var store = new PostgresBlobStore(dataSource);
             using var copies = new DeckFileCopies(store, TimeProvider.System, NullLogger<DeckFileCopies>.Instance);
-            var version = Guid.NewGuid();
-            var key = DeckFileStore.BlobKeyOf(DECK, version);
-            await store.PutAsync(key, new GeneratedStream(1024 * 1024), DeckFileStore.CONTENT_TYPE, CancellationToken.None);
+            // Five copies on a pool of five: a copy that kept its connection would leave none.
+            var versions = Enumerable.Range(0, 5).Select(_ => Guid.NewGuid()).ToList();
+            foreach (var version in versions)
+            {
+                await store.PutAsync(DeckFileStore.BlobKeyOf(DECK, version), new GeneratedStream(1024 * 1024), DeckFileStore.CONTENT_TYPE, CancellationToken.None);
+            }
 
-            streams.AddRange(await Task.WhenAll(Enumerable.Range(0, 200).Select(_ => copies.OpenAsync(DECK, version, CancellationToken.None))));
+            streams.AddRange(await Task.WhenAll(Enumerable.Range(0, 200).Select(reader => copies.OpenAsync(DECK, versions[reader % versions.Count], CancellationToken.None))));
             foreach (var stream in streams)
             {
                 // Each has its first byte and no more, as a slow phone does.
                 stream.ReadByte().ShouldBe(GeneratedStream.At(0));
             }
 
-            (await store.ExistsAsync(key, CancellationToken.None)).ShouldBeTrue();
+            (await store.ExistsAsync(DeckFileStore.BlobKeyOf(DECK, versions[0]), CancellationToken.None)).ShouldBeTrue();
         }
         finally
         {
@@ -159,6 +162,45 @@ public class DeckFileCopiesTests
         Directory.Exists(_copies.Folder).ShouldBeFalse();
         File.Exists(_copies.Folder + ".lock").ShouldBeFalse();
         (await ReadAsync(stream)).ShouldBe(BYTES);
+    }
+
+    [Test]
+    public async Task Dispose_WhenACopyIsStillStarting_ShouldNotMakeTheFolderAgain()
+    {
+        var version = _blobs.Add(DECK, BYTES);
+        _blobs.Gate.Arm(DeckFileStore.BlobKeyOf(DECK, version));
+        var waiting = OpenAsync(version);
+        await _blobs.Gate.EnteredAsync();
+
+        _copies.Dispose();
+        _blobs.Gate.Release();
+        await Task.WhenAny(waiting);
+
+        Directory.Exists(_copies.Folder).ShouldBeFalse();
+        await Should.ThrowAsync<ObjectDisposedException>(() => waiting);
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task Open_WhenTheCopyWasRemovedFromOutside_ShouldFailOnceAndThenCopyAgain(bool wholeFolder)
+    {
+        var version = _blobs.Add(DECK, BYTES);
+        await (await OpenAsync(version)).DisposeAsync();
+        if (wholeFolder)
+        {
+            Directory.Delete(_copies.Folder, recursive: true);
+        }
+        else
+        {
+            File.Delete(Directory.GetFiles(_copies.Folder).ShouldHaveSingleItem());
+        }
+
+        await Should.ThrowAsync<IOException>(() => OpenAsync(version));
+        _blobs.Opened.ShouldBe(1);
+
+        await using var stream = await OpenAsync(version);
+        (await ReadAsync(stream)).ShouldBe(BYTES);
+        _blobs.Opened.ShouldBe(2);
     }
 
     private Task<Stream> OpenAsync(Guid version) => _copies.OpenAsync(DECK, version, CancellationToken.None);

@@ -29,7 +29,7 @@ public sealed class DeckFileCopies(IBlobStore blobs, TimeProvider time, ILogger<
         try
         {
             await UnlessCancelledAsync(copy.Written, cancellationToken);
-            return new Reading(PathOf(versionId), () => Release(copy));
+            return Read(versionId, copy);
         }
         catch
         {
@@ -134,6 +134,33 @@ public sealed class DeckFileCopies(IBlobStore blobs, TimeProvider time, ILogger<
         }
     }
 
+    // A finished copy's file can be removed from outside, such as by a temp cleaner. This caller fails, and the copy is
+    // forgotten so that the next one copies again.
+    private Stream Read(Guid versionId, Copy copy)
+    {
+        try
+        {
+            return new Reading(PathOf(versionId), () => Release(copy));
+        }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
+        {
+            Forget(versionId, copy);
+            throw;
+        }
+    }
+
+    private void Forget(Guid versionId, Copy copy)
+    {
+        lock (_gate)
+        {
+            // A newer copy of the version may be there by now.
+            if (_copies.TryGetValue(versionId, out var current) && current == copy)
+            {
+                _copies.Remove(versionId);
+            }
+        }
+    }
+
     // Writes under another name and renames, so half a copy is never read.
     private async Task WriteAsync(Copy copy, string deckId, Guid versionId, CancellationToken cancellationToken)
     {
@@ -143,7 +170,13 @@ public sealed class DeckFileCopies(IBlobStore blobs, TimeProvider time, ILogger<
             await using (var content = await blobs.OpenAtAsync(DeckFileStore.BlobKeyOf(deckId, versionId), 0, cancellationToken)
                 ?? throw new InvalidOperationException($"Deck file version {versionId} has no blob."))
             {
-                CreateFolder();
+                // Dispose clears under the same lock, so no folder is made again after it, with no lock file to find it by.
+                lock (_gate)
+                {
+                    ObjectDisposedException.ThrowIf(_disposed, this);
+                    CreateFolder();
+                }
+
                 await using var file = new FileStream(part, FileMode.CreateNew, FileAccess.Write, FileShare.None, BUFFER_SIZE, FileOptions.Asynchronous);
                 await content.CopyToAsync(file, BUFFER_SIZE, cancellationToken);
             }
@@ -157,11 +190,7 @@ public sealed class DeckFileCopies(IBlobStore blobs, TimeProvider time, ILogger<
         catch
         {
             // Forgotten before the task fails: those already waiting fail with it, and a later caller starts again.
-            lock (_gate)
-            {
-                _copies.Remove(versionId);
-            }
-
+            Forget(versionId, copy);
             Attempt(() => File.Delete(part));
             throw;
         }
@@ -267,9 +296,10 @@ public sealed class DeckFileCopies(IBlobStore blobs, TimeProvider time, ILogger<
         public long LastUsed { get; set; }
     }
 
-    // Deleting is shared, so a folder can be cleared under a download that is still going.
+    // Deleting is shared, so a folder can be cleared under a download that is still going. No buffer of its own: whoever
+    // sends the file reads it with theirs, and there can be a thousand of these.
     private sealed class Reading(string path, Action done)
-        : FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, BUFFER_SIZE, FileOptions.Asynchronous)
+        : FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, bufferSize: 0, FileOptions.Asynchronous)
     {
         private Action? _done = done;
 

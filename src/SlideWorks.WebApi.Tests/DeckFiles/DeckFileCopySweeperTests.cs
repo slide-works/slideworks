@@ -77,6 +77,7 @@ public class DeckFileCopySweeperTests
         _blobs.Gate.Release();
 
         await using var stream = await waiting;
+        _clock.Advance(DeckFileCopies.UNUSED_LIMIT);
         _copies.Sweep().ShouldBe(0);
 
         stream.ReadByte().ShouldBe(1);
