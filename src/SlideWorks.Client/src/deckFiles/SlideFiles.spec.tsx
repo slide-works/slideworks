@@ -362,6 +362,8 @@ test('DoubleClick_OnAChoice_ShouldLinkOnceAndDoNothingElse', async ({ mount, pag
 });
 
 test('DoubleClick_OnCancel_ShouldNotCancelTheUploadThatTakesItsPlace', async ({ mount, page }) => {
+  // Tall enough that the details don't scroll: the next row moves up under the pointer.
+  await page.setViewportSize({ width: 1280, height: 1400 });
   const scene = await stubDeckFilesPage(page);
   await mount(<DeckFilesHarness holdAt={62} />, scene.route);
   await openSlide(page, 1);
