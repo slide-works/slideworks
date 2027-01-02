@@ -113,6 +113,18 @@ public class TypedPollRoundsTests : PollTestFixture
         texts.Answers.ShouldBe([new TalkAnswer(1, "First"), new TalkAnswer(2, "Second")]);
     }
 
+    [Test]
+    public async Task Read_WhenTheRoundsSlideCameAfterTheSlidesWereRead_ShouldLeaveItForTheNextRead()
+    {
+        var poll = await SeedTypedAsync(PollAnswersForm.Text);
+        await Rows.RoundAsync(poll.SlideId, poll.SessionId);
+        (await ReadAsync(poll)).ShouldHaveSingleItem();
+
+        var items = await ReadAsync(poll, without: poll.SlideId);
+
+        items.ShouldBeEmpty();
+    }
+
     private async Task<SeededPoll> SeedTypedAsync(PollAnswersForm form)
     {
         var poll = await SeedPollAsync();
@@ -120,12 +132,13 @@ public class TypedPollRoundsTests : PollTestFixture
         return poll;
     }
 
-    private async Task<IReadOnlyList<ResultItem>> ReadAsync(SeededPoll poll)
+    // without: a slide the slides read missed, as one added to a running talk can be.
+    private async Task<IReadOnlyList<ResultItem>> ReadAsync(SeededPoll poll, Guid? without = null)
     {
         await using var scope = Factory.Services.CreateAsyncScope();
         var slides = await scope.ServiceProvider.GetRequiredService<ResultSlides>().ReadAsync(poll.DeckId);
         var forms = await scope.ServiceProvider.GetRequiredService<PollForms>().ReadAsync(poll.SessionId, CancellationToken.None);
-        var talk = new ResultTalk(poll.DeckId, poll.SessionId, true, slides, forms);
+        var talk = new ResultTalk(poll.DeckId, poll.SessionId, true, [.. slides.Where(s => s.Id != without)], forms);
         return await scope.ServiceProvider.GetRequiredService<TypedPollRounds>().ReadAsync(talk, PAGE, CancellationToken.None);
     }
 }

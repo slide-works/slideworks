@@ -37,14 +37,15 @@ public class OpenTalkResults(AppDbContext db, TypedPollRounds typed) : IOpenTalk
             .ToDictionaryAsync(q => q.Id, ct);
         var slides = talk.Slides.ToDictionary(s => s.Id);
 
+        // A running talk is not a snapshot: a round on a slide added since the slides were read shows in the next read.
         var items = new List<ResultItem>();
-        foreach (var slideRounds in rounds.Where(r => r.SlideId != null).GroupBy(r => r.SlideId!.Value))
+        foreach (var slideRounds in rounds.Where(r => r.SlideId is { } id && slides.ContainsKey(id)).GroupBy(r => r.SlideId!.Value))
         {
             items.Add(SlideItem(slides[slideRounds.Key], [.. slideRounds], entries, first));
         }
         // A quick poll nobody answered isn't listed, hidden answers or not.
         var answeredQuickPolls = rounds.Where(r => r.QuickPollId != null).GroupBy(r => r.QuickPollId!.Value)
-            .Where(asked => asked.Any(r => entries[r.Round.Id].Any()));
+            .Where(asked => slides.ContainsKey(quickPolls[asked.Key].AskedOnSlideId) && asked.Any(r => entries[r.Round.Id].Any()));
         items.AddRange(answeredQuickPolls.Select(asked => QuickItem(quickPolls[asked.Key], [.. asked], slides, entries, first)));
         items.AddRange(await typed.ReadAsync(talk, first, ct));
         return [.. items.GroupBy(i => i.Id, StringComparer.Ordinal).Select(Joined)];

@@ -33,8 +33,9 @@ public class TypedPollRounds(AppDbContext db)
             .ToLookup(a => a.RoundId, a => a.Text);
         var slides = talk.Slides.ToDictionary(s => s.Id);
 
+        // A running talk is not a snapshot: a round on a slide added since the slides were read shows in the next read.
         var items = new List<ResultItem>();
-        foreach (var slideRounds in rounds.GroupBy(r => r.SlideId!.Value))
+        foreach (var slideRounds in rounds.Where(r => slides.ContainsKey(r.SlideId!.Value)).GroupBy(r => r.SlideId!.Value))
         {
             var slide = slides[slideRounds.Key];
             // A running talk is not a snapshot: an open round its slide has moved on from shows again once it is closed.
