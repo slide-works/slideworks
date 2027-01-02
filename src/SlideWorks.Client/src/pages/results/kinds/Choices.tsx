@@ -1,8 +1,12 @@
+import { Bars } from '../Bars';
 import { RESULTS_TEST_IDS as IDS } from '../testIds';
 import type { KindProps } from '../types';
+import { barsOf } from './bars';
 
-export function Choices(props: KindProps<'choices'>) {
-  void props;
-  // TODO: an empty box until this kind of answers is drawn here.
-  return <div data-testid={IDS.choices} />;
+export function Choices({ answers, round, other }: KindProps<'choices'>) {
+  return (
+    <div data-testid={IDS.choices}>
+      <Bars rows={barsOf(answers, round.answered, other)} />
+    </div>
+  );
 }
