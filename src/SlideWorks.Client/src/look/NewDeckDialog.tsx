@@ -8,6 +8,7 @@ import type {
   LooksView,
 } from '../api/types';
 import { ModalDialog } from '../components/sharing/ModalDialog';
+import { countUse } from '../usage/usage';
 import { ContrastMark } from './ContrastMark';
 import { TemplatePreview } from './TemplatePreview';
 import { OwnerTag, TemplateRow } from './TemplateRow';
@@ -116,7 +117,9 @@ function OpenDialog({ onClose, onCreated, initialTemplate }: Omit<NewDeckDialogP
         template: choice.template.ref,
         palette: paletteNameOf(choice),
       };
-      onCreated(await api.post<CreateDeckResult>('/api/decks', request));
+      const created = await api.post<CreateDeckResult>('/api/decks', request);
+      countUse('deck.created');
+      onCreated(created);
     } catch (failure) {
       setSaving(false);
       setError(errorText(failure));

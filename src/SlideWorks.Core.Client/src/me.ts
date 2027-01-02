@@ -19,4 +19,8 @@ export type MeView = {
   isAdmin: boolean;
   pendingRequests: number;
   adminMissing: boolean;
+  // Where the web app sends its feature counts, and the id they go under. null: it sends none.
+  usage: { person: string; collector: string } | null;
+  // An admin still has to be told that the counts are on.
+  usageNotice: boolean;
 };

@@ -1,7 +1,10 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import { FeedbackThreadRow } from './FeedbackThreadRow';
 import {
+  feedbackReplyApproveTestId,
   feedbackReplyComposerTestIds,
+  feedbackReplyRejectTestId,
+  feedbackReplyStatusTestId,
   feedbackThreadApproveTestId,
   feedbackThreadRejectCancelTestId,
   feedbackThreadRejectConfirmTestId,
@@ -11,7 +14,7 @@ import {
   feedbackThreadReplyTestId,
   feedbackThreadStatusTestId,
 } from './testIds';
-import type { FeedbackThread } from './useFeedback';
+import type { FeedbackReply, FeedbackThread } from './useFeedback';
 
 const THREAD_ID = 'fb-1';
 
@@ -195,4 +198,55 @@ test('FeedbackThreadRow_WhenTabbingFromApprove_ShouldMoveToReject', async ({ mou
   await page.getByTestId(feedbackThreadApproveTestId(THREAD_ID)).focus();
   await page.keyboard.press('Tab');
   await expect(page.getByTestId(feedbackThreadRejectTestId(THREAD_ID))).toBeFocused();
+});
+
+const REPLY_ID = 'reply-1';
+
+function reply(overrides: Partial<FeedbackReply> = {}): FeedbackReply {
+  return {
+    id: REPLY_ID,
+    authorName: 'Jordan',
+    byAgent: false,
+    isMe: false,
+    body: 'Could you add a source citation?',
+    approvalStatus: 'approved',
+    rejectionReason: null,
+    atLabel: '1 hour ago',
+    ...overrides,
+  };
+}
+
+test('screenshot: reply pending shown to viewer', async ({ mount, page }) => {
+  await mount(
+    row({ thread: thread({ replies: [reply({ approvalStatus: 'pending' })] }), canEdit: false }),
+  );
+  await expect(page.getByTestId(feedbackReplyStatusTestId(REPLY_ID))).toContainText(
+    'Waiting for approval',
+  );
+  await expect(page).toHaveScreenshot();
+});
+
+test('screenshot: reply rejected with reason', async ({ mount, page }) => {
+  await mount(
+    row({
+      thread: thread({
+        replies: [
+          reply({ approvalStatus: 'rejected', rejectionReason: 'Already cited in the notes' }),
+        ],
+      }),
+    }),
+  );
+  await expect(page.getByTestId(feedbackReplyStatusTestId(REPLY_ID))).toHaveText(
+    'Not taken: Already cited in the notes',
+  );
+  await expect(page).toHaveScreenshot();
+});
+
+test('screenshot: reply pending shows approve and reject to editor', async ({ mount, page }) => {
+  await mount(
+    row({ thread: thread({ replies: [reply({ approvalStatus: 'pending' })] }), canEdit: true }),
+  );
+  await expect(page.getByTestId(feedbackReplyApproveTestId(REPLY_ID))).toBeVisible();
+  await expect(page.getByTestId(feedbackReplyRejectTestId(REPLY_ID))).toBeVisible();
+  await expect(page).toHaveScreenshot();
 });

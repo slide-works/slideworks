@@ -127,7 +127,7 @@ public static class ScreenShapes
 
     public static readonly JsonShapeOptions Profile = new() { NullablePaths = ["identity.avatar.pictureUrl", "identity.colour", "account.timeZone", "agents[].lastUsedLabel"] };
 
-    public static readonly JsonShapeOptions Me = new() { NullablePaths = ["pictureUrl", "avatar.pictureUrl", "timeZone"] };
+    public static readonly JsonShapeOptions Me = new() { NullablePaths = ["pictureUrl", "avatar.pictureUrl", "timeZone", "usage"] };
 
     public static readonly JsonShapeOptions AdminUsers = new() { NullablePaths = ["users[].pictureUrl", "users[].avatar.pictureUrl", "users[].changedLabel", "users[].changedBy"] };
 
@@ -413,8 +413,8 @@ public static class ScreenShapes
     public static readonly JsonShapeOptions QaControl = new() { NullablePaths = ["round", "here", "onScreen", "questions[].name", "questions[].fromLanguage"] };
 
     // A DeckFeedbackView (deck-feedback.json, SW-2080): every feedback route's response and the feedbackChanged event's
-    // view. A thread's rejectionReason is null unless it was rejected.
-    public static readonly JsonShapeOptions Feedback = new() { NullablePaths = ["slides[].threads[].rejectionReason"] };
+    // view. A thread's or reply's rejectionReason is null unless it was rejected.
+    public static readonly JsonShapeOptions Feedback = new() { NullablePaths = ["slides[].threads[].rejectionReason", "slides[].threads[].replies[].rejectionReason"] };
 
     // deck-checks.json (SW-3 K2): the error is null in the sample, so error strings are asserted directly, not through JsonShape.
     // The Translations card (translations.json, SW-886 K7). A complete language has no missing or out-of-date slides, so

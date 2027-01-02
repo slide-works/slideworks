@@ -2629,6 +2629,30 @@ namespace SlideWorks.WebApi.Migrations.Postgres
                         });
                 });
 
+            modelBuilder.Entity("SlideWorks.WebApi.Features.Settings.Data.ServerSettingRow", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTimeOffset>("ChangedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ChangedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Value")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Key");
+
+                    b.HasIndex("ChangedByUserId");
+
+                    b.ToTable("ServerSettings", (string)null);
+                });
+
             modelBuilder.Entity("SlideWorks.WebApi.Features.Sharing.DeckViewer", b =>
                 {
                     b.Property<string>("DeckId")
@@ -3903,6 +3927,14 @@ namespace SlideWorks.WebApi.Migrations.Postgres
                         .HasForeignKey("SlideId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.Settings.Data.ServerSettingRow", b =>
+                {
+                    b.HasOne("SlideWorks.WebApi.Features.Accounts.User", null)
+                        .WithMany()
+                        .HasForeignKey("ChangedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("SlideWorks.WebApi.Features.Sharing.DeckViewer", b =>

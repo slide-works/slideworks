@@ -13,6 +13,11 @@ public abstract class AcceptanceTest : PageTest
         ViewportSize = new ViewportSize { Width = 1280, Height = 800 },
     };
 
+    // A browser can send a last request as its page closes, after this has run: the next test then reports it.
+    [TearDown]
+    public void NothingWasSentOutside() => AcceptanceApp.Outside.Take().ShouldBeEmpty(
+        "This test, or the one before it, tried to reach an address outside this machine. Answer the address with RouteAsync.");
+
     // Unloads the page's document before a test signs someone else in or out. A page left open keeps running under
     // the new cookie: when one of its requests then comes back 401 or pending_approval, the API client's handler
     // navigates to /signin or /pending, and that navigation supersedes the test's next GotoAsync (net::ERR_ABORTED, or

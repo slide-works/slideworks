@@ -82,6 +82,7 @@ import {
   lookChangeResult,
   looks,
   me,
+  meSending,
   sampleDeck,
   sharingInsideParent,
   sharingWithTeams,
@@ -117,6 +118,8 @@ const ME = keys<MeView>({
   isAdmin: true,
   pendingRequests: true,
   adminMissing: true,
+  usage: true,
+  usageNotice: true,
 });
 const ADMIN_USERS = keys<AdminUsersView>({
   users: true,
@@ -733,7 +736,7 @@ function expectDeckRow(row: Omit<DeckRow, 'hiddenParentId'>, expected: string[])
 
 describe('screen JSON examples', () => {
   it('give every nullable field a non-null value', () => {
-    for (const screen of [me, adminUsers, teamSearch]) expect(nullPaths(screen)).toEqual([]);
+    for (const screen of [meSending, adminUsers, teamSearch]) expect(nullPaths(screen)).toEqual([]);
     // The one person with no account has no name or avatar (D24); everything else is filled.
     for (const screen of [sharingInsideParent, itemSharing])
       expect(nullPaths(screen)).toEqual(['$.people[1].name', '$.people[1].avatar']);
@@ -787,7 +790,7 @@ describe('screen JSON examples', () => {
   });
 
   it('me.json matches MeView', () => {
-    expect(sorted(me)).toEqual(ME);
+    expect(sorted(meSending)).toEqual(ME);
     expect(sorted(me.avatar)).toEqual(['colour', 'initials', 'pictureUrl']);
     expect(me.timeZone).toBe('Europe/London');
     expect(me.access).toBe('approved');

@@ -1,12 +1,19 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiError, api } from '../../api/client';
 import type { SharingLevel, SharingPeopleRequest, SharingView } from '../../api/types';
+import { countUse } from '../../usage/usage';
 import { CopyLinkRow } from './CopyLinkRow';
 import { FamilyNote } from './FamilyNote';
 import { LevelOption } from './LevelOption';
 import { ShareList, type ShareListValue } from './ShareList';
 import { Refusal } from './Refusal';
-import { hasOthers, isShareListError, refusalWords, shareListRequest } from './shareListRequest';
+import {
+  hasOthers,
+  isShareListError,
+  refusalWords,
+  shareListRequest,
+  sharesMore,
+} from './shareListRequest';
 
 // The three levels, worded for a list of people, or of people and teams. When the deck is also open through its parent,
 // Private and Named say so.
@@ -128,6 +135,7 @@ export function SharingForm({ deckId, view, onCancel, onSaved }: SharingFormProp
         `/api/decks/${encodeURIComponent(deckId)}/sharing`,
         request,
       );
+      if (sharesMore(view, saved)) countUse('deck.shared', { with: saved.level });
       onSaved(saved);
     } catch (cause) {
       setSaving(false);

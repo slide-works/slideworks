@@ -20,6 +20,8 @@
               "byAgent": false,
               "isMe": true,
               "body": "Good catch, bumping it up.",
+              "approvalStatus": "approved",
+              "rejectionReason": "Optional reason",
               "atLabel": "5 min ago"
             }
           ]

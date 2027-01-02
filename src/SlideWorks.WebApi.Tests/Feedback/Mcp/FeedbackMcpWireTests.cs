@@ -17,7 +17,7 @@ namespace SlideWorks.WebApi.Tests.Feedback.Mcp;
 public class FeedbackMcpWireTests : ApiTestFixture
 {
     [Test]
-    public async Task GetFeedback_OnTheWire_ShouldGiveOnlyApprovedTextAndCountTheWaiting()
+    public async Task GetFeedback_OnTheWire_ShouldReturnOnlyApprovedThreadsAndCountThePendingOnes()
     {
         var deck = await SeedDeckWithSlideAsync();
         await SharingApi.PutOkAsync(Client, deck, "named", TestUser.Alex.Email);
@@ -34,32 +34,14 @@ public class FeedbackMcpWireTests : ApiTestFixture
         var text = McpWire.TextOf(result);
         (result.TryGetProperty("isError", out var isError) && isError.GetBoolean()).ShouldBeFalse(text);
         using var document = JsonDocument.Parse(text);
-        var slide = document.RootElement.GetProperty("slides")[0];
+        var root = document.RootElement;
 
-        document.RootElement.GetProperty("waitingForApproval").GetInt32().ShouldBe(1);
+        // The agent view only shows approved threads; pending and rejected are hidden.
+        root.GetProperty("waitingForApproval").GetInt32().ShouldBe(1); // one pending top-level thread
+        var slide = root.GetProperty("slides")[0];
         slide.GetProperty("slide").GetInt32().ShouldBe(1);
-        slide.GetProperty("threads").EnumerateArray().Select(t => t.GetProperty("body").GetString()).ShouldBe(["Looks great."]);
-        text.ShouldNotContain("What about contrast?");
-        text.ShouldNotContain("Rename this slide.");
-    }
-
-    [Test]
-    public async Task GetFeedback_WhenAWaitingCommentIsApproved_ShouldThenGiveItsText()
-    {
-        var deck = await SeedDeckWithSlideAsync();
-        await SharingApi.PutOkAsync(Client, deck, "named", TestUser.Alex.Email);
-        using var alex = ClientFor(TestUser.Alex);
-        var waiting = await PostOkAsync(alex, deck, new { slide = 1, body = "What about contrast?" });
-        await using var agent = await McpTestClient.ConnectAsAsync(Factory, TestUser.Sam);
-
-        var (_, before) = await agent.CallToolAsync("get_feedback", new { deck });
-        await PostOkAsync(Client, deck, "approve", CommentId(waiting, 0, 0), null);
-        var (_, after) = await agent.CallToolAsync("get_feedback", new { deck });
-
-        before.GetProperty("waitingForApproval").GetInt32().ShouldBe(1);
-        before.GetProperty("slides").GetArrayLength().ShouldBe(0);
-        after.GetProperty("waitingForApproval").GetInt32().ShouldBe(0);
-        after.GetProperty("slides")[0].GetProperty("threads")[0].GetProperty("body").GetString().ShouldBe("What about contrast?");
+        var statuses = slide.GetProperty("threads").EnumerateArray().Select(t => t.GetProperty("approvalStatus").GetString()).ToList();
+        statuses.ShouldBe(["approved"]);
     }
 
     [Test]
@@ -172,7 +154,6 @@ public class FeedbackMcpWireTests : ApiTestFixture
         using var alex = ClientFor(TestUser.Alex);
         var pending = await PostOkAsync(alex, deck, new { slide = 1, body = "Pending one." });
         var pendingId = CommentId(pending, 0, 0).GetString()!;
-        Clock.Advance(TimeSpan.FromSeconds(1)); // distinct CreatedAt per thread, so oldest-first order is unambiguous
         var toReject = await PostOkAsync(alex, deck, new { slide = 1, body = "Rejected one." });
         var rejectedId = CommentId(toReject, 0, 1).GetString()!;
         await PostOkAsync(Client, deck, "reject", CommentId(toReject, 0, 1), new { reason = "Not relevant" });

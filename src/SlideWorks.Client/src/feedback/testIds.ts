@@ -50,3 +50,14 @@ export const feedbackReplyComposerTestIds = (threadId: string) => ({
   submit: `feedback-thread-${threadId}-reply-submit`,
   cancel: `feedback-thread-${threadId}-reply-cancel`,
 });
+
+// Per-reply approval state: status pill, Approve/Reject buttons and the rejection reason flow (SW-2183).
+export const feedbackReplyStatusTestId = (replyId: string) => `feedback-reply-${replyId}-status`;
+export const feedbackReplyApproveTestId = (replyId: string) => `feedback-reply-${replyId}-approve`;
+export const feedbackReplyRejectTestId = (replyId: string) => `feedback-reply-${replyId}-reject`;
+export const feedbackReplyRejectReasonTestId = (replyId: string) =>
+  `feedback-reply-${replyId}-reject-reason`;
+export const feedbackReplyRejectConfirmTestId = (replyId: string) =>
+  `feedback-reply-${replyId}-reject-confirm`;
+export const feedbackReplyRejectCancelTestId = (replyId: string) =>
+  `feedback-reply-${replyId}-reject-cancel`;

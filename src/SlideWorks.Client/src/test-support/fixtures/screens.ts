@@ -12,6 +12,7 @@ import adminDirectoryJson from '@contracts/screens/admin-directory.json' with { 
 import adminTranslationsJson from '@contracts/screens/admin-translations.json' with { type: 'json' };
 import adminTranslationsOpenRouterJson from '@contracts/screens/admin-translations-openrouter.json' with { type: 'json' };
 import adminTranslationsTryJson from '@contracts/screens/admin-translations-try.json' with { type: 'json' };
+import adminUsageJson from '@contracts/screens/admin-usage.json' with { type: 'json' };
 import adminUsersJson from '@contracts/screens/admin-users.json' with { type: 'json' };
 import cardJson from '@contracts/screens/card.json' with { type: 'json' };
 import consentJson from '@contracts/screens/consent.json' with { type: 'json' };
@@ -34,6 +35,7 @@ import sampleDeckJson from '@contracts/sample-deck.json' with { type: 'json' };
 import type {
   AdminBackupsView,
   AdminDirectoryView,
+  AdminUsageView,
   AdminUsersView,
   CardView,
   ConsentView,
@@ -80,7 +82,11 @@ type DeckFilesSample = {
   guestFileLink: GuestFileLink;
 };
 
-export const me = meJson satisfies Widen<MeView> as MeView;
+export const meSending = meJson satisfies Widen<MeView> as MeView;
+// With usage counts off, so a test that opens a page through the sign-in gate sends none. The tests of the counts
+// themselves (usage/) use meSending.
+export const me: MeView = { ...meSending, usage: null };
+export const adminUsage = adminUsageJson satisfies Widen<AdminUsageView> as AdminUsageView;
 export const adminUsers = adminUsersJson satisfies Widen<AdminUsersView> as AdminUsersView;
 // SW-943 K9: the admin translations view and one Try it answer. test-support/fixtures/adminTranslations.ts re-exports
 // them with the named variants.

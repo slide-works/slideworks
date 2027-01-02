@@ -176,6 +176,54 @@ public class FeedbackPersistenceTests : ApiTestFixture
         reopened.GetProperty("slides")[0].GetProperty("threads")[0].GetProperty("resolved").GetBoolean().ShouldBeFalse();
     }
 
+    [Test]
+    public async Task Reply_WhenNamedReadViewerReplies_ShouldBePending()
+    {
+        var deck = await SeedDeckWithSlideAsync();
+        await SharingApi.PutOkAsync(Client, deck, "named", TestUser.Alex.Email); // read-only: reply starts pending
+        using var alex = ClientFor(TestUser.Alex);
+        var created = await PostOkAsync(Client, deck, new { slide = 1, body = "Top level comment." });
+        var commentId = CommentId(created, 0);
+
+        var replied = await PostOkAsync(alex, deck, "reply", commentId, new { body = "A viewer reply." });
+
+        replied.GetProperty("slides")[0].GetProperty("threads")[0].GetProperty("replies")[0].GetProperty("approvalStatus").GetString().ShouldBe("pending");
+    }
+
+    [Test]
+    public async Task Approve_WhenCalledOnAReply_ShouldApproveIt()
+    {
+        var deck = await SeedDeckWithSlideAsync();
+        await SharingApi.PutOkAsync(Client, deck, "named", TestUser.Alex.Email); // read-only: reply starts pending
+        using var alex = ClientFor(TestUser.Alex);
+        var created = await PostOkAsync(Client, deck, new { slide = 1, body = "Top level comment." });
+        var commentId = CommentId(created, 0);
+        var replied = await PostOkAsync(alex, deck, "reply", commentId, new { body = "A viewer reply." });
+        var replyId = replied.GetProperty("slides")[0].GetProperty("threads")[0].GetProperty("replies")[0].GetProperty("id");
+
+        var approved = await PostOkAsync(Client, deck, "approve", replyId, null);
+
+        approved.GetProperty("slides")[0].GetProperty("threads")[0].GetProperty("replies")[0].GetProperty("approvalStatus").GetString().ShouldBe("approved");
+    }
+
+    [Test]
+    public async Task Reject_WhenCalledOnAReply_ShouldRejectItWithReason()
+    {
+        var deck = await SeedDeckWithSlideAsync();
+        await SharingApi.PutOkAsync(Client, deck, "named", TestUser.Alex.Email); // read-only: reply starts pending
+        using var alex = ClientFor(TestUser.Alex);
+        var created = await PostOkAsync(Client, deck, new { slide = 1, body = "Top level comment." });
+        var commentId = CommentId(created, 0);
+        var replied = await PostOkAsync(alex, deck, "reply", commentId, new { body = "A viewer reply." });
+        var replyId = replied.GetProperty("slides")[0].GetProperty("threads")[0].GetProperty("replies")[0].GetProperty("id");
+
+        var rejected = await PostOkAsync(Client, deck, "reject", replyId, new { reason = "Off topic" });
+
+        var reply = rejected.GetProperty("slides")[0].GetProperty("threads")[0].GetProperty("replies")[0];
+        reply.GetProperty("approvalStatus").GetString().ShouldBe("rejected");
+        reply.GetProperty("rejectionReason").GetString().ShouldBe("Off topic");
+    }
+
     // The app's own AppDbContext/IFeedbackReader/IDeckAccess/IActivityLog/IDeckEvents/TimeProvider, with an ICurrentActor
     // built from the same claims HttpCurrentActor would read off a signed-in person's principal — there is no HTTP
     // request here for it to read from, since AnswerAsync has no REST route by design (SW-2070 Contracts, D11).
