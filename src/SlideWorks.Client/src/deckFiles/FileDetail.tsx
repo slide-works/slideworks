@@ -64,6 +64,14 @@ function OneFile({ files, detail: { file, versions }, guardClose }: OneFileProps
     const failed = await call;
     if (failed !== null) setFailure(failed.message);
   };
+  // The calls on their way, which a second press doesn't send again.
+  const running = useRef(new Set<string>());
+  const once = async (key: string, call: () => DeckFileResult) => {
+    if (running.current.has(key)) return;
+    running.current.add(key);
+    await press(call());
+    running.current.delete(key);
+  };
 
   return (
     <>
@@ -123,7 +131,7 @@ function OneFile({ files, detail: { file, versions }, guardClose }: OneFileProps
           type="button"
           data-testid={IDS.remove}
           className="btn-ghost text-bad hover:text-bad"
-          onClick={() => void press(files.remove(file.id))}
+          onClick={() => void once('remove', () => files.remove(file.id))}
         >
           Remove
         </button>
@@ -152,7 +160,7 @@ function OneFile({ files, detail: { file, versions }, guardClose }: OneFileProps
       <FileVersions
         versions={versions}
         contentUrl={(number) => files.contentUrl(file.id, number)}
-        use={(number) => void press(files.use(file.id, number))}
+        use={(number) => void once(`use ${number}`, () => files.use(file.id, number))}
       />
     </>
   );

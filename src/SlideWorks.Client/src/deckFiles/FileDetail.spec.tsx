@@ -151,6 +151,86 @@ test('Remove_ShouldGoBackToTheList', async ({ mount, page }) => {
   await expect(page.getByTestId(IDS.undo)).toBeFocused();
 });
 
+test('Remove_OnADoubleClick_ShouldRemoveOnce', async ({ mount, page }) => {
+  const removed = gate();
+  const scene = await stubDeckFilesPage(page, { answers: [{ held: removed.opened }] });
+  await mount(<DeckFilesHarness />, scene.route);
+  await openFirst(page);
+
+  await part(page, IDS.remove).dblclick();
+  await settle(page);
+  removed.release();
+
+  await expect(page.getByTestId(IDS.undo)).toBeFocused();
+  await settle(page);
+  expect(scene.api.writes).toEqual(['DELETE /df_Sample1']);
+  await expect(page.getByTestId(IDS.notice)).toHaveCount(0);
+});
+
+test('Remove_WhenTheListIsUpByTheSecondClick_ShouldPressNothingThere', async ({ mount, page }) => {
+  const scene = await stubDeckFilesPage(page);
+  await mount(<DeckFilesHarness />, scene.route);
+  await openFirst(page);
+  await part(page, IDS.remove).click();
+  const undo = page.getByTestId(IDS.undo);
+  await expect(undo).toBeVisible();
+
+  // The second click of a double click, over Undo.
+  await undo.hover();
+  await page.mouse.down({ clickCount: 2 });
+  await page.mouse.up({ clickCount: 2 });
+  await settle(page);
+
+  expect(scene.api.writes).toEqual(['DELETE /df_Sample1']);
+  await undo.click();
+  await expect(page.getByTestId(IDS.row)).toHaveCount(6);
+});
+
+test('UseThisOne_OnADoubleClick_ShouldSwitchOnce', async ({ mount, page }) => {
+  const used = gate();
+  const scene = await stubDeckFilesPage(page, { answers: ['ok', { held: used.opened }] });
+  await elsewhere(page, scene, 'POST', '/versions', 'second');
+  await mount(<DeckFilesHarness />, scene.route);
+  await openFirst(page);
+
+  await part(page, IDS.versionUse).dblclick();
+  await settle(page);
+  used.release();
+
+  await expect(part(page, IDS.version).nth(1)).toContainText('Version 1, in use');
+  await settle(page);
+  expect(scene.api.writes.filter((write) => write.endsWith('/use'))).toHaveLength(1);
+});
+
+test('UseThisOne_WhenDownloadIsThereByTheSecondClick_ShouldNotDownload', async ({
+  mount,
+  page,
+}) => {
+  const scene = await stubDeckFilesPage(page);
+  await elsewhere(page, scene, 'POST', '/versions', 'second');
+  await mount(<DeckFilesHarness />, scene.route);
+  await openFirst(page);
+  const downloads: string[] = [];
+  page.on('download', (download) => downloads.push(download.url()));
+  const button = (await part(page, IDS.versionUse).boundingBox())!;
+  // Near its end, where the Download link that takes its place is too.
+  const x = button.x + button.width - 12;
+  const y = button.y + button.height / 2;
+
+  await page.mouse.click(x, y);
+  const link = part(page, IDS.versionDownload);
+  await expect(part(page, IDS.version).nth(1).getByTestId(IDS.versionDownload)).toBeVisible();
+  const box = (await link.boundingBox())!;
+  expect(x > box.x && x < box.x + box.width && y > box.y && y < box.y + box.height).toBe(true);
+  await page.mouse.down({ clickCount: 2 });
+  await page.mouse.up({ clickCount: 2 });
+  await settle(page);
+
+  expect(downloads).toEqual([]);
+  await link.click();
+  await expect.poll(() => downloads.length).toBe(1);
+});
+
 test('Remove_WhenTheCallFails_ShouldKeepTheFileAndSayWhy', async ({ mount, page }) => {
   const scene = await stubDeckFilesPage(page, { answers: ['network-down'] });
   await mount(<DeckFilesHarness />, scene.route);

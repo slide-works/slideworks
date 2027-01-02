@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, type KeyboardEvent } from 'react';
+import { useCallback, useLayoutEffect, useRef, type KeyboardEvent, type MouseEvent } from 'react';
 import { ModalDialog } from '../components/sharing/ModalDialog';
 import { DropArea } from './DropArea';
 import { FileDetail } from './FileDetail';
@@ -23,6 +23,8 @@ function FilesWindow({ files, fileId }: { files: DeckFiles; fileId: string | nul
   const beforeClose = useRef<BeforeClose | null>(null);
   // A save is running: a second Esc or click waits for it.
   const leaving = useRef(false);
+  // The face the last first click was on.
+  const clicked = useRef(fileId);
 
   // The other face took away what had focus; on opening, this comes after showModal. A layout effect, so a face that
   // focuses something in its own effect comes after it and keeps the focus.
@@ -58,9 +60,19 @@ function FilesWindow({ files, fileId }: { files: DeckFiles; fileId: string | nul
     }
   }
 
+  // The second click of a double click whose first changed the face, as Remove's does: what is under the pointer now was
+  // never aimed at.
+  function onClickCapture(event: MouseEvent) {
+    if (event.detail < 2) clicked.current = fileId;
+    else if (clicked.current !== fileId) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  }
+
   return (
-    // Not a box of its own: it only hears what bubbles up from the dialog.
-    <div className="contents" onKeyDown={onKeyDown}>
+    // Not a box of its own: it only hears what happens in the dialog.
+    <div className="contents" onKeyDown={onKeyDown} onClickCapture={onClickCapture}>
       <ModalDialog
         labelledBy="deck-files-title"
         describedBy="deck-files-deck"
