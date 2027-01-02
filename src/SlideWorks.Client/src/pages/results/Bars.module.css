@@ -1,0 +1,83 @@
+/* Narrow first: the label and its number above the bar. */
+.bars {
+  container-type: inline-size;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(50%);
+  gap: 0.25rem 0.875rem;
+  align-items: center;
+  padding: 0.3125rem 0;
+}
+
+.label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--color-ink);
+}
+
+.value {
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-ink-muted);
+}
+
+.value b {
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+.other {
+  display: block;
+  font-size: 0.75rem;
+}
+
+.track {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  display: grid;
+  gap: 0.1875rem;
+}
+
+.fill,
+.otherFill {
+  display: block;
+  min-width: 2px;
+  border-radius: 3px;
+}
+
+.fill {
+  height: 0.875rem;
+  background: var(--color-accent);
+}
+
+.otherFill {
+  height: 0.5rem;
+  background: color-mix(in srgb, var(--color-accent) 35%, var(--color-panel));
+}
+
+@container (min-width: 32rem) {
+  .row {
+    grid-template-columns: minmax(0, 13rem) minmax(0, 1fr) 8rem;
+  }
+
+  .track {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .value {
+    grid-column: 3;
+    text-align: left;
+  }
+}

@@ -1,0 +1,68 @@
+import { test, expect } from '@playwright/experimental-ct-react';
+import { Bars, type BarRow } from './Bars';
+import { RESULTS_TEST_IDS as IDS } from './testIds';
+
+const one: BarRow[] = [
+  { key: 'a', label: 'Waiting for review', value: <b>37%</b>, share: 0.37 },
+  { key: 'b', label: 'ต้องรอคนตรวจโค้ดนานเกินไป', value: <b>29%</b>, share: 0.29 },
+  { key: 'c', label: 'اطلب المراجعة في وقت أبكر', value: <b>0%</b>, share: 0 },
+  { key: 'd', label: 'x'.repeat(60), value: <b>100%</b>, share: 1 },
+];
+const two: BarRow[] = one.map((row, i) => ({
+  ...row,
+  other: { text: `2026-12-10 10:30 UTC+07: ${i * 25}%`, share: i * 0.25 },
+}));
+
+for (const [name, rows] of [
+  ['one', one],
+  ['two', two],
+] as const) {
+  for (const width of [720, 360]) {
+    test(`screenshot: Bars ${name} at ${width}`, async ({ mount, page }) => {
+      await page.setViewportSize({ width, height: 600 });
+
+      const bars = await mount(
+        <div className="bg-panel p-4">
+          <Bars rows={rows} />
+        </div>,
+      );
+
+      await expect(bars).toHaveScreenshot(`bars-${name}-${width}.png`);
+    });
+  }
+}
+
+test('fits 320 px with a label of 60 characters and no spaces', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 320, height: 600 });
+
+  await mount(
+    <div className="bg-panel p-4">
+      <Bars rows={two} />
+    </div>,
+  );
+
+  await expect(page.getByTestId(IDS.bar)).toHaveCount(4);
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBe(0);
+  const label = await page.getByTestId(IDS.barLabel).last().boundingBox();
+  const fill = await page.getByTestId(IDS.barFill).last().boundingBox();
+  expect(fill!.y).toBeGreaterThanOrEqual(label!.y + label!.height);
+});
+
+test('draws a sliver for 0 and the whole track for 1', async ({ mount, page }) => {
+  await mount(
+    <div className="w-[600px]">
+      <Bars rows={one} />
+    </div>,
+  );
+
+  const fills = page.getByTestId(IDS.barFill);
+  const nothing = await fills.nth(2).boundingBox();
+  const all = await fills.nth(3).boundingBox();
+  const track = await fills.nth(3).locator('..').boundingBox();
+  expect(nothing!.width).toBe(2);
+  expect(all!.width).toBeCloseTo(track!.width, 0);
+  await expect(page.getByTestId(IDS.barValue).nth(2)).toHaveText('0%');
+});
