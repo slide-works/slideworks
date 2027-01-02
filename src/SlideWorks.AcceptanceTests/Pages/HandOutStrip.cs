@@ -7,6 +7,17 @@ public sealed class HandOutStrip(IPage page)
 {
     public ILocator Strip => page.GetByTestId("hand-out-strip");
 
+    public ILocator Fold => page.GetByTestId("hand-out-strip-fold");
+
+    // A short screen starts with the strip folded, and with several files now their buttons are only in the open strip.
+    public async Task UnfoldAsync()
+    {
+        if (await Fold.GetAttributeAsync("aria-expanded") == "false")
+        {
+            await Fold.ClickAsync();
+        }
+    }
+
     // One file's row, now or ahead.
     public ILocator Files => page.GetByTestId("hand-out-strip-file");
 

@@ -20,6 +20,8 @@ export const HAND_OUT_CARD_TEST_IDS = {
 
 export const HAND_OUT_STRIP_TEST_IDS = {
   strip: 'hand-out-strip',
+  // The button that folds and opens the strip.
+  fold: 'hand-out-strip-fold',
   file: 'hand-out-strip-file',
   when: 'hand-out-strip-when',
   name: 'hand-out-strip-name',
