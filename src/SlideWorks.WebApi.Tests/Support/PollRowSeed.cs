@@ -202,6 +202,19 @@ public sealed class PollRowSeed(IServiceProvider services)
         return round;
     }
 
+    // Opens a closed round again: no close and no Final, as reopening leaves it.
+    public async Task ReopenAsync(Guid roundId)
+    {
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var round = await db.PollRounds.SingleAsync(r => r.Id == roundId);
+        round.ClosedAt = null;
+        round.JoinedAtClose = null;
+        round.AnswerShownAt = null;
+        round.Final = null;
+        await db.SaveChangesAsync();
+    }
+
     // Gives a round a time limit: limitMs in all, running out at closesAt.
     public async Task LimitAsync(Guid roundId, int limitMs, DateTimeOffset closesAt)
     {
