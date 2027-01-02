@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { SectionItem } from './SlideFileRow';
 import { DECK_FILES_TEST_IDS as IDS } from './testIds';
+import { UploadBar } from './UploadBar';
 import type { DeckFiles, DeckFileUpload } from './useDeckFiles';
 
 type SlideUploadRowProps = {
@@ -42,16 +43,7 @@ export function SlideUploadRow({ upload, files, back }: SlideUploadRowProps) {
             <span data-testid={IDS.uploadProgress} className="text-ink-muted">
               Uploading, {upload.percent}% of {upload.size}
             </span>
-            <div
-              role="progressbar"
-              aria-label={`Uploading ${upload.name}`}
-              aria-valuenow={upload.percent}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              className="h-1.5 overflow-hidden rounded-full bg-edge"
-            >
-              <div className="h-full bg-accent" style={{ width: `${upload.percent}%` }} />
-            </div>
+            <UploadBar name={upload.name} percent={upload.percent} />
           </>
         ) : (
           <span
