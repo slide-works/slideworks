@@ -28,6 +28,17 @@ const WebView = NativeWebView as unknown as ComponentType<{
 // C7's detection flag, set before the page's own scripts run.
 const INJECTED_FLAG = 'window.slideWorksApp = { bridge: 1 }; true;';
 
+// C11: an address that gives one of the talk's files, on the talk's own origin, with or without a language in front.
+// The page asks for it and goes there; the file is for the phone's browser to download.
+const DOWNLOAD_ADDRESS =
+  /^https?:\/\/[^/?#]*(?:\/[a-z]{2,3}(?:-[a-z]+)?)?\/api\/join\/downloads\//i;
+
+// A phone with no browser, or one that refuses, leaves the page as it is. The error is not logged or reported: its
+// message holds the address, and a download address gives the file to whoever has it.
+function openInBrowser(url: string): void {
+  Linking.openURL(url).catch(() => undefined);
+}
+
 // Where messages for the page go (C7 listenState, C13 hub messages): to the mounted page, and nowhere while there is
 // none. `post` is stable, so it can be handed to providers once.
 export type PageSink = {
@@ -60,7 +71,7 @@ export type GuestPageViewProps = {
 };
 
 // The web guest page of a talk, full screen, with no address bar (C11). Only its own origin may load or send messages;
-// a link to anywhere else opens the system browser.
+// a link to anywhere else, and a file's download address, open the system browser.
 export function GuestPageView({
   origin,
   code,
@@ -86,8 +97,8 @@ export function GuestPageView({
       injectedJavaScriptBeforeContentLoaded={INJECTED_FLAG}
       onShouldStartLoadWithRequest={(request) => {
         const target = originOf(request.url);
-        if (target === origin) return true;
-        if (target !== null) void Linking.openURL(request.url);
+        if (target === origin && !DOWNLOAD_ADDRESS.test(request.url)) return true;
+        if (target !== null) openInBrowser(request.url);
         return false;
       }}
       onMessage={(event) => {

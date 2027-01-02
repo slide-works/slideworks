@@ -317,6 +317,80 @@ describe('GuestScreen', () => {
     open.mockRestore();
   });
 
+  describe('navigation', () => {
+    let open: jest.SpiedFunction<typeof Linking.openURL>;
+    beforeEach(() => {
+      open = jest.spyOn(Linking, 'openURL').mockResolvedValue();
+    });
+    afterEach(() => open.mockRestore());
+
+    const onPage = async () => {
+      joinLive();
+      await renderScreen(screenFor());
+      await screen.findByTestId(guestScreenTestIds.pageHost);
+    };
+    const goTo = (url: string) => webview.requestNavigation(url, guestScreenTestIds.pageHost);
+
+    it.each(['', '/en', '/th', '/zh-hant', '/yue'])(
+      'GuestPageView_WhenDownloadAddressUnder_%s_ShouldOpenSystemBrowserAndStay',
+      async (segment) => {
+        await onPage();
+        const url = `${HOSTED_SERVER}${segment}/api/join/downloads/a-token_1`;
+
+        expect(goTo(url)).toBe(false);
+        expect(open.mock.calls).toEqual([[url]]);
+      },
+    );
+
+    it.each([
+      `/${code}`,
+      `/en/${code}`,
+      `/zh-hant/${code}`,
+      `/${code}?next=/api/join/downloads/a`,
+      `/${code}#/api/join/downloads/a`,
+      `/api/join/${code}/files/df_1/content`,
+      '/api/join/downloads',
+      '/api/join/downloadsx/a',
+    ])('GuestPageView_WhenOwnAddressIs_%s_ShouldLoadItInThePage', async (path) => {
+      await onPage();
+
+      expect(goTo(`${HOSTED_SERVER}${path}`)).toBe(true);
+      expect(open).not.toHaveBeenCalled();
+    });
+
+    // Another origin's address is an outside link, whatever its path says.
+    it.each([
+      `${HOSTED_SERVER}.elsewhere.example/api/join/downloads/a`,
+      `https://elsewhere.example/en/api/join/downloads/a`,
+      `https://elsewhere.example/?to=${HOSTED_SERVER}/api/join/downloads/a`,
+    ])('GuestPageView_WhenLookAlikeIs_%s_ShouldTreatItAsAnOutsideLink', async (url) => {
+      await onPage();
+
+      expect(goTo(url)).toBe(false);
+      expect(open.mock.calls).toEqual([[url]]);
+    });
+
+    it.each([`${HOSTED_SERVER}/api/join/downloads/a-token_1`, 'https://elsewhere.example/a'])(
+      'GuestPageView_WhenBrowserCannotOpen_%s_ShouldStayAndLogNothing',
+      async (url) => {
+        await onPage();
+        const logs = (['log', 'info', 'warn', 'error'] as const).map((level) =>
+          jest.spyOn(console, level).mockImplementation(() => undefined),
+        );
+        open.mockRejectedValue(new Error(`Could not open URL '${url}'`));
+
+        expect(goTo(url)).toBe(false);
+        await act(async () => undefined);
+
+        expect(open).toHaveBeenCalledTimes(1);
+        for (const log of logs) expect(log).not.toHaveBeenCalled();
+        expect(screen.getByTestId(guestScreenTestIds.pageHost)).toBeOnTheScreen();
+        expect(goTo(pageUrl)).toBe(true);
+        logs.forEach((log) => log.mockRestore());
+      },
+    );
+  });
+
   describe('immersion', () => {
     const reactNative = jest.requireActual<typeof import('react-native')>('react-native');
     // The window, and the whole screen it is on (the same size here: the bars are not counted).
