@@ -286,6 +286,113 @@ test('Upload_WhenRefused_ShouldSayWhyUntilDismissed', async ({ mount, page }) =>
   await expect(part(page, IDS.sectionAdd)).toBeFocused();
 });
 
+const status = (page: Page) => section(page).getByRole('status');
+
+test('Upload_WhenItFinishes_ShouldBeSaidOnceAndOnlyForThisSlide', async ({ mount, page }) => {
+  const scene = await stubDeckFilesPage(page);
+  await mount(<DeckFilesHarness holdAt={62} />, scene.route);
+  await openSlide(page, 1);
+  await choose(page);
+  await expect(part(page, IDS.uploadProgress)).toBeVisible();
+  await expect(status(page)).toHaveText('');
+
+  await release(page);
+  await expect(status(page)).toHaveText('notes.pdf is uploaded.');
+
+  // Not again when the section is drawn anew, here or on another slide.
+  await page.getByTestId('slide-dialog-next').click();
+  await expect(title(page)).toContainText('Slide 2');
+  await expect(status(page)).toHaveText('');
+  await page.getByTestId('slide-dialog-previous').click();
+  await expect(title(page)).toContainText('Slide 1');
+  await expect(status(page)).toHaveText('');
+
+  // Nor one that finishes for another slide.
+  await choose(page, 'other.pdf');
+  await expect(part(page, IDS.upload)).toHaveCount(1);
+  await page.getByTestId('slide-dialog-next').click();
+  await expect(title(page)).toContainText('Slide 2');
+  await release(page);
+  await expect(page.getByTestId(IDS.button)).toHaveText('Files · 8');
+  await expect(status(page)).toHaveText('');
+});
+
+test('Upload_ThatReplacesAFile_ShouldBeSaidWhenItsVersionIsIn', async ({ mount, page }) => {
+  const scene = await stubDeckFilesPage(page);
+  await mount(<DeckFilesHarness />, scene.route);
+  await openSlide(page, 1);
+  await choose(page, SECOND);
+
+  await part(page, IDS.uploadReplace).click();
+
+  await expect(status(page)).toHaveText(`${SECOND} is uploaded.`);
+});
+
+test('Upload_WhenItFinishesUnderTheFilesWindow_ShouldNotBeSaidHere', async ({ mount, page }) => {
+  const scene = await stubDeckFilesPage(page);
+  await mount(<DeckFilesHarness holdAt={62} />, scene.route);
+  await openSlide(page, 3);
+  await choose(page);
+  await expect(part(page, IDS.upload)).toHaveCount(1);
+  await part(page, IDS.sectionOpen).first().click();
+  await expect(page.getByTestId(IDS.detail)).toBeVisible();
+
+  await release(page);
+  await expect(page.getByTestId(IDS.button)).toHaveText('Files · 7');
+  await expect(page.getByTestId(IDS.upload)).toHaveCount(0);
+  await page.getByTestId(IDS.close).click();
+
+  await expect(part(page, IDS.sectionOpen)).toHaveCount(3);
+  await expect(status(page)).toHaveText('');
+});
+
+test('DoubleClick_OnAChoice_ShouldLinkOnceAndDoNothingElse', async ({ mount, page }) => {
+  const scene = await stubDeckFilesPage(page);
+  await mount(<DeckFilesHarness />, scene.route);
+  await openSlide(page, 1);
+  await part(page, IDS.sectionUse).click();
+
+  await part(page, IDS.sectionChoice).first().dblclick();
+
+  await expect(part(page, IDS.sectionOpen)).toHaveText([FIRST]);
+  await settle(page);
+  expect(scene.api.writes).toHaveLength(1);
+  await expect(part(page, IDS.sectionChoice)).toHaveCount(0);
+  await expect(page.getByTestId(IDS.dialog)).toHaveCount(0);
+});
+
+test('DoubleClick_OnCancel_ShouldNotCancelTheUploadThatTakesItsPlace', async ({ mount, page }) => {
+  const scene = await stubDeckFilesPage(page);
+  await mount(<DeckFilesHarness holdAt={62} />, scene.route);
+  await openSlide(page, 1);
+  await choose(page, 'one.pdf');
+  await choose(page, 'two.pdf');
+  await expect(part(page, IDS.upload)).toHaveCount(2);
+
+  await part(page, IDS.uploadCancel).first().dblclick();
+
+  await expect(part(page, IDS.upload)).toHaveCount(1);
+  await settle(page);
+  await expect(part(page, IDS.uploadName)).toHaveText('two.pdf');
+});
+
+test('Upload_WhenTheNameIsTakenMeanwhile_ShouldKeepTheFocusOnCancel', async ({ mount, page }) => {
+  const scene = await stubDeckFilesPage(page);
+  await mount(<DeckFilesHarness holdAt={62} />, scene.route);
+  await openSlide(page, 1);
+  await choose(page);
+  await part(page, IDS.uploadCancel).focus();
+
+  // Another person's file takes the name while it is on its way.
+  await page.evaluate(async (deck) => {
+    await fetch(`/api/decks/${deck}/files?name=notes.pdf`, { method: 'POST', body: 'theirs' });
+  }, scene.deckId);
+  await release(page);
+
+  await expect(part(page, IDS.uploadReplace)).toBeVisible();
+  await expect(part(page, IDS.uploadCancel)).toBeFocused();
+});
+
 test('SlideFiles_With20Files_ShouldTurnAddOffAndStillUseOne', async ({ mount, page }) => {
   const scene = await stubDeckFilesPage(page, { files: 20 });
   await mount(<DeckFilesHarness />, scene.route);

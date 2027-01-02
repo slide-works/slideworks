@@ -1,9 +1,10 @@
-import { useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useId, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { SlideFileRow } from './SlideFileRow';
 import { SlideUploadRow } from './SlideUploadRow';
 import { DECK_FILES_TEST_IDS as IDS } from './testIds';
 import { UseExisting } from './UseExisting';
 import { useDeckFilesContext, type DeckFiles } from './useDeckFiles';
+import { useFinishedHere } from './useFinishedHere';
 
 type SlideFilesProps = { slideId: string };
 
@@ -17,6 +18,9 @@ function Section({ files, slideId }: SlideFilesProps & { files: DeckFiles }) {
   const add = useRef<HTMLButtonElement>(null);
   const use = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLInputElement>(null);
+  // Where the focus goes when what held it does.
+  const toAdd = useCallback(() => add.current?.focus(), []);
+  const toUse = useCallback(() => use.current?.focus(), []);
   const [picking, setPicking] = useState(false);
   // Why the last pick failed.
   const [failure, setFailure] = useState<string | null>(null);
@@ -28,6 +32,7 @@ function Section({ files, slideId }: SlideFilesProps & { files: DeckFiles }) {
     file.slides.some((slide) => slide.id === slideId);
   const linked = files.items.filter(goesHere);
   const uploads = files.uploads.filter((upload) => upload.slide === slideId);
+  const finished = useFinishedHere(files, slideId);
 
   const close = () => {
     use.current?.focus();
@@ -52,6 +57,11 @@ function Section({ files, slideId }: SlideFilesProps & { files: DeckFiles }) {
     }
   }
 
+  // The second click of a double click lands on whatever took the first one's place.
+  function onClickCapture(event: MouseEvent) {
+    if (event.detail > 1) event.stopPropagation();
+  }
+
   return (
     <div
       role="group"
@@ -59,6 +69,7 @@ function Section({ files, slideId }: SlideFilesProps & { files: DeckFiles }) {
       data-testid={IDS.section}
       className="grid min-w-0 grid-cols-1 gap-2 border-t border-edge pt-3"
       onKeyDown={onKeyDown}
+      onClickCapture={onClickCapture}
     >
       <h4 id={titleId} className="text-xs font-semibold tracking-wide text-ink-muted uppercase">
         Files for this slide
@@ -71,10 +82,10 @@ function Section({ files, slideId }: SlideFilesProps & { files: DeckFiles }) {
       {(linked.length > 0 || uploads.length > 0) && (
         <ul className="grid grid-cols-1 gap-1">
           {uploads.map((upload) => (
-            <SlideUploadRow key={upload.key} upload={upload} files={files} back={add} />
+            <SlideUploadRow key={upload.key} upload={upload} files={files} back={toAdd} />
           ))}
           {linked.map((file) => (
-            <SlideFileRow key={file.id} file={file} back={add} open={() => files.open(file.id)} />
+            <SlideFileRow key={file.id} file={file} back={toAdd} open={() => files.open(file.id)} />
           ))}
         </ul>
       )}
@@ -130,9 +141,12 @@ function Section({ files, slideId }: SlideFilesProps & { files: DeckFiles }) {
           others={files.items.filter((file) => !goesHere(file))}
           none={files.items.length === 0}
           pick={(fileId) => void pick(fileId)}
-          back={use}
+          back={toUse}
         />
       )}
+      <p role="status" className="sr-only">
+        {finished}
+      </p>
       {failure !== null && (
         <p role="alert" data-testid={IDS.sectionError} className="text-bad">
           {failure}

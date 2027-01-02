@@ -1,21 +1,18 @@
-import { useLayoutEffect, useRef, type ComponentProps, type RefObject } from 'react';
+import { useRef, type ComponentProps } from 'react';
 import { DECK_FILES_TEST_IDS as IDS } from './testIds';
 import type { DeckFileView } from './types';
+import { useHandOnFocus } from './useHandOnFocus';
 
 type SectionItemProps = ComponentProps<'li'> & {
   // Takes the focus when the item goes with it, as a removed file or a cancelled upload does.
-  back: RefObject<HTMLButtonElement | null>;
+  // The same function from draw to draw.
+  back(): void;
 };
 
 // A line of the slide's files that can leave on its own.
 export function SectionItem({ back, ...props }: SectionItemProps) {
   const item = useRef<HTMLLIElement>(null);
-  useLayoutEffect(() => {
-    const element = item.current!;
-    return () => {
-      if (element.contains(document.activeElement)) back.current?.focus();
-    };
-  }, [back]);
+  useHandOnFocus(item, back);
   return <li ref={item} {...props} />;
 }
 

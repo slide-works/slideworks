@@ -1,4 +1,4 @@
-import { useRef, type RefObject } from 'react';
+import { useRef } from 'react';
 import { SectionItem } from './SlideFileRow';
 import { DECK_FILES_TEST_IDS as IDS } from './testIds';
 import type { DeckFiles, DeckFileUpload } from './useDeckFiles';
@@ -6,7 +6,7 @@ import type { DeckFiles, DeckFileUpload } from './useDeckFiles';
 type SlideUploadRowProps = {
   upload: DeckFileUpload;
   files: DeckFiles;
-  back: RefObject<HTMLButtonElement | null>;
+  back(): void;
 };
 
 // A file on its way to this slide: how far it is, the same-name question, or why it was refused.
@@ -42,12 +42,16 @@ export function SlideUploadRow({ upload, files, back }: SlideUploadRowProps) {
             <span data-testid={IDS.uploadProgress} className="text-ink-muted">
               Uploading, {upload.percent}% of {upload.size}
             </span>
-            <progress
+            <div
+              role="progressbar"
               aria-label={`Uploading ${upload.name}`}
-              className="block h-1.5 w-full accent-accent"
-              max={100}
-              value={upload.percent}
-            />
+              aria-valuenow={upload.percent}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              className="h-1.5 overflow-hidden rounded-full bg-edge"
+            >
+              <div className="h-full bg-accent" style={{ width: `${upload.percent}%` }} />
+            </div>
           </>
         ) : (
           <span
@@ -67,6 +71,7 @@ export function SlideUploadRow({ upload, files, back }: SlideUploadRowProps) {
               key="replace"
               type="button"
               data-testid={IDS.uploadReplace}
+              aria-label={`Replace ${upload.name}`}
               className="btn-primary"
               onClick={() => answer('replace')}
             >
@@ -76,6 +81,7 @@ export function SlideUploadRow({ upload, files, back }: SlideUploadRowProps) {
               key="both"
               type="button"
               data-testid={IDS.uploadKeepBoth}
+              aria-label={`Keep both, ${upload.name}`}
               className="btn-ghost"
               onClick={() => answer('both')}
             >
@@ -88,6 +94,7 @@ export function SlideUploadRow({ upload, files, back }: SlideUploadRowProps) {
           key="end"
           type="button"
           data-testid={state === 'refused' ? IDS.uploadDismiss : IDS.uploadCancel}
+          aria-label={`${state === 'refused' ? 'Dismiss' : 'Cancel'} ${upload.name}`}
           className="btn-ghost"
           onClick={end}
         >

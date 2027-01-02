@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type RefObject } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { SectionItem } from './SlideFileRow';
 import { DECK_FILES_TEST_IDS as IDS } from './testIds';
 import type { DeckFileView } from './types';
@@ -10,8 +10,8 @@ type UseExistingProps = {
   // The deck has no files at all.
   none: boolean;
   pick(fileId: string): void;
-  // "Use one from this deck".
-  back: RefObject<HTMLButtonElement | null>;
+  // To "Use one from this deck".
+  back(): void;
 };
 
 const goesWith = ({ slides }: DeckFileView) => {
