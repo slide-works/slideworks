@@ -172,6 +172,68 @@ test('Upload_WhileSending_ShouldShowProgressAndSayWhenItIsIn', async ({ mount, p
   await expect(add(page)).toBeFocused();
 });
 
+test('Upload_ThatTurnsIntoTheQuestion_ShouldKeepTheFocusInItsRow', async ({ mount, page }) => {
+  const scene = await stubDeckFilesPage(page);
+  await mount(<DeckFilesHarness holdAt={62} />, scene.route);
+  await open(page);
+  await choose(page, 'notes.pdf');
+  await page.getByTestId(IDS.uploadCancel).focus();
+  // Someone else adds that name meanwhile, so the server refuses this one.
+  await page.evaluate(
+    (deck) => fetch(`/api/decks/${deck}/files?name=notes.pdf`, { method: 'POST', body: 'theirs' }),
+    scene.deckId,
+  );
+
+  await release(page);
+
+  await expect(page.getByTestId(IDS.uploadReplace)).toBeVisible();
+  await expect(uploads(page)).toBeFocused();
+});
+
+test('FileList_WithNoFilesAndARefusedOne_ShouldStillSayWhatToKeepHere', async ({ mount, page }) => {
+  const scene = await stubDeckFilesPage(page, { files: 0, answers: ['file_too_large'] });
+  await mount(<DeckFilesHarness />, scene.route);
+  await open(page);
+
+  await choose(page, 'video.mp4');
+
+  await expect(page.getByTestId(IDS.uploadMessage)).toBeVisible();
+  await expect(page.getByTestId(IDS.empty)).toContainText(
+    'Keep handouts, worksheets and sources with this deck.',
+  );
+  await expect(page.getByTestId(IDS.count)).toHaveCount(0);
+});
+
+test('FileList_At20Files_ShouldInviteOnlyAReplacement', async ({ mount, page }) => {
+  const scene = await stubDeckFilesPage(page, { files: 20 });
+  await mount(<DeckFilesHarness />, scene.route);
+  await open(page);
+  const data = await dragged(page, ['notes.pdf']);
+
+  await drag(page, 'dragenter', data);
+
+  await expect(dropArea(page)).toHaveText('Drop a file with the same name to replace one.');
+  await expect(page.getByTestId(IDS.list)).toContainText(
+    'Or drop a file with the same name here to replace one.',
+  );
+  await expect(page.getByTestId(IDS.list)).not.toContainText('drop files anywhere');
+});
+
+test('FileDetail_ShiftTabOnTheHeading_ShouldGoToBack', async ({ mount, page }) => {
+  const scene = await stubDeckFilesPage(page);
+  await mount(<DeckFilesHarness />, scene.route);
+  await open(page);
+  await page.getByTestId(IDS.rowOpen).first().click();
+  const title = page.getByTestId(IDS.title);
+  await expect(title).toBeFocused();
+  await expect(title).toHaveText('exercise-4-business-model.pdf');
+  await expect(page.getByTestId(IDS.dialog)).toHaveAccessibleName('exercise-4-business-model.pdf');
+
+  await page.keyboard.press('Shift+Tab');
+
+  await expect(page.getByTestId(IDS.back)).toBeFocused();
+});
+
 test('Upload_OnCancel_ShouldGoAndLeaveFocusOnAddFiles', async ({ mount, page }) => {
   const scene = await stubDeckFilesPage(page, { files: 0 });
   await mount(<DeckFilesHarness holdAt={62} />, scene.route);
@@ -415,6 +477,28 @@ for (const [name, phone] of Object.entries({ 320: SMALL_PHONE, 360: PHONE })) {
       const back = (await page.getByTestId(IDS.back).boundingBox())!;
       const close = (await page.getByTestId(IDS.close).boundingBox())!;
       expect(close.y).toBeCloseTo(back.y, 0);
+    });
+
+    test('FileDetail_WithALongName_ShouldHeadTheWindowAndShowItWhole', async ({ mount, page }) => {
+      const scene = await stubDeckFilesPage(page);
+      Object.assign(scene.api.view().items[0]!, { name: LONG });
+      await mount(<DeckFilesHarness />, scene.route);
+      await page.addStyleTag({ content: 'html { font-size: 200% }' });
+      await fontsLoaded(page);
+      await open(page);
+      await page.getByTestId(IDS.rowOpen).first().click();
+
+      const title = page.getByTestId(IDS.title);
+      await expect(title).toHaveText(LONG);
+      // The header stays pinned, so it keeps under half of the window.
+      const heading = (await title.boundingBox())!;
+      expect(heading.y + heading.height).toBeLessThan(page.viewportSize()!.height / 2);
+      const whole = page.getByTestId(IDS.name);
+      await expect(whole).toHaveText(LONG);
+      const box = (await whole.boundingBox())!;
+      expect(box.width).toBeGreaterThan(100);
+      expect(box.y).toBeGreaterThan(heading.y + heading.height);
+      await expectDialogFits(page.getByTestId(IDS.dialog), page.getByTestId(IDS.close));
     });
 
     test('FileList_WithLongNamesAnd20Files_ShouldFit', async ({ mount, page }) => {

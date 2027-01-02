@@ -1,4 +1,5 @@
-import { useRef } from 'react';
+import { useCallback, useRef } from 'react';
+import { HandOnFocus } from './HandOnFocus';
 import { SameNameQuestion } from './SameNameQuestion';
 import { DECK_FILES_TEST_IDS as IDS } from './testIds';
 import { UploadBar } from './UploadBar';
@@ -16,6 +17,8 @@ type UploadRowProps = {
 export function UploadRow({ upload, files, back }: UploadRowProps) {
   const row = useRef<HTMLLIElement>(null);
   useHandOnFocus(row, back);
+  // A focused Cancel that the same-name question takes the place of.
+  const keep = useCallback(() => row.current?.focus(), []);
   const { key, name, state } = upload;
   // The pressed button goes, so the row holds the focus first.
   const press = (act: () => void) => {
@@ -55,17 +58,19 @@ export function UploadRow({ upload, files, back }: UploadRowProps) {
           answer={(answer) => press(() => files.answer(key, answer))}
         />
       ) : (
-        <button
-          type="button"
-          data-testid={state === 'sending' ? IDS.uploadCancel : IDS.uploadDismiss}
-          aria-label={`${state === 'sending' ? 'Cancel' : 'Dismiss'} ${name}`}
-          className="btn-ghost"
-          onClick={() =>
-            press(() => (state === 'sending' ? files.cancel(key) : files.dismiss(key)))
-          }
-        >
-          {state === 'sending' ? 'Cancel' : 'Dismiss'}
-        </button>
+        <HandOnFocus back={keep}>
+          <button
+            type="button"
+            data-testid={state === 'sending' ? IDS.uploadCancel : IDS.uploadDismiss}
+            aria-label={`${state === 'sending' ? 'Cancel' : 'Dismiss'} ${name}`}
+            className="btn-ghost"
+            onClick={() =>
+              press(() => (state === 'sending' ? files.cancel(key) : files.dismiss(key)))
+            }
+          >
+            {state === 'sending' ? 'Cancel' : 'Dismiss'}
+          </button>
+        </HandOnFocus>
       )}
     </li>
   );

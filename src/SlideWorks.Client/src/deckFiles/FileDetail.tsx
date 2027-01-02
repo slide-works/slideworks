@@ -85,7 +85,11 @@ function OneFile({ files, detail: { file, versions }, guardClose }: OneFileProps
           }}
         />
       ) : (
-        <h4 data-testid={IDS.name} className="text-base font-semibold wrap-anywhere">
+        // The window's header shows the name. Here it is on screen only where the header cuts it short.
+        <h4
+          data-testid={IDS.name}
+          className="sr-only text-base font-semibold wrap-anywhere @max-[36rem]/window:not-sr-only"
+        >
           {file.name}
         </h4>
       )}

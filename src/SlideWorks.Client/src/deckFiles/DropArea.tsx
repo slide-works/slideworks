@@ -4,6 +4,8 @@ import { DECK_FILES_TEST_IDS as IDS } from './testIds';
 type DropAreaProps = {
   // null where files can't be dropped: they are then refused, so the browser doesn't open them in place of the page.
   drop: ((data: DataTransfer) => void) | null;
+  // What the drop does, said while files are over it.
+  invite: string;
   children: ReactNode;
 };
 
@@ -11,7 +13,7 @@ type DropAreaProps = {
 const hasFiles = (event: DragEvent) => event.dataTransfer.types.includes('Files');
 
 // Takes files dropped anywhere on what it holds.
-export function DropArea({ drop, children }: DropAreaProps) {
+export function DropArea({ drop, invite, children }: DropAreaProps) {
   const [over, setOver] = useState(false);
 
   const onDrag = (event: DragEvent) => {
@@ -44,7 +46,7 @@ export function DropArea({ drop, children }: DropAreaProps) {
         >
           {/* Stays in sight when the window is scrolled. */}
           <span className="sticky top-1/2 bottom-1/2 m-4 place-self-center rounded-panel bg-panel px-4 py-3 text-center text-meta font-semibold text-accent-dark shadow-md">
-            Drop files to add them.
+            {invite}
           </span>
         </div>
       )}

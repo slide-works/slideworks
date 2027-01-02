@@ -15,7 +15,8 @@ export function FileList() {
   // Where focus goes when what had it goes.
   const back = useCallback(() => add.current?.focus(), []);
   const { items, uploads, removed, full } = files;
-  const empty = items.length === 0 && uploads.length === 0;
+  // A refused file or folder leaves an empty deck empty.
+  const empty = items.length === 0 && uploads.every((upload) => upload.state === 'refused');
 
   const restore = async (id: string) => {
     const failed = await files.restore(id);
@@ -59,10 +60,7 @@ export function FileList() {
             : 'flex flex-wrap items-center justify-between gap-3'
         }
       >
-        <p
-          data-testid={empty ? undefined : IDS.count}
-          className="text-ink-muted"
-        >
+        <p data-testid={empty ? undefined : IDS.count} className="text-ink-muted">
           {empty
             ? 'Keep handouts, worksheets and sources with this deck.'
             : `${items.length} of ${files.max} files`}
@@ -107,7 +105,11 @@ export function FileList() {
               />
             ))}
           </ul>
-          <p className="text-xs text-ink-muted">Or drop files anywhere in this window.</p>
+          <p className="text-xs text-ink-muted">
+            {full === null
+              ? 'Or drop files anywhere in this window.'
+              : 'Or drop a file with the same name here to replace one.'}
+          </p>
         </>
       )}
     </div>

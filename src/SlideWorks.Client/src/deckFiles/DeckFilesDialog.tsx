@@ -20,6 +20,10 @@ export function DeckFilesDialog() {
 
 function FilesWindow({ files, fileId }: { files: DeckFiles; fileId: string | null }) {
   const heading = useRef<HTMLHeadingElement>(null);
+  const back = useRef<HTMLButtonElement>(null);
+  const onFile = fileId !== null;
+  // The page's list has it; "File" only for one it has not read yet.
+  const name = files.items?.find((item) => item.id === fileId)?.name ?? 'File';
   const beforeClose = useRef<BeforeClose | null>(null);
   // A save is running: a second Esc or click waits for it.
   const leaving = useRef(false);
@@ -55,8 +59,9 @@ function FilesWindow({ files, fileId }: { files: DeckFiles; fileId: string | nul
       event.preventDefault();
       close();
     } else if (event.key === 'Tab' && event.shiftKey && event.target === heading.current) {
-      // The heading is not a tab stop, so ModalDialog's wrap doesn't see it.
+      // The heading is not a tab stop, so ModalDialog's wrap doesn't see it. ‹ Files is the stop before it.
       event.preventDefault();
+      back.current?.focus();
     }
   }
 
@@ -84,50 +89,74 @@ function FilesWindow({ files, fileId }: { files: DeckFiles; fileId: string | nul
         <p role="status" data-testid={IDS.finished} className="sr-only">
           {files.finished && `${files.finished.name} is uploaded.`}
         </p>
-        <DropArea drop={fileId === null ? files.drop : null}>
-          <div className="@container sticky top-0 z-10 border-b border-edge bg-panel px-[min(1rem,4vw)] py-3">
-            <div className="flex flex-wrap items-center gap-[min(0.75rem,2vw)]">
-              {fileId !== null && (
+        <DropArea
+          drop={onFile ? null : files.drop}
+          invite={
+            files.full
+              ? 'Drop a file with the same name to replace one.'
+              : 'Drop files to add them.'
+          }
+        >
+          {/* What the file's face measures: a long name takes less of a narrow window's pinned header. */}
+          <div className="@container/window">
+            <div className="@container sticky top-0 z-10 border-b border-edge bg-panel px-[min(1rem,4vw)] py-3">
+              <div className="flex flex-wrap items-center gap-[min(0.75rem,2vw)]">
+                {onFile && (
+                  <button
+                    ref={back}
+                    type="button"
+                    data-testid={IDS.back}
+                    className="btn-ghost shrink-0"
+                    onClick={() => void leave(() => files.backToList())}
+                  >
+                    ‹ Files
+                  </button>
+                )}
+                {/* In a narrow window, or with large text, on a line of its own under the buttons. */}
+                <div
+                  className={`flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 ${
+                    onFile
+                      ? '@max-[36rem]/window:order-last @max-[36rem]/window:basis-full'
+                      : '@max-[17rem]:order-last @max-[17rem]:basis-full'
+                  }`}
+                >
+                  <h3
+                    id="deck-files-title"
+                    ref={heading}
+                    tabIndex={-1}
+                    data-testid={IDS.title}
+                    // Two lines where the window is narrow: the whole name is then under the header too (FileDetail).
+                    className={`text-base font-semibold outline-none ${
+                      onFile ? 'min-w-0 wrap-anywhere @max-[36rem]/window:line-clamp-2' : ''
+                    }`}
+                  >
+                    {onFile ? name : 'Files'}
+                  </h3>
+                  <span
+                    id="deck-files-deck"
+                    // On a file the header is its name, as designed; the dialog is still described by the deck.
+                    className={onFile ? 'sr-only' : 'min-w-0 truncate text-xs text-ink-muted'}
+                  >
+                    {files.title}
+                  </span>
+                </div>
                 <button
                   type="button"
-                  data-testid={IDS.back}
-                  className="btn-ghost shrink-0"
-                  onClick={() => void leave(() => files.backToList())}
+                  data-testid={IDS.close}
+                  className="btn-ghost ml-auto shrink-0"
+                  onClick={close}
                 >
-                  ‹ Files
+                  ✕ Close
                 </button>
-              )}
-              {/* In a narrow window, or with large text, on a line of its own under the buttons. */}
-              <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 @max-[17rem]:order-last @max-[17rem]:basis-full">
-                <h3
-                  id="deck-files-title"
-                  ref={heading}
-                  tabIndex={-1}
-                  data-testid={IDS.title}
-                  className="text-base font-semibold outline-none"
-                >
-                  {fileId === null ? 'Files' : 'File'}
-                </h3>
-                <span id="deck-files-deck" className="min-w-0 truncate text-xs text-ink-muted">
-                  {files.title}
-                </span>
               </div>
-              <button
-                type="button"
-                data-testid={IDS.close}
-                className="btn-ghost ml-auto shrink-0"
-                onClick={close}
-              >
-                ✕ Close
-              </button>
             </div>
-          </div>
-          <div className="p-4">
-            {fileId === null ? (
-              <FileList />
-            ) : (
-              <FileDetail key={fileId} fileId={fileId} guardClose={guardClose} />
-            )}
+            <div className="p-4">
+              {fileId === null ? (
+                <FileList />
+              ) : (
+                <FileDetail key={fileId} fileId={fileId} guardClose={guardClose} />
+              )}
+            </div>
           </div>
         </DropArea>
       </ModalDialog>
