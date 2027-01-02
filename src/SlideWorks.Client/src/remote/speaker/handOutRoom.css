@@ -18,12 +18,12 @@
       }
     }
 
-    /* As high as the picture at its full width, and down to 64 px when the rest doesn't fit. */
+    /* As high as the picture at its full width, and down to 4rem, so it grows with the text, when the rest doesn't fit. */
     .speaker-slide {
       container-type: size;
       flex: 0 1 auto;
       height: calc((min(100vw, 28rem) - 2rem) * 9 / 16);
-      min-height: 64px;
+      min-height: 4rem;
       max-width: none;
 
       [data-testid='speaker-now'] {
