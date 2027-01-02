@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
 import { DeckFilesHarness } from '../test-support/DeckFilesHarness';
 import { deckPage } from '../test-support/fixtures/screens';
+import { settle } from '../test-support/gate';
 import { expectNoSidewaysScroll } from '../test-support/phone';
 import { sampleDeckFiles, stubDeckFilesPage } from '../test-support/stubDeckFilesPage';
 import { DECK_FILES_TEST_IDS as IDS } from './testIds';
@@ -279,8 +280,10 @@ test('FilesWindow_OverTheSlideWindow_ShouldCloseAloneOnEsc', async ({ mount, pag
   await page.keyboard.press('Escape');
 
   await expect(page.getByTestId(IDS.dialog)).toHaveCount(0);
-  await expect(slideTitle(page)).toContainText('Slide 3');
   await expect(opener).toBeFocused();
+  // Long enough for a slide window that also took the Esc to have gone.
+  await settle(page);
+  await expect(slideTitle(page)).toContainText('Slide 3');
   // The next Esc is the slide window's.
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('slide-dialog')).toHaveCount(0);
