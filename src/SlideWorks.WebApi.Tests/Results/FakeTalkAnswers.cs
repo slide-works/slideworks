@@ -1,7 +1,7 @@
 using SlideWorks.WebApi.Features.Results;
 using SlideWorks.WebApi.Features.Results.Contracts;
 
-namespace SlideWorks.WebApi.Tests.Results;
+namespace SlideWorks.WebApi.Tests.SessionResults;
 
 // Stands in for the answers' reader in the access tests, and records what the route asked it for.
 public sealed class FakeTalkAnswers : ITalkAnswers

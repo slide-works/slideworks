@@ -8,7 +8,7 @@ using SlideWorks.WebApi.Tests.Decks;
 using SlideWorks.WebApi.Tests.Mcp;
 using SlideWorks.WebApi.Tests.Support;
 
-namespace SlideWorks.WebApi.Tests.Results;
+namespace SlideWorks.WebApi.Tests.SessionResults;
 
 // The slides of a deck as the results read them (SW-12 K4).
 [TestFixture]

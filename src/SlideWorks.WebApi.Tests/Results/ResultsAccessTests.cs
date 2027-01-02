@@ -8,7 +8,7 @@ using SlideWorks.WebApi.Tests.Mcp;
 using SlideWorks.WebApi.Tests.Sharing;
 using SlideWorks.WebApi.Tests.Support;
 
-namespace SlideWorks.WebApi.Tests.Results;
+namespace SlideWorks.WebApi.Tests.SessionResults;
 
 // Who may read a talk's results (SW-12 K1), on every route, and what the routes say to a bad request (K5). The decks are
 // Sam's and live; each test shares its own with new people.
