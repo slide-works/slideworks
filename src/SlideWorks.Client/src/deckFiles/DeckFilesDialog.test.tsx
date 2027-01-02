@@ -24,7 +24,14 @@ const show = (fileId: string | null, finished: DeckFiles['finished'] = null) =>
   act(() =>
     root.render(
       <DeckFilesContext.Provider
-        value={{ title: 'Sample', window: { fileId, message: null }, finished } as DeckFiles}
+        value={
+          {
+            title: 'Sample',
+            items: [] as DeckFiles['items'],
+            window: { fileId, message: null },
+            finished,
+          } as DeckFiles
+        }
       >
         <DeckFilesDialog />
       </DeckFilesContext.Provider>,
