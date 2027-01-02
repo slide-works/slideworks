@@ -2,6 +2,8 @@ import { CountdownSourceProvider } from '../countdown/CountdownSource';
 import { CountdownAnnouncement } from '../countdown/guest/CountdownAnnouncement';
 import { CountdownChip } from '../countdown/guest/CountdownChip';
 import { CountdownStrip } from '../countdown/guest/CountdownStrip';
+import { SlideFilesCard } from '../deckFiles/guest/SlideFilesCard';
+import { useSeatedFiles } from '../deckFiles/guest/useSeatedFiles';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
 import { languageName } from '@slideworks/core/i18n';
@@ -234,6 +236,7 @@ export function GuestFollowing({
   const t = useT();
   const { ui } = useAppLanguage();
   const current = state.current;
+  const filesHere = useSeatedFiles(state.files, status)?.filter((file) => file.here) ?? [];
   const reconnecting = status === 'reconnecting';
   const [sheetOpen, setSheetOpen] = useState(false);
   const landscape = useLandscape();
@@ -481,8 +484,9 @@ export function GuestFollowing({
               </div>
             )}
             <div
-              className={`order-2 flex flex-1 flex-col ${(question || ownCountdown || wheel) && !two ? '' : 'min-h-0'} [@media(orientation:landscape)_and_(max-height:500px)]:hidden ${two ? `${styles.act} min-h-0` : ''}`}
+              className={`order-2 flex flex-1 flex-col ${(question || ownCountdown || wheel || filesHere.length > 0) && !two ? '' : 'min-h-0'} [@media(orientation:landscape)_and_(max-height:500px)]:hidden ${two ? `${styles.act} min-h-0 ${filesHere.length > 0 ? 'overflow-y-auto' : ''}` : ''}`}
             >
+              <SlideFilesCard code={code} files={filesHere} />
               {otherCountdown && <CountdownStrip countdown={otherCountdown} />}
               {current?.layout === 'word-cloud' ? (
                 <WordCard

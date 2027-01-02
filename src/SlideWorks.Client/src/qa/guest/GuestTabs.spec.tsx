@@ -56,6 +56,8 @@ function tabs({
             onTab={onTab}
             activity={activity}
             room={VIEW.room}
+            code="482913"
+            files={[]}
             presenter="Sam Rivera"
           >
             <div

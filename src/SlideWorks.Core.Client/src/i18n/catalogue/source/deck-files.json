@@ -8,6 +8,7 @@
     "Get": "Button on a file’s row that downloads the file to the phone, and beside a voice that needs a download. One short word, about 8 characters of room.",
     "Get {name}": "Accessible name of that button (not visible); {name} is a file name such as handout.pdf. Start with the button’s own word. No room limit.",
     "If the talk has files, this browser keeps an ID for 10 days so you can download them.": "Privacy sheet, next to an icon. The ID is a random one kept in a cookie. Up to 3 lines.",
+    "New file: {name}": "Read out by a screen reader (not visible) when the presenter shares a file during the talk; {name} is a file name such as handout.pdf. No room limit.",
     "Something went wrong on our side. Try again in a moment.": "Phone, a name refusal this page has no words for. About 2 lines.",
     "That file is no longer available.": "Under a file’s row when its download is refused, because the presenter removed it or the time is over. 1 or 2 lines.",
     "Too many tries from this network right now. Wait a moment, then try again.": "Question card failure sentence for the network’s rate limit.",

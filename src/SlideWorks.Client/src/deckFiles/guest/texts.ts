@@ -8,6 +8,8 @@ export const filesLabel = (t: TFunction) => t('Files');
 export const filesTabLabel = (t: TFunction, count: number) =>
   t('{count, plural, one {Files, # file} other {Files, # files}}', { count });
 export const forThisSlide = (t: TFunction) => t('For this slide');
+// Read out when a file arrives during the talk.
+export const newFile = (t: TFunction, name: string) => t('New file: {name}', { name });
 
 // A file's button, and its accessible name.
 export const getLabel = (t: TFunction) => t('Get');

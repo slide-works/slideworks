@@ -136,6 +136,8 @@ function fullTabs({
             onTab={() => {}}
             activity={OPEN_POLL}
             room={VIEW.room}
+            code="482913"
+            files={[]}
             presenter={PRESENTER}
           >
             <div data-testid="slide-content" style={{ aspectRatio: '16 / 9' }} />

@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { useSeatedFiles } from '../../deckFiles/guest/useSeatedFiles';
 import { useAppLanguage } from '../../i18n/AppLanguage';
 import type { AudienceState } from '../../guest/audienceEvents';
 import type { AudienceStatus } from '../../guest/useAudience';
@@ -15,16 +16,19 @@ export type GuestQaProps = {
   children: ReactNode;
 };
 
-// The guest page's Q&A and reactions (Q8): holds the tab showing, gives the parts the phone's questions and reactions,
-// and lays the tabs over SW-5's following page. GuestFollowing renders it around the slide, progress and activity.
+// The guest page's Q&A, reactions and files (Q8, SW-569 C10): holds the tab showing, gives the parts the phone's questions
+// and reactions, and lays the tabs over SW-5's following page. GuestFollowing renders it around the slide, progress and activity.
 export function GuestQa({ code, state, status, presenter, children }: GuestQaProps) {
   const [tab, setTab] = useState<GuestTab>('slide');
   const { language } = useAppLanguage();
   const room = state.room;
   const on = room !== null && room.questions !== 'off';
-  // Questions turned off while the guest was on them: back to the slide, so turning them on again lands there too.
-  if (!on && tab !== 'slide') setTab('slide');
-  const shown = on ? tab : 'slide';
+  const files = useSeatedFiles(state.files, status);
+  // The tab the guest was on went away (questions turned off, the last file taken back): back to the slide, so that its
+  // return lands there too.
+  const gone = (tab === 'questions' && !on) || (tab === 'files' && !files?.length);
+  if (gone) setTab('slide');
+  const shown = gone ? 'slide' : tab;
   return (
     <QuestionsLive
       code={code}
@@ -39,6 +43,8 @@ export function GuestQa({ code, state, status, presenter, children }: GuestQaPro
           onTab={setTab}
           activity={state.activity}
           room={room}
+          code={code}
+          files={files}
           presenter={presenter}
         >
           {children}

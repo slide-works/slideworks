@@ -4,6 +4,19 @@ namespace SlideWorks.AcceptanceTests.Pages;
 // src/SlideWorks.Client/src/deckFiles/guest/testIds.ts; add one there and here together. All are absent without a file.
 public sealed class GuestFiles(IPage page)
 {
+    // The tab is there only once the room has a file for the audience.
+    public ILocator Tab => page.GetByTestId("guest-files-tab");
+
+    public ILocator TabBadge => page.GetByTestId("guest-files-tab-badge");
+
+    public ILocator Panel => page.GetByTestId("guest-files-panel");
+
+    // "For this slide", under the slide.
+    public ILocator Card => page.GetByTestId("guest-files-card");
+
+    // Where focus lands when the tab a guest was on goes and the tab bar with it.
+    public ILocator SlideStart => page.GetByTestId("guest-files-slide-start");
+
     public ILocator List => page.GetByTestId("guest-files");
 
     public ILocator Rows => page.GetByTestId("guest-file");
