@@ -193,7 +193,7 @@ public class HandOutContractTests : ApiTestFixture
     }
 
     [Test]
-    public async Task PresenterView_WhenTheStubGivesNoFiles_ShouldLeaveThemOff()
+    public async Task PresenterView_WhenTheDeckHasNoFiles_ShouldLeaveThemOff()
     {
         var (deck, _) = await GoLiveAsync();
 

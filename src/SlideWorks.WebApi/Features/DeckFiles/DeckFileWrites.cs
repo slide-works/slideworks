@@ -52,6 +52,13 @@ public class DeckFileWrites(AppDbContext db, IActivityLog activity, IDeckEvents 
             }
         }
 
+        await AnnounceAsync(deckId);
+    }
+
+    // Tells the phones, then the screens, what the deck's files are now. RunAsync does it after each commit. A caller that
+    // finds its write already made does it too, since the first telling may have failed.
+    public async Task AnnounceAsync(string deckId)
+    {
         // The phones first (C7): the room's files are part of its state, which no deck event makes it compose again.
         try
         {
