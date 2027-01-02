@@ -461,6 +461,14 @@ test.describe('a guest who only tapped', () => {
     ).toHaveCount(1);
   };
 
+  // Reads on, past the card: room is added under the page, so that it can go that far and stays there when a row goes.
+  const readOn = async (page: Page) => {
+    await page.addStyleTag({ content: 'body { padding-bottom: 900px }' });
+    await page.evaluate(() => window.scrollTo(0, 800));
+    expect(await scrollY(page)).toBe(800);
+    await expect(card(page)).not.toBeInViewport();
+  };
+
   test('is not scrolled when the next slide brings its own file and question', async ({
     mount,
     page,
@@ -471,15 +479,13 @@ test.describe('a guest who only tapped', () => {
       inApp: true,
     });
     await tap(page, WORKSHEET.name, 'card');
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    const at = await scrollY(page);
-    expect(at).toBeGreaterThan(100);
+    await readOn(page);
 
     push([away(WORKSHEET), { ...BUDGET, here: true }], slide + 1);
 
     await expect(slideStart(page)).toBeFocused();
     await expect(names(page, 'card')).toHaveText([BUDGET.name]);
-    expect(await scrollY(page)).toBe(at);
+    await expect(card(page)).not.toBeInViewport();
   });
 
   test('is not scrolled when the file tapped on the card is taken away', async ({
@@ -492,15 +498,12 @@ test.describe('a guest who only tapped', () => {
       inApp: true,
     });
     await tap(page, A.name, 'card');
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    const at = await scrollY(page);
-    expect(at).toBeGreaterThan(200);
+    await readOn(page);
 
     push([B, C]);
 
     await expect(get(page, 'card', B.name)).toBeFocused();
-    // The page is a row shorter, so its foot may have come up by that much, but not to the row that took the focus.
-    await expect(get(page, 'card', B.name)).not.toBeInViewport({ ratio: 1 });
+    await expect(card(page)).not.toBeInViewport();
   });
 
   for (const [what, taken] of [
