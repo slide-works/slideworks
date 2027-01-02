@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, type KeyboardEvent } from 'react';
+import { useCallback, useLayoutEffect, useRef, type KeyboardEvent } from 'react';
 import { ModalDialog } from '../components/sharing/ModalDialog';
 import { FileDetail } from './FileDetail';
 import { FileList } from './FileList';
@@ -23,8 +23,9 @@ function FilesWindow({ files, fileId }: { files: DeckFiles; fileId: string | nul
   // A save is running: a second Esc or click waits for it.
   const leaving = useRef(false);
 
-  // The other face took away what had focus; on opening, this comes after showModal.
-  useEffect(() => heading.current?.focus(), [fileId]);
+  // The other face took away what had focus; on opening, this comes after showModal. A layout effect, so a face that
+  // focuses something in its own effect comes after it and keeps the focus.
+  useLayoutEffect(() => heading.current?.focus(), [fileId]);
 
   const guardClose = useCallback((check: BeforeClose) => {
     beforeClose.current = check;

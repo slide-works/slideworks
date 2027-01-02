@@ -1,11 +1,18 @@
-import { useState } from 'react';
-import { Link, Route, Routes } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, Route, Routes, useNavigate } from 'react-router-dom';
 import { DeckPage } from '../pages/DeckPage';
 
 // Component tests only: the deck page, with a link away from it. With holdAt, an upload stops at that percentage until
 // the window event "harness:release", then is sent. The stub answers at the network, which can't hold an upload part
-// way: fetch and XMLHttpRequest give no progress for a request Playwright answers.
+// way: fetch and XMLHttpRequest give no progress for a request Playwright answers. The event "harness:back" is the
+// browser's Back, which a modal window leaves no button to stand in for and the memory router doesn't hear.
 export function DeckFilesHarness({ holdAt }: { holdAt?: number }) {
+  const navigate = useNavigate();
+  useEffect(() => {
+    const back = () => void navigate(-1);
+    window.addEventListener('harness:back', back);
+    return () => window.removeEventListener('harness:back', back);
+  }, [navigate]);
   useState(() => {
     if (holdAt !== undefined) holdUploads(holdAt);
   });

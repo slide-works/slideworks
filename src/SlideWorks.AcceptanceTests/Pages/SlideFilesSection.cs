@@ -11,11 +11,15 @@ public sealed class SlideFilesSection(IPage page)
 
     public ILocator Open => Root.GetByTestId("slide-file-open");
 
+    public ILocator Meta => Root.GetByTestId("slide-file-meta");
+
     public ILocator Download => Root.GetByTestId("slide-file-download");
 
     public ILocator Unlink => Root.GetByTestId("slide-file-unlink");
 
     public ILocator Add => Root.GetByTestId("slide-files-add");
+
+    public ILocator Full => Root.GetByTestId("slide-files-full");
 
     public ILocator Input => Root.GetByTestId("slide-files-input");
 
@@ -23,6 +27,9 @@ public sealed class SlideFilesSection(IPage page)
     public ILocator Use => Root.GetByTestId("slide-files-use");
 
     public ILocator Choices => Root.GetByTestId("slide-files-choice");
+
+    // "Use one from this deck" has nothing to offer: every file already goes with this slide.
+    public ILocator AllUsed => Root.GetByTestId("slide-files-all-used");
 
     public ILocator Error => Root.GetByTestId("slide-files-error");
 }

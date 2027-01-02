@@ -289,6 +289,58 @@ test('FilesWindow_OverTheSlideWindow_ShouldCloseAloneOnEsc', async ({ mount, pag
   await expect(page.getByTestId('slide-dialog')).toHaveCount(0);
 });
 
+// Another person removes the file: its window, opened from somewhere that goes with it, returns to the list.
+const removeElsewhere = async (
+  page: Page,
+  scene: Awaited<ReturnType<typeof stubDeckFilesPage>>,
+) => {
+  await page.evaluate(
+    (deck) => fetch(`/api/decks/${deck}/files/df_Sample1`, { method: 'DELETE' }),
+    scene.deckId,
+  );
+  scene.hub.push({ type: 'filesChanged', deckId: scene.deckId });
+  await expect(page.getByTestId(IDS.notice)).toBeVisible();
+};
+
+test('FilesWindow_WhenItsOpenerInTheSlideWindowHasGone_ShouldFocusTheSlideTitle', async ({
+  mount,
+  page,
+}) => {
+  const scene = await stubDeckFilesPage(page);
+  await mount(<DeckFilesHarness />, scene.route);
+  await joined(scene.reads);
+  await openSlide(page, 3);
+  await section(page).getByTestId(IDS.sectionOpen).first().click();
+  await expect(page.getByTestId(IDS.name)).toBeVisible();
+  await removeElsewhere(page, scene);
+  await expect(section(page).getByTestId(IDS.sectionOpen)).toHaveCount(1);
+
+  await page.keyboard.press('Escape');
+
+  await expect(page.getByTestId(IDS.dialog)).toHaveCount(0);
+  await expect(slideTitle(page)).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(slideTitle(page)).toContainText('Slide 2');
+});
+
+test('FilesWindow_WhenTheSlideWindowItOpenedFromHasGone_ShouldFocusTheHeaderButton', async ({
+  mount,
+  page,
+}) => {
+  const scene = await stubDeckFilesPage(page);
+  await mount(<DeckFilesHarness />, scene.route);
+  await openSlide(page, 3);
+  await section(page).getByTestId(IDS.sectionOpen).first().click();
+  await expect(page.getByTestId(IDS.name)).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event('harness:back')));
+  await expect(page.getByTestId('slide-dialog')).toHaveCount(0);
+
+  await page.getByTestId(IDS.close).click();
+
+  await expect(page.getByTestId(IDS.dialog)).toHaveCount(0);
+  await expect(button(page)).toBeFocused();
+});
+
 test('SlideWindow_WhenItsSlideIsDeleted_ShouldShowTheFilesOfTheSlideNowShown', async ({
   mount,
   page,

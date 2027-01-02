@@ -22,6 +22,7 @@ import { DeckHeader } from './deck/DeckHeader';
 import { SubtitleCorrections } from './deck/corrections/SubtitleCorrections';
 import { openFeedbackCounts } from '../feedback/openFeedbackCounts';
 import { SlideDialog } from './deck/SlideDialog';
+import { SLIDE_DIALOG_TEST_IDS } from './deck/testIds';
 import { SideCard } from './deck/SideCard';
 import { SlideGrid } from './deck/SlideGrid';
 import { useSlideChecks, type Measure } from './deck/useSlideChecks';
@@ -207,12 +208,15 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
   const onDeleted = () => {
     if (activeDeck.current === id) guard.leave(() => void navigate('/decks', { replace: true }));
   };
-  // Closing the Files window returns focus to what opened it. If that has gone, the header's button takes it.
+  // Closing the Files window returns focus to what opened it. If that has gone, the slide window's title takes it while
+  // that window is open (the header is inert behind it, and the arrows are heard only inside it), else the header button.
   const filesOpen = files.window !== null;
   const wasFilesOpen = useRef(false);
   useEffect(() => {
     if (wasFilesOpen.current && !filesOpen && document.activeElement === document.body) {
-      root.current?.querySelector<HTMLElement>(`[data-testid="${FILES_IDS.button}"]`)?.focus();
+      const find = (testId: string) =>
+        root.current?.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+      (find(SLIDE_DIALOG_TEST_IDS.title) ?? find(FILES_IDS.button))?.focus();
     }
     wasFilesOpen.current = filesOpen;
   }, [filesOpen]);

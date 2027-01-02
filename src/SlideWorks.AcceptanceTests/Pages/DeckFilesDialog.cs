@@ -74,7 +74,19 @@ public sealed class DeckFilesDialog(IPage page)
 
     public ILocator NameInput => Detail.GetByTestId("deck-file-name-input");
 
+    public ILocator Rename => Detail.GetByTestId("deck-file-rename");
+
+    public ILocator RenameSave => Detail.GetByTestId("deck-file-rename-save");
+
+    public ILocator RenameCancel => Detail.GetByTestId("deck-file-rename-cancel");
+
+    public ILocator NameError => Detail.GetByTestId("deck-file-name-error");
+
     public ILocator Note => Detail.GetByTestId("deck-file-note");
+
+    public ILocator NoteSaved => Detail.GetByTestId("deck-file-note-saved");
+
+    public ILocator NoteError => Detail.GetByTestId("deck-file-note-error");
 
     public ILocator Replace => Detail.GetByTestId("deck-file-replace");
 
@@ -90,11 +102,17 @@ public sealed class DeckFilesDialog(IPage page)
 
     public ILocator SlideAdd => Detail.GetByTestId("deck-file-slide-add");
 
+    public ILocator SlidePicker => Detail.GetByTestId("deck-file-slide-picker");
+
+    public ILocator SlideFilter => Detail.GetByTestId("deck-file-slide-filter");
+
     public ILocator SlideChoices => Detail.GetByTestId("deck-file-slide-choice");
 
     public ILocator Versions => Detail.GetByTestId("deck-file-versions");
 
     public ILocator Version => Detail.GetByTestId("deck-file-version");
+
+    public ILocator VersionInUse => Detail.GetByTestId("deck-file-version-in-use");
 
     public ILocator VersionDownload => Detail.GetByTestId("deck-file-version-download");
 
