@@ -225,7 +225,7 @@ public class OpenTalkResultsTests : PollTestFixture
         (slide.Slide, slide.SlideId, slide.Deleted, slide.Edited).ShouldBe(((int?)null, (string?)null, true, false));
         slide.Rounds.ShouldHaveSingleItem().Round.Question.ShouldBe(CLOUD_QUESTION);
         var asOn = items.Single(i => i.Id == quick.Id.ToString());
-        (asOn.Slide, asOn.SlideId, asOn.Deleted).ShouldBe(((int?)CLOUD_SLIDE, (string?)null, true));
+        (asOn.Slide, asOn.SlideId, asOn.Deleted).ShouldBe(((int?)CLOUD_SLIDE, (string?)null, false));
     }
 
     [Test]

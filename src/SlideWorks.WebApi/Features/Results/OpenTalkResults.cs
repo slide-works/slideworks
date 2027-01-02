@@ -72,8 +72,9 @@ public class OpenTalkResults(AppDbContext db, TypedPollRounds typed) : IOpenTalk
         var question = QuickPollOpenRounds.QuestionOf(quick.SlotsJson);
         var read = rounds.Select(r => RoundOf(r, question, quick: true, [.. entries[r.Round.Id]], first)).ToList();
         var asked = slides[quick.AskedOnSlideId];
-        var deleted = asked.Number == null;
-        return new ResultItem(quick.Id.ToString(), true, asked.Number ?? quick.AskedOnNumber, deleted ? null : asked.Id.ToString(), deleted, false, read);
+        // A quick poll is never a deleted question: with its slide gone it keeps the number it was asked on, and no picture.
+        var slideId = asked.Number == null ? null : asked.Id.ToString();
+        return new ResultItem(quick.Id.ToString(), true, asked.Number ?? quick.AskedOnNumber, slideId, false, false, read);
     }
 
     // Whether the slide has moved on from its newest round: reworded, or no longer the layout that ran it. An open round
