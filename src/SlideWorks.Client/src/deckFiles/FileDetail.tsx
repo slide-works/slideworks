@@ -1,6 +1,18 @@
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { BeforeClose } from './DeckFilesDialog';
+import { FileNote } from './FileNote';
+import { FileVersions } from './FileVersions';
+import { RenameFile } from './RenameFile';
+import { SlideChips } from './SlideChips';
 import { DECK_FILES_TEST_IDS as IDS } from './testIds';
+import type { DeckFileDetail } from './types';
 import { useDeckFile } from './useDeckFile';
+import {
+  useDeckFilesContext,
+  type DeckFileResult,
+  type DeckFiles,
+  type DeckFileUpload,
+} from './useDeckFiles';
 
 export type FileDetailProps = {
   fileId: string;
@@ -9,13 +21,199 @@ export type FileDetailProps = {
 };
 
 // The Files window's face for one file.
-// TODO: a stub. The file's name, audience, slides, note and versions replace it, with the same test ids.
-export function FileDetail({ fileId }: FileDetailProps) {
+export function FileDetail({ fileId, guardClose }: FileDetailProps) {
+  const files = useDeckFilesContext()!;
   const { detail, error } = useDeckFile(fileId);
   return (
-    <div data-testid={IDS.detail} className="text-meta wrap-anywhere">
-      {error && <p data-testid={IDS.error}>{error}</p>}
-      {detail && <p data-testid={IDS.name}>{detail.file.name}</p>}
+    <div data-testid={IDS.detail} className="grid grid-cols-1 gap-5 text-meta">
+      {error && (
+        <p role="alert" data-testid={IDS.error} className="text-bad">
+          {error}
+        </p>
+      )}
+      {detail === null ? (
+        !error && (
+          <p data-testid={IDS.loading} className="text-ink-muted">
+            Loading…
+          </p>
+        )
+      ) : (
+        <OneFile files={files} detail={detail} guardClose={guardClose} />
+      )}
+    </div>
+  );
+}
+
+type OneFileProps = {
+  files: DeckFiles;
+  detail: DeckFileDetail;
+  guardClose: FileDetailProps['guardClose'];
+};
+
+function OneFile({ files, detail: { file, versions }, guardClose }: OneFileProps) {
+  const rename = useRef<HTMLButtonElement>(null);
+  const replace = useRef<HTMLButtonElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const [renaming, setRenaming] = useState(false);
+  // Why the last press failed.
+  const [failure, setFailure] = useState<string | null>(null);
+
+  const press = async (call: DeckFileResult) => {
+    setFailure(null);
+    const failed = await call;
+    if (failed !== null) setFailure(failed.message);
+  };
+
+  return (
+    <>
+      {renaming ? (
+        <RenameFile
+          name={file.name}
+          save={(name) => files.change(file.id, { name })}
+          done={() => {
+            setRenaming(false);
+            rename.current?.focus();
+          }}
+        />
+      ) : (
+        <h4 data-testid={IDS.name} className="text-base font-semibold wrap-anywhere">
+          {file.name}
+        </h4>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <a
+          href={files.contentUrl(file.id, file.version)}
+          download
+          data-testid={IDS.download}
+          className="btn-primary"
+        >
+          Download
+        </a>
+        <button
+          ref={replace}
+          type="button"
+          data-testid={IDS.replace}
+          className="btn-ghost"
+          onClick={() => input.current?.click()}
+        >
+          Replace
+        </button>
+        <input
+          ref={input}
+          type="file"
+          hidden
+          data-testid={IDS.replaceInput}
+          onChange={(event) => {
+            const chosen = event.target.files?.[0];
+            if (chosen) files.replace(file.id, chosen);
+            event.target.value = '';
+          }}
+        />
+        <button
+          ref={rename}
+          type="button"
+          data-testid={IDS.rename}
+          className="btn-ghost"
+          onClick={() => setRenaming(true)}
+        >
+          Rename
+        </button>
+        <button
+          type="button"
+          data-testid={IDS.remove}
+          className="btn-ghost text-bad hover:text-bad"
+          onClick={() => void press(files.remove(file.id))}
+        >
+          Remove
+        </button>
+      </div>
+      {failure !== null && (
+        <p role="alert" data-testid={IDS.error} className="text-bad">
+          {failure}
+        </p>
+      )}
+      <SlideChips
+        linked={file.slides}
+        slides={files.slides}
+        link={(slide) => void press(files.link(file.id, slide))}
+        unlink={(slide) => void press(files.unlink(file.id, slide))}
+      />
+      <FileNote
+        note={file.note}
+        save={(note) => files.change(file.id, { note })}
+        guardClose={guardClose}
+      />
+      {files.uploads
+        .filter((upload) => upload.fileId === file.id)
+        .map((upload) => (
+          <NewVersion key={upload.key} upload={upload} files={files} back={replace} />
+        ))}
+      <FileVersions
+        versions={versions}
+        contentUrl={(number) => files.contentUrl(file.id, number)}
+        use={(number) => void press(files.use(file.id, number))}
+      />
+    </>
+  );
+}
+
+// A new version on its way, or why it was refused.
+function NewVersion({
+  upload,
+  files,
+  back,
+}: {
+  upload: DeckFileUpload;
+  files: DeckFiles;
+  // Takes the focus when the row goes with it.
+  back: RefObject<HTMLButtonElement | null>;
+}) {
+  const row = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const element = row.current!;
+    const button = back.current;
+    return () => {
+      if (element.contains(document.activeElement)) button?.focus();
+    };
+  }, [back]);
+  const sending = upload.state === 'sending';
+  return (
+    <div
+      ref={row}
+      data-testid={IDS.upload}
+      data-state={upload.state}
+      className="flex flex-wrap items-center gap-3 rounded-panel border border-edge p-3"
+    >
+      <div className="min-w-0 flex-[1_1_12rem] wrap-anywhere">
+        <b data-testid={IDS.uploadName} className="block font-semibold">
+          {upload.name}
+        </b>
+        {sending ? (
+          <>
+            <span data-testid={IDS.uploadProgress} className="text-ink-muted">
+              Uploading, {upload.percent}% of {upload.size}
+            </span>
+            <progress
+              aria-label={`Uploading ${upload.name}`}
+              className="block h-1.5 w-full accent-accent"
+              max={100}
+              value={upload.percent}
+            />
+          </>
+        ) : (
+          <span role="alert" data-testid={IDS.uploadMessage} className="text-bad">
+            {upload.message}
+          </span>
+        )}
+      </div>
+      <button
+        type="button"
+        data-testid={sending ? IDS.uploadCancel : IDS.uploadDismiss}
+        className="btn-ghost"
+        onClick={() => (sending ? files.cancel(upload.key) : files.dismiss(upload.key))}
+      >
+        {sending ? 'Cancel' : 'Dismiss'}
+      </button>
     </div>
   );
 }
