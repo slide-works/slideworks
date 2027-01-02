@@ -296,7 +296,11 @@ for (const from of ['Add files', 'its upload’s Cancel']) {
     const scene = await stubDeckFilesPage(page, { files: 19 });
     await mount(<DeckFilesHarness holdAt={62} />, scene.route);
     await open(page);
+    let choosers = 0;
+    page.on('filechooser', () => (choosers += 1));
     await add(page).focus();
+    await page.keyboard.press('Enter');
+    await expect.poll(() => choosers).toBe(1);
     await choose(page, 'notes.pdf');
     if (from !== 'Add files') await page.getByTestId(IDS.uploadCancel).focus();
 
@@ -307,11 +311,9 @@ for (const from of ['Add files', 'its upload’s Cancel']) {
     await expect(add(page)).toBeDisabled();
     await expect(add(page)).toBeFocused();
     // Off: a press opens no file chooser.
-    let choosers = 0;
-    page.on('filechooser', () => (choosers += 1));
     await page.keyboard.press('Enter');
     await settle(page);
-    expect(choosers).toBe(0);
+    expect(choosers).toBe(1);
   });
 }
 
