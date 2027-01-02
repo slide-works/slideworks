@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import type { Locator, Page } from 'playwright/test';
 import { talk } from '../../../test-support/fixtures/talkResults';
+import { QuestionCard } from '../QuestionCard';
 import { RESULTS_TEST_IDS as IDS } from '../testIds';
 import type { AnswerKind, RoundAnswers, TalkRound } from '../types';
 import { Grid } from './Grid';
@@ -98,6 +99,75 @@ test('keeps the words of two marks on one spot apart, on both halves', async ({ 
   }
 });
 
+test('puts the mark of a line past the middle on the side of its line', async ({ mount, page }) => {
+  const answers = { ...guess.answers, middle: 100, real: 450 };
+
+  const component = await mount(<Guess {...shared} round={guess.round} answers={answers} />);
+
+  const drawing = (await component.locator('svg').boundingBox())!;
+  for (const [testId, value] of [
+    [IDS.guessMiddle, 100],
+    [IDS.guessReal, 450],
+  ] as const) {
+    const sample = (await page.getByTestId(testId).locator('[data-sample]').boundingBox())!;
+    expect(Math.abs(sample.x - drawing.x - (value / 500) * drawing.width)).toBeLessThan(8);
+  }
+});
+
+test('puts the lowest and highest under their bars when each number has one', async ({ mount }) => {
+  const bins = [1, 2, 3, 4, 5].map((from) => ({ from, to: from, count: from }));
+
+  const component = await mount(
+    <Guess
+      {...shared}
+      round={guess.round}
+      answers={{ ...guess.answers, lowest: 1, highest: 5, bins, middle: 3, real: undefined }}
+    />,
+  );
+
+  const centre = async (locator: Locator) => {
+    const box = (await locator.boundingBox())!;
+    return box.x + box.width / 2;
+  };
+  const ends = component.locator('p[aria-hidden] > span');
+  const bars = component.locator('rect');
+  expect(await centre(ends.first())).toBeCloseTo(await centre(bars.first()), 0);
+  expect(await centre(ends.last())).toBeCloseTo(await centre(bars.last()), 0);
+});
+
+test('keeps a number whole at 320 px with 200% text', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.addStyleTag({ content: ':root { font-size: 32px }' });
+  const value = 512_345_678;
+  const answers = {
+    ...guess.answers,
+    lowest: 0,
+    highest: 1_000_000_000,
+    bins: [{ from: 0, to: 1_000_000_000, count: 1 }],
+    middle: value,
+    real: value,
+  };
+
+  await mount(
+    <div className="p-4">
+      <div className="panel p-4">
+        <Guess {...shared} round={guess.round} answers={answers} />
+      </div>
+    </div>,
+  );
+
+  // A number in two pieces has two boxes.
+  const pieces = await page.getByText('512,345,678').evaluateAll((numbers) =>
+    numbers.map((each) => {
+      const range = document.createRange();
+      range.selectNodeContents(each.firstChild!);
+      return range.getClientRects().length;
+    }),
+  );
+  expect(pieces).toEqual([1, 1]);
+  expect(await overflow(page)).toBe(0);
+});
+
 test('draws one bin, and nobody’s guess without an error', async ({ mount, page }) => {
   const one = { ...guess.answers, bins: [{ from: 0, to: 500, count: 3 }], real: undefined };
   const component = await mount(<Guess {...shared} round={guess.round} answers={one} />);
@@ -121,31 +191,144 @@ test('draws one bin, and nobody’s guess without an error', async ({ mount, pag
 
 const ideas = (...items: Of<'grid'>['items']): Of<'grid'> => ({ ...grid.answers, items });
 
+// Seven ideas close together and one on its own, each of 60 characters, which is the most a slide takes.
+const crowd = ideas(
+  ...[
+    [860, 140],
+    [880, 120],
+    [880, 120],
+    [900, 100],
+    [830, 160],
+    [940, 60],
+    [800, 120],
+    [200, 800],
+  ].map(([x, y], i) => ({ text: `${i + 1} ${'Review rota '.repeat(5)}`.slice(0, 60), x, y })),
+);
+// Six ideas, three of them within a tenth of each other.
+const cluster = ideas(
+  { text: 'Delete flaky tests', x: 480, y: 520 },
+  { text: 'Review rota each week', x: 520, y: 480 },
+  { text: 'Pair on reviews', x: 550, y: 550 },
+  { text: 'Feature flags', x: 150, y: 850 },
+  { text: 'Trunk only', x: 800, y: 700 },
+  { text: 'Rewrite', x: 900, y: 150 },
+);
+
+// A card as the page draws it, with the grid's ideas as its answers.
+const card = (answers: Of<'grid'>) => (
+  <div className="p-4">
+    <QuestionCard
+      question={{
+        id: 'q1',
+        quick: false,
+        slide: 3,
+        slideId: null,
+        deleted: false,
+        edited: false,
+        rounds: [{ ...grid.round, answers }],
+      }}
+      joined={42}
+      {...shared}
+      comparing={false}
+      compared={{}}
+    />
+  </div>
+);
+
+// What is wrong with the drawing, by the drawn boxes: a dot that covers a dot or a true spot, and anything outside
+// the frame or the card.
+const faults = (page: Page) =>
+  page.getByTestId(IDS.grid).evaluate((root) => {
+    const boxes = (selector: string) =>
+      [...root.querySelectorAll(selector)].map((each) => each.getBoundingClientRect());
+    const discs = boxes('[data-disc]');
+    const spots = boxes('[data-spot]');
+    const frame = boxes('[data-frame]')[0];
+    const edge = root.closest('article')!.getBoundingClientRect();
+    const middle = (box: DOMRect) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
+    const apart = (a: DOMRect, b: DOMRect) =>
+      Math.hypot(middle(a).x - middle(b).x, middle(a).y - middle(b).y);
+    const outside = (box: DOMRect, of: DOMRect) =>
+      box.left < of.left || box.right > of.right || box.top < of.top || box.bottom > of.bottom;
+    return [
+      ...discs.flatMap((a, i) =>
+        discs
+          .slice(i + 1)
+          .filter((b) => apart(a, b) < a.width)
+          .map(() => `dot ${i + 1} covers another`),
+      ),
+      ...discs.flatMap((disc, i) =>
+        spots
+          .filter((spot) => apart(disc, spot) < (disc.width + spot.width) / 2)
+          .map(() => `dot ${i + 1} covers a true spot`),
+      ),
+      ...[...discs, ...spots].filter((box) => outside(box, frame)).map(() => 'outside the frame'),
+      ...boxes('li, p')
+        .filter((box) => outside(box, edge))
+        .map(() => 'outside the card'),
+    ];
+  });
+
+for (const [size, font] of [
+  [1280, 16],
+  [720, 16],
+  [360, 16],
+  [320, 16],
+  [360, 32],
+  [320, 32],
+] as const) {
+  for (const [name, answers] of [
+    ['eight close ideas', crowd],
+    ['a cluster of six', cluster],
+  ] as const) {
+    test(`keeps every number and spot of ${name} in sight at ${size} px, ${font} px text`, async ({
+      mount,
+      page,
+    }) => {
+      await page.setViewportSize({ width: size, height: 900 });
+      await page.addStyleTag({ content: `:root { font-size: ${font}px }` });
+
+      await mount(card(answers));
+
+      const count = answers.items.length;
+      await expect(page.getByTestId(IDS.gridDot)).toHaveCount(count);
+      await expect(page.getByTestId(IDS.gridItem)).toHaveCount(count);
+      // Up to 720 px every idea of the cluster has to move off its spot, which is then marked. Wider, some have room.
+      if (size <= 720) {
+        const moved = name === 'eight close ideas' ? 7 : 3;
+        await expect(page.locator('[data-spot]')).toHaveCount(moved);
+      }
+      await expect.poll(() => faults(page)).toEqual([]);
+      expect(await overflow(page)).toBe(0);
+    });
+  }
+}
+
 test('Grid_WhenTwoIdeasShareAPlace_ShouldNameBoth', async ({ mount, page }) => {
-  await page.setViewportSize({ width: 360, height: 800 });
-  const answers = ideas(
-    { text: 'Smaller changes', x: 880, y: 120 },
-    { text: 'Review rota', x: 880, y: 120 },
-  );
-
   await mount(
-    <div className="p-8">
-      <Grid {...shared} round={grid.round} answers={answers} />
-    </div>,
+    <Grid
+      {...shared}
+      round={grid.round}
+      answers={ideas(
+        { text: 'Smaller changes', x: 880, y: 120 },
+        { text: 'Review rota', x: 880, y: 120 },
+      )}
+    />,
   );
 
-  const names = page.getByTestId(IDS.grid).locator('[data-item]');
-  await expect(names).toHaveText(['Smaller changes', 'Review rota']);
-  await expect(names.first()).toBeVisible();
-  await expect(names.last()).toBeVisible();
-  await expect.poll(() => clashes(names, page.getByTestId(IDS.grid))).toBe(0);
-  await expect(page.getByTestId(IDS.gridItem)).toHaveText([
-    '1. Smaller changes: Lots of effort, Small payoff',
-    '2. Review rota: Lots of effort, Small payoff',
-  ]);
+  await expect(page.getByTestId(IDS.gridDot)).toHaveText(['1', '2']);
+  const place =
+    '88 of 100 from Little effort to Lots of effort, 12 of 100 from Small payoff to Big payoff';
+  const items = page.getByTestId(IDS.gridItem);
+  await expect(items).toHaveText([`1. Smaller changes: ${place}`, `2. Review rota: ${place}`]);
+  await expect(items.first()).toBeVisible();
+  await expect(items.last()).toBeVisible();
 });
 
-test('turns a name to the left of its dot past the middle', async ({ mount, page }) => {
+test('draws a dot where its idea is, from the bottom, with no line to it', async ({
+  mount,
+  page,
+}) => {
   await mount(
     <Grid
       {...shared}
@@ -155,27 +338,28 @@ test('turns a name to the left of its dot past the middle', async ({ mount, page
   );
 
   const dots = page.getByTestId(IDS.gridDot);
-  const names = page.getByTestId(IDS.grid).locator('[data-item]');
-  const box = async (locator: Locator) => (await locator.boundingBox())!;
-  expect((await box(names.first())).x).toBeGreaterThan((await box(dots.first())).x);
-  expect((await box(names.last())).x).toBeLessThan((await box(dots.last())).x);
-  // From the bottom: the idea with the higher y is drawn higher.
-  expect((await box(dots.first())).y).toBeLessThan((await box(dots.last())).y);
+  const near = (await dots.first().boundingBox())!;
+  const far = (await dots.last().boundingBox())!;
+  expect(near.x).toBeLessThan(far.x);
+  expect(near.y).toBeLessThan(far.y);
+  await expect(page.locator('[data-spot]')).toHaveCount(0);
 });
 
-test('doesn’t draw an idea nobody placed, and names it as not placed', async ({ mount, page }) => {
+test('doesn’t draw an idea nobody placed, and names it last, as not placed', async ({
+  mount,
+  page,
+}) => {
   await mount(
     <Grid
       {...shared}
       round={grid.round}
-      answers={ideas({ text: 'Placed', x: 100, y: 100 }, { text: 'Rewrite', x: null, y: null })}
+      answers={ideas({ text: 'Rewrite', x: null, y: null }, { text: 'Placed', x: 100, y: 100 })}
     />,
   );
 
-  await expect(page.getByTestId(IDS.gridDot)).toHaveCount(1);
-  await expect(page.getByTestId(IDS.gridItem).last()).toHaveText('2. Rewrite: not placed');
-  await expect(page.getByTestId(IDS.gridItem).last()).not.toHaveCSS('position', 'absolute');
-  await expect(page.getByTestId(IDS.gridItem).first()).toHaveCSS('position', 'absolute');
+  await expect(page.getByTestId(IDS.gridDot)).toHaveText(['2']);
+  await expect(page.getByTestId(IDS.gridItem).first()).toContainText('2. Placed: 10 of 100');
+  await expect(page.getByTestId(IDS.gridItem).last()).toHaveText('1. Rewrite: not placed');
 });
 
 for (const [size, font] of [
@@ -200,23 +384,10 @@ for (const [size, font] of [
       y: [long, 'y'.repeat(80)],
     };
 
-    await mount(
-      <div className="p-4">
-        <div className="panel p-4">
-          <Grid {...shared} round={grid.round} answers={answers} />
-        </div>
-      </div>,
-    );
+    await mount(card(answers));
 
     await expect(page.getByTestId(IDS.gridItem)).toHaveCount(3);
-    // With large text the dots carry numbers and the list names them; otherwise the names stand beside the dots.
-    const large = font > 16;
-    const list = page.getByTestId(IDS.gridItem).first();
-    await expect(list).toHaveCSS('position', large ? 'static' : 'absolute');
-    await expect(page.getByTestId(IDS.grid).locator('[data-item]').first()).toBeVisible({
-      visible: !large,
-    });
-    await expect(page.getByTestId(IDS.gridDot).first()).toHaveText('1');
+    await expect.poll(() => faults(page)).toEqual([]);
     expect(await overflow(page)).toBe(0);
   });
 }
@@ -256,6 +427,27 @@ test('gives a dot an area that goes with its pins', async ({ mount, page }) => {
   expect(areas.map((area) => Math.round((area / areas[0]) * 3))).toEqual([3, 12, 9, 6]);
 });
 
+test('draws one pin beside a spot of 300 large enough to see, with a dark and a light rim', async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await picture(page, 600, 300);
+  const dots: Of<'pin'>['dots'] = [
+    [300, 500, 300],
+    [700, 500, 1],
+  ];
+
+  await mount(<Pin {...shared} round={pin.round} answers={{ ...pin.answers, dots }} />);
+
+  const one = page.getByTestId(IDS.pinDot).last();
+  expect((await one.boundingBox())!.width).toBeGreaterThanOrEqual(10);
+  // A white rim against a dark picture and a dark one outside it against a light picture: either is at least 3 to 1
+  // against any grey.
+  await expect(one).toHaveCSS('border-top-color', 'rgb(255, 255, 255)');
+  await expect(one).toHaveCSS('box-shadow', /rgb\(27, 34, 48\) 0px 0px 0px 1px/);
+});
+
 for (const [name, width, height] of [
   ['very tall', 100, 1000],
   ['very wide', 2000, 100],
@@ -292,7 +484,7 @@ for (const width of [720, 360]) {
     const cards = await mount(
       <div className="flex flex-col gap-4 bg-panel p-4">
         <Guess {...shared} {...guess} />
-        <Grid {...shared} {...grid} />
+        <Grid {...shared} round={grid.round} answers={cluster} />
         <Pin {...shared} {...pin} />
       </div>,
     );

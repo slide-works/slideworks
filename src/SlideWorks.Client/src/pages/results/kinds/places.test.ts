@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GridAnswers, PinAnswers } from '../types';
-import { clearTop, placesOf, placeWords } from './places';
+import { layDiscs, placesOf, placeWords } from './places';
 
 const grid: GridAnswers = {
   kind: 'grid',
@@ -24,9 +24,8 @@ it('placesOf_WhenGridItemsAreStored_ShouldMeasureFromTheBottom', () => {
 });
 
 it.each<[number | null, number | null, string]>([
-  [880, 120, 'High effort, Low value'],
-  [100, 900, 'Low effort, High value'],
-  [500, 900, 'halfway between Low effort and High effort, High value'],
+  [501, 499, '50 of 100 from Low effort to High effort, 50 of 100 from Low value to High value'],
+  [999, 2, '100 of 100 from Low effort to High effort, 0 of 100 from Low value to High value'],
   [null, null, 'not placed'],
 ])('says where x %s and y %s is', (x, y, words) => {
   expect(placeWords({ text: 'a', x, y }, grid)).toBe(words);
@@ -34,23 +33,41 @@ it.each<[number | null, number | null, string]>([
 
 it('says plain words for ends with no label', () => {
   expect(placeWords({ text: 'a', x: 900, y: 100 }, { x: ['', ''], y: ['', ''] })).toBe(
-    'right, bottom',
+    '90 of 100 from left to right, 10 of 100 from bottom to top',
   );
 });
 
-describe('clearTop', () => {
-  const box = { left: 0, top: 40, width: 50, height: 20 };
+describe('layDiscs', () => {
+  const apart = (a: { x: number; y: number }, b: { x: number; y: number }) =>
+    Math.hypot(a.x - b.x, a.y - b.y);
 
-  it('stays where nothing is in the way', () => {
-    expect(clearTop(box, [{ ...box, left: 60 }], 100)).toBe(40);
+  it('leaves dots with room on their spots', () => {
+    const { spots, discs } = layDiscs(
+      [{ left: 0, top: 0 }, null, { left: 1, top: 1 }],
+      20,
+      300,
+      200,
+    );
+
+    expect(discs).toEqual(spots);
+    expect(discs).toEqual([{ x: 12, y: 12 }, null, { x: 288, y: 188 }]);
   });
 
-  it('goes to the nearest free place', () => {
-    expect(clearTop(box, [{ ...box, top: 30 }], 100)).toBe(50);
+  it('moves ideas on one spot apart, and off the spot', () => {
+    const { spots, discs } = layDiscs(Array(8).fill({ left: 0.9, top: 0.9 }), 24, 300, 200);
+
+    for (const [i, disc] of discs.entries()) {
+      expect(apart(disc!, spots[0]!)).toBeGreaterThanOrEqual(12 + 5);
+      for (const other of discs.slice(i + 1)) {
+        expect(apart(disc!, other!)).toBeGreaterThanOrEqual(24);
+      }
+    }
   });
 
-  it('stays inside the drawing, and goes below only when there is no room', () => {
-    expect(clearTop({ ...box, top: 80 }, [{ ...box, top: 80 }], 100)).toBe(60);
-    expect(clearTop({ ...box, top: 0 }, [{ ...box, top: 0 }], 20)).toBe(20);
+  it('makes a frame taller that has no room', () => {
+    const { height, discs } = layDiscs(Array(8).fill({ left: 0.5, top: 0.5 }), 40, 60, 100);
+
+    expect(height).toBeGreaterThan(100);
+    expect(discs.every((disc) => disc !== null && disc.y <= height - 20)).toBe(true);
   });
 });

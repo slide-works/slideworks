@@ -8,6 +8,9 @@ import { placesOf } from './places';
 
 // The width of the dot with the most pins, in rem, and less on a narrow box.
 const LARGEST = 2.25;
+// The smallest a dot is drawn, in rem, so that one pin beside a spot of hundreds is seen. Below it, a dot's area no
+// longer goes with its pins.
+const SMALLEST = 0.625;
 // The tallest the picture is drawn, in rem.
 const TALLEST = 20;
 // The box's shape until the picture has told its own, and when it can't.
@@ -48,12 +51,12 @@ export function Pin({ answers }: KindProps<'pin'>) {
             key={`${x}-${y}`}
             data-testid={IDS.pinDot}
             aria-hidden="true"
-            className="absolute -translate-1/2 rounded-full border border-panel bg-accent/55"
+            className="absolute -translate-1/2 rounded-full border border-panel bg-accent/55 ring-1 ring-ink"
             style={{
               left: `${places[index]!.left * 100}%`,
               top: `${places[index]!.top * 100}%`,
               // The dot's area goes with its pins.
-              width: `calc(clamp(1rem, 18%, ${LARGEST}rem) * ${Math.sqrt(count / most)})`,
+              width: `max(${SMALLEST}rem, clamp(1rem, 18%, ${LARGEST}rem) * ${Math.sqrt(count / most)})`,
               aspectRatio: 1,
             }}
           />

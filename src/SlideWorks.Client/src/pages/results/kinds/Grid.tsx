@@ -1,50 +1,9 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { RESULTS_TEST_IDS as IDS } from '../testIds';
 import type { KindProps } from '../types';
-import { clearTop, placesOf, placeWords, type Box, type Place } from './places';
-
-// Dots this close, as a share of the drawing, take one number mark between them.
-const ONE_MARK = 0.12;
-// Half the room a dot takes, in px.
-const DOT = 7;
+import { layDiscs, placesOf, placeWords } from './places';
 
 const percent = (share: number) => `${share * 100}%`;
-const near = (a: Place, b: Place) =>
-  Math.abs(a.left - b.left) < ONE_MARK && Math.abs(a.top - b.top) < ONE_MARK;
-
-// Puts each name beside its dot, moved up or down until it covers no other name or dot.
-function layNames(plot: HTMLElement, places: (Place | null)[]) {
-  const frame = plot.getBoundingClientRect();
-  const { width, height } = frame;
-  const taken: Box[] = places.flatMap((place) =>
-    place
-      ? [
-          {
-            left: place.left * width - DOT,
-            top: place.top * height - DOT,
-            width: 2 * DOT,
-            height: 2 * DOT,
-          },
-        ]
-      : [],
-  );
-  for (const name of plot.querySelectorAll<HTMLElement>('[data-item]')) {
-    const place = places[Number(name.dataset.item)]!;
-    const drawn = name.getBoundingClientRect();
-    // Hidden where the card is too narrow for names.
-    if (drawn.height === 0) continue;
-    // A pixel more than its height, so that two names never touch.
-    const box = {
-      left: drawn.left - frame.left,
-      top: place.top * height - drawn.height / 2,
-      width: drawn.width,
-      height: drawn.height + 1,
-    };
-    const top = clearTop(box, taken, height);
-    name.style.top = `${top}px`;
-    taken.push({ ...box, top });
-  }
-}
 
 // An axis end's label, with an arrow that says which way it lies. Nothing for an end with no label.
 function End({ text, arrow }: { text: string; arrow: '↑' | '↓' | '←' | '→' }) {
@@ -60,81 +19,105 @@ function End({ text, arrow }: { text: string; arrow: '↑' | '↓' | '←' | '�
   );
 }
 
-// Each idea's average place (T4 of the mock-up). The names stand beside the dots; where the card is too narrow for
-// that, as with large text on a phone, the dots carry numbers and the list under the drawing names them. A screen
-// reader gets the list either way.
-export function Grid({ answers }: KindProps<'grid'>) {
-  const plot = useRef<HTMLDivElement>(null);
-  const places = placesOf(answers);
+// The sizes the dots are laid out by, in px: the frame's width, its usual height and a dot's drawn width. Zero until
+// they are measured. All follow the text's size.
+function useDrawnSizes() {
+  const frame = useRef<HTMLDivElement>(null);
+  const usual = useRef<HTMLSpanElement>(null);
+  const [sizes, setSizes] = useState({ width: 0, height: 0, disc: 0 });
 
   useLayoutEffect(() => {
-    const element = plot.current!;
-    const lay = () => layNames(element, placesOf(answers));
-    lay();
-    const resized = new ResizeObserver(lay);
-    // The names too: they change size when a font arrives.
-    for (const each of [element, ...element.querySelectorAll('[data-item]')]) resized.observe(each);
+    const box = frame.current!;
+    const measure = () => {
+      const discs = [...box.querySelectorAll<HTMLElement>('[data-disc]')];
+      const next = {
+        width: box.clientWidth,
+        height: usual.current!.offsetHeight,
+        disc: Math.max(0, ...discs.map((disc) => disc.offsetWidth)),
+      };
+      setSizes((now) =>
+        now.width === next.width && now.height === next.height && now.disc === next.disc
+          ? now
+          : next,
+      );
+    };
+    measure();
+    const resized = new ResizeObserver(measure);
+    for (const each of [box, usual.current!, ...box.querySelectorAll('[data-disc]')]) {
+      resized.observe(each);
+    }
     return () => resized.disconnect();
-  }, [answers]);
-
-  // The numbers of the ideas that share a mark, at the first of them.
-  const marks = new Map<number, number[]>();
-  places.forEach((place, item) => {
-    if (!place) return;
-    const first = [...marks.keys()].find((other) => near(places[other]!, place));
-    if (first === undefined) marks.set(item, [item + 1]);
-    else marks.get(first)!.push(item + 1);
   });
 
+  return { frame, usual, sizes };
+}
+
+// Each idea's average place, as the grid slide draws it: a numbered dot for each, and under the drawing the list that
+// names the numbers. A dot that had to move off its true spot has a line back to it (SW-12 D21).
+export function Grid({ answers }: KindProps<'grid'>) {
+  const { frame, usual, sizes } = useDrawnSizes();
+  const places = placesOf(answers);
+  const laid =
+    sizes.width > 0 && sizes.disc > 0
+      ? layDiscs(places, sizes.disc, sizes.width, sizes.height)
+      : null;
+  // The ideas nobody placed come last.
+  const listed = [...answers.items.keys()].sort(
+    (a, b) => Number(places[a] === null) - Number(places[b] === null),
+  );
+
   return (
-    <div data-testid={IDS.grid} className="@container grid grid-cols-1 gap-1 text-meta">
+    <div data-testid={IDS.grid} className="grid grid-cols-1 gap-1 text-meta">
       <p className="flex justify-center text-center text-ink-muted">
         <End text={answers.y[1]} arrow="↑" />
       </p>
-      <div aria-hidden="true" className="rounded-sm border border-edge p-3">
-        <div ref={plot} className="relative h-44">
-          <span className="absolute -inset-y-3 left-1/2 border-l border-edge" />
-          <span className="absolute -inset-x-3 top-1/2 border-t border-edge" />
-          {places.map((place, item) =>
-            place === null ? null : (
-              <span
-                key={item}
-                data-testid={IDS.gridDot}
-                className="absolute size-3 -translate-1/2 rounded-full bg-accent @max-[18em]:size-auto @max-[18em]:bg-transparent"
-                style={{ left: percent(place.left), top: percent(place.top) }}
-              >
-                {marks.has(item) && (
-                  <span className="hidden rounded-full bg-accent px-[0.4em] font-semibold whitespace-nowrap text-panel @max-[18em]:block">
-                    {marks.get(item)!.join(' ')}
-                  </span>
-                )}
-              </span>
-            ),
-          )}
-          {places.map((place, item) =>
-            place === null ? null : (
-              <span
-                key={item}
-                data-item={item}
-                dir="auto"
-                className={`absolute w-max leading-tight wrap-anywhere text-ink @max-[18em]:hidden ${place.left > 0.5 ? 'text-right' : ''}`}
-                style={
-                  place.left > 0.5
-                    ? {
-                        right: `calc(${percent(1 - place.left)} + 0.625rem)`,
-                        maxWidth: `calc(${percent(place.left)} - 0.625rem)`,
-                      }
-                    : {
-                        left: `calc(${percent(place.left)} + 0.625rem)`,
-                        maxWidth: `calc(${percent(1 - place.left)} - 0.625rem)`,
-                      }
-                }
-              >
-                {answers.items[item].text}
-              </span>
-            ),
-          )}
-        </div>
+      <div
+        ref={frame}
+        aria-hidden="true"
+        data-frame=""
+        className="relative box-content h-50 rounded-sm border border-edge"
+        style={laid ? { height: laid.height } : undefined}
+      >
+        <span ref={usual} className="invisible absolute h-50" />
+        <span className="absolute inset-y-0 left-1/2 border-l border-edge" />
+        <span className="absolute inset-x-0 top-1/2 border-t border-edge" />
+        {laid && (
+          <svg className="absolute inset-0 size-full stroke-ink">
+            {laid.discs.map((disc, item) => {
+              const spot = laid.spots[item];
+              return disc === null || disc === spot ? null : (
+                <line key={item} x1={spot!.x} y1={spot!.y} x2={disc.x} y2={disc.y} />
+              );
+            })}
+          </svg>
+        )}
+        {laid?.discs.map((disc, item) => {
+          const spot = laid.spots[item];
+          return disc === null || disc === spot ? null : (
+            <span
+              key={item}
+              data-spot={item}
+              className="absolute size-[6px] -translate-1/2 rounded-full bg-ink"
+              style={{ left: spot!.x, top: spot!.y }}
+            />
+          );
+        })}
+        {places.map((place, item) =>
+          place === null ? null : (
+            <span
+              key={item}
+              data-disc={item}
+              data-testid={IDS.gridDot}
+              className="absolute grid size-[1.75em] -translate-1/2 place-items-center rounded-full bg-accent leading-none font-semibold text-panel"
+              style={{
+                left: laid ? laid.discs[item]!.x : percent(place.left),
+                top: laid ? laid.discs[item]!.y : percent(place.top),
+              }}
+            >
+              {item + 1}
+            </span>
+          ),
+        )}
       </div>
       <p className="flex flex-wrap justify-between gap-x-3 text-ink-muted">
         <End text={answers.x[0]} arrow="←" />
@@ -146,13 +129,10 @@ export function Grid({ answers }: KindProps<'grid'>) {
         <End text={answers.y[0]} arrow="↓" />
       </p>
       <ol aria-label="Where each idea is">
-        {answers.items.map((item, index) => (
-          <li
-            key={index}
-            data-testid={IDS.gridItem}
-            className={`wrap-anywhere text-ink-muted ${places[index] ? '@min-[18em]:sr-only' : ''}`}
-          >
-            {index + 1}. <bdi className="text-ink">{item.text}</bdi>: {placeWords(item, answers)}
+        {listed.map((index) => (
+          <li key={index} data-testid={IDS.gridItem} className="wrap-anywhere text-ink-muted">
+            {index + 1}. <bdi className="text-ink">{answers.items[index].text}</bdi>:{' '}
+            {placeWords(answers.items[index], answers)}
           </li>
         ))}
       </ol>
