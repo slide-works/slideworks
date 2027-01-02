@@ -80,6 +80,10 @@ function FilesWindow({ files, fileId }: { files: DeckFiles; fileId: string | nul
         widthClassName={FRAME}
         onClose={close}
       >
+        {/* Outside both faces, so an upload is said on either, and not again when they change. */}
+        <p role="status" data-testid={IDS.finished} className="sr-only">
+          {files.finished && `${files.finished.name} is uploaded.`}
+        </p>
         <DropArea drop={fileId === null ? files.drop : null}>
           <div className="@container sticky top-0 z-10 border-b border-edge bg-panel px-[min(1rem,4vw)] py-3">
             <div className="flex flex-wrap items-center gap-[min(0.75rem,2vw)]">

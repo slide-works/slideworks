@@ -115,6 +115,54 @@ test('Replace_WhenItFinishes_ShouldAddTheVersionInUse', async ({ mount, page }) 
   await expect(part(page, IDS.download)).toHaveAttribute('href', content(scene, 2));
 });
 
+test('Replace_WhenItFinishes_ShouldSayItOnceAndNotAgainOnAnotherFace', async ({ mount, page }) => {
+  const scene = await stubDeckFilesPage(page);
+  await mount(<DeckFilesHarness holdAt={62} />, scene.route);
+  await openFirst(page);
+  // What a screen reader is told: each change of a status that speaks of an upload.
+  await page.evaluate(() => {
+    const heard: string[] = [];
+    Object.assign(window, { heard });
+    new MutationObserver((changes) => {
+      const said = new Set<Element>();
+      for (const change of changes) {
+        const nodes = [change.target, ...change.addedNodes];
+        for (const node of nodes) {
+          const element = node instanceof Element ? node : node.parentElement;
+          const status = element?.closest('[role="status"]');
+          if (status) said.add(status);
+          element?.querySelectorAll('[role="status"]').forEach((inner) => said.add(inner));
+        }
+      }
+      for (const status of said) {
+        if (status.textContent?.includes('uploaded')) heard.push(status.textContent);
+      }
+    }).observe(document.body, { subtree: true, childList: true, characterData: true });
+  });
+  const heard = () => page.evaluate(() => (window as unknown as { heard: string[] }).heard);
+  const said = page.getByTestId(IDS.finished);
+  await choose(page);
+
+  await release(page);
+
+  await expect(said).toHaveText(`${FIRST} is uploaded.`);
+  await expect(part(page, IDS.version)).toHaveCount(2);
+  await page.getByTestId(IDS.back).click();
+  await expect(page.getByTestId(IDS.list)).toBeVisible();
+  await page.getByTestId(IDS.rowOpen).first().click();
+  await expect(part(page, IDS.name)).toBeVisible();
+  await settle(page);
+  expect(await heard()).toEqual([`${FIRST} is uploaded.`]);
+  await expect(said).toHaveCount(1);
+
+  await page.getByTestId(IDS.close).click();
+  await openFirst(page);
+  await expect(said).toHaveText('');
+  await page.getByTestId(IDS.back).click();
+  await expect(said).toHaveText('');
+  expect(await heard()).toEqual([`${FIRST} is uploaded.`]);
+});
+
 test('Replace_WhenRefused_ShouldShowTheSentenceAndDismiss', async ({ mount, page }) => {
   const scene = await stubDeckFilesPage(page, { answers: ['file_too_large'] });
   await mount(<DeckFilesHarness />, scene.route);

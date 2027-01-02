@@ -18,7 +18,7 @@ export function FileList() {
     const button = add.current;
     (button && !button.disabled ? button : line.current)?.focus();
   }, []);
-  const { items, uploads, removed, finished, full } = files;
+  const { items, uploads, removed, full } = files;
   const empty = items.length === 0 && uploads.length === 0;
 
   const restore = async (id: string) => {
@@ -113,9 +113,6 @@ export function FileList() {
           <p className="text-xs text-ink-muted">Or drop files anywhere in this window.</p>
         </>
       )}
-      <p role="status" data-testid={IDS.finished} className="sr-only">
-        {finished && `${finished.name} is uploaded.`}
-      </p>
     </div>
   );
 }
