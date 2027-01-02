@@ -410,6 +410,8 @@ A guest is identified by the `sw_guest` cookie: 128 random bits, `HttpOnly`, `Sa
 scoped to the host that set it. SlideWorks sets it on the first lookup and uses it to count each guest once, so a guest who has
 cookies blocked can't join. A guest who opens the public URL and the join domain is two guests.
 
+When a deck has files for the audience, a guest also gets `sw_files_<code>`, so they can download them for 7 days after the talk: `HttpOnly`, `SameSite=Lax`, `Secure` on https, kept for 10 days from the last time it was set. It holds the deck and the guest's last few ids, encrypted with the same keys as the session cookie, and only the file routes of that code read it. Losing those keys means guests lose their after-talk downloads.
+
 ### Code guessing limit
 
 To stop people guessing codes, each caller address gets 10 wrong codes a minute. Once they are used up, every lookup from
@@ -459,6 +461,8 @@ With proxy sign-in configured, the phone app still works: device sign-in codes a
 ### Reverse-proxy access logs
 
 SlideWorks logs no request query strings, but a reverse proxy usually does. On `/hubs`, the phone app sends its device secret as the `access_token` query value, and a guest's id as `guest`, because a WebSocket can't carry a header. Both are credentials, so strip their values from your proxy's access logs for `/hubs`, or drop the query string from those log lines. For nginx, log `$uri` rather than `$request_uri` for `/hubs`; for Caddy, remove the `access_token` and `guest` query keys with a `query` filter in the log encoder.
+
+A path under `/api/join/downloads/` (with or without a language segment before `/api`) ends in a token that gets its holder one file for 10 minutes. SlideWorks cuts the token from its own logs; do the same in your proxy's, or leave those requests out.
 
 ## Translation models
 

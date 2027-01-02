@@ -44,20 +44,24 @@ public static partial class GuestCookie
     public static string NewId() => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(ID_BYTES));
 
     // Gives the caller a new guest id unless the request already carries a valid one: the app (CLIENT_HEADER: app) gets it in
-    // the HEADER response header and no cookie, everyone else the cookie.
-    public static void EnsureOn(HttpRequest request, HttpResponse response)
+    // the HEADER response header and no cookie, everyone else the cookie. Returns the new id, or null when none was needed.
+    public static string? EnsureOn(HttpRequest request, HttpResponse response)
     {
         if (From(request) is not null)
         {
-            return;
+            return null;
         }
         NoStore(response);
+        var id = NewId();
         if (Single(request.Headers[CLIENT_HEADER]) == APP_CLIENT)
         {
-            response.Headers[HEADER] = NewId();
-            return;
+            response.Headers[HEADER] = id;
         }
-        SetCookie(request, response, NewId());
+        else
+        {
+            SetCookie(request, response, id);
+        }
+        return id;
     }
 
     // The app loads the guest page with its guest id in HEADER (C3). The page's own HTTP calls carry cookies, so the document

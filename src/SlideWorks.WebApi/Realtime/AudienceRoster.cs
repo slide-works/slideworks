@@ -328,6 +328,15 @@ public sealed class AudienceRoster(
     public static async Task<string?> OpenSessionAsync(ILiveStore store, string deckId)
         => OpenSessionOf(await store.GetAsync<string>(LiveKeys.RosterSession(deckId)));
 
+    // Whether the guest has a place on the roster of this session, the deck's open one: it was counted in it, whether or not
+    // its AudienceJoins row could be saved (SW-569 C11).
+    public static async Task<bool> HasPlaceAsync(ILiveStore store, string deckId, string sessionId, string guestId)
+    {
+        var marker = await store.GetAsync<string>(LiveKeys.RosterSession(deckId));
+        return OpenSessionOf(marker) == sessionId && GenerationOf(marker) is { } generation
+            && (await store.SetMembersAsync(JoinedKey(deckId, generation))).Contains(guestId);
+    }
+
     // The marker is "<generation>:<session id>"; a closed deck's is "<generation>:". Session ids hold no ':'.
     private static string? OpenSessionOf(LiveValue<string>? marker)
         => marker?.Value.IndexOf(':') is >= 0 and var colon && marker.Value.Length > colon + 1 ? marker.Value[(colon + 1)..] : null;

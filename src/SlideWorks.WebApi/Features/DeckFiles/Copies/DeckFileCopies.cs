@@ -52,7 +52,7 @@ public sealed class DeckFileCopies(IBlobStore blobs, TimeProvider time, ILogger<
                 }
 
                 // Under the lock, so nobody is handed a copy that is going.
-                if (Attempt(() => File.Delete(PathOf(versionId))))
+                if (Attempt(() => Remove(PathOf(versionId))))
                 {
                     _copies.Remove(versionId);
                     deleted++;
@@ -254,6 +254,19 @@ public sealed class DeckFileCopies(IBlobStore blobs, TimeProvider time, ILogger<
         if (gone && OperatingSystem.IsWindows())
         {
             Attempt(() => File.Delete(lockPath));
+        }
+    }
+
+    // A copy whose whole folder was removed from outside is as deleted as one whose file was.
+    private static void Remove(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (DirectoryNotFoundException)
+        {
+            // Nothing is there to delete.
         }
     }
 

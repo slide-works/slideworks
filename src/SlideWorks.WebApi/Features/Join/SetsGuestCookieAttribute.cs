@@ -9,9 +9,11 @@ public sealed class SetsGuestCookieAttribute : ResultFilterAttribute
 {
     public override void OnResultExecuting(ResultExecutingContext context)
     {
-        if (context.Result is Microsoft.AspNetCore.Mvc.ObjectResult { StatusCode: null or 200 })
+        // A new id goes into the files cookie of this answer too, or the phone would lose its files with the id (SW-569 C11).
+        if (context.Result is Microsoft.AspNetCore.Mvc.ObjectResult { StatusCode: null or 200 }
+            && GuestCookie.EnsureOn(context.HttpContext.Request, context.HttpContext.Response) is { } minted)
         {
-            GuestCookie.EnsureOn(context.HttpContext.Request, context.HttpContext.Response);
+            context.HttpContext.RequestServices.GetRequiredService<FilesCookie>().Add(minted);
         }
     }
 }

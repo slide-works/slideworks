@@ -35,7 +35,8 @@ public sealed class StoredAudienceCache(ILiveStore store)
             return null;
         }
         // The group never goes on the wire, so it is rebuilt here.
-        return payload.Value.State with { Group = AudienceSlideGroups.Name(deckId, effective) };
+        // Neither the deck id nor the group is stored: both are left off the JSON.
+        return payload.Value.State with { DeckId = deckId, Group = AudienceSlideGroups.Name(deckId, effective) };
     }
 
     // What the writer saw before it composed: the payload versions of the languages it will write, then the index. Payloads are

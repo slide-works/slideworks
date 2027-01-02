@@ -66,6 +66,19 @@ public class DeckFileCopySweeperTests
     }
 
     [Test]
+    public async Task Sweep_WhenTheWholeFolderWasRemovedFromOutside_ShouldForgetTheCopy()
+    {
+        var version = _blobs.Add(DECK, [1]);
+        await (await OpenAsync(version)).DisposeAsync();
+        CopyNames().ShouldBe([version.ToString("N")]);
+        Directory.Delete(_copies.Folder, recursive: true);
+        _clock.Advance(DeckFileCopies.UNUSED_LIMIT);
+
+        _copies.Sweep().ShouldBe(1);
+        _copies.Sweep().ShouldBe(0);
+    }
+
+    [Test]
     public async Task Sweep_WhenItRunsBetweenTheCopyAndItsFirstRead_ShouldKeepIt()
     {
         var version = _blobs.Add(DECK, [1]);
