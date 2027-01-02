@@ -78,7 +78,7 @@ public class PollTalkResults(AppDbContext db, PollResultsRounds results) : IPoll
         }
         var id = slide.Id.ToString();
         var deleted = slide.Number == null;
-        return new ResultItem(id, false, slide.Number, deleted ? null : id, deleted, IsEdited(slide, rounds[^1]), read);
+        return new ResultItem(id, false, slide.Number, deleted ? null : id, deleted, IsEdited(slide, rounds[^1], read[^1].Round.Type), read);
     }
 
     // A quick poll is there once a round of it has an answer. What it asked is its own row's, which never changes.
@@ -115,16 +115,15 @@ public class PollTalkResults(AppDbContext db, PollResultsRounds results) : IPoll
             result.Answered,
             PollRoundAnswers.Of(result, slide, round.Final?.Real)));
 
-    // K3, for the question's newest round: whether the slide now asks something else. A deleted slide and an open round
+    // K3, for the question's newest round, whose type is given when it is closed: whether the slide now asks something else. A deleted slide and an open round
     // never count. A slide of another layout may run no rounds, so its texts are only read when the layout is the round's.
-    private static bool IsEdited(ResultSlide slide, PollRound newest)
+    private static bool IsEdited(ResultSlide slide, PollRound newest, string type)
     {
         if (slide.Number == null || newest.ClosedAt == null)
         {
             return false;
         }
         var final = newest.Final!;
-        var type = final.Results == null ? POLL_TYPE : newest.Shape!.Split(':')[0];
         return slide.Layout != type
             || (final.Question is { } asked && asked != slide.Question)
             || !final.Options.SequenceEqual(PollReader.ContentOf(slide.Layout, slide.SlotsJson).Texts, StringComparer.Ordinal);

@@ -9,13 +9,11 @@ namespace SlideWorks.WebApi.Features.Results;
 [ResponseCache(NoStore = true)]
 public class ResultsCsvController(PollAccess access, ResultsCsvDownload download) : ApiControllerBase
 {
-    private const string FORBIDDEN = "Only people who can present this deck can see its results";
-
     [HttpGet("{talk:guid}/csv")]
     [ProducesResponseType<FileContentResult>(StatusCodes.Status200OK, "text/csv")]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ErrorResponse>(StatusCodes.Status409Conflict)]
     public Task<IActionResult> Download(string id, Guid talk, CancellationToken ct)
-        => access.RunAsync(id, () => download.DownloadAsync(id, talk, ct), FORBIDDEN);
+        => access.RunAsync(id, () => download.DownloadAsync(id, talk, ct), ResultsController.FORBIDDEN);
 }

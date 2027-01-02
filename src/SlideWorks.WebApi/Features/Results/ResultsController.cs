@@ -11,7 +11,7 @@ namespace SlideWorks.WebApi.Features.Results;
 [ResponseCache(NoStore = true)]
 public class ResultsController(PollAccess access, ITalkList talks, ITalkViews views, ITalkAnswers answers) : ApiControllerBase
 {
-    private const string FORBIDDEN = "Only people who can present this deck can see its results";
+    public const string FORBIDDEN = "Only people who can present this deck can see its results";
     private const string NEGATIVE_AFTER = "after: must be 0 or more";
     private const int PAGE = 100;
 

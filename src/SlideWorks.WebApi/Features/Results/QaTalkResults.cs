@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using SlideWorks.Core.Polls;
 using SlideWorks.Core.Qa;
 using SlideWorks.WebApi.Data;
+using SlideWorks.WebApi.Features.Decks.Views;
 using SlideWorks.WebApi.Features.Polls;
 using SlideWorks.WebApi.Features.Polls.Data;
 using SlideWorks.WebApi.Features.Qa;
@@ -22,7 +23,6 @@ public class QaTalkResults(AppDbContext db, IPollTallies tallies, ISpeakerLangua
 {
     private const string QA = "qa";
     private const string QA_LAYOUT = "qa";
-    private const string DEFAULT_TITLE = "Questions from the room";
 
     public async Task<IReadOnlyList<ResultItem>> ReadAsync(ResultTalk talk, int first, CancellationToken ct)
     {
@@ -95,17 +95,11 @@ public class QaTalkResults(AppDbContext db, IPollTallies tallies, ISpeakerLangua
             ? (await tallies.ReadAsync(round.Id.ToString(), questions)).Counts
             : round.Final!.Counts;
 
+    // The deck page's name for a qa slide, which is also the one for a deck without one.
     private static string TitleOf(ResultSlide? slide)
     {
-        if (slide == null)
-        {
-            return DEFAULT_TITLE;
-        }
-
-        using var slots = JsonDocument.Parse(slide.SlotsJson);
-        return slots.RootElement.TryGetProperty("title", out var title) && title.GetString() is { Length: > 0 } written
-            ? written
-            : DEFAULT_TITLE;
+        using var slots = JsonDocument.Parse(slide?.SlotsJson ?? "{}");
+        return DeckPageSlide.HeadlineOf(QA_LAYOUT, slots.RootElement)!;
     }
 
     private sealed record AskedRow(Guid RoundId, int Position, QuestionState State, string Language, bool Hidden);
