@@ -1,0 +1,18 @@
+{
+  "lint": true,
+  "globs": ["src/SlideWorks.Client/src/deckFiles/guest/**/*.{ts,tsx}"],
+  "keys": {
+    "Couldn't load the files.": "Shown after or before the talk when the list of files could not be read, with a Try again button. 1 or 2 lines.",
+    "Files": "Label of the tab under the slide that lists the files the presenter shares; a computer file, as in a download. About 10 characters.",
+    "For this slide": "Heading of the card under the slide, over the files that go with the slide on screen. One line, about 24 characters.",
+    "Get": "Button on a file’s row that downloads the file to the phone, and beside a voice that needs a download. One short word, about 8 characters of room.",
+    "Get {name}": "Accessible name of that button (not visible); {name} is a file name such as handout.pdf. Start with the button’s own word. No room limit.",
+    "If the talk has files, this browser keeps an ID for 10 days so you can download them.": "Privacy sheet, next to an icon. The ID is a random one kept in a cookie. Up to 3 lines.",
+    "Something went wrong on our side. Try again in a moment.": "Phone, a name refusal this page has no words for. About 2 lines.",
+    "That file is no longer available.": "Under a file’s row when its download is refused, because the presenter removed it or the time is over. 1 or 2 lines.",
+    "Too many tries from this network right now. Wait a moment, then try again.": "Question card failure sentence for the network’s rate limit.",
+    "You can download these until {date}.": "Under the list of files after the talk; {date} is a month and day already in this language, such as 4 January. 1 or 2 lines.",
+    "Your phone couldn’t reach the talk. Check your connection, then try again.": "Phone, a name that could not be sent. About 3 lines.",
+    "{count, plural, one {Files, # file} other {Files, # files}}": "Accessible name of the Files tab with its count badge (not visible). # is the number of files. No room limit."
+  }
+}
