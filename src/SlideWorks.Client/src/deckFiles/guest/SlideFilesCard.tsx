@@ -5,7 +5,7 @@ import { useT } from '../../i18n/useT';
 import { GuestFileRow } from './GuestFileRow';
 import { GUEST_FILE_TEST_IDS } from './testIds';
 import { forThisSlide } from './texts';
-import { focusLost, getOf, useRowFocus } from './useRowFocus';
+import { focusLost, getOf, onlyWindowBlurred, useRowFocus } from './useRowFocus';
 
 export type SlideFilesCardProps = { code: string; files: AudienceFile[] };
 
@@ -21,7 +21,8 @@ export function SlideFilesCard({ code, files }: SlideFilesCardProps) {
   const { box, focused, onFocus, onBlur } = useRowFocus(files, () => setAtSlide(true));
   useLayoutEffect(() => {
     if (!atSlide) return;
-    if (focusLost()) slideStart.current?.focus();
+    // Never scrolled to: nobody sees the marker, and the next Tab scrolls.
+    if (focusLost()) slideStart.current?.focus({ preventScroll: true });
     // Something else has taken the focus since (GuestTabs lands on Slide when the Files tab goes): the marker goes again.
     else queueMicrotask(() => setAtSlide(false));
   }, [atSlide]);
@@ -49,7 +50,9 @@ export function SlideFilesCard({ code, files }: SlideFilesCardProps) {
         <span
           ref={slideStart}
           tabIndex={-1}
-          onBlur={() => setAtSlide(false)}
+          onBlur={(event) => {
+            if (!onlyWindowBlurred(event)) setAtSlide(false);
+          }}
           data-testid={GUEST_FILE_TEST_IDS.slideStart}
           className="sr-only"
         >

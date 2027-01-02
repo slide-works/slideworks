@@ -280,7 +280,10 @@ export function GuestTabs({
           <span
             ref={slideStart}
             tabIndex={-1}
-            onBlur={() => setLanded(false)}
+            onBlur={(event) => {
+              // A switch to another app or tab blurs it while it stays the focused element: the marker stays.
+              if (event.target !== document.activeElement) setLanded(false);
+            }}
             data-testid={GUEST_FILE_TEST_IDS.slideStart}
             className="sr-only"
           >

@@ -11,7 +11,7 @@ export type FilesPanelProps = { code: string; files: AudienceFile[] };
 // the focused row is taken away and none follows it, the list takes the focus.
 export function FilesPanel({ code, files }: FilesPanelProps) {
   const t = useT();
-  const { box, onFocus, onBlur } = useRowFocus(files, (list) => list?.focus());
+  const { box, onFocus, onBlur } = useRowFocus(files, (list, options) => list?.focus(options));
   return (
     <div
       ref={box}

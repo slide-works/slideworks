@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/experimental-ct-react';
-import type { Page } from 'playwright/test';
+import type { Locator, Page } from 'playwright/test';
 import { createI18n } from '@slideworks/core/i18n/i18n';
 import { AppRoutes } from '../../AppRoutes';
 import type { AudienceFile, AudienceState } from '../../guest/audienceEvents';
@@ -283,8 +283,11 @@ for (const where of ['card', 'panel'] as const) {
     await expect(
       (where === 'card' ? card(page) : panel(page)).getByTestId(FILES.size).last(),
     ).toHaveText('3 MB');
-    // The same file under a new name is not news.
-    await expect(page.getByRole('status').filter({ hasText: 'New file' })).toHaveCount(0);
+    // The same file under a new name is not news: the line says only the new file pushed after it.
+    push([B, C, renamed, BUDGET]);
+    await expect(page.getByRole('status').filter({ hasText: 'New file' })).toHaveText(
+      `New file: ${BUDGET.name}`,
+    );
   });
 }
 
@@ -392,16 +395,27 @@ for (const [tabName, from] of [
   });
 }
 
-test('upright two panes picked as one keeps the focus on the screen', async ({ mount, page }) => {
-  await page.setViewportSize(PHONE);
-  await page.addInitScript((key) => localStorage.setItem(key, 'one'), GUEST_LAYOUT_KEY);
-  await follow(page, mount, { files: HERE });
-  await filesTab(page).click();
-  await get(page, 'panel', B.name).focus();
+test.describe('on an unfolded phone held upright', () => {
+  test.use({ hasTouch: true });
 
-  await page.setViewportSize(TWO_PANES);
+  test('one column picked over two panes moves a card’s focus to the same file in the tab', async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width: 770, height: 1020 });
+    await page.addInitScript((key) => localStorage.setItem(key, 'two'), GUEST_LAYOUT_KEY);
+    await follow(page, mount, { files: HERE });
+    const right = page.getByTestId(GUEST_TEST_IDS.paneRight);
+    await expect(right).toHaveCount(1);
+    await filesTab(page).click();
+    await get(page, 'card', B.name).focus();
 
-  await expect(get(page, 'panel', B.name)).toBeFocused();
+    // Clicked from script: a tap on the switch would take the focus itself.
+    await page.getByTestId(GUEST_TEST_IDS.layoutOne).dispatchEvent('click');
+
+    await expect(right).toHaveCount(0);
+    await expect(get(page, 'panel', B.name)).toBeFocused();
+  });
 });
 
 const twenty: AudienceFile[] = Array.from({ length: 20 }, (_, i) => ({
@@ -428,6 +442,136 @@ for (const where of ['card', 'panel'] as const) {
   });
 }
 
+const scrollY = (page: Page) => page.evaluate(() => window.scrollY);
+
+test.describe('a guest who only tapped', () => {
+  test.use({ hasTouch: true });
+
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 640 });
+  });
+
+  // A tapped link would start a download; the app's button asks for a link, refused here.
+  const tap = async (page: Page, name: string, where: 'card' | 'panel') => {
+    await page.route(LINK, (route) => route.fulfill(refused));
+    await get(page, where, name).tap();
+    await expect(get(page, where, name)).toBeFocused();
+    await expect(
+      (where === 'card' ? card(page) : panel(page)).getByTestId(FILES.error),
+    ).toHaveCount(1);
+  };
+
+  test('is not scrolled when the next slide brings its own file and question', async ({
+    mount,
+    page,
+  }) => {
+    const { push, slide } = await follow(page, mount, {
+      files: [WORKSHEET, away(BUDGET)],
+      room: qaRoom('open'),
+      inApp: true,
+    });
+    await tap(page, WORKSHEET.name, 'card');
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const at = await scrollY(page);
+    expect(at).toBeGreaterThan(100);
+
+    push([away(WORKSHEET), { ...BUDGET, here: true }], slide + 1);
+
+    await expect(slideStart(page)).toBeFocused();
+    await expect(names(page, 'card')).toHaveText([BUDGET.name]);
+    expect(await scrollY(page)).toBe(at);
+  });
+
+  test('is not scrolled when the file tapped on the card is taken away', async ({
+    mount,
+    page,
+  }) => {
+    const { push } = await follow(page, mount, {
+      files: HERE,
+      room: qaRoom('open'),
+      inApp: true,
+    });
+    await tap(page, A.name, 'card');
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const at = await scrollY(page);
+    expect(at).toBeGreaterThan(200);
+
+    push([B, C]);
+
+    await expect(get(page, 'card', B.name)).toBeFocused();
+    // The page is a row shorter, so its foot may have come up by that much, but not to the row that took the focus.
+    await expect(get(page, 'card', B.name)).not.toBeInViewport({ ratio: 1 });
+  });
+
+  for (const [what, taken] of [
+    ['a file in the middle', 15],
+    ['the last file', 19],
+  ] as const) {
+    test(`is not scrolled in the Files tab when ${what} of 20 is taken away`, async ({
+      mount,
+      page,
+    }) => {
+      const { push } = await follow(page, mount, { files: twenty, inApp: true });
+      await filesTab(page).click();
+      await tap(page, twenty[taken]!.name, 'panel');
+      await page.evaluate(() => window.scrollTo(0, 0));
+      expect(await scrollY(page)).toBe(0);
+
+      push(twenty.filter((_, i) => i !== taken));
+
+      await expect(names(page, 'panel')).toHaveCount(19);
+      await expect(
+        taken === 19
+          ? panel(page).getByTestId(FILES.list)
+          : get(page, 'panel', twenty[taken + 1]!.name),
+      ).toBeFocused();
+      expect(await scrollY(page)).toBe(0);
+    });
+  }
+
+  test('keeps the focus on a browser that doesn’t know :focus-visible', async ({ mount, page }) => {
+    const errors: Error[] = [];
+    page.on('pageerror', (error) => errors.push(error));
+    const { push } = await follow(page, mount, { files: HERE, inApp: true });
+    await page.evaluate(() => {
+      const matches = Element.prototype.matches;
+      Element.prototype.matches = function (selector: string) {
+        if (selector === ':focus-visible') throw new SyntaxError(selector);
+        return matches.call(this, selector);
+      };
+    });
+    await tap(page, A.name, 'card');
+
+    push([B, C]);
+
+    await expect(get(page, 'card', B.name)).toBeFocused();
+    expect(errors).toEqual([]);
+  });
+});
+
+test('a keyboard’s next row is scrolled into view', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  const { push } = await follow(page, mount, { files: twenty });
+  await filesTab(page).click();
+  await filesTab(page).focus();
+  // Tab to the 16th Get, then scroll back to the top without moving the focus.
+  for (let i = 0; i < 40; i++) {
+    await page.keyboard.press('Tab');
+    const there = await get(page, 'panel', twenty[15]!.name).evaluate(
+      (element) => element === document.activeElement,
+    );
+    if (there) break;
+  }
+  await expect(get(page, 'panel', twenty[15]!.name)).toBeFocused();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(get(page, 'panel', twenty[16]!.name)).not.toBeInViewport();
+
+  push(twenty.filter((_, i) => i !== 15));
+
+  await expect(get(page, 'panel', twenty[16]!.name)).toBeFocused();
+  await expect(get(page, 'panel', twenty[16]!.name)).toBeInViewport({ ratio: 1 });
+});
+
 for (const [lang, locale] of [
   ['th', 'th-TH'],
   ['de', 'de-DE'],
@@ -444,10 +588,18 @@ for (const [lang, locale] of [
       const t = createI18n(lang).t;
       await expect(card(page)).toContainText(t('For this slide'));
 
-      const overflow = () =>
-        page.evaluate(
-          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-        );
+      // The page clips sideways, so it never reports an overflow: each name is measured against its box, which the
+      // same check holds to the screen.
+      const namesInside = async (box: Locator) => {
+        const outer = (await box.boundingBox())!;
+        expect(outer.x + outer.width).toBeLessThanOrEqual(320);
+        const each = box.getByTestId(FILES.name);
+        await expect(each).toHaveCount(2);
+        for (const name of await each.all()) {
+          const inner = (await name.boundingBox())!;
+          expect(inner.x + inner.width).toBeLessThanOrEqual(outer.x + outer.width);
+        }
+      };
       const fits = async (where: 'card' | 'panel') => {
         const gets = (where === 'card' ? card(page) : panel(page)).getByTestId(FILES.get);
         await expect(gets).toHaveCount(2);
@@ -457,7 +609,7 @@ for (const [lang, locale] of [
           await expect(each).toBeInViewport({ ratio: 1 });
           expect((await each.boundingBox())!.height).toBeGreaterThanOrEqual(44);
         }
-        expect(await overflow()).toBe(0);
+        await namesInside(where === 'card' ? card(page) : panel(page).getByTestId(FILES.list));
       };
       await fits('card');
       await filesTab(page).click();
