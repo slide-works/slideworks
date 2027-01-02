@@ -181,6 +181,22 @@ SLIDEWORKS_BLOB_S3_CONNECTION='bucket=slideworks;serviceUrl=http://s3.example;fo
 
 The Postgres blob store may use the app database or another one. Its user needs rights to create the table. It is created at startup even when `SLIDEWORKS_DB_MIGRATE=false`, because it is not an EF migration.
 
+### Files kept with a deck
+
+People who can edit a deck, and their agents, can keep files with it, such as handouts, worksheets and sources. A file can be up to 50 MB (50 x 1024 x 1024 bytes), and a deck can have 20. People who can only view the deck don't see them. The bytes go to the [blob store](#blob-stores) under `deck-files/<deck id>/`, and the database holds each file's name, note and versions. Back up both together. [Built-in backups](backups.md) copy the files from the data folder or the Postgres table, but not from an S3 bucket, which needs its own versioning or replication.
+
+Versions are never removed. Replacing a file adds a version and keeps the earlier ones. Removing a file keeps all of them too, but the only way to put a removed file back is Undo in the Files window, which goes when that window closes. No later screen and no agent tool restores a file. There is no limit on the number of versions, so disk use only grows: a 50 MB file that has been replaced 20 times takes just over 1 GB. The 20-file limit doesn't count removed files or earlier versions. Watch the size of the store.
+
+An upload needs temporary disk, which depends on the blob store:
+
+| Store | Where the upload is written while it arrives |
+|---|---|
+| Data folder | A temporary file next to its final place under `SLIDEWORKS_DATA_PATH`. The system temp folder isn't used |
+| Postgres table | A file in the system temp folder (`/tmp` in the container), deleted after it is written to the table |
+| S3 | A file in the system temp folder (`/tmp` in the container), deleted after it is sent to the bucket |
+
+Allow up to 50 MB there for each upload that runs at the same time.
+
 ### Running more than one instance
 
 One instance needs nothing here: SQLite and a `/data` volume work as before. To run two or more instances behind one load balancer, set all of these together:
@@ -294,7 +310,7 @@ The server deletes what has expired at start and then every 15 minutes, both the
 People can upload templates: fonts, logos, title art, custom layouts and whole bundles. The files go to the configured
 [blob store](#blob-stores), and the database holds each file's row.
 
-- **Where they live.** The blob store is authoritative for template files, deck images and profile photos. The key is
+- **Where they live.** The blob store is authoritative for template files, deck images, profile photos, files on pages and files kept with a deck. A template file's key is
   `templates/<template id>/<asset id>`: a file under `<SLIDEWORKS_DATA_PATH>/templates/` (default `/data`) in the data
   folder store, an object in the S3 bucket, or a row in the `slideworks_blob` table. The asset id is the first 32 hex
   characters of the file's SHA-256, so a file is named by its content and is never replaced. Files being uploaded wait in
@@ -341,7 +357,7 @@ Run SlideWorks behind a proxy that ends TLS and forwards plain HTTP to port 8080
 
 - Forward every path to the container, including `/mcp`, `/oauth/*`, `/.well-known/*`, `/signin-google` and `/hubs/deck`.
 - Pass WebSocket upgrades on `/hubs/deck`, which carries live updates. See [Live audience join](#live-audience-join) for the transports and the Host header.
-- Allow request bodies up to 60 MB (60 x 1024 x 1024 bytes), the template bundle import limit. The largest other upload is a 10 MB image. See [Uploaded templates](#uploaded-templates). A proxy limit below 60 MB stops the bundle import, which the person sees as a failed upload.
+- Allow request bodies up to 60 MB (60 x 1024 x 1024 bytes). Template bundle import needs that much ([Uploaded templates](#uploaded-templates)), and [files kept with a deck](#files-kept-with-a-deck) need 50 MB. Some proxies allow less by default (nginx allows 1 MB). A proxy limit that is too low stops the upload, and the person sees it fail.
 
 `SLIDEWORKS_PUBLIC_URL` is the source of truth for the app's scheme and host. SlideWorks never reads `X-Forwarded-Proto` or `X-Forwarded-Host` to decide its own address, and it reads the `Host` header only to choose between the two configured origins (the public URL and, when set, the join URL), so a forged header can't produce a link, OAuth metadata or sign-in callback for any other address. If the proxy serves `https://slides.example.com`, set exactly that, and the session cookie is `Secure` even though the container sees plain HTTP.
 
@@ -721,6 +737,10 @@ Ask the agent for a deck, for example: "Make a 10-slide deck on why small batche
 | `upload_images` | Starts up to 30 of those uploads in one call. Each file is still PUT to its own URL |
 | `try_page` | Previews one page: returns the steps and a script that draw its slides as pictures on the agent's computer, or with [server previews](#server-previews) on, draws the slides on the server and gives you a link to them that lasts 24 hours. No deck is made. See [previews.md](previews.md) |
 | `preview_deck` | A picture of each slide of a deck you own, with the problems found and the player link. A slide without a picture has a URL for the agent to screenshot. With [server previews](#server-previews) on, there is no such URL and the answer names any slide that wasn't drawn. See [previews.md](previews.md) |
+| `upload_deck_file` | Starts a one-time upload of a [file to keep with a deck](#files-kept-with-a-deck) you own or can edit, and returns a `curl` line. The file exists once the upload has finished. With `replaces`, the upload is a new version of that file |
+| `list_deck_files` | The files of a deck you own or can edit: id, name, size, version, slide numbers, note and a download URL that lasts 10 minutes |
+| `update_deck_file` | Renames a file, changes its note or sets the slides it belongs to |
+| `remove_deck_file` | Removes a file from a deck. Its versions are kept. The tool tells the agent to ask you first |
 | `upload_page_file`, `get_page_file` | Add a file of up to 10 MB to a page you own or can edit, or read a file that comes with a page you can see. See [playbooks.md](playbooks.md) |
 | `image_guide` | Which picture to make when the `code`, `chart` and `bars` layouts can't show it: the guide, or with a `kind` that picture's data fields and a `draw.mjs` script that draws it on the agent's computer. With [server previews](#server-previews) on, the server draws the picture instead. See [previews.md](previews.md) |
 | `chart_guide`, `data_guide` | Read-only guides in Markdown: which chart shows a number and how SlideWorks draws it, and how to summarise raw data into one |
@@ -729,7 +749,7 @@ Ask the agent for a deck, for example: "Make a 10-slide deck on why small batche
 | `create_folder`, `rename_folder`, `delete_folder`, `move_to_folder` | Your folders on the Decks page, which nobody else sees. Deleting a folder keeps its decks |
 | `pin_deck` | Pins a deck to the top of your Decks page, or unpins it |
 | `delete_deck`, `list_deleted_decks`, `restore_deck` | Move a deck you own to Trash, list what is there and restore it. Deleting and restoring need your confirmation. A deck that holds others [takes your own decks inside with it](deck-groups.md#deleting-and-restoring) |
-| `list_decks`, `get_deck`, `get_deck_url` | Read decks back and get the link to present. `list_decks` also lists decks you can only view (`access` `read`), while `get_deck` needs edit access. Both give each deck's `folder`, `pinned`, `parent` and `hidden_parent` (your deck is inside one that is no longer shared with you by name or through a team, though its link may still open it), and `list_decks` your `folders`. `get_deck` also returns the Q&A settings as `qa` and each session's reaction totals as `reactions`. With `detail` `summary` the slides are cut down to number, layout, part and headline (120 characters at most); `qa` and `reactions` stay |
+| `list_decks`, `get_deck`, `get_deck_url` | Read decks back and get the link to present. `list_decks` also lists decks you can only view (`access` `read`), while `get_deck` needs edit access. Both give each deck's `folder`, `pinned`, `parent` and `hidden_parent` (your deck is inside one that is no longer shared with you by name or through a team, though its link may still open it), and `list_decks` your `folders`. `get_deck` also returns the Q&A settings as `qa` and each session's reaction totals as `reactions`, and lists under a slide's `files` the id and name of each [file](#files-kept-with-a-deck) that belongs to it. With `detail` `summary` the slides are cut down to number, layout, part, headline (120 characters at most) and `files`; `qa` and `reactions` stay |
 
 Open the link the agent returns, or find the deck in the library. The deck page shows the slides, the speaker notes and a log of every change, with the agent's name. **Present** opens the player, which works with the keyboard, clicks and swipes on a laptop or a phone.
 

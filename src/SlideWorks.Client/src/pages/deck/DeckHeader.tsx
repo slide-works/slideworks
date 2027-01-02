@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useState } from 'react';
 import type { DeckPageView } from '../../api/types';
 import { Avatar } from '../../components/Avatar';
+import { FilesButton } from '../../deckFiles/FilesButton';
 import { TalkLength } from '../../presentation/TalkLength';
 import { SHARING_TONE } from '../decks/sharingTone';
 import { ResultsLink } from '../results/ResultsLink';
@@ -69,6 +70,7 @@ export function DeckHeader({
       Share
     </button>
   );
+  const files = view.canEdit && <FilesButton key="files" />;
   // Apart from Share when stacked, so a finger aiming for one can't hit the other.
   const remove = view.isOwner && (
     <div key="delete" className="flex max-sm:ml-auto">
@@ -144,8 +146,8 @@ export function DeckHeader({
       <div className="flex flex-wrap items-center gap-2 max-sm:w-full sm:ml-auto">
         {/* Stacked, Results is after the talk length: it arrives late, and would take Share's place under a finger. */}
         {stacked
-          ? [present, share, talk, results, remove]
-          : [results, share, remove, talk, present]}
+          ? [present, files, share, talk, results, remove]
+          : [results, files, share, remove, talk, present]}
       </div>
     </div>
   );

@@ -55,6 +55,11 @@ public sealed class DeckPage(IPage page)
         return page.GetByTestId("activity-dialog").GetByTestId("activity-row");
     }
 
+    // "Files · 6", and a thumbnail's paperclip: only for a person who can edit the deck.
+    public ILocator Files => page.GetByTestId("deck-files-button");
+
+    public ILocator FilePaperclips => page.GetByTestId("deck-thumb-files");
+
     public ILocator Share => page.GetByTestId("deck-share");
 
     public ILocator Delete => page.GetByTestId("deck-delete");

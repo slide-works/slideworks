@@ -26,6 +26,7 @@ import {
 import { stubApi } from '../test-support/stubApi';
 import { stubDeckHub } from '../test-support/stubDeckHub';
 import { stubQaControlApi } from '../test-support/stubQaControlApi';
+import { DECK_FILES_TEST_IDS as FILES } from '../deckFiles/testIds';
 import { QA_SETTINGS_CARD_TEST_IDS as QA } from '../qa/testIds';
 import { TRANSLATIONS_CARD_TEST_IDS as TRANSLATIONS } from '../translations/card/testIds';
 import { SUBTITLE_CORRECTIONS_TEST_IDS as CORRECTIONS } from './deck/corrections/subtitleCorrectionsTestIds';
@@ -74,8 +75,10 @@ for (const [size, options] of [
       const share = page.getByTestId('deck-share');
       const talk = page.getByTestId('talk-length');
       const remove = page.getByTestId('deck-delete');
-      for (const button of [present, menu, results, share, talk, remove])
+      const files = page.getByTestId(FILES.button);
+      for (const button of [present, menu, files, results, share, talk, remove]) {
         await expectTouchSize(button);
+      }
 
       const box = async (locator: typeof present) => (await locator.boundingBox())!;
       const row = await box(page.getByTestId('deck-title').locator('..'));
@@ -83,16 +86,16 @@ for (const [size, options] of [
       expect((await box(present)).x).toBeCloseTo(row.x, 0);
       const arrow = await box(menu);
       expect(arrow.x + arrow.width).toBeCloseTo(row.x + row.width, 0);
-      expect((await box(share)).y).toBeGreaterThan(arrow.y + arrow.height);
+      expect((await box(files)).y).toBeGreaterThan(arrow.y + arrow.height);
       // Delete ends at the right edge, away from Share.
       const last = await box(remove);
       expect(last.x + last.width).toBeCloseTo(row.x + row.width, 0);
-      const first = await box(share);
-      expect(last.y > first.y || last.x - (first.x + first.width) > 8).toBe(true);
+      const beside = await box(share);
+      expect(last.y > beside.y || last.x - (beside.x + beside.width) > 8).toBe(true);
       await expectNoSidewaysScroll(page);
 
       await present.focus();
-      for (const next of [menu, share, talk, results, remove]) {
+      for (const next of [menu, files, share, talk, results, remove]) {
         await page.keyboard.press('Tab');
         await expect(next).toBeFocused();
       }

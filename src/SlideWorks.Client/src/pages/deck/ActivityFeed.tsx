@@ -3,6 +3,7 @@ import type { ActivityRow } from '../../api/types';
 import { Avatar } from '../../components/Avatar';
 import { initials } from '../../components/initials';
 import { ModalDialog } from '../../components/sharing/ModalDialog';
+import { whoDid } from './activityWords';
 
 type ActivityFeedProps = {
   rows: ActivityRow[];
@@ -76,7 +77,7 @@ function Row({ row, count, more }: { row: ActivityRow; count: number; more: bool
       </span>
       <span className="min-w-0 wrap-anywhere">
         <span className="text-ink">
-          <b className="font-semibold">{row.isMe ? 'You' : row.actor}</b> {row.summary}
+          <b className="font-semibold">{whoDid(row)}</b> {row.summary}
           {count > 1 && (
             <span className="font-semibold">
               {' '}
