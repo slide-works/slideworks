@@ -1,56 +1,24 @@
-import { useId, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
+import { useId, useRef } from 'react';
 import { PRESSES_ENTER } from '../../presentation/presenter/usePresenterKeys';
 import type { PresenterFile } from '../types';
-import { anyAhead, filesAhead } from './filesAhead';
+import { anyAhead } from './filesAhead';
 import { HAND_OUT_CARD_TEST_IDS as IDS } from './testIds';
-import { useHandOut, type HandOutSlotProps } from './useHandOut';
+import type { HandOutSlotProps } from './useHandOut';
+import { ignoreHeldEnter, useHandOutPlace } from './useHandOutPlace';
 
 const GIVEN = "✓ On the audience's phones";
 
 // The presenter window's card of files to hand out (C9). Its root has the hand-out-card class and is there only with
 // something to show: PresenterGrid gives it room by that. The status line beside it is always there, and says how a
 // press went.
-export function HandOutCard({ deckId, files, slide, sessionLive, canPress }: HandOutSlotProps) {
-  const { busy, messages, handOut, asHandedOut } = useHandOut(deckId, slide);
-  const marked = asHandedOut(files);
-  const ahead = filesAhead(marked, slide);
+export function HandOutCard(props: HandOutSlotProps) {
+  const anchor = useRef<HTMLDivElement>(null);
   const ids = useId();
-  const [said, setSaid] = useState('');
-  // The files pressed and not yet answered, as they were: one may leave the deck before its answer.
-  const [waiting, setWaiting] = useState<readonly PresenterFile[]>([]);
-
-  // What was said of the slide before goes with it.
-  const [saidOn, setSaidOn] = useState(slide);
-  if (saidOn !== slide) {
-    setSaidOn(slide);
-    setSaid('');
-  }
-
-  const answered = waiting.filter((file) => !busy.has(file.id));
-  if (answered.length > 0) {
-    setWaiting(waiting.filter((file) => busy.has(file.id)));
-    const results = answered.flatMap((file) => {
-      const now = marked.find((other) => other.id === file.id);
-      // Handed out wins over a lost answer: a later read can show that the press arrived.
-      if (now?.handedOut || asHandedOut([file])[0].handedOut)
-        return [`${file.name} is on the audience's phones.`];
-      const why = messages.get(file.id);
-      return why === undefined ? [] : [`${file.name}: ${why}`];
-    });
-    setSaid(results.join(' '));
-  }
-
-  const press = (file: PresenterFile, event: MouseEvent<HTMLButtonElement>) => {
-    // The second click of a double click may land on a button that has moved up under the pointer.
-    if (event.detail > 1 || !sessionLive || !canPress || busy.has(file.id)) return;
-    // Safari doesn't focus a clicked button, and the focus goes on to the row from here.
-    event.currentTarget.focus({ preventScroll: true });
-    setSaid('');
-    setWaiting((before) => [...before.filter((other) => other.id !== file.id), file]);
-    handOut(file.id);
-  };
-
-  const { anchor, card, focusHandlers } = useKeptFocus();
+  const { sessionLive, canPress } = props;
+  // With nothing else to take it, the focus is the window's.
+  const { ahead, busy, messages, said, press, root, focusHandlers } = useHandOutPlace(props, () =>
+    anchor.current?.closest('main'),
+  );
 
   const row = (file: PresenterFile, when: string, now: boolean) => {
     const name = `${ids}-${file.id}-name`;
@@ -107,10 +75,7 @@ export function HandOutCard({ deckId, files, slide, sessionLive, canPress }: Han
                   aria-busy={busy.has(file.id)}
                   aria-disabled={!sessionLive || !canPress || busy.has(file.id)}
                   onClick={(event) => press(file, event)}
-                  // A held Enter presses once, and doesn't send again after each refusal.
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter' && event.repeat) event.preventDefault();
-                  }}
+                  onKeyDown={ignoreHeldEnter}
                   className="col-start-1 row-start-1 min-h-11 min-w-11 cursor-pointer rounded-md bg-[#5b7cff] px-3 font-semibold text-[#0b1020] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#93a8ff] aria-busy:opacity-60 aria-disabled:cursor-default aria-disabled:opacity-50"
                 >
                   Hand out
@@ -143,7 +108,7 @@ export function HandOutCard({ deckId, files, slide, sessionLive, canPress }: Han
       </div>
       {anyAhead(ahead) && (
         <section
-          ref={card}
+          ref={root}
           {...focusHandlers}
           data-testid={IDS.card}
           aria-label="Files to hand out"
@@ -159,37 +124,4 @@ export function HandOutCard({ deckId, files, slide, sessionLive, canPress }: Han
       )}
     </>
   );
-}
-
-// A button or a row can go while it has the focus: the file is handed out, removed or left behind. The focus then goes
-// to the file's row, else to another row, else to the window itself, and never drops to the page.
-function useKeptFocus() {
-  const anchor = useRef<HTMLDivElement>(null);
-  const card = useRef<HTMLElement>(null);
-  // The file whose row has the focus. React sends no blur for an element it removes, so this outlives the row.
-  const held = useRef<string | null>(null);
-  useLayoutEffect(() => {
-    const file = held.current;
-    const active = document.activeElement;
-    if (file === null || (active !== null && active !== document.body)) return;
-    held.current = null;
-    const to =
-      card.current?.querySelector<HTMLElement>(`[data-file="${file}"]`) ??
-      card.current?.querySelector<HTMLElement>('[data-file]') ??
-      anchor.current?.closest('main');
-    to?.focus();
-  });
-  return {
-    anchor,
-    card,
-    focusHandlers: {
-      onFocus: (event: { target: Element }) => {
-        held.current = event.target.closest<HTMLElement>('[data-file]')?.dataset.file ?? null;
-      },
-      onBlur: (event: { target: Element }) => {
-        // A window that loses the focus blurs the element and leaves it the active one: it still has it.
-        if (document.activeElement !== event.target) held.current = null;
-      },
-    },
-  };
 }
