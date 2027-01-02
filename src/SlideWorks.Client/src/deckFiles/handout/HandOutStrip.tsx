@@ -5,7 +5,7 @@ import { HAND_OUT_STRIP_TEST_IDS as IDS } from './testIds';
 import { useHandOut, type HandOutSlotProps } from './useHandOut';
 
 // The phone remote's strip of files to hand out (C9). It is outside the strips' fieldset, so it stays readable while
-// another phone has control. SpeakerPage's short-screen rule finds it by its hand-out-strip class.
+// another phone has control. handOutRoom.css finds it by its hand-out-strip class and makes room for it.
 // TODO: a plain stand-in; the designed strip, with its focus and announcements, replaces it.
 export function HandOutStrip({ deckId, files, slide, sessionLive, canPress }: HandOutSlotProps) {
   const { busy, messages, handOut, asHandedOut } = useHandOut(deckId, slide);
