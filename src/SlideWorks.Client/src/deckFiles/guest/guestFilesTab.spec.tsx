@@ -733,13 +733,22 @@ test('three tabs in German at 320 px and 200% text: no cut words', async ({ moun
 // In two panes side by side the guest's answer comes first: over something to answer, or the slide's own countdown, the
 // page grows for the file card and the card under it, and nothing is cut off inside the activity area.
 const ANSWERS = ['a points question', 'a 2x2 grid', 'an open question', 'a word cloud'] as const;
-for (const what of [...ANSWERS, 'the slide’s countdown'] as const) {
-  for (const size of [TWO_PANES, { width: 1020, height: 770 }]) {
-    test(`two panes with a file here: ${what} is reached whole, ${size.width}x${size.height}`, async ({
+for (const size of [TWO_PANES, { width: 1020, height: 770 }, { width: 770, height: 1020 }]) {
+  test.describe(`two panes with a file here, ${size.width}x${size.height}`, () => {
+    test.use({ hasTouch: size.width < size.height });
+
+    for (const what of [...ANSWERS, 'the slide’s countdown'] as const) {
+    test(`${what} is reached whole`, async ({
       mount,
       page,
     }) => {
       await page.setViewportSize(size);
+      // Upright, two panes are a pick on a touch screen.
+      if (size.width < size.height)
+        await page.addInitScript(
+          ([key, value]) => localStorage.setItem(key, value),
+          [GUEST_LAYOUT_KEY, 'two'] as const,
+        );
       const view = guestView('live');
       const activity =
         what === 'a points question'
@@ -798,6 +807,7 @@ for (const what of [...ANSWERS, 'the slide’s countdown'] as const) {
       }
       await mount(<AppRoutes />, { hooksConfig: { route: '/j/482913' } });
       await expect(card(page)).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByTestId(GUEST_TEST_IDS.paneRight)).toHaveCount(1);
       const answer = activity
         ? page.getByTestId(GUEST_TEST_IDS.activity)
         : open
@@ -835,7 +845,8 @@ for (const what of [...ANSWERS, 'the slide’s countdown'] as const) {
         await expect(part).toBeInViewport({ ratio: 1 });
       }
     });
-  }
+    }
+  });
 }
 
 test('two panes with a file here and nothing to answer: the tabs stay and the area scrolls', async ({
