@@ -10,6 +10,7 @@ import { PAGES_TEST_IDS } from '../playbooks/pages/testIds';
 import { PREVIEW_TEST_IDS } from '../previews/testIds';
 import { preview, PREVIEW_ID, slide, stubPreviewApi } from '../previews/testing/stubPreviewApi';
 import { QUIZ_RESULTS_TEST_IDS } from '../pages/quizResults/testIds';
+import { RESULTS_TEST_IDS } from '../pages/results/testIds';
 import { TEMPLATES_TEST_IDS } from '../templates/testIds';
 import { ADMIN_USAGE_TEST_IDS } from '../usage/testIds';
 import { AppRoutes } from '../AppRoutes';
@@ -33,6 +34,7 @@ import {
   me,
   profile,
 } from './fixtures/screens';
+import { talk as talkSample, talkList } from './fixtures/talkResults';
 import { layoutReview, templateEditor, templates } from './fixtures/templates';
 import { translationLog } from './fixtures/translationLog';
 import { translationLogTalk } from './fixtures/translationLogTalk';
@@ -234,6 +236,21 @@ async function quizResults(page: Page) {
   );
 }
 
+async function results(page: Page) {
+  const list = lengthen(talkList);
+  const path = `/api/decks/${deckPage.id}/results`;
+  // With a picture on each card that has a slide.
+  const slides = talkSample.questions.map((question, i) => ({
+    ...deckPage.slides[i % deckPage.slides.length],
+    id: question.slideId ?? question.id,
+  }));
+  await json({
+    [path]: list,
+    [`${path}/${list.talks[0].id}`]: lengthen(talkSample),
+    [`/api/decks/${deckPage.id}`]: { ...deckPage, slides },
+  })(page);
+}
+
 async function layoutStubs(page: Page) {
   await stubTemplatesApi(page, {
     get: { json: { ...templateEditor, name: TITLE } },
@@ -285,6 +302,12 @@ export const SWEEP: Swept[] = [
     url: `/decks/${deckPage.id}/quiz-results`,
     ready: at(QUIZ_RESULTS_TEST_IDS.talk),
     stubs: quizResults,
+  },
+  {
+    route: '/decks/:id/results',
+    url: `/decks/${deckPage.id}/results`,
+    ready: at(RESULTS_TEST_IDS.card),
+    stubs: results,
   },
   // A phone is sent from here to the remote; a tablet gets the presenter window.
   {
