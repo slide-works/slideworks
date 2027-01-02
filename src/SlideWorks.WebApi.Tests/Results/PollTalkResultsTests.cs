@@ -1,16 +1,19 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.Core.Polls;
 using SlideWorks.Core.Polls.Questions;
 using SlideWorks.Core.Polls.Quick;
+using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Polls;
 using SlideWorks.WebApi.Features.Results;
 using SlideWorks.WebApi.Features.Results.Contracts;
 using SlideWorks.WebApi.Tests.Decks;
+using SlideWorks.WebApi.Tests.Images.Drafts.Adopt;
 using SlideWorks.WebApi.Tests.Mcp;
 using SlideWorks.WebApi.Tests.Support;
-using SlideWorks.WebApi.Tests.Support.ApiOnly;
+using SlideWorks.WebApi.Tests.Support.Storage;
 
 namespace SlideWorks.WebApi.Tests.SessionResults;
 
@@ -20,9 +23,9 @@ public class PollTalkResultsTests : PollTestFixture
 {
     private const string BULLETS = """{"title":"Notes","bullets":["One"]}""";
 
-    private readonly SqlCommandCounter _counter = new();
+    private readonly CommandHook _commands = new();
 
-    protected override void ConfigurePollServices(IServiceCollection services) => _counter.AddTo(services);
+    protected override void ConfigurePollServices(IServiceCollection services) => services.ConfigureAppDbContext(options => options.AddInterceptors(_commands));
 
     private QuickPollSeed Quick => new(Factory.Services);
 
@@ -211,7 +214,7 @@ public class PollTalkResultsTests : PollTestFixture
 
         var item = (await ReadAsync(poll)).Single();
 
-        (item.Slide, item.SlideId).ShouldBe((poll.Slide, null));
+        (item.Slide, item.SlideId, item.Deleted).ShouldBe((poll.Slide, null, false));
         item.Rounds.Single().Round.Type.ShouldBe("scales");
     }
 
@@ -255,39 +258,54 @@ public class PollTalkResultsTests : PollTestFixture
         var poll = await SeedPollAsync();
         await AnsweredAsync(poll.SlideId, poll.SessionId);
         await AnsweredQuickAsync(poll);
-
-        var (two, twoQueries) = await CountedAsync(poll);
-
         await using (var agent = await McpTestClient.ConnectAsAsync(Factory, SignedInAs))
         {
-            for (var i = 0; i < 9; i++)
+            for (var i = 0; i < 10; i++)
             {
                 await DeckSeed.AddSlideAsync(agent, poll.DeckId, "poll", $$"""{"question":"Q{{i}}?","options":["A","B"]}""");
             }
         }
+        List<Guid> others;
         await using (var scope = Factory.Services.CreateAsyncScope())
         {
             var slides = await scope.ServiceProvider.GetRequiredService<ResultSlides>().ReadAsync(poll.DeckId);
-            foreach (var slide in slides.Where(s => s.Layout == "poll" && s.Id != poll.SlideId))
-            {
-                await AnsweredAsync(slide.Id, poll.SessionId);
-                await AnsweredQuickAsync(poll);
-            }
+            others = [.. slides.Where(s => s.Layout == "poll" && s.Id != poll.SlideId).OrderBy(s => s.Number).Select(s => s.Id)];
         }
+        // Each read has one open round, which is counted from its answers.
+        var open = await OpenAsync(others[0], poll.SessionId, guests: 1);
 
-        var (twenty, twentyQueries) = await CountedAsync(poll);
+        var (few, fewQueries) = await CountedAsync(poll);
 
-        two.Count.ShouldBe(2);
-        twenty.Count.ShouldBe(20);
-        twoQueries.ShouldBeGreaterThan(0);
-        twentyQueries.ShouldBe(twoQueries);
+        await Rows.CloseAsync(open, joinedAtClose: 1);
+        foreach (var slide in others.Skip(1).Take(8))
+        {
+            await AnsweredAsync(slide, poll.SessionId, guests: 5);
+            await AnsweredQuickAsync(poll);
+        }
+        await OpenAsync(others[9], poll.SessionId, guests: 12);
+
+        var (many, manyQueries) = await CountedAsync(poll);
+
+        few.Count.ShouldBe(3);
+        many.Count.ShouldBe(20);
+        few.SelectMany(i => i.Rounds).Count(r => r.Round.Open).ShouldBe(1);
+        many.SelectMany(i => i.Rounds).Single(r => r.Round.Open).Round.Answered.ShouldBe(12);
+        fewQueries.ShouldBeGreaterThan(0);
+        manyQueries.ShouldBe(fewQueries);
     }
 
-    private async Task AnsweredAsync(Guid slideId, Guid sessionId)
+    private async Task AnsweredAsync(Guid slideId, Guid sessionId, int guests = 1)
+        => await Rows.CloseAsync(await OpenAsync(slideId, sessionId, guests), joinedAtClose: guests);
+
+    // An open round of the slide with this many answers.
+    private async Task<Guid> OpenAsync(Guid slideId, Guid sessionId, int guests)
     {
         var round = await Rows.RoundAsync(slideId, sessionId);
-        await Rows.AnswerAsync(round.Id, "guest-1", 0);
-        await Rows.CloseAsync(round.Id, joinedAtClose: 1);
+        for (var n = 1; n <= guests; n++)
+        {
+            await Rows.AnswerAsync(round.Id, $"guest-{n}", 0);
+        }
+        return round.Id;
     }
 
     private async Task AnsweredQuickAsync(SeededPoll poll)
@@ -322,26 +340,34 @@ public class PollTalkResultsTests : PollTestFixture
     private static IEnumerable<(string, int)> Options(ResultRound round)
         => round.Round.Answers.ShouldBeOfType<RoundAnswers.Choices>().Options.Select(o => (o.Text, o.Count));
 
+    // The app's own background work queries too, so only the commands of this call's own flow count: the flag is set in it
+    // and nowhere else.
     private async Task<(IReadOnlyList<ResultItem> Items, int Queries)> CountedAsync(SeededPoll poll)
     {
-        var items = await ReadAsync(poll, count: true);
-        return (items, _counter.Count);
+        var mine = new AsyncLocal<bool>();
+        var count = 0;
+        _commands.Before = _ =>
+        {
+            if (mine.Value)
+            {
+                Interlocked.Increment(ref count);
+            }
+            return Task.CompletedTask;
+        };
+        var items = await ReadAsync(poll, counting: () => mine.Value = true);
+        _commands.Before = null;
+        return (items, count);
     }
 
-    private Task<IReadOnlyList<ResultItem>> ReadAsync(SeededPoll poll) => ReadAsync(poll, count: false);
-
-    // With count, the counter holds the source's own queries afterwards: the talk is read before it is reset.
-    private async Task<IReadOnlyList<ResultItem>> ReadAsync(SeededPoll poll, bool count)
+    // counting is called once the talk is read, so only the source's own queries follow it.
+    private async Task<IReadOnlyList<ResultItem>> ReadAsync(SeededPoll poll, Action? counting = null)
     {
         await using var scope = Factory.Services.CreateAsyncScope();
         var services = scope.ServiceProvider;
         var slides = await services.GetRequiredService<ResultSlides>().ReadAsync(poll.DeckId);
         var forms = await services.GetRequiredService<PollForms>().ReadAsync(poll.SessionId, CancellationToken.None);
         var source = services.GetRequiredService<IPollTalkResults>();
-        if (count)
-        {
-            _counter.Reset();
-        }
+        counting?.Invoke();
         return await source.ReadAsync(new ResultTalk(poll.DeckId, poll.SessionId, true, slides, forms), 5, CancellationToken.None);
     }
 }

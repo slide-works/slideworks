@@ -106,6 +106,40 @@ public class QuizTalkResultsTests : QuizResultsFixture
     }
 
     [Test]
+    public async Task Talk_WhenTwoPlayersTie_ShouldGiveThePlacesTheResultsPageGives()
+    {
+        var seeded = await SeedQuizAsync();
+        await PlayerAsync(seeded, "guest-1", "Mei");
+        await PlayerAsync(seeded, "guest-2", "Arun");
+        await PlayerAsync(seeded, "guest-3", "Ploy");
+        var run = await RunAsync(seeded);
+        await PlayAsync(run, 1, ("guest-1", 0, 1000), ("guest-2", 0, 1000), ("guest-3", 0, 9000));
+
+        var places = Quizzed((await ReadAsync(seeded)).Single()).Places;
+        var page = People(await RunResultsAsync(seeded, run));
+
+        places.Select(p => p.Place).ShouldBe([1, 1, 3]);
+        places.Select(p => (p.Name, p.Place, p.Points)).ShouldBe(page.Take(3).Select(p => (p.Name, p.Place, p.Points)));
+    }
+
+    [Test]
+    public async Task Talk_WhenFewerThanThreeScored_ShouldGiveThePlacesTheResultsPageGives()
+    {
+        var seeded = await SeedQuizAsync();
+        await PlayerAsync(seeded, "guest-1", "Mei");
+        await PlayerAsync(seeded, "guest-2", "Arun");
+        await PlayerAsync(seeded, "guest-3", "Ploy");
+        var run = await RunAsync(seeded);
+        await PlayAsync(run, 1, ("guest-1", 0, 1000), ("guest-2", 2, 1000), ("guest-3", 2, 2000));
+
+        var places = Quizzed((await ReadAsync(seeded)).Single()).Places;
+        var page = People(await RunResultsAsync(seeded, run));
+
+        places.Count(p => p.Points > 0).ShouldBe(1);
+        places.Select(p => (p.Name, p.Place, p.Points)).ShouldBe(page.Take(3).Select(p => (p.Name, p.Place, p.Points)));
+    }
+
+    [Test]
     public async Task Talk_WhenTheQuizSlideWasDeleted_ShouldStillGiveIt()
     {
         var seeded = await SeedQuizAsync();

@@ -75,6 +75,20 @@ public class GetResultsToolTests : PollTestFixture
     }
 
     [Test]
+    public async Task GetResults_WhenTheTalkGivenIsNotListed_ShouldStillReadItById()
+    {
+        var (deck, ids) = await TalksAsync(ended: 2);
+        _talks.Unlist(ids[1]);
+        await using var agent = await AgentAsync(SignedInAs);
+
+        var result = await SlideCalls.OkAsync(agent, TOOL, new { deck, talk = ids[1] });
+
+        result.GetProperty("talk").GetProperty("id").GetString().ShouldBe(ids[1].ToString());
+        result.GetProperty("otherTalks").EnumerateArray().Select(o => o.GetProperty("id").GetString()).ShouldBe([ids[0].ToString()]);
+        _talks.ReadOf(deck).ShouldBe([(ids[1], 50)]);
+    }
+
+    [Test]
     public async Task GetResults_WhenTheDeckWasNeverLive_ShouldGiveNoTalk()
     {
         await using var agent = await AgentAsync(SignedInAs);
@@ -104,14 +118,24 @@ public class GetResultsToolTests : PollTestFixture
 
     [TestCase("read")]
     [TestCase("stranger")]
+    [TestCase("link")]
+    [TestCase("deleted deck")]
     public async Task GetResults_WhenCallerCannotEdit_ShouldSayDeckNotFound(string caller)
     {
         var (deck, ids) = await TalksAsync(ended: 1);
-        var person = TestUser.NewApproved();
-        if (caller == "read")
+        var person = caller == "deleted deck" ? SignedInAs : TestUser.NewApproved();
+        if (caller is "read" or "link")
         {
-            using var shared = await SharingApi.PutAsync(Client, deck, new { level = "named", people = new[] { new { email = person.Email, access = "read" } } });
+            object sharing = caller == "link"
+                ? new { level = "link", people = Array.Empty<object>() }
+                : new { level = "named", people = new[] { new { email = person.Email, access = "read" } } };
+            using var shared = await SharingApi.PutAsync(Client, deck, sharing);
             shared.EnsureSuccessStatusCode();
+        }
+        if (caller == "deleted deck")
+        {
+            await using var owner = await AgentAsync(SignedInAs);
+            await SlideCalls.OkAsync(owner, "delete_deck", new { deck, confirmed = true });
         }
         await using var agent = await AgentAsync(person);
 
@@ -213,6 +237,8 @@ public class GetResultsToolTests : PollTestFixture
             new RoundAnswers.Texts([new TalkAnswer(1, "Ship behind a flag")], 1, 0),
             new RoundAnswers.Quiz([new RoundAnswers.QuizPlace(1, "Ploy", 900)], []),
             new RoundAnswers.Asked([new RoundAnswers.AskedItem("How do we roll back?", 4, true)], 1, 0),
+            new RoundAnswers.Guess(0, 100, [new QuestionResults.GuessBin(0, 50, 1)], 20, 42),
+            new RoundAnswers.Pin("image-1", "A map", [[10, 20, 1]], new QuestionResults.BusiestSpot(PinRegion.TopLeft, 1)),
         ];
         var questions = _talks.SetRounds(deck, ids[0], kinds);
         await using var agent = await AgentAsync(SignedInAs);
@@ -224,9 +250,11 @@ public class GetResultsToolTests : PollTestFixture
         JsonElement.DeepEquals(given, page).ShouldBeTrue($"{given.GetRawText()} is not {page.GetRawText()}");
         var answers = given[0].GetProperty("rounds").EnumerateArray().Select(r => r.GetProperty("answers")).ToList();
         answers.Select(a => a.GetProperty("kind").GetString())
-            .ShouldBe(["choices", "scales", "ranking", "points", "guess", "grid", "pin", "words", "texts", "quiz", "questions"]);
+            .ShouldBe(["choices", "scales", "ranking", "points", "guess", "grid", "pin", "words", "texts", "quiz", "questions", "guess", "pin"]);
         answers[4].TryGetProperty("real", out _).ShouldBeFalse();
         answers[6].GetProperty("busiest").ValueKind.ShouldBe(JsonValueKind.Null);
+        answers[11].GetProperty("real").GetInt32().ShouldBe(42);
+        answers[12].GetProperty("busiest").GetProperty("count").GetInt32().ShouldBe(1);
     }
 
     [Test]
@@ -323,12 +351,22 @@ public class GetResultsToolTests : PollTestFixture
         private readonly List<(string Deck, Guid Talk, int First)> _read = [];
         private readonly List<(string Deck, Guid Round, int After, int Take)> _paged = [];
         private readonly List<Guid> _marked = [];
+        private readonly HashSet<string> _unlisted = [];
 
         public void Add(string deck, List<TalkResults> talks)
         {
             lock (_lock)
             {
                 _talks[deck] = talks;
+            }
+        }
+
+        // Still the deck's, but no longer in its list.
+        public void Unlist(Guid talk)
+        {
+            lock (_lock)
+            {
+                _unlisted.Add(talk.ToString());
             }
         }
 
@@ -392,7 +430,7 @@ public class GetResultsToolTests : PollTestFixture
             lock (_lock)
             {
                 return Task.FromResult(_talks.TryGetValue(deckId, out var talks)
-                    ? new TalkList("Talks", [.. talks.Select(t => new TalkListEntry(t.Id, "a label", t.Joined, t.EndedAt == null))], WITHOUT_ANSWERS)
+                    ? new TalkList("Talks", [.. talks.Where(t => !_unlisted.Contains(t.Id)).Select(t => new TalkListEntry(t.Id, "a label", t.Joined, t.EndedAt == null))], WITHOUT_ANSWERS)
                     : new TalkList("Talks", [], 0));
             }
         }

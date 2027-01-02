@@ -34,6 +34,10 @@ public class TalkListTests : PollTestFixture
     [TestCase("typed text")]
     [TestCase("word")]
     [TestCase("hidden word")]
+    [TestCase("slide word")]
+    [TestCase("hidden slide word")]
+    [TestCase("wall answer")]
+    [TestCase("hidden wall answer")]
     [TestCase("quick poll")]
     [TestCase("quiz answer")]
     [TestCase("open question")]
@@ -196,6 +200,11 @@ public class TalkListTests : PollTestFixture
                 var words = await Quick.OpenRoundAsync(cloud.Id);
                 await Quick.EntryAsync(words.Id, "guest-a", "calm", hidden: kind == "hidden word");
                 break;
+            case "slide word" or "hidden slide word" or "wall answer" or "hidden wall answer":
+                var layout = kind.EndsWith("wall answer", StringComparison.Ordinal) ? "open-text" : "word-cloud";
+                var opened = await OpenSlideRoundAsync(talk, layout);
+                await Quick.EntryAsync(opened, "guest-a", "calm", hidden: kind.StartsWith("hidden", StringComparison.Ordinal));
+                break;
             case "quick poll":
                 var quick = await Quick.QuickPollAsync(talk.DeckId, talk.SessionId, talk.Slide);
                 await Rows.AnswerAsync((await Quick.RoundAsync(quick.Id)).Id, "guest-a", 0);
@@ -218,6 +227,21 @@ public class TalkListTests : PollTestFixture
                 await Qa.QuestionAsync(round.Id, "Why?", state, hidden: kind.StartsWith("hidden", StringComparison.Ordinal));
                 break;
         }
+    }
+
+    // Adds the slide to the live deck, opens its round through the presenter's route and gives the round's id.
+    private async Task<Guid> OpenSlideRoundAsync(SeededPoll talk, string layout)
+    {
+        int slide;
+        await using (var agent = await McpTestClient.ConnectAsAsync(Factory, SignedInAs))
+        {
+            slide = (await DeckSeed.AddSlideAsync(agent, talk.DeckId, layout, """{"question":"How do you feel?"}""")).GetProperty("slide").GetInt32();
+        }
+        using var response = await Client.PostAsync($"/api/decks/{talk.DeckId}/slides/{slide}/response/open", null);
+        response.IsSuccessStatusCode.ShouldBeTrue(await response.Content.ReadAsStringAsync());
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        return await db.OpenRounds.Where(r => r.SessionId == talk.SessionId && r.ClosedAt == null).Select(r => r.Id).SingleAsync();
     }
 
     // The Q&A round that going live opened.

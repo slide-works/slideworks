@@ -45,6 +45,17 @@ public class PollRoundAnswersTests : PollTestFixture
         Json(read).ShouldBe(json);
     }
 
+    // "Slow builds" is first on most phones, so it wins the run-off. "Flaky tests" has the better average place.
+    [Test]
+    public async Task Answers_WhenARankingSeeksAWinner_ShouldGiveTheRunOffsOrder()
+    {
+        var slots = JsonSerializer.Serialize(new { question = "What first?", items = new[] { "Slow builds", "Flaky tests", "Old docs" }, find = "winner" });
+
+        var (read, _) = await QuestionAsync(RankingQuestion.LAYOUT, slots, true, [0, 1, 2], [0, 1, 2], [0, 1, 2], [1, 2, 0], [1, 2, 0]);
+
+        Json(read).ShouldBe("""{"kind":"ranking","find":"winner","rows":[{"text":"Slow builds","average":1.8},{"text":"Flaky tests","average":1.6},{"text":"Old docs","average":2.6}]}""");
+    }
+
     [Test]
     public async Task Answers_WhenPointsAreQuadraticVotes_ShouldSaySo()
     {

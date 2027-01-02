@@ -67,12 +67,12 @@ public class ResultsCsvTests
 
             var lines = Lines(Question(1,
                 Round("scales", "Q", 2, new RoundAnswers.Scales(1, 5, [new("a", 2.5m), new("b", 4.0m)])),
-                Round("guess", "G", 1, new RoundAnswers.Guess(-10, 0, [new(-10, 0, 1)], -5))));
+                Round("guess", "G", 1, new RoundAnswers.Guess(0, 100, [new(0, 10, 1)], 5))));
 
             lines.ShouldBe(
             [
                 "1,scales,Q,1,a,2,2.5", "1,scales,Q,1,b,2,4",
-                "1,guess,G,1,'-10 to 0,1,", "1,guess,G,1,Middle guess,1,'-5",
+                "1,guess,G,1,0 to 10,1,", "1,guess,G,1,Middle guess,1,5",
             ]);
         }
         finally

@@ -1,10 +1,15 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using SlideWorks.Core.Qa;
+using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Results;
 using SlideWorks.WebApi.Features.Results.Contracts;
+using SlideWorks.WebApi.Tests.Images.Drafts.Adopt;
+using SlideWorks.WebApi.Tests.Mcp;
+using SlideWorks.WebApi.Tests.Support.Storage;
 using SlideWorks.WebApi.Tests.Support;
 
 namespace SlideWorks.WebApi.Tests.SessionResults;
@@ -13,6 +18,11 @@ namespace SlideWorks.WebApi.Tests.SessionResults;
 [TestFixture]
 public class QaTalkResultsTests : QaTestFixture
 {
+    private readonly CommandHook _commands = new();
+
+    protected override void ConfigureQaServices(IServiceCollection services)
+        => services.ConfigureAppDbContext(options => options.AddInterceptors(_commands));
+
     [Test]
     public async Task Talk_WhenTheRoomAsked_ShouldOrderQuestionsByVotes()
     {
@@ -157,6 +167,101 @@ public class QaTalkResultsTests : QaTestFixture
         json.ShouldNotContain("guest-");
     }
 
+    [Test]
+    public async Task Talk_WhenTheTalkHadSeveralRounds_ShouldGiveEachWithItsOwnQuestions()
+    {
+        var qa = await SeedQaAsync();
+        await AskAsync(qa.RoundId, "Before the break");
+        await Rows.CloseAsync(qa.RoundId, joinedAtClose: 1);
+        Clock.Advance(TimeSpan.FromSeconds(1));
+        var later = await QaRowSeed.RoundAsync(qa.DeckId, qa.SessionId);
+        await AskAsync(later.Id, "After it", "And one more");
+
+        var item = (await ReadAsync(qa)).Single();
+
+        item.Rounds.Select(r => (r.Round.Id, r.Round.Open, r.Round.Answered))
+            .ShouldBe([(qa.RoundId.ToString(), false, 1), (later.Id.ToString(), true, 2)]);
+        item.Rounds.Select(r => r.Round.Answers.ShouldBeOfType<RoundAnswers.Asked>().Items.Count).ShouldBe([1, 2]);
+    }
+
+    [Test]
+    public async Task Talk_WhenTheQaSlideHasATitleOfItsOwn_ShouldGiveIt()
+    {
+        var qa = await SeedQaAsync();
+        await AskAsync(qa.RoundId, "Asked");
+        await Rows.LayoutAsync(qa.QaSlideId, "qa", """{"title":"Ask us anything"}""");
+
+        var item = (await ReadAsync(qa)).Single();
+
+        item.Rounds.Single().Round.Question.ShouldBe("Ask us anything");
+    }
+
+    [Test]
+    public async Task Talk_WhenTheQaSlideWasDeleted_ShouldGiveNoSlideId()
+    {
+        var qa = await SeedQaAsync();
+        await AskAsync(qa.RoundId, "Asked");
+        await using (var agent = await McpTestClient.ConnectAsAsync(Factory, SignedInAs))
+        {
+            var (isError, _) = await agent.CallToolAsync("delete_slide", new { deck = qa.DeckId, slide = qa.QaSlide });
+            isError.ShouldBeFalse();
+        }
+
+        var item = (await ReadAsync(qa)).Single();
+
+        (item.Slide, item.SlideId).ShouldBe((null, null));
+        Asked(item).Items.Select(q => q.Text).ShouldBe(["Asked"]);
+    }
+
+    [Test]
+    public async Task Talk_WhenItHasMoreRoundsAndQuestions_ShouldUseTheSameNumberOfQueries()
+    {
+        var qa = await SeedQaAsync();
+        await AskAsync(qa.RoundId, "First");
+        var (one, oneQueries) = await CountedAsync(qa);
+        var roundId = qa.RoundId;
+        for (var round = 0; round < 3; round++)
+        {
+            for (var n = 0; n < 5; n++)
+            {
+                var question = await QaRowSeed.QuestionAsync(roundId, $"คำถาม {round} {n}", language: "th");
+                await QaRowSeed.TranslationAsync(roundId, question.Position, "en", $"Question {round} {n}");
+            }
+            if (round < 2)
+            {
+                await Rows.CloseAsync(roundId, joinedAtClose: 1);
+                Clock.Advance(TimeSpan.FromSeconds(1));
+                roundId = (await QaRowSeed.RoundAsync(qa.DeckId, qa.SessionId)).Id;
+            }
+        }
+
+        var (three, threeQueries) = await CountedAsync(qa);
+
+        one.Single().Rounds.Count.ShouldBe(1);
+        three.Single().Rounds.Select(r => r.Round.Answered).ShouldBe([6, 5, 5]);
+        oneQueries.ShouldBeGreaterThan(0);
+        threeQueries.ShouldBe(oneQueries);
+    }
+
+    // The app's own background work queries too, so only the commands of this call's own flow count: the flag is set in it
+    // and nowhere else.
+    private async Task<(IReadOnlyList<ResultItem> Items, int Queries)> CountedAsync(SeededQa qa)
+    {
+        var mine = new AsyncLocal<bool>();
+        var count = 0;
+        _commands.Before = _ =>
+        {
+            if (mine.Value)
+            {
+                Interlocked.Increment(ref count);
+            }
+            return Task.CompletedTask;
+        };
+        var items = await ReadAsync(qa, counting: () => mine.Value = true);
+        _commands.Before = null;
+        return (items, count);
+    }
+
     private static RoundAnswers.Asked Asked(ResultItem item) => item.Rounds.Single().Round.Answers.ShouldBeOfType<RoundAnswers.Asked>();
 
     private async Task AskAsync(Guid roundId, params string[] texts)
@@ -167,12 +272,18 @@ public class QaTalkResultsTests : QaTestFixture
         }
     }
 
-    private async Task<IReadOnlyList<ResultItem>> ReadAsync(SeededQa qa, Func<IEnumerable<ResultSlide>, IEnumerable<ResultSlide>>? slides = null)
+    // counting is called once the talk is read, so only the source's own queries follow it.
+    private async Task<IReadOnlyList<ResultItem>> ReadAsync(
+        SeededQa qa,
+        Func<IEnumerable<ResultSlide>, IEnumerable<ResultSlide>>? slides = null,
+        Action? counting = null)
     {
         await using var scope = Factory.Services.CreateAsyncScope();
         var services = scope.ServiceProvider;
         var all = await services.GetRequiredService<ResultSlides>().ReadAsync(qa.DeckId);
         var talk = new ResultTalk(qa.DeckId, qa.SessionId, true, [.. slides?.Invoke(all) ?? all], new Dictionary<Guid, Core.Polls.PollAnswersForm>());
-        return await services.GetRequiredService<IQaTalkResults>().ReadAsync(talk, 5, CancellationToken.None);
+        var source = services.GetRequiredService<IQaTalkResults>();
+        counting?.Invoke();
+        return await source.ReadAsync(talk, 5, CancellationToken.None);
     }
 }

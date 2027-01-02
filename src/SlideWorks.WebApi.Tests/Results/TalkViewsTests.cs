@@ -5,6 +5,7 @@ using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Live;
 using SlideWorks.WebApi.Features.Results;
 using SlideWorks.WebApi.Features.Results.Contracts;
+using SlideWorks.WebApi.Infrastructure;
 using SlideWorks.WebApi.Tests.Sharing;
 using SlideWorks.WebApi.Tests.Support;
 
@@ -36,6 +37,17 @@ public class TalkViewsTests : PollTestFixture
         var view = await ViewAsync(poll);
 
         view.Joined.ShouldBe(4);
+        view.AverageAnswered.ShouldBe(75);
+    }
+
+    [Test]
+    public async Task View_WhenAQuestionsNewestRoundIsAQuiz_ShouldLeaveItOutOfTheAverage()
+    {
+        var poll = await SeedTalkAsync(joined: 4);
+        _polls.Answer(poll.SessionId, [Item("turned", ("poll", 1), ("quiz", 4)), Item("one", ("poll", 3))]);
+
+        var view = await ViewAsync(poll);
+
         view.AverageAnswered.ShouldBe(75);
     }
 
@@ -103,10 +115,14 @@ public class TalkViewsTests : PollTestFixture
     public async Task View_WhenTheTalkIsLive_ShouldRunToNowAndNotMarkIt()
     {
         var poll = await SeedTalkAsync(joined: 0);
+        // The host's clock stood still while the talk went live.
+        var startedAt = Clock.GetUtcNow();
         Clock.Advance(TimeSpan.FromSeconds(150));
 
         var view = await ViewAsync(poll);
 
+        await using var scope = Factory.Services.CreateAsyncScope();
+        view.StartedOn.ShouldBe(scope.ServiceProvider.GetRequiredService<IDisplayDates>().Format(startedAt));
         (view.Id, view.Live, view.Minutes).ShouldBe((poll.SessionId.ToString(), true, 3));
         _reads.Of(poll.SessionId).ShouldBe(0);
     }

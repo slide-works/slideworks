@@ -206,6 +206,26 @@ public class TalkAnswersTests : PollTestFixture
     }
 
     [Test]
+    public async Task Page_WhenTheRoundIsADraft_ShouldBeNotFound()
+    {
+        var talk = await GoLiveAsync();
+        var wall = await OpenAsync(talk, TEXT_SLIDE, "response");
+        await Quick.EntryAsync(wall, "guest-mei", "Faster builds");
+        var opened = await PageAsync(talk.DeckId, wall);
+        await using (var scope = Factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            (await db.OpenRounds.SingleAsync(r => r.Id == wall)).OpenedAt = null;
+            await db.SaveChangesAsync();
+        }
+
+        var refusal = await RefusalAsync(talk.DeckId, wall);
+
+        opened.Total.ShouldBe(1);
+        refusal.ShouldBe(NOT_FOUND);
+    }
+
+    [Test]
     public async Task Raw_WhenAPageIsRead_ShouldHoldNoGuestId()
     {
         var talk = await GoLiveAsync();
