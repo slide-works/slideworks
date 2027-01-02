@@ -396,7 +396,9 @@ for (const [count, width, height] of [
     page,
   }) => {
     await page.setViewportSize({ width, height });
-    await remote(page, mount, { files: some(count), answers: ['not_live'] });
+    // Notes of two lines, so that three rows already fill the box.
+    const note = 'One copy for each table, passed round from the front.';
+    await remote(page, mount, { files: some(count, { note }), answers: ['not_live'] });
     await page.getByTestId(FOLD).tap();
     const press = page.getByTestId(IDS.press).last();
     await expect(press).toBeEnabled();
