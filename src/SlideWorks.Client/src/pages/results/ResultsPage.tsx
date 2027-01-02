@@ -1,4 +1,11 @@
-import { useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../../api/client';
 import type { DeckPageView } from '../../api/types';
@@ -41,6 +48,24 @@ function usePictures(deckId: string) {
   return wide && read.state === 'loaded' ? read.value : null;
 }
 
+// For a block that a refused read takes away: put the ref on it, and a focus that was inside goes to `target()` instead
+// of dropping to the page.
+function useFocusKeeper(target: () => HTMLElement | null) {
+  const lost = useRef(false);
+  const ref = useCallback((block: HTMLDivElement) => {
+    // Runs before the block leaves the page, while it still has the focus.
+    return () => {
+      if (block.contains(document.activeElement)) lost.current = true;
+    };
+  }, []);
+  useLayoutEffect(() => {
+    if (!lost.current) return;
+    lost.current = false;
+    target()?.focus();
+  });
+  return ref;
+}
+
 function Notice({ id, title, text }: { id: string; title: string; text: string }) {
   return (
     <div data-testid={id} className="panel grid gap-1 px-4 py-3">
@@ -60,6 +85,7 @@ export function ResultsPage() {
   const comparison = useCompare(id, value, talkId, compare);
   const deck = usePictures(id);
   const titleRef = useRef<HTMLHeadingElement>(null);
+  const keepFocus = useFocusKeeper(() => titleRef.current);
 
   const chosen = value?.talks.find((each) => each.id === talkId);
   const shown = talk.state === 'loaded' ? talk.value : null;
@@ -99,7 +125,11 @@ export function ResultsPage() {
               </>
             )}
           </h2>
-          {chosen && !forbidden && <CsvButton deckId={id} talk={shown ?? chosen} />}
+          {chosen && !forbidden && (
+            <div ref={keepFocus} className="contents">
+              <CsvButton deckId={id} talk={shown ?? chosen} />
+            </div>
+          )}
         </div>
       </div>
       {forbidden ? (
@@ -109,7 +139,7 @@ export function ResultsPage() {
           text="Only people who can present this deck can. Ask the deck's owner to add you."
         />
       ) : (
-        <>
+        <div ref={keepFocus} className="contents">
           {value && talkId && (
             <TalkPickers
               talks={value.talks}
@@ -148,7 +178,7 @@ export function ResultsPage() {
             />
           )}
           {shown && (
-            <>
+            <div ref={keepFocus} className="contents">
               <TalkFacts talk={shown} />
               {shown.questions.length === 0 && (
                 <Notice
@@ -179,7 +209,7 @@ export function ResultsPage() {
                   />
                 );
               })}
-            </>
+            </div>
           )}
           {value && value.withoutAnswers > 0 && (
             <p data-testid={IDS.leftOut} className="text-meta text-ink-muted">
@@ -191,7 +221,7 @@ export function ResultsPage() {
               Answers are kept with the deck. SlideWorks can't delete them for good yet.
             </p>
           )}
-        </>
+        </div>
       )}
     </section>
   );

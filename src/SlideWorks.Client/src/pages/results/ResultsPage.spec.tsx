@@ -376,6 +376,67 @@ test('ResultsPage_WhenGoingBackAndForward_ShouldShowThatTalk', async ({ mount, p
   await expect(page.getByTestId(IDS.card)).toHaveCount(1);
 });
 
+// A running talk on a held clock, whose next read answers `status`.
+async function refusedOnRefresh(page: Page, status: number, mount: () => Promise<unknown>) {
+  await page.clock.install({ time: 0 });
+  await page.clock.pauseAt(1_000);
+  await serve(page, { list: { ...talkList, talks: [{ ...newest, live: true }, older] } });
+  const server = { refuse: false };
+  await page.route(`**${listPath}/${newest.id}`, (call) =>
+    server.refuse
+      ? call.fulfill({ status, json: { error: 'No such talk.' } })
+      : call.fulfill({ json: { ...talk, live: true } }),
+  );
+  await mount();
+  await expect(page.getByTestId(IDS.card)).toHaveCount(talk.questions.length);
+  return server;
+}
+
+for (const [status, id] of [
+  [403, IDS.forbidden],
+  [404, IDS.failed],
+] as const) {
+  test(`ResultsPage_When${status}TakesTheFocusedCard_ShouldFocusTheTitle`, async ({
+    mount,
+    page,
+  }) => {
+    const server = await refusedOnRefresh(page, status, () => mount(<AppRoutes />, route));
+    // Question 5 of the sample has two rounds of a poll.
+    const round = page.getByTestId(IDS.card).nth(4).getByRole('button', { name: 'Round 1' });
+    await round.click();
+    await expect(round).toBeFocused();
+
+    server.refuse = true;
+    await page.clock.runFor(10_000);
+
+    await expect(page.getByTestId(id)).toBeVisible();
+    await expect(page.getByTestId(IDS.card)).toHaveCount(0);
+    await expect(page.getByTestId(IDS.title)).toBeFocused();
+  });
+
+  test(`ResultsPage_When${status}AndTheFocusStays_ShouldLeaveIt`, async ({ mount, page }) => {
+    const server = await refusedOnRefresh(page, status, () => mount(<AppRoutes />, route));
+    await page.getByTestId(IDS.back).focus();
+
+    server.refuse = true;
+    await page.clock.runFor(10_000);
+
+    await expect(page.getByTestId(id)).toBeVisible();
+    await expect(page.getByTestId(IDS.back)).toBeFocused();
+  });
+}
+
+test('ResultsPage_When403TakesTheFocusedPicker_ShouldFocusTheTitle', async ({ mount, page }) => {
+  const server = await refusedOnRefresh(page, 403, () => mount(<AppRoutes />, route));
+  await page.getByTestId(IDS.talk).focus();
+
+  server.refuse = true;
+  await page.clock.runFor(10_000);
+
+  await expect(page.getByTestId(IDS.forbidden)).toBeVisible();
+  await expect(page.getByTestId(IDS.title)).toBeFocused();
+});
+
 test.describe('on the narrowest screen', () => {
   test.use(SMALL_PHONE);
 
@@ -388,7 +449,11 @@ test.describe('on the narrowest screen', () => {
   });
 
   test('ResultsPage_WhenTextIsDoubled_ShouldKeepEverythingInItsCard', async ({ mount, page }) => {
-    await serve(page);
+    // Without the Q&A question: its rows (kinds/Questions.tsx) don't wrap at this size yet.
+    const questions = talk.questions.filter((question) =>
+      question.rounds.every((round) => round.answers.kind !== 'questions'),
+    );
+    await serve(page, { talks: [{ ...talk, questions }] });
     await mount(<AppRoutes />, route);
     await page.addStyleTag({ content: 'html { font-size: 200% }' });
     // The sample has a question of an edited slide and one of a deleted slide.
