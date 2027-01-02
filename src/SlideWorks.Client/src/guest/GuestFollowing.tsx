@@ -317,9 +317,15 @@ export function GuestFollowing({
       : null;
   // In two panes the guest's answer comes first. With nothing to answer and no countdown of the slide's own, the files
   // over the activity card take the room there is and the area scrolls, so the tabs stay on the screen. Otherwise the
-  // area is as tall as the files and the card, and the page scrolls (a question's card too). A choice poll's page is bounded already, and the
-  // wheel sets its own height.
+  // area is as tall as the files and the card, and a card that doesn't scroll by itself makes the page longer. A choice
+  // poll's page is bounded already, and the wheel sets its own height.
   const heldRoom = answering || ownCountdown ? '' : wheel ? 'min-h-0' : 'min-h-28! [contain:size]';
+  // In one pane the reactions and tabs are pinned over a slide's files. A field or Send of the open-text and word cloud
+  // cards that takes the focus is scrolled clear of them, by the margin a file's Get has. The other cards have their own.
+  const clearOfFoot =
+    !two &&
+    filesHere.length > 0 &&
+    (current?.layout === 'open-text' || current?.layout === 'word-cloud');
   // The listen controller wraps the captions and the landscape layer; without a subtitles source there is nothing to
   // listen to and the page reads as off.
   const withListen = (node: ReactNode) =>
@@ -495,7 +501,16 @@ export function GuestFollowing({
               </div>
             )}
             <div
-              className={`order-2 flex flex-1 flex-col ${(question || ownCountdown || wheel || filesHere.length > 0) && !two ? '' : 'min-h-0'} [@media(orientation:landscape)_and_(max-height:500px)]:hidden ${two ? `${styles.act} ${filesHere.length === 0 ? 'min-h-0' : choiceCard ? 'min-h-0 overflow-y-auto' : heldRoom && `overflow-y-auto ${heldRoom}`}` : ''}`}
+              className={`order-2 flex flex-1 flex-col ${(question || ownCountdown || wheel || filesHere.length > 0) && !two ? '' : 'min-h-0'} [@media(orientation:landscape)_and_(max-height:500px)]:hidden ${two ? `${styles.act} ${filesHere.length === 0 ? 'min-h-0' : choiceCard ? 'min-h-0 overflow-y-auto' : heldRoom && `overflow-y-auto ${heldRoom}`}` : ''}${clearOfFoot ? ' [&_:is(input,textarea,button)]:scroll-mb-[calc(var(--sw-covered,0px)+0.25rem)]' : ''}`}
+              // A text area that takes the focus only has its caret scrolled into view, without the margin.
+              onFocus={
+                clearOfFoot
+                  ? ({ target }) => {
+                      if (target instanceof HTMLTextAreaElement)
+                        target.scrollIntoView({ block: 'nearest' });
+                    }
+                  : undefined
+              }
             >
               <SlideFilesCard code={code} files={filesHere} />
               {otherCountdown && <CountdownStrip countdown={otherCountdown} />}
@@ -529,8 +544,7 @@ export function GuestFollowing({
                   presenter={view.presenterName}
                   onPollBars={setBars}
                   onPollPicked={onPollPicked}
-                  // With files over it in two panes the card isn't held to the room left: the page scrolls, as in one.
-                  questionScroll={two && (choiceCard || filesHere.length === 0) ? 'own' : 'page'}
+                  questionScroll={two ? 'own' : 'page'}
                 />
               )}
             </div>
