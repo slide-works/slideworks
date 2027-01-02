@@ -47,6 +47,26 @@ async function collectSaid(page: Page) {
     );
 }
 
+// Notes when the focus lands on a file's row, on the clock that key events are stamped with.
+const noteRowFocus = (page: Page) =>
+  page.evaluate(() => {
+    document.addEventListener('focusin', (event) => {
+      if ((event.target as HTMLElement).dataset.file)
+        Object.assign(window, { rowFocusedAt: event.timeStamp });
+    });
+  });
+
+// A Space on the focused row, stamped this long after the focus landed there, so that no test has to wait.
+const spaceAfter = (page: Page, ms: number) =>
+  page.getByTestId(CARD.file).evaluate((row, after) => {
+    const event = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+    const landed = (window as unknown as { rowFocusedAt: number }).rowFocusedAt;
+    Object.defineProperty(event, 'timeStamp', { value: landed + after });
+    row.dispatchEvent(event);
+  }, ms);
+
+const slidesSent = (updates: { slide: number }[]) => updates.map((update) => update.slide);
+
 const held = () => {
   let release!: () => void;
   const promise = new Promise<void>((resolve) => (release = resolve));
@@ -516,16 +536,18 @@ test('HandOutCard_WhenSpaceIsPressedAgainOnTheRow_ShouldNotMoveTheSlide', async 
   const talk = await handOutHarness(page, { screen: 'presenter' });
   await mount(<AppRoutes />, talk.route);
   await talk.ready();
+  await noteRowFocus(page);
   await expect(page.getByTestId(CARD.press)).toBeEnabled();
   await page.getByTestId(CARD.press).focus();
 
   await page.keyboard.press('Space');
   await expect(page.getByTestId(CARD.file)).toBeFocused();
-  await page.keyboard.press('Space');
-  await page.keyboard.press('ArrowRight');
+  await spaceAfter(page, 100);
+  await spaceAfter(page, 900);
+  await page.keyboard.press('ArrowLeft');
 
-  // The arrow's move, a step of this slide, is the only one.
-  await expect.poll(() => talk.hub.updates).toHaveLength(1);
+  // The arrow's move is the only one: one from a Space would have arrived before it.
+  await expect.poll(() => slidesSent(talk.hub.updates)).toEqual([FILE_SLIDE - 1]);
 });
 
 test('HandOutCard_WhenSpaceIsHeldWhileAnotherScreenHandsTheFileOut_ShouldNotMoveTheSlide', async ({
@@ -545,10 +567,70 @@ test('HandOutCard_WhenSpaceIsHeldWhileAnotherScreenHandsTheFileOut_ShouldNotMove
   // A key that is down already repeats.
   for (let i = 0; i < 4; i += 1) await page.keyboard.down('Space');
   await page.keyboard.up('Space');
-  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowLeft');
+
+  await expect.poll(() => slidesSent(talk.hub.updates)).toEqual([FILE_SLIDE - 1]);
+  expect(talk.writes).toEqual([]);
+});
+
+test('HandOutCard_WhenSpaceComesLaterAfterAClickOnHandOut_ShouldMoveTheTalk', async ({
+  mount,
+  page,
+}) => {
+  const talk = await handOutHarness(page, { screen: 'presenter' });
+  await mount(<AppRoutes />, talk.route);
+  await talk.ready();
+  await noteRowFocus(page);
+
+  await page.getByTestId(CARD.press).click();
+  await expect(page.getByTestId(CARD.file)).toBeFocused();
+  await spaceAfter(page, 1500);
 
   await expect.poll(() => talk.hub.updates).toHaveLength(1);
-  expect(talk.writes).toEqual([]);
+});
+
+test('HandOutCard_WhenSpaceComesOnTheNextSlideWithTheSameRow_ShouldMoveTheTalk', async ({
+  mount,
+  page,
+}) => {
+  const talk = await handOutHarness(page, {
+    screen: 'presenter',
+    files: [file({ slides: [FILE_SLIDE, FILE_SLIDE + 1] })],
+  });
+  await mount(<AppRoutes />, talk.route);
+  await talk.ready();
+  await noteRowFocus(page);
+  await expect(page.getByTestId(CARD.press)).toBeEnabled();
+  await page.getByTestId(CARD.press).focus();
+  await page.keyboard.press('Space');
+  await expect(page.getByTestId(CARD.file)).toBeFocused();
+
+  talk.moveTo(FILE_SLIDE + 1);
+  await expect(status(page)).toHaveText('');
+  await expect(page.getByTestId(CARD.file)).toBeFocused();
+  await spaceAfter(page, 1500);
+
+  await expect.poll(() => talk.hub.updates).toHaveLength(1);
+});
+
+test('HandOutCard_WhenTheRowIsFocusedAgainByAClick_ShouldTakeSpaceAsNext', async ({
+  mount,
+  page,
+}) => {
+  const talk = await handOutHarness(page, { screen: 'presenter' });
+  await mount(<AppRoutes />, talk.route);
+  await talk.ready();
+  await expect(page.getByTestId(CARD.press)).toBeEnabled();
+  await page.getByTestId(CARD.press).focus();
+  await page.keyboard.press('Space');
+  await expect(page.getByTestId(CARD.file)).toBeFocused();
+
+  await page.getByTestId(CARD.file).blur();
+  await page.getByTestId(CARD.name).click();
+  await expect(page.getByTestId(CARD.file)).toBeFocused();
+  await page.keyboard.press('Space');
+
+  await expect.poll(() => talk.hub.updates).toHaveLength(1);
 });
 
 test('HandOutCard_WhenEnterIsHeldOnARefusedPress_ShouldSendOnce', async ({ mount, page }) => {

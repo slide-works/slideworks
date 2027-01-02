@@ -8,6 +8,9 @@ import { ignoreHeldEnter, useHandOutPlace } from './useHandOutPlace';
 
 const GIVEN = "✓ On the audience's phones";
 
+// How long after a press has sent the focus to a row a Space there is still taken for a second press.
+const SECOND_PRESS_MS = 1000;
+
 // The presenter window's card of files to hand out (C9). Its root has the hand-out-card class and is there only with
 // something to show: PresenterGrid gives it room by that. The status line beside it is always there, and says how a
 // press went.
@@ -15,6 +18,10 @@ export function HandOutCard(props: HandOutSlotProps) {
   const anchor = useRef<HTMLDivElement>(null);
   const ids = useId();
   const { sessionLive, canPress } = props;
+  // A Hand out button was pressed and still has the focus.
+  const pressed = useRef(false);
+  // When the focus then went on to a row. Null for a row focused any other way.
+  const landedAt = useRef<number | null>(null);
   // With nothing else to take it, the focus is the window's.
   const { ahead, busy, messages, said, press, root, focusHandlers } = useHandOutPlace(props, () =>
     anchor.current?.closest('main'),
@@ -32,9 +39,17 @@ export function HandOutCard(props: HandOutSlotProps) {
         role="group"
         aria-labelledby={name}
         tabIndex={-1}
-        // The focus comes here from a button that went, and a second Space isn't meant for the talk.
+        onFocus={(event) => {
+          if (event.target !== event.currentTarget) return;
+          landedAt.current = pressed.current ? event.timeStamp : null;
+          pressed.current = false;
+        }}
+        // A held Space, or a second one right after a press, isn't meant for the talk. Any later one is "next".
         onKeyDown={(event) => {
-          if (event.key === ' ' && event.target === event.currentTarget) event.preventDefault();
+          if (event.key !== ' ' || event.target !== event.currentTarget) return;
+          const at = landedAt.current;
+          if (event.repeat || (at !== null && event.timeStamp - at < SECOND_PRESS_MS))
+            event.preventDefault();
         }}
         className={`grid gap-1 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#93a8ff] ${now ? '' : 'text-[#a5b0c3]'}`}
       >
@@ -74,7 +89,14 @@ export function HandOutCard(props: HandOutSlotProps) {
                   aria-describedby={sessionLive ? name : `${name} ${notLive}`}
                   aria-busy={busy.has(file.id)}
                   aria-disabled={!sessionLive || !canPress || busy.has(file.id)}
-                  onClick={(event) => press(file, event)}
+                  onClick={(event) => {
+                    pressed.current = true;
+                    press(file, event);
+                  }}
+                  // A window that loses the focus leaves the button the active element: the press still holds.
+                  onBlur={(event) => {
+                    if (document.activeElement !== event.currentTarget) pressed.current = false;
+                  }}
                   onKeyDown={ignoreHeldEnter}
                   className="col-start-1 row-start-1 min-h-11 min-w-11 cursor-pointer rounded-md bg-[#5b7cff] px-3 font-semibold text-[#0b1020] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#93a8ff] aria-busy:opacity-60 aria-disabled:cursor-default aria-disabled:opacity-50"
                 >
@@ -112,7 +134,7 @@ export function HandOutCard(props: HandOutSlotProps) {
           {...focusHandlers}
           data-testid={IDS.card}
           aria-label="Files to hand out"
-          className={`hand-out-card mb-3 grid gap-2 rounded-lg border px-3 py-2.5 text-sm wrap-anywhere ${ahead.now.length > 0 ? 'border-[#4a63b8] bg-[#16203c]' : 'border-[#2a3448] bg-[#111827]'}`}
+          className={`hand-out-card mb-2 grid gap-2 rounded-lg border px-3 py-2.5 text-sm wrap-anywhere ${ahead.now.length > 0 ? 'border-[#4a63b8] bg-[#16203c]' : 'border-[#2a3448] bg-[#111827]'}`}
         >
           {/* One list, so that a file's row, and the focus on it, stays as the file comes nearer or goes by. */}
           {[

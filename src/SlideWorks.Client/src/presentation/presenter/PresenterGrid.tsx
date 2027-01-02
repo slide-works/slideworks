@@ -131,7 +131,7 @@ export function PresenterGrid({
           <div
             ref={handOutSlot}
             // 1rem is half of the notes' heading and the gap under it, so that their text keeps half its height.
-            className={`overflow-y-auto empty:hidden ${notes ? `max-h-1/2 shrink-0 ${mouseCard ? 'lg:max-h-[calc(50%-1rem)]' : ''}` : 'min-h-0'}`}
+            className={`overflow-y-auto empty:hidden [scrollbar-color:#4a5670_transparent] [scrollbar-width:thin] ${notes ? `max-h-1/2 shrink-0 ${mouseCard ? 'lg:max-h-[calc(50%-1rem)]' : ''}` : 'min-h-0'}`}
           >
             {handOut}
           </div>
