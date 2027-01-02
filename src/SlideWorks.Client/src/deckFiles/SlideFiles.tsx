@@ -13,17 +13,30 @@ export function SlideFiles({ slideId }: { slideId: string }) {
   const files = useDeckFilesContext();
   if (files === null) return null;
   const linked = files.items.filter((file) => file.slides.some((slide) => slide.id === slideId));
+  const uploads = files.uploads.filter((upload) => upload.slide === slideId);
   return (
-    <div data-testid={IDS.section} className="grid grid-cols-1 gap-2" onKeyDown={keepArrows}>
-      <ul>
-        {linked.map((file) => (
-          <li key={file.id} data-testid={IDS.sectionRow}>
-            <button type="button" data-testid={IDS.sectionOpen} onClick={() => files.open(file.id)}>
-              {file.name}
-            </button>
-          </li>
-        ))}
-      </ul>
+    // Takes no room while there is nothing in it.
+    <div
+      data-testid={IDS.section}
+      className="grid grid-cols-1 gap-2 empty:hidden"
+      onKeyDown={keepArrows}
+    >
+      {uploads.map((upload) => (
+        <p key={upload.key} data-testid={IDS.upload} data-state={upload.state}>
+          {upload.name}
+        </p>
+      ))}
+      {linked.map((file) => (
+        <button
+          key={file.id}
+          type="button"
+          data-testid={IDS.sectionOpen}
+          className="text-left"
+          onClick={() => files.open(file.id)}
+        >
+          {file.name}
+        </button>
+      ))}
     </div>
   );
 }

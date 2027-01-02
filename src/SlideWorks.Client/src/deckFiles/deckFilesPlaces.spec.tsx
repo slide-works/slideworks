@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
 import { DeckFilesHarness } from '../test-support/DeckFilesHarness';
+import { deckPage } from '../test-support/fixtures/screens';
 import { expectNoSidewaysScroll } from '../test-support/phone';
 import { sampleDeckFiles, stubDeckFilesPage } from '../test-support/stubDeckFilesPage';
 import { DECK_FILES_TEST_IDS as IDS } from './testIds';
@@ -57,6 +58,9 @@ test('DeckPage_ForAReader_ShouldShowNothingOfTheFiles', async ({ mount, page }) 
   await expect(page.getByTestId('deck-thumb')).toHaveCount(3);
   await expect(button(page)).toHaveCount(0);
   await expect(page.getByTestId(IDS.paperclip)).toHaveCount(0);
+  // A slide with two files, opened.
+  await page.locator('[data-testid="deck-thumb"][data-slide="3"]').click();
+  await expect(page.getByTestId('selected-notes')).toBeVisible();
   await expect(page.getByTestId(IDS.section)).toHaveCount(0);
 });
 
@@ -197,6 +201,116 @@ test('LeaveGuard_WhileAFileUploads_ShouldAskForAnotherPageAndNotForASlide', asyn
   await page.getByRole('link', { name: 'All decks' }).click();
   await page.getByTestId('leave-go').click();
   await expect(page.getByText('Decks list')).toBeVisible();
+});
+
+const openSlide = async (page: Page, number: number) => {
+  await page.locator(`[data-testid="deck-thumb"][data-slide="${number}"]`).click();
+  await expect(page.getByTestId('slide-dialog-title')).toContainText(`Slide ${number}`);
+};
+const slideTitle = (page: Page) => page.getByTestId('slide-dialog-title');
+const section = (page: Page) => page.getByTestId(IDS.section);
+
+for (const canComment of [true, false]) {
+  test(`SlideFiles_WhenCanCommentIs${canComment}_ShouldSitUnderTheNotes`, async ({
+    mount,
+    page,
+  }) => {
+    const scene = await stubDeckFilesPage(page, { view: { canComment } });
+    await mount(<DeckFilesHarness />, scene.route);
+    await openSlide(page, 3);
+
+    await expect(page.getByTestId('slide-details-tab-feedback')).toHaveCount(canComment ? 1 : 0);
+    await expect(section(page)).toHaveCount(1);
+    await expect(section(page).getByTestId(IDS.sectionOpen)).toHaveCount(2);
+    const notes = (await page.getByTestId('selected-notes').boundingBox())!;
+    expect((await section(page).boundingBox())!.y).toBeGreaterThan(notes.y + notes.height);
+  });
+}
+
+test('SlideFiles_OnTheFeedbackTab_ShouldNotShow', async ({ mount, page }) => {
+  const scene = await stubDeckFilesPage(page);
+  await mount(<DeckFilesHarness />, scene.route);
+  await openSlide(page, 3);
+  await expect(section(page)).toHaveCount(1);
+
+  await page.getByTestId('slide-details-tab-feedback').click();
+
+  await expect(section(page)).toHaveCount(0);
+});
+
+test('ArrowKeys_InTheSlideSectionAndOnTheTabs_ShouldLeaveTheSlide', async ({ mount, page }) => {
+  const scene = await stubDeckFilesPage(page);
+  await mount(<DeckFilesHarness />, scene.route);
+  await openSlide(page, 2);
+
+  // One press at a time: a turn and back would end on the same slide.
+  await section(page).getByTestId(IDS.sectionOpen).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(section(page).getByTestId(IDS.sectionOpen)).toBeFocused();
+  await expect(slideTitle(page)).toContainText('Slide 2');
+  await page.keyboard.press('ArrowLeft');
+  await expect(slideTitle(page)).toContainText('Slide 2');
+
+  await page.getByTestId('slide-details-tab-notes').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByTestId('slide-details-tab-feedback')).toBeFocused();
+  await expect(slideTitle(page)).toContainText('Slide 2');
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.getByTestId('slide-details-tab-notes')).toBeFocused();
+  await expect(slideTitle(page)).toContainText('Slide 2');
+
+  // The arrows still turn the slide from elsewhere.
+  await page.getByTestId('slide-dialog-title').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(slideTitle(page)).toContainText('Slide 3');
+});
+
+test('FilesWindow_OverTheSlideWindow_ShouldCloseAloneOnEsc', async ({ mount, page }) => {
+  const scene = await stubDeckFilesPage(page);
+  await mount(<DeckFilesHarness />, scene.route);
+  await openSlide(page, 3);
+  const opener = section(page).getByTestId(IDS.sectionOpen).first();
+
+  await opener.click();
+  await expect(page.getByTestId(IDS.detail).getByTestId(IDS.name)).toHaveText(
+    'exercise-4-business-model.pdf',
+  );
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Escape');
+
+  await expect(page.getByTestId(IDS.dialog)).toHaveCount(0);
+  await expect(slideTitle(page)).toContainText('Slide 3');
+  await expect(opener).toBeFocused();
+  // The next Esc is the slide window's.
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('slide-dialog')).toHaveCount(0);
+});
+
+test('SlideWindow_WhenItsSlideIsDeleted_ShouldShowTheFilesOfTheSlideNowShown', async ({
+  mount,
+  page,
+}) => {
+  const scene = await stubDeckFilesPage(page);
+  await mount(<DeckFilesHarness />, scene.route);
+  await joined(scene.reads);
+  await openSlide(page, 3);
+  await expect(section(page).getByTestId(IDS.sectionOpen)).toHaveCount(2);
+
+  await page.route(`**/api/decks/${scene.deckId}`, (route) =>
+    route.fulfill({
+      json: {
+        ...deckPage,
+        slides: deckPage.slides.slice(0, 2),
+        files: { ...scene.api.view(), items: sampleDeckFiles(1) },
+      },
+    }),
+  );
+  scene.hub.push({ type: 'deckChanged', deckId: scene.deckId });
+
+  await expect(slideTitle(page)).toContainText('Slide 2 of 2');
+  await expect(section(page).getByTestId(IDS.sectionOpen)).toHaveText([
+    'exercise-4-business-model.pdf',
+  ]);
 });
 
 for (const width of [320, 360, 768]) {

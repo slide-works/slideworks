@@ -2,6 +2,7 @@ import type { KeyboardEvent, ReactNode } from 'react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { DeckPageSlide, SlideFinding } from '../../api/types';
+import { SlideFiles } from '../../deckFiles/SlideFiles';
 import { NotesText } from '../../presentation/NotesText';
 import { SlideChecksList } from './SlideChecksList';
 
@@ -51,8 +52,9 @@ export function SlideDetails({
         : 'text-ink-muted hover:text-ink'
     }`;
 
+  // The slide's files sit under its notes, in both forms.
   const notesContent = (
-    <>
+    <div className="grid grid-cols-1 gap-3">
       {slide.notes === null ? (
         <p data-testid="selected-notes" className="text-ink-faint">
           No speaker notes.
@@ -65,7 +67,8 @@ export function SlideDetails({
           <NotesText text={slide.notes} />
         </div>
       )}
-    </>
+      <SlideFiles key={slide.number} slideId={slide.id} />
+    </div>
   );
 
   return (
