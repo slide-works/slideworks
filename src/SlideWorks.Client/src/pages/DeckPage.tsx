@@ -20,7 +20,6 @@ import { SlideDialog } from './deck/SlideDialog';
 import { SideCard } from './deck/SideCard';
 import { SlideGrid } from './deck/SlideGrid';
 import { useSlideChecks, type Measure } from './deck/useSlideChecks';
-import { QuizResultsLink } from './quizResults/QuizResultsLink';
 import { measureSlide } from '../checks/measureSlide';
 
 type Load =
@@ -279,16 +278,13 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
     <>
       <DeckHeader
         view={view}
+        talkChanges={talkChanges}
         onShare={() => setSharing(true)}
         onDeleted={onDeleted}
         reread={readForDelete}
         onDeleteClosed={onDeleteClosed}
         onTalkLengthSaved={() => void read()}
       />
-      {/* Only a deck with a quiz slide asks: the page is for people who can present, and knows its layouts. */}
-      {view.canEdit && view.slides.some((slide) => slide.layout === 'quiz') && (
-        <QuizResultsLink key={view.id} deckId={view.id} />
-      )}
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_18rem]">
         <SlideGrid
           view={view}

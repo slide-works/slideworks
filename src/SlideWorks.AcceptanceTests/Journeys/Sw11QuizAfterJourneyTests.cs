@@ -56,8 +56,10 @@ public class Sw11QuizAfterJourneyTests : AcceptanceTest
 
         var deck = new DeckPage(Page);
         var results = new QuizResultsPage(Page);
+        var talkResults = new ResultsPage(Page);
         await deck.GotoAsync(talk.DeckId);
-        await results.Link.ClickAsync();
+        await talkResults.Link.ClickAsync();
+        await talkResults.QuizLink.ClickAsync();
 
         await Expect(results.Page).ToBeVisibleAsync();
         await Expect(results.Questions).ToHaveCountAsync(2);
@@ -92,7 +94,7 @@ public class Sw11QuizAfterJourneyTests : AcceptanceTest
         // The deck page, where the owner found the link, is closed to a viewer.
         await viewerDeck.GotoAsync(talk.DeckId);
         await Expect(viewerDeck.NotFound).ToBeVisibleAsync();
-        await Expect(viewerResults.Link).ToHaveCountAsync(0);
+        await Expect(new ResultsPage(viewerPage).Link).ToHaveCountAsync(0);
         (await viewerPage.APIRequest.GetAsync($"/api/decks/{talk.DeckId}/quiz-results")).Status.ShouldBe(403);
 
         await viewerPage.GotoAsync(QuizResultsPage.PathFor(talk.DeckId));

@@ -1,7 +1,6 @@
 // The quiz results page's test ids (SW-11 C14). The acceptance page object (Pages/QuizResultsPage.cs) mirrors every one;
 // add an id here and there together.
 export const QUIZ_RESULTS_TEST_IDS = {
-  link: 'quiz-results-link',
   page: 'quiz-results-page',
   loading: 'quiz-results-loading',
   failed: 'quiz-results-failed',

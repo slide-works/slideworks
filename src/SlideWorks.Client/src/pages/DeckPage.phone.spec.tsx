@@ -12,7 +12,9 @@ import { deckCorrectionsView } from '../test-support/fixtures/deckCorrections';
 import { guestView } from '../test-support/fixtures/guestStates';
 import { qaControlView } from '../test-support/fixtures/qaStates';
 import { deckPage, me } from '../test-support/fixtures/screens';
+import { talkList } from '../test-support/fixtures/talkResults';
 import { translationsSample } from '../test-support/fixtures/translationsView';
+import { RESULTS_TEST_IDS as RESULTS } from './results/testIds';
 import { expectNoSidewaysScroll, expectTouchSize, PHONE, SMALL_PHONE } from '../test-support/phone';
 import { stubApi } from '../test-support/stubApi';
 import { stubDeckHub } from '../test-support/stubDeckHub';
@@ -56,13 +58,17 @@ for (const [size, options] of [
 
     test('DeckHeader_OnAPhone_ShouldPutPresentFirstAndDeleteLast', async ({ mount, page }) => {
       await stubs(page);
+      // A talk with answers, so the header has every button it can have.
+      await page.route(`**${deckPath}/results`, (r) => r.fulfill({ json: talkList }));
       await mount(<AppRoutes />, route());
+      const results = page.getByTestId(RESULTS.link);
       const present = page.getByTestId('deck-present');
       const menu = page.getByTestId('present-menu');
       const share = page.getByTestId('deck-share');
       const talk = page.getByTestId('talk-length');
       const remove = page.getByTestId('deck-delete');
-      for (const button of [present, menu, share, talk, remove]) await expectTouchSize(button);
+      for (const button of [present, menu, results, share, talk, remove])
+        await expectTouchSize(button);
 
       const box = async (locator: typeof present) => (await locator.boundingBox())!;
       const row = await box(page.getByTestId('deck-title').locator('..'));
@@ -79,7 +85,7 @@ for (const [size, options] of [
       await expectNoSidewaysScroll(page);
 
       await present.focus();
-      for (const next of [menu, share, talk, remove]) {
+      for (const next of [menu, results, share, talk, remove]) {
         await page.keyboard.press('Tab');
         await expect(next).toBeFocused();
       }
@@ -134,6 +140,25 @@ for (const [size, options] of [
     });
   });
 }
+
+test.describe('with a long title on the narrowest phone', () => {
+  test.use(SMALL_PHONE);
+
+  test('DeckHeader_WithEveryButtonAndALongTitle_ShouldFit', async ({ mount, page }) => {
+    const title = 'Unbreakable'.repeat(11);
+    await stubs(page);
+    await page.route(`**${deckPath}`, (r) => r.fulfill({ json: { ...deckPage, title } }));
+    await page.route(`**${deckPath}/results`, (r) => r.fulfill({ json: talkList }));
+    await mount(<AppRoutes />, route());
+
+    await expect(page.getByTestId('deck-title')).toHaveText(title);
+    for (const id of [RESULTS.link, 'deck-present', 'deck-share', 'talk-length', 'deck-delete']) {
+      await expectTouchSize(page.getByTestId(id));
+      await expect(page.getByTestId(id)).toBeInViewport({ ratio: 1 });
+    }
+    await expectNoSidewaysScroll(page);
+  });
+});
 
 test.describe('on a phone', () => {
   test.use(PHONE);
