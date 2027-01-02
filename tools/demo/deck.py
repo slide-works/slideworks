@@ -8,6 +8,7 @@ Prints READY and the presenter's address, and writes the deck's addresses and sl
 import argparse
 import json
 import os
+import re
 import sys
 
 from local import is_local, not_local, one_line
@@ -89,6 +90,8 @@ def main():
     except Exception as error:
         # Nobody is watching the run, so whatever else goes wrong is one line too.
         sys.exit(one_line(f"No deck was made: {type(error).__name__}: {error}"))
+    if made["leftOut"]:
+        print("LEFT OUT, this copy doesn't know them:", ", ".join(made["leftOut"]))
     print("READY", made["presenterUrl"])
 
 
@@ -110,10 +113,16 @@ def make_deck(url, email, password):
 
     earlier = [deck["id"] for deck in agent.api("GET", "/api/decks")["decks"] if deck["title"] == TITLE]
     deck = agent.tool("create_deck", {"title": TITLE, "author": PRESENTER, "palette": PALETTE})["deck"]
+    slides, left_out = [], []
     for number, slide in enumerate(SLIDES, 1):
         try:
             add_slide(agent, deck, slide)
+            slides.append(slide)
         except Refused as refused:
+            if unknown := re.search(r"(\w+): unknown (layout|argument)", str(refused)):
+                # An older copy, started to film how things were: it gets the slides it knows.
+                left_out.append(slide["layout"] if unknown[1] in ("layout", slide["layout"]) else f"{slide['layout']} with {unknown[1]}")
+                continue
             raise Refused(f"slide {number} ({slide['layout']}): {refused}") from refused
 
     for talk in earlier:
@@ -123,10 +132,12 @@ def make_deck(url, email, password):
         "url": agent.url,
         "deck": deck,
         "code": live["code"],
-        "joinUrl": live["joinUrl"],
+        # The app's own join address may be the real join site's (SLIDEWORKS_JOIN_URL), and no phone here may open that.
+        "joinUrl": f"{agent.url}/j/{live['code']}",
         "presenterUrl": f"{agent.url}/decks/{deck}/present",
         "slides": [{"number": number, "layout": slide["layout"], "title": slide_title(slide)}
-                   for number, slide in enumerate(SLIDES, 1)],
+                   for number, slide in enumerate(slides, 1)],
+        "leftOut": left_out,
     }
 
 
