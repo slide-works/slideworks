@@ -3,6 +3,7 @@ import type { Page } from 'playwright/test';
 import { DeckFilesHarness } from '../test-support/DeckFilesHarness';
 import { PHONE, SMALL_PHONE, expectDialogFits, fontsLoaded } from '../test-support/phone';
 import { expectThemeBar } from '../test-support/uploadBar';
+import { settle } from '../test-support/gate';
 import { sampleDeckFiles, stubDeckFilesPage } from '../test-support/stubDeckFilesPage';
 import { DECK_FILES_TEST_IDS as IDS } from './testIds';
 
@@ -286,6 +287,33 @@ test('FileList_At20Files_ShouldTurnAddFilesOffAndSayWhy', async ({ mount, page }
   await expect(add(page)).toHaveAccessibleDescription(FULL);
   await expect(page.getByTestId(IDS.full)).toHaveText(FULL);
 });
+
+for (const from of ['Add files', 'its upload’s Cancel']) {
+  test(`TwentiethFile_WithFocusOn ${from}, ShouldKeepTheFocusInTheWindow`, async ({
+    mount,
+    page,
+  }) => {
+    const scene = await stubDeckFilesPage(page, { files: 19 });
+    await mount(<DeckFilesHarness holdAt={62} />, scene.route);
+    await open(page);
+    await add(page).focus();
+    await choose(page, 'notes.pdf');
+    if (from !== 'Add files') await page.getByTestId(IDS.uploadCancel).focus();
+
+    await release(page);
+
+    await expect(page.getByTestId(IDS.count)).toHaveText('20 of 20 files');
+    await expect(uploads(page)).toHaveCount(0);
+    await expect(add(page)).toBeDisabled();
+    await expect(add(page)).toBeFocused();
+    // Off: a press opens no file chooser.
+    let choosers = 0;
+    page.on('filechooser', () => (choosers += 1));
+    await page.keyboard.press('Enter');
+    await settle(page);
+    expect(choosers).toBe(0);
+  });
+}
 
 const removeFirst = async (page: Page) => {
   await page.getByTestId(IDS.rowOpen).first().click();

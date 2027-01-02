@@ -10,14 +10,10 @@ export function FileList() {
   const files = useDeckFilesContext()!;
   const input = useRef<HTMLInputElement>(null);
   const add = useRef<HTMLButtonElement>(null);
-  const line = useRef<HTMLParagraphElement>(null);
   // The file Undo brought back.
   const [restored, setRestored] = useState<string | null>(null);
-  // Where focus goes when what had it goes: Add files, or the count while that is off.
-  const back = useCallback(() => {
-    const button = add.current;
-    (button && !button.disabled ? button : line.current)?.focus();
-  }, []);
+  // Where focus goes when what had it goes.
+  const back = useCallback(() => add.current?.focus(), []);
   const { items, uploads, removed, full } = files;
   const empty = items.length === 0 && uploads.length === 0;
 
@@ -64,8 +60,6 @@ export function FileList() {
         }
       >
         <p
-          ref={line}
-          tabIndex={-1}
           data-testid={empty ? undefined : IDS.count}
           className="text-ink-muted"
         >
@@ -78,9 +72,12 @@ export function FileList() {
           type="button"
           data-testid={IDS.add}
           aria-describedby={full ? 'deck-files-full' : undefined}
-          disabled={full !== null}
+          // Not `disabled`, which would drop the focus to the page when the 20th file arrives.
+          aria-disabled={full !== null}
           className="btn-primary"
-          onClick={() => input.current?.click()}
+          onClick={() => {
+            if (full === null) input.current?.click();
+          }}
         >
           + Add files
         </button>
