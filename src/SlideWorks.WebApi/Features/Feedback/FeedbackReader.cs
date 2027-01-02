@@ -32,7 +32,7 @@ public sealed class FeedbackReader(AppDbContext db, ICurrentActor actor, IDeckAc
         var comments = all.Where(c => slideNumbers.ContainsKey(c.SlideId)).ToList();
         var slides = comments
             .Where(c => c.ParentCommentId is null)
-            .OrderBy(c => c.CreatedAt).ThenBy(c => c.Id)
+            .OrderBy(c => c.CreatedAt)
             .GroupBy(c => slideNumbers[c.SlideId])
             .OrderBy(group => group.Key)
             .Select(group => new DeckFeedbackSlideView(group.Key, [.. group.Select(thread => ThreadView(thread, comments))]))
@@ -49,7 +49,7 @@ public sealed class FeedbackReader(AppDbContext db, ICurrentActor actor, IDeckAc
     {
         var replies = comments
             .Where(c => c.ParentCommentId == thread.Id)
-            .OrderBy(c => c.CreatedAt).ThenBy(c => c.Id)
+            .OrderBy(c => c.CreatedAt)
             .Select(ReplyView)
             .ToList();
         return new FeedbackThreadView(
@@ -66,7 +66,7 @@ public sealed class FeedbackReader(AppDbContext db, ICurrentActor actor, IDeckAc
     }
 
     private FeedbackReplyView ReplyView(FeedbackComment reply)
-        => new(reply.Id.ToString(), reply.AuthorName, reply.ByAgent, IsMe(reply), reply.Body, dates.Ago(reply.CreatedAt));
+        => new(reply.Id.ToString(), reply.AuthorName, reply.ByAgent, IsMe(reply), reply.Body, ApprovalStatusOf(reply), reply.RejectionReason, dates.Ago(reply.CreatedAt));
 
     private bool IsMe(FeedbackComment comment)
         => actor.Kind == ActorKind.Person && actor.Email is not null && comment.AuthorEmail == actor.Email;

@@ -2,18 +2,28 @@ using SlideWorks.WebApi.Features.Feedback.Views;
 
 namespace SlideWorks.WebApi.Features.Feedback.Mcp;
 
-// get_feedback's result (SW-2070): the approved comments only. What waits for approval is just counted, so a reviewer's
-// comment reaches the author's agent only once someone who can edit the deck has approved it (D4). A rejected comment is
-// left out altogether.
+// The agent's filtered view of a deck's feedback (SW-2183): only approved top-level threads, with only their
+// approved replies, plus a count of items still waiting for the owner's approval (pending top-level threads and
+// pending replies inside approved threads).
 public sealed record AgentFeedbackView(int WaitingForApproval, IReadOnlyList<DeckFeedbackSlideView> Slides)
 {
     public static AgentFeedbackView From(DeckFeedbackView feedback, int? slide)
     {
         var asked = feedback.Slides.Where(s => slide == null || s.Slide == slide).ToList();
-        var approved = asked
-            .Select(s => s with { Threads = [.. s.Threads.Where(t => t.ApprovalStatus == "approved")] })
+        var approvedSlides = asked
+            .Select(s => s with
+            {
+                Threads = [..s.Threads
+                    .Where(t => t.ApprovalStatus == "approved")
+                    .Select(t => t with { Replies = [..t.Replies.Where(r => r.ApprovalStatus == "approved")] })]
+            })
             .Where(s => s.Threads.Count > 0)
             .ToList();
-        return new AgentFeedbackView(asked.Sum(s => s.Threads.Count(t => t.ApprovalStatus == "pending")), approved);
+        var waitingCount =
+            asked.Sum(s => s.Threads.Count(t => t.ApprovalStatus == "pending")) +
+            asked.Sum(s => s.Threads
+                .Where(t => t.ApprovalStatus == "approved")
+                .Sum(t => t.Replies.Count(r => r.ApprovalStatus == "pending")));
+        return new AgentFeedbackView(waitingCount, approvedSlides);
     }
 }

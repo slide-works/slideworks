@@ -3,7 +3,13 @@ import { Avatar } from '../components/Avatar';
 import { initials } from '../components/initials';
 import { FeedbackComposer } from './FeedbackComposer';
 import {
+  feedbackReplyApproveTestId,
   feedbackReplyComposerTestIds,
+  feedbackReplyRejectCancelTestId,
+  feedbackReplyRejectConfirmTestId,
+  feedbackReplyRejectReasonTestId,
+  feedbackReplyRejectTestId,
+  feedbackReplyStatusTestId,
   feedbackReplyTestId,
   feedbackThreadApproveTestId,
   feedbackThreadAuthorTestId,
@@ -18,7 +24,7 @@ import {
   feedbackThreadRowTestId,
   feedbackThreadStatusTestId,
 } from './testIds';
-import type { FeedbackThread } from './useFeedback';
+import type { FeedbackReply, FeedbackThread } from './useFeedback';
 
 export type FeedbackThreadRowProps = {
   thread: FeedbackThread;
@@ -117,6 +123,109 @@ function Status({ thread }: { thread: FeedbackThread }) {
   return null;
 }
 
+// One reply in the thread list. Shows the approval state below the body when the reply is pending or rejected (SW-2183).
+// Approve and Reject show only while canEdit and the reply is pending; both use the same onApprove/onReject callbacks
+// as the top-level thread, since the backend now accepts any comment id.
+function ReplyRow({
+  reply,
+  canEdit,
+  onApprove,
+  onReject,
+}: {
+  reply: FeedbackReply;
+  canEdit: boolean;
+  onApprove: (id: string) => void;
+  onReject: (id: string, reason?: string) => void;
+}) {
+  const [writing, setWriting] = useState<'rejection' | null>(null);
+  const [reason, setReason] = useState('');
+  const pending = reply.approvalStatus === 'pending';
+
+  const cancelReject = () => {
+    setWriting(null);
+    setReason('');
+  };
+  const confirmReject = () => {
+    const trimmed = reason.trim();
+    onReject(reply.id, trimmed === '' ? undefined : trimmed);
+    cancelReject();
+  };
+
+  return (
+    <Comment by={reply}>
+      {reply.approvalStatus === 'rejected' && (
+        <span
+          data-testid={feedbackReplyStatusTestId(reply.id)}
+          className={`${PILL_CLASS} bg-panel-2 [overflow-wrap:anywhere] text-ink-muted`}
+        >
+          {reply.rejectionReason === null ? 'Not taken' : `Not taken: ${reply.rejectionReason}`}
+        </span>
+      )}
+      {pending && !canEdit && (
+        <span
+          data-testid={feedbackReplyStatusTestId(reply.id)}
+          className={`${PILL_CLASS} bg-warn-soft text-warn`}
+        >
+          Waiting for approval
+        </span>
+      )}
+      {pending && canEdit && writing !== 'rejection' && (
+        <div className="mt-0.5 flex flex-wrap gap-2">
+          <button
+            type="button"
+            data-testid={feedbackReplyApproveTestId(reply.id)}
+            aria-label={`Approve reply by ${reply.authorName}`}
+            onClick={() => onApprove(reply.id)}
+            className="btn-primary px-3 py-1.5"
+          >
+            Approve
+          </button>
+          <button
+            type="button"
+            data-testid={feedbackReplyRejectTestId(reply.id)}
+            aria-label={`Reject reply by ${reply.authorName}`}
+            onClick={() => setWriting('rejection')}
+            className="btn-ghost"
+          >
+            Reject
+          </button>
+        </div>
+      )}
+      {pending && canEdit && writing === 'rejection' && (
+        <div className="grid gap-2">
+          <input
+            type="text"
+            data-testid={feedbackReplyRejectReasonTestId(reply.id)}
+            aria-label="Reason (optional)"
+            placeholder="Reason (optional)"
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+            className="field w-full placeholder:text-ink-muted"
+          />
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              data-testid={feedbackReplyRejectConfirmTestId(reply.id)}
+              onClick={confirmReject}
+              className="btn-danger px-3 py-1.5"
+            >
+              Reject
+            </button>
+            <button
+              type="button"
+              data-testid={feedbackReplyRejectCancelTestId(reply.id)}
+              onClick={cancelReject}
+              className="btn-ghost"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+    </Comment>
+  );
+}
+
 // One top-level thread in the list (SW-2070): who wrote it and what, its status, its replies and its actions.
 // Approve and Reject show only while canEdit and the thread is pending, Reopen on a resolved thread (anyone, per D5),
 // and Reply always. Reply and Reject each open a field in place of the actions; Cancel brings them back.
@@ -174,7 +283,12 @@ export function FeedbackThreadRow({
           >
             {thread.replies.map((reply) => (
               <li key={reply.id} data-testid={feedbackReplyTestId(reply.id)}>
-                <Comment by={reply} />
+                <ReplyRow
+                  reply={reply}
+                  canEdit={canEdit}
+                  onApprove={onApprove}
+                  onReject={onReject}
+                />
               </li>
             ))}
           </ul>

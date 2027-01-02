@@ -14,6 +14,8 @@ export type FeedbackReply = {
   byAgent: boolean;
   isMe: boolean;
   body: string;
+  approvalStatus: FeedbackApprovalStatus;
+  rejectionReason: string | null;
   atLabel: string;
 };
 

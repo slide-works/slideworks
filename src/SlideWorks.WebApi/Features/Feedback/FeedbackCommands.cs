@@ -60,6 +60,7 @@ public sealed class FeedbackCommands(
     {
         await RequireCommentAsync(deckId);
         var text = Required(body);
+        var canEdit = await access.CanEditAsync(deckId, actor);
         var now = clock.GetUtcNow();
         await using (var transaction = await db.Database.BeginTransactionAsync())
         {
@@ -73,7 +74,7 @@ public sealed class FeedbackCommands(
                 AuthorEmail = actor.Email ?? "",
                 AuthorName = actor.Name ?? "",
                 Body = text,
-                ApprovedAt = now,
+                ApprovedAt = canEdit ? now : null,
                 CreatedAt = now,
             });
             await db.SaveChangesAsync();
@@ -88,7 +89,7 @@ public sealed class FeedbackCommands(
         await RequireEditAsync(deckId);
         await using (var transaction = await db.Database.BeginTransactionAsync())
         {
-            var comment = await RequireTopLevelAsync(deckId, commentId);
+            var comment = await RequireOwnCommentAsync(deckId, commentId);
             comment.ApprovedAt = clock.GetUtcNow();
             comment.RejectedAt = null;
             comment.RejectionReason = null;
@@ -104,7 +105,7 @@ public sealed class FeedbackCommands(
         await RequireEditAsync(deckId);
         await using (var transaction = await db.Database.BeginTransactionAsync())
         {
-            var comment = await RequireTopLevelAsync(deckId, commentId);
+            var comment = await RequireOwnCommentAsync(deckId, commentId);
             comment.RejectedAt = clock.GetUtcNow();
             comment.RejectionReason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
             comment.ApprovedAt = null;
@@ -193,8 +194,8 @@ public sealed class FeedbackCommands(
         => await db.FeedbackComments.SingleOrDefaultAsync(c => c.DeckId == deckId && c.Id == commentId)
             ?? throw new NotFoundException(DeckReader.NOT_FOUND);
 
-    // A reply (ParentCommentId set) is refused the same way: it is not a valid target for a reply, an approval, a rejection,
-    // an answer or a resolve.
+    // A reply (ParentCommentId set) is refused: only a top-level comment may receive another reply or an agent answer.
+    // Approve/Reject use RequireOwnCommentAsync instead, so they accept both levels.
     private async Task<FeedbackComment> RequireTopLevelAsync(string deckId, Guid commentId)
     {
         var comment = await RequireOwnCommentAsync(deckId, commentId);

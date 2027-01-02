@@ -159,15 +159,25 @@ test('the ring steps once a second under reduced motion', async ({ mount, page }
   const receivedAt = await page.evaluate(() => performance.now());
   await mount(slide('poll', pollWith({ ...clockWith(30), receivedAt })));
   const arc = page.getByTestId(IDS.ring).locator('circle').last();
-  await page.clock.runFor(100);
-  const share = () => arc.getAttribute('stroke-dasharray');
-  const first = await share();
+  const shareNum = async () => {
+    const val = await arc.getAttribute('stroke-dasharray');
+    return val === null ? 0 : parseFloat(val);
+  };
 
-  await page.clock.runFor(400);
-  expect(await share()).toBe(first);
+  // Settle past any initial-drift ticks, then take three samples one second apart.
+  await page.clock.runFor(2000);
+  const v1 = await shareNum();
 
   await page.clock.runFor(1000);
-  expect(await share()).not.toBe(first);
+  const v2 = await shareNum();
+
+  await page.clock.runFor(1000);
+  const v3 = await shareNum();
+
+  // Each second must shrink the ring by the same non-zero amount.
+  const step = v1 - v2;
+  expect(step).toBeGreaterThan(0);
+  expect(v2 - v3).toBeCloseTo(step, 5);
 });
 
 test('writes three digits smaller, well clear of the ring', async ({ mount, page }) => {

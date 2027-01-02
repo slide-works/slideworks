@@ -33,6 +33,8 @@ type SlideDialogProps = {
   slide: DeckPageSlide;
   findings: SlideFinding[];
   unchecked: boolean;
+  // Open (not resolved, not rejected) feedback thread count for the current slide's tab badge.
+  openFeedbackCount?: number;
   // Shows another slide of the deck.
   onStep(slideNumber: number): void;
   onClose(): void;
@@ -46,6 +48,7 @@ export function SlideDialog({
   slide,
   findings,
   unchecked,
+  openFeedbackCount,
   onStep,
   onClose,
 }: SlideDialogProps) {
@@ -221,6 +224,7 @@ export function SlideDialog({
               findings={findings}
               unchecked={unchecked}
               canComment={view.canComment}
+              openFeedbackCount={openFeedbackCount}
               feedback={
                 <AuthorFeedbackPanel deckId={view.id} slide={slide.number} canEdit={view.canEdit} />
               }

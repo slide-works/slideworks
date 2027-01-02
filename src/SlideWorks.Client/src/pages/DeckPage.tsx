@@ -341,6 +341,7 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
           slide={open}
           findings={checks.bySlide.get(open.number) ?? []}
           unchecked={checks.unchecked.has(open.number)}
+          openFeedbackCount={feedbackCounts.get(open.number)?.open}
           onStep={(number) => toSlide(number, { replace: true, state: location.state })}
           onClose={closeSlide}
         />
