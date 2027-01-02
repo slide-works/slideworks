@@ -1,0 +1,495 @@
+import { expect, test } from '@playwright/experimental-ct-react';
+import type { Locator, Page } from 'playwright/test';
+import { AppRoutes } from '../../AppRoutes';
+import { runningWith } from '../../test-support/fixtures/countdown';
+import {
+  presentationState,
+  presenterView,
+  presentationControl,
+} from '../../test-support/fixtures/presenting';
+import { qaControlView } from '../../test-support/fixtures/qaStates';
+import { deckFiles } from '../../test-support/fixtures/screens';
+import { FILE_SLIDE, handOutHarness } from '../../test-support/HandOutHarness';
+import {
+  expectNoSidewaysScroll,
+  expectTouchSize,
+  expectUncovered,
+  fontsLoaded,
+  PHONE,
+  SIDEWAYS,
+  SMALL_PHONE,
+} from '../../test-support/phone';
+import { notesInView, previewCovered } from '../../test-support/remoteInView';
+import { deckId, POLL_SLIDE, stubRemote } from '../../test-support/remoteLive';
+import { stubQaControlApi } from '../../test-support/stubQaControlApi';
+import { POLL_STRIP_TEST_IDS } from '../../polls/testIds';
+import type { PresenterFile } from '../types';
+import { HAND_OUT_STRIP_TEST_IDS as IDS } from './testIds';
+
+const sample = deckFiles.presenterFiles[0];
+const file = (change: Partial<PresenterFile>): PresenterFile => ({ ...sample, ...change });
+const some = (count: number, change: Partial<PresenterFile> = {}) =>
+  Array.from({ length: count }, (_, i) =>
+    file({ id: `df_${i}`, name: `exercise-${i + 1}.pdf`, ...change }),
+  );
+const LONG = `${'x'.repeat(116)}.pdf`;
+const PRESS = [`POST /${sample.id}/hand-out`];
+const FOLD = `${IDS.strip}-fold`;
+
+test.use(PHONE);
+
+const remote = async (
+  page: Page,
+  mount: (component: React.JSX.Element, options: object) => Promise<unknown>,
+  options: Omit<Parameters<typeof handOutHarness>[1], 'screen'> = {},
+) => {
+  const talk = await handOutHarness(page, { screen: 'remote', ...options });
+  await mount(<AppRoutes />, talk.route);
+  await talk.ready();
+  await fontsLoaded(page);
+  return talk;
+};
+
+const at = async (locator: Locator) => (await locator.boundingBox())!;
+const status = (page: Page) => page.locator('.hand-out-said');
+// Every text the status line has held, to show that a result is said once.
+const heard = async (page: Page) => {
+  await page.evaluate(() => {
+    const said: string[] = [];
+    (window as unknown as { said: string[] }).said = said;
+    new MutationObserver(() => {
+      const now = document.querySelector('.hand-out-said')?.textContent ?? '';
+      if (now && said.at(-1) !== now) said.push(now);
+    }).observe(document.body, { subtree: true, childList: true, characterData: true });
+  });
+  return () => page.evaluate(() => (window as unknown as { said: string[] }).said);
+};
+
+test('HandOutStrip_ForAnAudienceFileNow_ShouldShowItsCardWithHandOut', async ({ mount, page }) => {
+  await remote(page, mount);
+
+  await expect(page.getByTestId(IDS.when)).toHaveText('Hand out now');
+  await expect(page.getByTestId(IDS.name)).toHaveText(sample.name);
+  await expect(page.getByTestId(IDS.note)).toHaveText(sample.note!);
+  await expect(page.getByTestId(IDS.press)).toBeEnabled();
+  await expectTouchSize(page.getByTestId(IDS.press));
+  await expectTouchSize(page.getByTestId(FOLD));
+  await expectUncovered(page.getByTestId(IDS.press));
+});
+
+test('HandOutStrip_WithNoLiveSession_ShouldKeepHandOutOffAndSayWhy', async ({ mount, page }) => {
+  const talk = await remote(page, mount, { live: false });
+
+  await expect(page.getByTestId(IDS.notLive)).toHaveText('Works once the session is live.');
+  await expect(page.getByTestId(IDS.press)).toBeDisabled();
+  await page.getByTestId(IDS.press).click({ force: true });
+  expect(talk.writes).toEqual([]);
+});
+
+test('HandOutStrip_ForAPaperFile_ShouldShowItsNoteAndNoButton', async ({ mount, page }) => {
+  await remote(page, mount, { files: [file({ audience: false })] });
+
+  await expect(page.getByTestId(IDS.paper)).toHaveText('On paper.');
+  await expect(page.getByTestId(IDS.note)).toBeVisible();
+  await expect(page.getByTestId(IDS.press)).toHaveCount(0);
+});
+
+test('HandOutStrip_ForFilesAhead_ShouldNameTheSlideTheyComeWith', async ({ mount, page }) => {
+  await remote(page, mount, {
+    files: [
+      file({ id: 'df_next', name: 'next.pdf', slides: [FILE_SLIDE + 1] }),
+      file({ id: 'df_two', name: 'two.pdf', slides: [FILE_SLIDE + 2] }),
+    ],
+  });
+
+  await expect(page.getByTestId(IDS.when)).toHaveText(['Next slide', 'In 2 slides']);
+  await expect(page.getByTestId(IDS.name)).toHaveText(['next.pdf', 'two.pdf']);
+  await expect(page.getByTestId(IDS.press)).toHaveCount(0);
+  expect((await at(page.getByTestId(FOLD))).height).toBeGreaterThanOrEqual(43.9);
+});
+
+test('HandOutStrip_WithNothingAhead_ShouldTakeNoRoom', async ({ mount, page }) => {
+  const talk = await remote(page, mount);
+  await expect(page.getByTestId(IDS.strip)).toBeVisible();
+
+  talk.moveTo(FILE_SLIDE + 1);
+
+  await expect(page.getByTestId(IDS.strip)).toHaveCount(0);
+  await expect(status(page)).toHaveCount(1);
+  expect((await at(status(page).locator('..'))).height).toBe(0);
+});
+
+test('HandOutStrip_WhenTappedTwice_ShouldHandOutOnceAndMoveNothing', async ({ mount, page }) => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const talk = await remote(page, mount, { answers: [{ held }] });
+  const press = page.getByTestId(IDS.press);
+  await expect(press).toBeEnabled();
+  const said = await heard(page);
+  const strip = await at(page.getByTestId(IDS.strip));
+  const button = await at(press);
+
+  await page.touchscreen.tap(button.x + button.width / 2, button.y + button.height / 2);
+  await page.touchscreen.tap(button.x + button.width / 2, button.y + button.height / 2);
+  await expect(press).toHaveAttribute('aria-busy', 'true');
+  expect(await at(press)).toEqual(button);
+  release();
+
+  await expect(page.getByTestId(IDS.given)).toHaveText("✓ On the audience's phones");
+  expect(talk.writes).toEqual(PRESS);
+  expect(talk.hub.updates).toEqual([]);
+  // The same box, so what the thumb is on stays.
+  const given = await at(page.getByTestId(IDS.given));
+  expect([given.x, given.y, given.width]).toEqual([button.x, button.y, button.width]);
+  expect(await at(page.getByTestId(IDS.strip))).toEqual(strip);
+  await expect(page.getByTestId(IDS.file)).toBeFocused();
+  await expect(status(page)).toHaveText(`${sample.name} is on the audience's phones.`);
+  talk.filesChanged();
+  await expect.poll(talk.reads).toBeGreaterThan(1);
+  expect(await said()).toEqual([`${sample.name} is on the audience's phones.`]);
+});
+
+for (const size of [PHONE.viewport, { width: 390, height: 844 }, SMALL_PHONE.viewport]) {
+  test(`HandOutStrip_At${size.width}x${size.height}WhenRefused_ShouldSayWhyOnceAndKeepTheButtonInPlace`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    await remote(page, mount, { answers: ['not_live'] });
+    const press = page.getByTestId(IDS.press);
+    await expect(press).toBeEnabled();
+    const said = await heard(page);
+    const button = await at(press);
+
+    await press.tap();
+
+    await expect(page.getByTestId(IDS.message)).toHaveText(deckFiles.notLive.message);
+    await expect(press).toBeEnabled();
+    expect(await at(press)).toEqual(button);
+    expect(await said()).toEqual([`${sample.name}: ${deckFiles.notLive.message}`]);
+    // The whole message is drawn.
+    expect(
+      await page.getByTestId(IDS.message).evaluate((el) => el.scrollHeight - el.clientHeight),
+    ).toBeLessThanOrEqual(1);
+
+    // A click, not a tap: a tap this soon after the last one counts as its second, which sends nothing.
+    await press.click();
+    await expect(page.getByTestId(IDS.given)).toBeVisible();
+  });
+}
+
+test('HandOutStrip_WithSeveralFiles_ShouldGiveEachItsButtonWhenOpened', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  const talk = await remote(page, mount, { files: some(3), answers: ['ok', 'not_live'] });
+  await expect(page.getByTestId(IDS.strip)).toContainText('3 files');
+  await expect(page.getByTestId(IDS.press)).toHaveCount(0);
+
+  await page.getByTestId(FOLD).tap();
+
+  await expect(page.getByTestId(IDS.press)).toHaveCount(3);
+  const rows = page.getByTestId(IDS.file);
+  await expect(rows.first().getByTestId(IDS.press)).toBeEnabled();
+  const first = await at(rows.first().getByTestId(IDS.press));
+  await rows.first().getByTestId(IDS.press).tap();
+  await expect(rows.first().getByTestId(IDS.given)).toBeVisible();
+  await expect(rows.first()).toBeFocused();
+  expect((await at(rows.first().getByTestId(IDS.given))).y).toBe(first.y);
+  await rows.nth(1).getByTestId(IDS.press).tap();
+  await expect(rows.nth(1).getByTestId(IDS.message)).toHaveText(deckFiles.notLive.message);
+  await expect(status(page)).toHaveText(`exercise-2.pdf: ${deckFiles.notLive.message}`);
+  expect(talk.writes).toEqual(['POST /df_0/hand-out', 'POST /df_1/hand-out']);
+
+  await page.getByTestId(FOLD).tap();
+  await expect(page.getByTestId(IDS.strip)).toContainText('3 files, 1 on the phones');
+  await expect(page.getByTestId(FOLD)).toBeFocused();
+});
+
+test('HandOutStrip_WhenARefusalArrivesWithSeveralFilesFolded_ShouldOpen', async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await remote(page, mount, { files: some(2) });
+  await page.route('**/hand-out', async (route) => {
+    await held;
+    await route.fulfill({ status: 409, json: deckFiles.notLive });
+  });
+  await page.getByTestId(FOLD).tap();
+  const press = page.getByTestId(IDS.press).first();
+  await expect(press).toBeEnabled();
+  await press.tap();
+  await page.getByTestId(FOLD).tap();
+  await expect(page.getByTestId(IDS.press)).toHaveCount(0);
+
+  release();
+
+  await expect(page.getByTestId(IDS.message)).toHaveText(deckFiles.notLive.message);
+  await expect(page.getByTestId(FOLD)).toHaveAttribute('aria-expanded', 'true');
+});
+
+test('HandOutStrip_WhenAnotherPhoneHasControl_ShouldShowTheCardWithHandOutOff', async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  const talk = await remote(page, mount);
+  await expect(page.getByTestId(IDS.press)).toBeEnabled();
+
+  talk.hub.pushPresentationControl(presentationControl());
+
+  await expect(page.getByTestId(IDS.press)).toBeDisabled();
+  await expectUncovered(page.getByTestId(IDS.press));
+  await expect(page.getByTestId(IDS.name)).toHaveText(sample.name);
+  await page.getByTestId(IDS.press).click({ force: true });
+  expect(talk.writes).toEqual([]);
+  await expect(page.getByTestId(FOLD)).toBeEnabled();
+});
+
+test('HandOutStrip_WhenOfflineAndBack_ShouldKeepTheCardAndPressAgain', async ({ mount, page }) => {
+  const talk = await remote(page, mount);
+  await expect(page.getByTestId(IDS.press)).toBeEnabled();
+
+  talk.hub.drop();
+
+  await expect(page.getByTestId('speaker-reconnecting')).toBeVisible();
+  await expect(page.getByTestId(IDS.press)).toBeDisabled();
+  await expect(page.getByTestId(IDS.name)).toHaveText(sample.name);
+  await expect(page.getByTestId(IDS.press)).toBeEnabled({ timeout: 15_000 });
+  await page.getByTestId(IDS.press).tap();
+  await expect(page.getByTestId(IDS.given)).toBeVisible();
+  expect(talk.writes).toEqual(PRESS);
+});
+
+test('HandOutStrip_WhenTheFocusedFileLeaves_ShouldPutTheFocusOnNext', async ({ mount, page }) => {
+  const talk = await remote(page, mount);
+  await page.getByTestId(IDS.press).tap();
+  await expect(page.getByTestId(IDS.file)).toBeFocused();
+
+  talk.moveTo(FILE_SLIDE + 1);
+
+  await expect(page.getByTestId('speaker-next')).toBeFocused();
+});
+
+test('HandOutStrip_WhenTheLastRowLeavesWhileAnotherPhoneDrives_ShouldPutTheFocusOnTheNotes', async ({
+  mount,
+  page,
+}) => {
+  const talk = await remote(page, mount);
+  await page.getByTestId(IDS.press).tap();
+  await expect(page.getByTestId(IDS.file)).toBeFocused();
+  talk.hub.pushPresentationControl(presentationControl());
+  await expect(page.getByTestId('speaker-next')).toBeDisabled();
+  await page.getByTestId(IDS.file).focus();
+
+  talk.moveTo(FILE_SLIDE + 1);
+
+  await expect(page.getByTestId('speaker-notes')).toBeFocused();
+});
+
+// The remote as busy as a hand-out finds it: a timed poll, a countdown and the files, over long notes.
+async function busy(page: Page, files: PresenterFile[]) {
+  const hub = await stubRemote(page, true);
+  await stubQaControlApi(page, deckId, {
+    control: qaControlView('live', { live: false, questions: [] }),
+  });
+  const view = presenterView();
+  view.slides[POLL_SLIDE - 1].notes = 'Keep each slice under a week.\n'.repeat(12);
+  await page.route(`**/api/decks/${deckId}/presenter`, (route) =>
+    route.fulfill({
+      json: { ...view, files: files.map((f) => ({ ...f, slides: [POLL_SLIDE] })) },
+    }),
+  );
+  return async () => {
+    await expect(page.getByTestId(POLL_STRIP_TEST_IDS.fold)).toContainText('s left');
+    hub.pushState({
+      ...presentationState({ slide: POLL_SLIDE, timer: { state: 'paused', elapsedMs: 760000 } }),
+      seq: undefined,
+      countdown: runningWith(18 * 60_000),
+    });
+    await expect(page.locator('fieldset > section')).toHaveCount(2);
+    await expect(page.getByTestId(IDS.strip)).toBeVisible();
+    await fontsLoaded(page);
+    return hub;
+  };
+}
+
+const SHORT_PHONES = [
+  [320, 568],
+  [360, 640],
+  [390, 664],
+] as const;
+
+for (const [width, height] of SHORT_PHONES) {
+  for (const [what, files] of [
+    ['1File', some(1)],
+    ['1LongName', [file({ name: LONG })]],
+    ['1PaperFile', some(1, { audience: false })],
+    ['3Files', some(3)],
+    ['8Files', some(8)],
+  ] as const) {
+    test(`HandOutStrip_At${width}x${height}With${what}Folded_ShouldLeaveTwoLinesOfNotes`, async ({
+      mount,
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      const settle = await busy(page, [...files]);
+      await mount(<AppRoutes />, { hooksConfig: { route: `/remote/${deckId}` } });
+      await settle();
+      await expect(page.getByTestId(FOLD)).toHaveAttribute('aria-expanded', 'false');
+
+      await expect.poll(async () => (await notesInView(page)).lines).toBeGreaterThanOrEqual(2);
+      const notes = await notesInView(page);
+      console.log(`MEASURE ${width}x${height} ${what} folded: ${notes.lines} lines`);
+      await expectUncovered(page.getByTestId('speaker-next'));
+      expect(await previewCovered(page)).toBe(0);
+      await expectNoSidewaysScroll(page);
+      await expectTouchSize(page.getByTestId(FOLD));
+      if (what !== '1PaperFile' && files.length === 1) {
+        await expectTouchSize(page.getByTestId(IDS.press));
+        await expectUncovered(page.getByTestId(IDS.press));
+        const press = await at(page.getByTestId(IDS.press));
+        const next = await at(page.getByTestId('speaker-next'));
+        expect(next.y - (press.y + press.height)).toBeGreaterThan(40);
+      }
+    });
+  }
+}
+
+for (const [width, height] of SHORT_PHONES) {
+  for (const count of [1, 3, 8]) {
+    test(`HandOutStrip_At${width}x${height}With${count}FilesOpened_ShouldKeepNextAndEveryButtonInReach`, async ({
+      mount,
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      const settle = await busy(page, some(count));
+      await mount(<AppRoutes />, { hooksConfig: { route: `/remote/${deckId}` } });
+      await settle();
+
+      await page.getByTestId(FOLD).tap();
+
+      await expect(page.getByTestId(IDS.press)).toHaveCount(count);
+      console.log(
+        `MEASURE ${width}x${height} ${count} files open: ${(await notesInView(page)).lines} lines`,
+      );
+      await expectUncovered(page.getByTestId('speaker-next'));
+      await expectNoSidewaysScroll(page);
+      for (const press of await page.getByTestId(IDS.press).all()) await expectTouchSize(press);
+      await page.getByTestId(IDS.press).last().scrollIntoViewIfNeeded();
+      await expectUncovered(page.getByTestId(IDS.press).last());
+    });
+  }
+}
+
+test('HandOutStrip_At390x844_ShouldStartOpenAndKeepTwoLinesOfNotesWith8Files', async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const settle = await busy(page, some(8));
+  await mount(<AppRoutes />, { hooksConfig: { route: `/remote/${deckId}` } });
+  await settle();
+
+  await expect(page.getByTestId(FOLD)).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByTestId(IDS.press)).toHaveCount(8);
+  const notes = await notesInView(page);
+  console.log(`MEASURE 390x844 8 files open: ${notes.lines} lines`);
+  expect(notes.lines).toBeGreaterThanOrEqual(2);
+  await expectUncovered(page.getByTestId('speaker-next'));
+});
+
+for (const [what, files] of [
+  ['AFile', [file({ name: LONG })]],
+  ['ThreeFiles', some(3)],
+] as const) {
+  test(`HandOutStrip_At200PercentTextWith${what}_ShouldWrapAndKeepTheNotesReachable`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    const settle = await busy(page, [...files]);
+    await mount(<AppRoutes />, { hooksConfig: { route: `/remote/${deckId}` } });
+    await settle();
+    const small = await at(page.getByTestId(FOLD));
+
+    await page.addStyleTag({ content: 'html { font-size: 200% }' });
+    if (files.length > 1) await page.getByTestId(FOLD).tap();
+
+    // In rem: the words grow with the text.
+    expect((await at(page.getByTestId(FOLD))).height).toBeGreaterThanOrEqual(small.height);
+    // Nothing in the strip sticks out or is cut off sideways. (The status bar's timer is already wider than the screen
+    // at this size, with or without files.)
+    const widest = await page
+      .getByTestId(IDS.strip)
+      .evaluate((strip) =>
+        Math.max(
+          ...[strip, ...strip.querySelectorAll('*')].map((el) =>
+            Math.max(
+              el.getBoundingClientRect().right - 320,
+              el.getBoundingClientRect().width > 1 ? el.scrollWidth - el.clientWidth : 0,
+            ),
+          ),
+        ),
+      );
+    expect(widest).toBeLessThanOrEqual(0);
+    for (const press of await page.getByTestId(IDS.press).all()) await expectTouchSize(press);
+    await page.getByTestId(IDS.press).first().scrollIntoViewIfNeeded();
+    await expectUncovered(page.getByTestId(IDS.press).first());
+    await page.getByTestId('speaker-notes').scrollIntoViewIfNeeded();
+    const notes = await notesInView(page);
+    console.log(`MEASURE 320x568 200% ${what}: ${notes.lines} lines`);
+    expect(notes.lines).toBeGreaterThanOrEqual(2);
+    await expectUncovered(page.getByTestId('speaker-next'));
+  });
+}
+
+test.describe('held sideways', () => {
+  test.use(SIDEWAYS);
+
+  test('HandOutStrip_Sideways_ShouldFoldAndOpenWithoutCoveringNext', async ({ mount, page }) => {
+    const settle = await busy(page, some(1));
+    await mount(<AppRoutes />, { hooksConfig: { route: `/remote/${deckId}` } });
+    await settle();
+    await expect(page.getByTestId(FOLD)).toHaveAttribute('aria-expanded', 'false');
+    await expectUncovered(page.getByTestId(IDS.press));
+    await expectUncovered(page.getByTestId('speaker-next'));
+    console.log(`MEASURE 740x360 folded: ${(await notesInView(page)).lines} lines`);
+
+    await page.getByTestId(FOLD).tap();
+
+    await expect(page.getByTestId(IDS.note)).toBeVisible();
+    await expectUncovered(page.getByTestId(IDS.press));
+    await expectUncovered(page.getByTestId('speaker-next'));
+    await expectNoSidewaysScroll(page);
+    console.log(`MEASURE 740x360 open: ${(await notesInView(page)).lines} lines`);
+  });
+});
+
+test('HandOutStrip_WithALongNameFoldedAndOpen_ShouldClampItThenShowItWhole', async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await remote(page, mount, { files: [file({ name: LONG })] });
+  const folded = await at(page.getByTestId(IDS.name));
+  await expectNoSidewaysScroll(page);
+
+  await page.getByTestId(FOLD).tap();
+
+  expect((await at(page.getByTestId(IDS.name))).height).toBeGreaterThan(folded.height * 2);
+  await expectNoSidewaysScroll(page);
+  await expectTouchSize(page.getByTestId(IDS.press));
+});
+
+test('screenshot: the strip folded and open on a short phone', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await remote(page, mount);
+  await expect(page.getByTestId(IDS.press)).toBeEnabled();
+  await expect(page).toHaveScreenshot('remote-strip-folded.png');
+
+  await page.getByTestId(FOLD).tap();
+
+  await expect(page).toHaveScreenshot('remote-strip-open.png');
+});
