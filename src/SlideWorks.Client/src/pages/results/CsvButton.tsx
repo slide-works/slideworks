@@ -6,7 +6,7 @@ import type { TalkSummary } from './types';
 
 const COULD_NOT_DOWNLOAD = "Couldn't download the answers. Try again.";
 
-// The name in `attachment; filename=…`. `filename*` is there when the name isn't plain ASCII, and wins.
+// The name in `attachment; filename=…; filename*=UTF-8''…`. The server always sends `filename*`, which wins.
 function nameOf(disposition: string) {
   const encoded = /filename\*=UTF-8''([^;]+)/i.exec(disposition);
   if (encoded) return decodeURIComponent(encoded[1]);
@@ -50,18 +50,23 @@ export function CsvButton({
   talk: Pick<TalkSummary, 'id' | 'live'>;
 }) {
   const reasonId = useId();
-  // The talks whose file is on its way.
+  // The talks whose file is on its way: the ref stops a second press, the state says so on the page.
   const busy = useRef(new Set<string>());
+  const [making, setMaking] = useState<ReadonlySet<string>>(new Set<string>());
   const [failed, setFailed] = useState<{ talkId: string; message: string } | null>(null);
 
   const press = async () => {
     if (talk.live || busy.current.has(talk.id)) return;
     busy.current.add(talk.id);
+    setMaking(new Set(busy.current));
     setFailed(null);
     const message = await download(csvPath(deckId, talk.id)).catch(() => COULD_NOT_DOWNLOAD);
     busy.current.delete(talk.id);
+    setMaking(new Set(busy.current));
     if (message !== null) setFailed({ talkId: talk.id, message });
   };
+
+  const onItsWay = making.has(talk.id);
 
   return (
     <div className="grid min-w-0 justify-items-start gap-1 sm:justify-items-end">
@@ -70,12 +75,16 @@ export function CsvButton({
         type="button"
         data-testid={IDS.csv}
         className="btn-ghost"
-        aria-disabled={talk.live || undefined}
+        aria-disabled={talk.live || onItsWay || undefined}
         aria-describedby={talk.live ? reasonId : undefined}
         onClick={() => void press()}
       >
         Download CSV
       </button>
+      {/* There before its words, so that a screen reader hears them arrive. */}
+      <p role="status" className={onItsWay ? 'text-meta text-ink-muted' : 'sr-only'}>
+        {onItsWay ? 'Making the CSV…' : ''}
+      </p>
       {talk.live && (
         <p id={reasonId} data-testid={IDS.csvReason} className="text-meta text-ink-muted">
           Ready when the talk ends

@@ -103,15 +103,41 @@ test('CsvButton_WhenPressedTwice_ShouldDownloadOnce', async ({ mount, page }) =>
   let downloads = 0;
   page.on('download', () => downloads++);
 
-  await page.getByTestId(IDS.csv).click();
-  await page.getByTestId(IDS.csv).click();
+  const button = page.getByTestId(IDS.csv);
+
+  await button.click();
+  await expect(page.getByRole('status')).toHaveText('Making the CSV…');
+  await expect(button).toHaveAttribute('aria-disabled', 'true');
+  await expect(button).toBeFocused();
+  // `force`: Playwright waits for an aria-disabled button, and a person can press it.
+  await button.click({ force: true });
   const download = page.waitForEvent('download');
   held.release();
   await download;
 
+  await expect(page.getByRole('status')).toBeEmpty();
+  await expect(button).not.toHaveAttribute('aria-disabled');
   expect(asked).toHaveLength(1);
   expect(downloads).toBe(1);
 });
+
+for (const [what, status, error, url] of [
+  ['SignedOut', 401, 'unauthorized', /\/signin\?returnTo=/],
+  ['WaitingForApproval', 403, 'pending_approval', /\/pending$/],
+] as const) {
+  test(`CsvButton_When${what}_ShouldSendThePersonAway`, async ({ mount, page }) => {
+    await page.route(path, (route) => route.fulfill({ status, json: { error } }));
+    for (const away of ['**/signin?*', '**/pending'])
+      await page.route(away, (route) =>
+        route.fulfill({ contentType: 'text/html', body: 'Sent away' }),
+      );
+    await mount(<CsvButton deckId="d1" talk={ended} />);
+
+    await page.getByTestId(IDS.csv).click();
+
+    await expect(page).toHaveURL(url);
+  });
+}
 
 for (const width of [720, 360]) {
   test(`screenshot: CsvButton at ${width}`, async ({ mount, page }) => {
