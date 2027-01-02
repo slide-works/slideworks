@@ -112,6 +112,12 @@ it('useAllAnswers_WhenAnAnswerIsHiddenMeanwhile_ShouldDropIt', async () => {
   await second(page([3], null));
   expect(numbers()).toEqual([1, 3]);
   expect(seen.open).toBe(true);
+
+  // With nothing on its way, the next refresh reads it again too.
+  answerWith(page([3], null));
+  await draw('r1', 3);
+  expect(numbers()).toEqual([3]);
+  expect(seen.open).toBe(true);
 });
 
 it('keeps the answers when a page fails, and asks for the same one again', async () => {
