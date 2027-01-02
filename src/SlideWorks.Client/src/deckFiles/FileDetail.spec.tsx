@@ -744,3 +744,42 @@ test('screenshot: a file’s window', async ({ mount, page }) => {
 
   await expect(page.getByTestId(IDS.dialog)).toHaveScreenshot('file-window.png');
 });
+
+// Closing waits for a rename on its way, as for the note.
+for (const leave of [IDS.back, IDS.close]) {
+  test(`Rename_LeftBy ${leave} WhileItSaves, ShouldWaitForIt`, async ({ mount, page }) => {
+    const saved = gate();
+    const scene = await stubDeckFilesPage(page, { answers: [{ held: saved.opened }] });
+    await mount(<DeckFilesHarness />, scene.route);
+    await openFirst(page);
+    await part(page, IDS.rename).click();
+    await part(page, IDS.nameInput).fill('canvas.pdf');
+    await part(page, IDS.nameInput).press('Enter');
+    await expect(part(page, IDS.renameSave)).toHaveText('Saving…');
+
+    await page.getByTestId(leave).click();
+    await settle(page);
+    await expect(detail(page)).toBeVisible();
+    saved.release();
+
+    await expect(detail(page)).toHaveCount(0);
+    expect(scene.api.view().items.map((file) => file.name)).toContain('canvas.pdf');
+  });
+}
+
+test('Rename_RefusedAfterBackIsPressed_ShouldStayAndSayWhy', async ({ mount, page }) => {
+  const saved = gate();
+  const scene = await stubDeckFilesPage(page, { answers: [{ held: saved.opened }] });
+  await mount(<DeckFilesHarness />, scene.route);
+  await openFirst(page);
+  await part(page, IDS.rename).click();
+  await part(page, IDS.nameInput).fill('reading-list.pdf');
+  await part(page, IDS.nameInput).press('Enter');
+
+  await page.getByTestId(IDS.back).click();
+  saved.release();
+
+  await expect(part(page, IDS.nameError)).toHaveText('This deck already has reading-list.pdf.');
+  await settle(page);
+  await expect(page.getByTestId(IDS.list)).toHaveCount(0);
+});

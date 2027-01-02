@@ -24,7 +24,8 @@ function FilesWindow({ files, fileId }: { files: DeckFiles; fileId: string | nul
   const onFile = fileId !== null;
   // The page's list has it; "File" only for one it has not read yet.
   const name = files.items?.find((item) => item.id === fileId)?.name ?? 'File';
-  const beforeClose = useRef<BeforeClose | null>(null);
+  // One for each part of the file's face that has something to finish first: the note, a rename.
+  const beforeClose = useRef(new Set<BeforeClose>());
   // A save is running: a second Esc or click waits for it.
   const leaving = useRef(false);
 
@@ -33,17 +34,17 @@ function FilesWindow({ files, fileId }: { files: DeckFiles; fileId: string | nul
   useLayoutEffect(() => heading.current?.focus(), [fileId]);
 
   const guardClose = useCallback((check: BeforeClose) => {
-    beforeClose.current = check;
-    return () => {
-      if (beforeClose.current === check) beforeClose.current = null;
-    };
+    const checks = beforeClose.current;
+    checks.add(check);
+    return () => void checks.delete(check);
   }, []);
 
   const leave = async (go: () => void) => {
     if (leaving.current) return;
     leaving.current = true;
     try {
-      if ((await beforeClose.current?.()) === false) return;
+      const ready = await Promise.all([...beforeClose.current].map((check) => check()));
+      if (ready.includes(false)) return;
       go();
     } finally {
       leaving.current = false;

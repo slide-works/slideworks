@@ -82,6 +82,7 @@ function OneFile({ files, detail: { file, versions }, guardClose }: OneFileProps
         <RenameFile
           name={file.name}
           save={(name) => files.change(file.id, { name })}
+          guardClose={guardClose}
           done={(focused) => {
             setRenaming(false);
             if (focused) rename.current?.focus();
