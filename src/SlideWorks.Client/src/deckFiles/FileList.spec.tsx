@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
 import { DeckFilesHarness } from '../test-support/DeckFilesHarness';
 import { PHONE, SMALL_PHONE, expectDialogFits, fontsLoaded } from '../test-support/phone';
+import { expectThemeBar } from '../test-support/uploadBar';
 import { sampleDeckFiles, stubDeckFilesPage } from '../test-support/stubDeckFilesPage';
 import { DECK_FILES_TEST_IDS as IDS } from './testIds';
 
@@ -157,10 +158,9 @@ test('Upload_WhileSending_ShouldShowProgressAndSayWhenItIsIn', async ({ mount, p
   await choose(page, 'notes.pdf');
 
   await expect(page.getByTestId(IDS.uploadProgress)).toHaveText('Uploading, 62% of 6 B');
-  await expect(page.getByRole('progressbar', { name: 'Uploading notes.pdf' })).toHaveAttribute(
-    'value',
-    '62',
-  );
+  const bar = page.getByRole('progressbar', { name: 'Uploading notes.pdf' });
+  await expect(bar).toHaveAttribute('aria-valuenow', '62');
+  await expectThemeBar(bar, 0.62);
   const said = page.getByTestId(IDS.finished);
   await expect(said).toHaveText('');
   // The focused Cancel goes with the row once the file is in.

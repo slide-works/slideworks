@@ -10,6 +10,7 @@ import {
   expectTouchSize,
   fontsLoaded,
 } from '../test-support/phone';
+import { expectThemeBar } from '../test-support/uploadBar';
 import { stubDeckFilesPage } from '../test-support/stubDeckFilesPage';
 import { DECK_FILES_TEST_IDS as IDS } from './testIds';
 
@@ -80,6 +81,7 @@ test('Replace_WhileItUploads_ShouldShowProgressAboveVersionsAndCancel', async ({
   await choose(page);
 
   await expect(part(page, IDS.uploadProgress)).toHaveText('Uploading, 62% of 6 B');
+  await expectThemeBar(part(page, IDS.upload).getByRole('progressbar'), 0.62);
   const row = (await part(page, IDS.upload).boundingBox())!;
   const versions = (await part(page, IDS.versions).boundingBox())!;
   expect(row.y + row.height).toBeLessThan(versions.y);

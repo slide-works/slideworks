@@ -6,6 +6,7 @@ import { RenameFile } from './RenameFile';
 import { SlideChips } from './SlideChips';
 import { DECK_FILES_TEST_IDS as IDS } from './testIds';
 import type { DeckFileDetail } from './types';
+import { UploadBar } from './UploadBar';
 import { useDeckFile } from './useDeckFile';
 import {
   useDeckFilesContext,
@@ -193,12 +194,7 @@ function NewVersion({
             <span data-testid={IDS.uploadProgress} className="text-ink-muted">
               Uploading, {upload.percent}% of {upload.size}
             </span>
-            <progress
-              aria-label={`Uploading ${upload.name}`}
-              className="block h-1.5 w-full accent-accent"
-              max={100}
-              value={upload.percent}
-            />
+            <UploadBar name={upload.name} percent={upload.percent} />
           </>
         ) : (
           <span role="alert" data-testid={IDS.uploadMessage} className="text-bad">

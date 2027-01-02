@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { SameNameQuestion } from './SameNameQuestion';
 import { DECK_FILES_TEST_IDS as IDS } from './testIds';
+import { UploadBar } from './UploadBar';
 import type { DeckFiles, DeckFileUpload } from './useDeckFiles';
 import { useHandOnFocus } from './useHandOnFocus';
 
@@ -38,12 +39,7 @@ export function UploadRow({ upload, files, back }: UploadRowProps) {
             <span data-testid={IDS.uploadProgress} className="text-ink-muted">
               Uploading, {upload.percent}% of {upload.size}
             </span>
-            <progress
-              aria-label={`Uploading ${name}`}
-              className="block h-1.5 w-full accent-accent"
-              max={100}
-              value={upload.percent}
-            />
+            <UploadBar name={name} percent={upload.percent} />
           </>
         )}
         {state === 'refused' && (
