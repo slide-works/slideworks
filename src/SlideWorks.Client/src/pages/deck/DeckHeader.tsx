@@ -142,8 +142,9 @@ export function DeckHeader({
         </span>
       )}
       <div className="flex flex-wrap items-center gap-2 max-sm:w-full sm:ml-auto">
+        {/* Stacked, Results is after the talk length: it arrives late, and would take Share's place under a finger. */}
         {stacked
-          ? [present, results, share, talk, remove]
+          ? [present, share, talk, results, remove]
           : [results, share, remove, talk, present]}
       </div>
     </div>

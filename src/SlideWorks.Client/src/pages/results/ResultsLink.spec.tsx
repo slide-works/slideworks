@@ -97,19 +97,23 @@ test('ResultsLink_WhenALaterReadFails_ShouldStay', async ({ mount, page }) => {
   await expect(page.getByTestId(IDS.link)).toBeVisible();
 });
 
-for (const [size, width] of [
-  ['wide', 1280],
-  ['at 360 px', 360],
+for (const [size, width, hasTouch] of [
+  ['wide', 1280, false],
+  // A phone: its buttons are the touch screen's height.
+  ['at 360 px', 360, true],
 ] as const) {
-  test(`screenshot: ResultsLink in the header, ${size}`, async ({ mount, page }) => {
-    await page.setViewportSize({ width, height: 800 });
-    await serve(page);
-    await mount(<AppRoutes />, route);
-    await expect(page.getByTestId(IDS.link)).toBeVisible();
-    await fontsLoaded(page);
+  test.describe(size, () => {
+    test.use({ hasTouch, viewport: { width, height: 800 } });
 
-    await expect(page.getByTestId('deck-title').locator('..')).toHaveScreenshot(
-      `results-link-header-${width}.png`,
-    );
+    test(`screenshot: ResultsLink in the header, ${size}`, async ({ mount, page }) => {
+      await serve(page);
+      await mount(<AppRoutes />, route);
+      await expect(page.getByTestId(IDS.link)).toBeVisible();
+      await fontsLoaded(page);
+
+      await expect(page.getByTestId('deck-title').locator('..')).toHaveScreenshot(
+        `results-link-header-${width}.png`,
+      );
+    });
   });
 }
