@@ -37,7 +37,7 @@ public class OpenTalkResults(AppDbContext db, TypedPollRounds typed) : IOpenTalk
             .ToDictionaryAsync(q => q.Id, ct);
         var slides = talk.Slides.ToDictionary(s => s.Id);
 
-        // A running talk is not a snapshot: a round on a slide added since the slides were read shows in the next read.
+        // A running talk is not a snapshot: a slide's round added since the slides were read shows in the next read.
         var items = new List<ResultItem>();
         foreach (var slideRounds in rounds.Where(r => r.SlideId is { } id && slides.ContainsKey(id)).GroupBy(r => r.SlideId!.Value))
         {
@@ -45,7 +45,7 @@ public class OpenTalkResults(AppDbContext db, TypedPollRounds typed) : IOpenTalk
         }
         // A quick poll nobody answered isn't listed, hidden answers or not.
         var answeredQuickPolls = rounds.Where(r => r.QuickPollId != null).GroupBy(r => r.QuickPollId!.Value)
-            .Where(asked => slides.ContainsKey(quickPolls[asked.Key].AskedOnSlideId) && asked.Any(r => entries[r.Round.Id].Any()));
+            .Where(asked => asked.Any(r => entries[r.Round.Id].Any()));
         items.AddRange(answeredQuickPolls.Select(asked => QuickItem(quickPolls[asked.Key], [.. asked], slides, entries, first)));
         items.AddRange(await typed.ReadAsync(talk, first, ct));
         return [.. items.GroupBy(i => i.Id, StringComparer.Ordinal).Select(Joined)];
@@ -71,10 +71,11 @@ public class OpenTalkResults(AppDbContext db, TypedPollRounds typed) : IOpenTalk
     {
         var question = QuickPollOpenRounds.QuestionOf(quick.SlotsJson);
         var read = rounds.Select(r => RoundOf(r, question, quick: true, [.. entries[r.Round.Id]], first)).ToList();
-        var asked = slides[quick.AskedOnSlideId];
-        // A quick poll is never a deleted question: with its slide gone it keeps the number it was asked on, and no picture.
-        var slideId = asked.Number == null ? null : asked.Id.ToString();
-        return new ResultItem(quick.Id.ToString(), true, asked.Number ?? quick.AskedOnNumber, slideId, false, false, read);
+        // A quick poll is never a deleted question: with its slide gone, or added since the slides were read, it has the
+        // number it was asked on and no picture.
+        var asked = slides.GetValueOrDefault(quick.AskedOnSlideId);
+        var slideId = asked?.Number == null ? null : asked.Id.ToString();
+        return new ResultItem(quick.Id.ToString(), true, asked?.Number ?? quick.AskedOnNumber, slideId, false, false, read);
     }
 
     // Whether the slide has moved on from its newest round: reworded, or no longer the layout that ran it. An open round

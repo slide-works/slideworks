@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.Core.Polls;
 using SlideWorks.WebApi.Features.Polls;
+using SlideWorks.WebApi.Features.Polls.Contracts;
 using SlideWorks.WebApi.Features.Results;
 using SlideWorks.WebApi.Features.Results.Contracts;
 using SlideWorks.WebApi.Tests.Support;
@@ -63,6 +64,25 @@ public class TypedPollRoundsTests : PollTestFixture
         var items = await ReadAsync(poll);
 
         items.ShouldHaveSingleItem().Rounds.ShouldHaveSingleItem().Round.Id.ShouldBe(typed.Id.ToString());
+    }
+
+    // A round the room picked options in can reopen after its slide's form became text: the picks still count.
+    [Test]
+    public async Task Read_WhenARoundReopenedAsText_ShouldCountThePicksAsThePresenterDoes()
+    {
+        var poll = await SeedPollAsync();
+        await MoveAsync(poll.DeckId, poll.OtherSlide);
+        await MoveAsync(poll.DeckId, poll.Slide);
+        var first = await ControlAsync(poll);
+        await Rows.AnswerAsync(Guid.Parse(first.Round!), "guest-mei", 0);
+        await MoveAsync(poll.DeckId, poll.OtherSlide);
+        await Rows.SettingsAsync(poll.SlideId, PollSettings.Default with { Answers = PollAnswersForm.Text });
+        await MoveAsync(poll.DeckId, poll.Slide);
+
+        var shown = await ControlAsync(poll);
+        var read = (await ReadAsync(poll)).ShouldHaveSingleItem().Rounds.ShouldHaveSingleItem().Round;
+
+        (shown.Phase, shown.Answered, read.Open, read.Answered).ShouldBe((PollPhase.Open, 1, true, 1));
     }
 
     [Test]
@@ -130,6 +150,12 @@ public class TypedPollRoundsTests : PollTestFixture
         var poll = await SeedPollAsync();
         await Rows.SettingsAsync(poll.SlideId, PollSettings.Default with { Answers = form });
         return poll;
+    }
+
+    private async Task<PollControlView> ControlAsync(SeededPoll poll)
+    {
+        await using var scope = Factory.Services.CreateAsyncScope();
+        return (await scope.ServiceProvider.GetRequiredService<PollReader>().ControlAsync(poll.DeckId, poll.Slide))!;
     }
 
     // without: a slide the slides read missed, as one added to a running talk can be.

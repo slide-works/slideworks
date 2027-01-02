@@ -99,12 +99,17 @@ public class OpenTalkResultsTests : PollTestFixture
         await Quick.EntryAsync(cloud, "guest-mei", "calm");
         var text = await OpenAsync(talk, TEXT_SLIDE);
         await Quick.EntryAsync(text, "guest-arun", "Faster builds");
-        var items = await ReadAsync(talk);
+        var poll = await SeedPollAsync();
+        await Rows.SettingsAsync(poll.SlideId, PollSettings.Default with { Answers = PollAnswersForm.Text });
+        var typed = await Rows.RoundAsync(poll.SlideId, poll.SessionId);
+        await Rows.TextAsync(typed.Id, "guest-ploy", "Small steps");
+        IReadOnlyList<ResultItem> items = [.. await ReadAsync(talk), .. await ReadAsync(poll.DeckId, poll.SessionId)];
 
         var json = JsonSerializer.Serialize(items, Factory.Services.GetRequiredService<IOptions<JsonOptions>>().Value.JsonSerializerOptions);
 
         json.ShouldContain("calm");
         json.ShouldContain("Faster builds");
+        json.ShouldContain("Small steps");
         json.ShouldNotContain("guest-");
     }
 
@@ -229,6 +234,20 @@ public class OpenTalkResultsTests : PollTestFixture
     }
 
     [Test]
+    public async Task Talk_WhenAQuickPollsSlideCameAfterTheSlidesWereRead_ShouldGiveTheNumberItWasAskedOn()
+    {
+        var talk = await GoLiveAsync();
+        var quick = await Quick.QuickPollAsync(talk.DeckId, talk.SessionId, CLOUD_SLIDE, QuickPreset.Text);
+        var round = await Quick.OpenRoundAsync(quick.Id);
+        await Quick.EntryAsync(round.Id, "guest-mei", "None");
+
+        var items = await ReadAsync(talk.DeckId, talk.SessionId, without: Guid.Parse(talk.CloudId));
+
+        var item = items.ShouldHaveSingleItem();
+        (item.Id, item.Slide, item.SlideId, item.Deleted).ShouldBe((quick.Id.ToString(), CLOUD_SLIDE, (string?)null, false));
+    }
+
+    [Test]
     public async Task Talk_WhenTheSlideWasRewordedAfterItsRound_ShouldSayEditedAndKeepTheRoundsQuestion()
     {
         var talk = await GoLiveAsync();
@@ -303,13 +322,13 @@ public class OpenTalkResultsTests : PollTestFixture
 
     private Task<IReadOnlyList<ResultItem>> ReadAsync(Talk talk) => ReadAsync(talk.DeckId, talk.SessionId);
 
-    // As the composer calls the source (K4).
-    private async Task<IReadOnlyList<ResultItem>> ReadAsync(string deckId, Guid sessionId)
+    // As the composer calls the source (K4). without: a slide the slides read missed, as one added to a running talk can be.
+    private async Task<IReadOnlyList<ResultItem>> ReadAsync(string deckId, Guid sessionId, Guid? without = null)
     {
         await using var scope = Factory.Services.CreateAsyncScope();
         var slides = await scope.ServiceProvider.GetRequiredService<ResultSlides>().ReadAsync(deckId);
         var forms = await scope.ServiceProvider.GetRequiredService<PollForms>().ReadAsync(sessionId, CancellationToken.None);
-        var talk = new ResultTalk(deckId, sessionId, true, slides, forms);
+        var talk = new ResultTalk(deckId, sessionId, true, [.. slides.Where(s => s.Id != without)], forms);
         return await scope.ServiceProvider.GetRequiredService<IOpenTalkResults>().ReadAsync(talk, PAGE, CancellationToken.None);
     }
 

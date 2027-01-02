@@ -10,9 +10,9 @@ namespace SlideWorks.WebApi.Features.Results;
 
 // The rounds of a talk's slide polls that took typed answers (SW-12 K3), told by the form each round had and not by what
 // its slide takes now. Nothing of a poll's answer can be hidden. One item for each slide; two queries, however many rounds
-// and answers. Per request, because it uses the database.
+// and answers, and a tally for each open round. Per request, because it uses the database.
 [RegisterPerRequest]
-public class TypedPollRounds(AppDbContext db)
+public class TypedPollRounds(AppDbContext db, IPollTallies tallies)
 {
     private const string POLL = "poll";
 
@@ -22,14 +22,14 @@ public class TypedPollRounds(AppDbContext db)
         var rounds = await db.PollRounds.AsNoTracking()
             .Where(r => typedIds.Contains(r.Id) && r.Kind == PollKind.Slide)
             .ToListAsync(ct);
-        // A typed answer's number is its place by UpdatedAt, then guest id (K4), and the id stays in the query: it orders
-        // by guest here, and the stable sort by time below keeps that for equal times. SQLite can't order by the time.
+        // A typed answer's number is its place by UpdatedAt, then guest id (K4). The database orders, so the id never
+        // leaves the query.
         var answers = (await db.PollAnswers.AsNoTracking()
                 .Where(a => typedIds.Contains(a.RoundId) && a.Text != null)
-                .OrderBy(a => a.GuestId)
-                .Select(a => new { a.RoundId, Text = a.Text!, a.UpdatedAt })
+                .OrderBy(a => a.UpdatedAt)
+                .ThenBy(a => a.GuestId)
+                .Select(a => new { a.RoundId, Text = a.Text! })
                 .ToListAsync(ct))
-            .OrderBy(a => a.UpdatedAt)
             .ToLookup(a => a.RoundId, a => a.Text);
         var slides = talk.Slides.ToDictionary(s => s.Id);
 
@@ -48,7 +48,15 @@ public class TypedPollRounds(AppDbContext db)
             {
                 continue;
             }
-            var read = ran.Select(r => RoundOf(r, slide, talk.Forms[r.Id], [.. answers[r.Id]], first)).ToList();
+            var read = new List<ResultRound>();
+            foreach (var round in ran)
+            {
+                // An open round's number is the presenter's, which also counts the picks it took before its form changed.
+                var answered = round.ClosedAt == null
+                    ? (await tallies.ReadAsync(round.Id.ToString(), 0)).Answered
+                    : round.Final!.Answered;
+                read.Add(RoundOf(round, slide, talk.Forms[round.Id], answered, [.. answers[round.Id]], first));
+            }
             var deleted = slide.Number == null;
             var id = slide.Id.ToString();
             items.Add(new ResultItem(id, false, slide.Number, deleted ? null : id, deleted, !deleted && Edited(ran[^1], slide), read));
@@ -70,9 +78,8 @@ public class TypedPollRounds(AppDbContext db)
             || !final.Options.SequenceEqual(PollReader.ContentOf(slide.Layout, slide.SlotsJson).Texts);
     }
 
-    private static ResultRound RoundOf(PollRound round, ResultSlide slide, PollAnswersForm form, IReadOnlyList<string> texts, int first)
+    private static ResultRound RoundOf(PollRound round, ResultSlide slide, PollAnswersForm form, int answered, IReadOnlyList<string> texts, int first)
     {
-        var open = round.ClosedAt == null;
         return new ResultRound(
             round.OpenedAt!.Value,
             new TalkRound(
@@ -80,8 +87,8 @@ public class TypedPollRounds(AppDbContext db)
                 0,
                 POLL,
                 round.Final?.Question ?? slide.Question,
-                open,
-                open ? texts.Count : round.Final!.Answered,
+                round.ClosedAt == null,
+                answered,
                 form == PollAnswersForm.Cloud ? WordsOf(texts) : TextsOf(texts, first)));
     }
 
