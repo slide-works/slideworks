@@ -59,6 +59,8 @@ export interface StubAudienceOptions {
   // Refuse every JoinAudience with this HubException message, as the hub does for an unknown code ("no_session"), a
   // guest with no sw_guest cookie ("no_guest") or one that missed too often ("too_many_attempts").
   refuse?: 'no_session' | 'no_guest' | 'too_many_attempts';
+  // Leave each JoinAudience unanswered until releaseAudienceJoins(), as a slow join would be.
+  holdJoin?: boolean;
 }
 
 export interface StubDeckHubOptions {
@@ -161,6 +163,7 @@ export async function stubDeckHub(
   let socket: Sink | undefined;
   const audienceJoins: string[] = [];
   const audienceLeaves: string[] = [];
+  const heldAudienceJoins: (() => void)[] = [];
   const languageSets: { code: string; language: string }[] = [];
   let languageReply: AudienceState | undefined;
   let holdingLanguage = false;
@@ -328,8 +331,12 @@ export async function stubDeckHub(
     },
     JoinAudience: audienceMethod({
       record: ([code]) => audienceJoins.push(code as string),
-      answer: (_, reply) =>
-        audienceRefusal ? reply.error(audienceRefusal) : reply.result(audienceState),
+      answer: (_, reply) => {
+        const complete = () =>
+          audienceRefusal ? reply.error(audienceRefusal) : reply.result(audienceState);
+        if (audience?.holdJoin) heldAudienceJoins.push(complete);
+        else complete();
+      },
     }),
     LeaveAudience: audienceMethod({
       record: ([code]) => audienceLeaves.push(code as string),
@@ -565,6 +572,10 @@ export async function stubDeckHub(
     audienceJoins,
     // Each LeaveAudience's code, in order.
     audienceLeaves,
+    // With holdJoin: answers every JoinAudience that is waiting.
+    releaseAudienceJoins() {
+      for (const complete of heldAudienceJoins.splice(0)) complete();
+    },
     // Each WatchAudience's deck id, in order.
     watches,
     // Each SetLanguage's code and language, in order, failed and held ones included.

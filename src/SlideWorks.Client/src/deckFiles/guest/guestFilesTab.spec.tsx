@@ -405,6 +405,21 @@ test('no card and no Files tab while the join is refused', async ({ mount, page 
   await expect(filesTab(page)).toHaveCount(0);
 });
 
+test('no card and no Files tab until the hub answers the join, then both', async ({
+  mount,
+  page,
+}) => {
+  const { hub } = await follow(page, mount, { audience: { holdJoin: true } });
+  await expect(page.getByTestId(GUEST_TEST_IDS.slide)).toBeVisible();
+  await expect(card(page)).toHaveCount(0);
+  await expect(filesTab(page)).toHaveCount(0);
+
+  hub.releaseAudienceJoins();
+
+  await expect(card(page)).toBeVisible();
+  await expect(filesTab(page)).toBeVisible();
+});
+
 test('the card and the tab stay while the connection comes back', async ({ mount, page }) => {
   const { hub } = await follow(page, mount, { audience: {} });
   await expect(card(page)).toBeVisible();
