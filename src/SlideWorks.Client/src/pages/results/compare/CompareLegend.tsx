@@ -15,6 +15,8 @@ export function CompareLegend({
     <div
       ref={ref}
       tabIndex={-1}
+      role="group"
+      aria-label="Which bar is which talk"
       data-testid={IDS.compareLegend}
       className="flex flex-wrap items-center gap-x-5 gap-y-1 text-meta text-ink-muted"
     >

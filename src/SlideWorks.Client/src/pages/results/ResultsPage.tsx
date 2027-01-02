@@ -97,7 +97,7 @@ export function ResultsPage() {
   const readList = list.retry;
   useEffect(() => {
     if (listIsBehind) readList();
-  }, [listIsBehind, talkId, readList]);
+  }, [listIsBehind, readList]);
   const failure = list.state === 'failed' ? list : talk.state === 'failed' ? talk : null;
   const forbidden = failure?.status === 403;
   const loading = !failure && (list.state === 'loading' || (chosen && !shown));

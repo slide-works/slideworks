@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ApiError } from '../../../api/client';
 import { talk, talkList } from '../../../test-support/fixtures/talkResults';
+import { RESULTS_TEST_IDS as IDS } from '../testIds';
 import type { TalkList, TalkView } from '../types';
 import { useCompare, type Comparison } from './useCompare';
 
@@ -19,6 +20,8 @@ const third = { ...older, id: 'third', startedOn: '2026-12-03 09:00 UTC+07' };
 const list: TalkList = { ...talkList, talks: [newest, older, third] };
 const olderTalk: TalkView = { ...talk, id: older.id, startedOn: older.startedOn };
 const [question] = talk.questions;
+const legend = () => container.querySelector(`[data-testid="${IDS.compareLegend}"]`);
+const resting = () => new ApiError('Failed', 500, { detail: 'The results are resting.' });
 
 let seen: Comparison;
 
@@ -84,11 +87,12 @@ it('useCompare_WhenTheOtherTalkHasNoQuestion_ShouldSayNoneWasAsked', async () =>
 });
 
 it('useCompare_WhenTheOtherTalkFails_ShouldGiveNothingAndSayWhy', async () => {
-  api.get.mockRejectedValue(new ApiError('Failed', 500, { detail: 'The results are resting.' }));
+  api.get.mockRejectedValue(resting());
 
   await show(older.id);
 
   expect(container.querySelector('[role="alert"]')?.textContent).toBe('The results are resting.');
+  expect(legend()).toBeNull();
   expect(seen.of(question)).toEqual({});
 
   api.get.mockResolvedValue(olderTalk);
@@ -99,7 +103,28 @@ it('useCompare_WhenTheOtherTalkFails_ShouldGiveNothingAndSayWhy', async () => {
   expect(container.querySelector('[role="alert"]')).toBeNull();
   expect(seen.of(question).other?.label).toBe(older.startedOn);
   // The button is gone, and the focus is on the legend.
-  expect(document.activeElement?.textContent).toContain('The last round of each talk');
+  expect(document.activeElement).toBe(legend());
+  expect(legend()?.getAttribute('role')).toBe('group');
+  expect(legend()?.getAttribute('aria-label')).toBe('Which bar is which talk');
+});
+
+it('useCompare_WhenTriedAgain_ShouldFocusTheLegendWhileItLoadsAndTheButtonIfItFailsAgain', async () => {
+  api.get.mockRejectedValue(resting());
+  await show(older.id);
+  let refuse!: (error: Error) => void;
+  api.get.mockImplementation(() => new Promise((_, reject) => (refuse = reject)));
+  const button = container.querySelector('button')!;
+  button.focus();
+
+  await act(async () => button.click());
+
+  expect(legend()).not.toBeNull();
+  expect(document.activeElement).toBe(legend());
+
+  await act(async () => refuse(resting()));
+
+  expect(legend()).toBeNull();
+  expect(document.activeElement).toBe(container.querySelector('button'));
 });
 
 it('useCompare_WhenAnotherTalkIsPicked_ShouldDropTheLateAnswer', async () => {
