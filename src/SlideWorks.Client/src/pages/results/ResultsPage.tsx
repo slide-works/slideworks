@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -89,6 +90,14 @@ export function ResultsPage() {
 
   const chosen = value?.talks.find((each) => each.id === talkId);
   const shown = talk.state === 'loaded' ? talk.value : null;
+  // A talk that ended before its first read was never seen running, so useTalk says nothing and the list still calls it
+  // live. Only a change here reads the list again, so a read that fails or still says live doesn't ask twice. When
+  // useTalk says so too, it is in the same commit, and the two make one request.
+  const listIsBehind = chosen?.live === true && shown?.live === false;
+  const readList = list.retry;
+  useEffect(() => {
+    if (listIsBehind) readList();
+  }, [listIsBehind, talkId, readList]);
   const failure = list.state === 'failed' ? list : talk.state === 'failed' ? talk : null;
   const forbidden = failure?.status === 403;
   const loading = !failure && (list.state === 'loading' || (chosen && !shown));
