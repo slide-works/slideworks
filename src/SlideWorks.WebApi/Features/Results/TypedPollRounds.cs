@@ -22,12 +22,7 @@ public class TypedPollRounds(AppDbContext db, IPollTallies tallies)
         var rounds = await db.PollRounds.AsNoTracking()
             .Where(r => typedIds.Contains(r.Id) && r.Kind == PollKind.Slide)
             .ToListAsync(ct);
-        // A typed answer's number is its place by UpdatedAt, then guest id (K4). The database orders, so the id never
-        // leaves the query.
-        var answers = (await db.PollAnswers.AsNoTracking()
-                .Where(a => typedIds.Contains(a.RoundId) && a.Text != null)
-                .OrderBy(a => a.UpdatedAt)
-                .ThenBy(a => a.GuestId)
+        var answers = (await TypedAnswerOrder.InOrder(db.PollAnswers.AsNoTracking().Where(a => typedIds.Contains(a.RoundId)))
                 .Select(a => new { a.RoundId, Text = a.Text! })
                 .ToListAsync(ct))
             .ToLookup(a => a.RoundId, a => a.Text);

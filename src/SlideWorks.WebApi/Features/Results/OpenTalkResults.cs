@@ -97,7 +97,7 @@ public class OpenTalkResults(AppDbContext db, TypedPollRounds typed) : IOpenTalk
         // As the app shows it: an open-text slide's wall counts every guest who sent one, a cloud and a quick short text
         // only those with something not hidden.
         var answered = cloud || quick ? WordCloudCounts.GuestsOf(entries) : entries.Count(e => e.Position == 0);
-        RoundAnswers answers = cloud ? WordsOf(entries) : TextsOf(entries, first);
+        RoundAnswers answers = cloud ? WordsOf(entries) : TextsOf(round.Id, entries, first);
         return new ResultRound(
             round.OpenedAt!.Value,
             new TalkRound(round.Id.ToString(), 0, cloud ? WORD_CLOUD : OPEN_TEXT, question, round.ClosedAt == null, answered, answers));
@@ -110,9 +110,11 @@ public class OpenTalkResults(AppDbContext db, TypedPollRounds typed) : IOpenTalk
         return new RoundAnswers.WordList(shown, shown.Count, words.Count - shown.Count);
     }
 
-    private static RoundAnswers.Texts TextsOf(IReadOnlyList<OpenEntry> entries, int first)
+    // The wall's own query over the entries already read: the pages that carry on from these answers run it in the database,
+    // and an arrival is a number, which orders the same in both.
+    private static RoundAnswers.Texts TextsOf(Guid roundId, IReadOnlyList<OpenEntry> entries, int first)
     {
-        var wall = OpenTextWall.Number(entries.Where(e => e.Position == 0).OrderBy(e => e.Arrival).Select(e => (e.Text, e.HiddenAt != null)));
+        var wall = OpenTextWall.Number(OpenTextWall.InArrivalOrder(entries.AsQueryable(), roundId).AsEnumerable().Select(e => (e.Text, e.HiddenAt != null)));
         var shown = wall.Where(a => !a.Hidden).ToList();
         return new RoundAnswers.Texts([.. shown.Take(first).Select(a => new TalkAnswer(a.Number, a.Text))], shown.Count, wall.Count - shown.Count);
     }
