@@ -98,6 +98,9 @@ public static class McpWireCases
             return Json(new { deck = c.Deck, slide = McpWireContext.POLL_SLIDE });
         }),
 
+        // Results
+        ["get_results"] = Plain(c => Json(new { deck = c.Deck })),
+
         // Open responses
         ["open_word_cloud"] = Plain(c => Json(new { deck = c.Deck, slide = McpWireContext.WORD_CLOUD_SLIDE })),
         ["close_word_cloud"] = Plain(async c =>

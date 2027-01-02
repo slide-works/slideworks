@@ -37,6 +37,7 @@ public static class ExpectedTools
         "get_playbook",
         "get_poll_results",
         "get_questions",
+        "get_results",
         "get_template",
         "get_translation_log",
         "image_guide",
