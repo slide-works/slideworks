@@ -67,7 +67,10 @@ test('in the app, Get asks once for a link and goes to it, however often it is p
   await get.click();
   await expect(get).toHaveAttribute('aria-busy', 'true');
   await get.click({ force: true });
+  // The address answers before the test ends, so its navigation is never left for the next one.
+  const went = page.waitForResponse(`**${DOWNLOAD}`);
   answer();
+  await went;
   await expect
     .poll(() => seen)
     .toEqual(['POST /api/join/482913/files/df_1/link', `GET ${DOWNLOAD}`]);
@@ -95,9 +98,11 @@ test('a refused link says the file is gone, and the next press asks again', asyn
   const error = page.getByTestId(GUEST_FILE_TEST_IDS.error);
   await expect(error).toHaveText('That file is no longer available.');
   await expect(get).toBeFocused();
+  const went = page.waitForResponse(`**${DOWNLOAD}`);
   await get.click();
+  await went;
   await expect(error).toHaveCount(0);
-  await expect.poll(() => asked).toBe(2);
+  expect(asked).toBe(2);
 });
 
 test('a phone that can’t reach the talk is told so', async ({ mount, page }) => {
