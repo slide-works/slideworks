@@ -18,6 +18,8 @@ import { WheelStrip } from '../wheel/remote/WheelStrip';
 import type { WheelCommand } from '../wheel/types';
 import { useLiveSessionContext } from '../live/LiveSessionProvider';
 import { useDeckRealtime } from '../realtime/useDeckRealtime';
+import { useReReadOnJoin } from '../realtime/useReReadOnJoin';
+import { HandOutStrip } from '../deckFiles/handout/HandOutStrip';
 import { JoinProvider } from '../slides/JoinContext';
 import { SlidesSheet } from '../remote/SlidesSheet';
 import { OpenResponseControlLive } from '../openResponses/presenter/OpenResponseControlLive';
@@ -109,51 +111,41 @@ export function SpeakerPage() {
   }, [id, presentation]);
   const [result, setResult] = useState<{ id: string; load: Load } | null>(null);
   const load: Load = result?.id === id ? result.load : { kind: 'loading' };
-  const [attempt, setAttempt] = useState(0);
-  // The last re-read after the deck went live or ended failed: the talk stays on screen, with a message.
+  // The last re-read failed: the talk stays on screen, with a message.
   const [refreshFailed, setRefreshFailed] = useState(false);
 
-  useEffect(() => {
-    let gone = false;
-    getPresenterView(id).then(
-      (view) => !gone && setResult({ id, load: { kind: 'loaded', view } }),
-      (error: unknown) => {
-        if (gone) return;
-        setResult({
-          id,
-          load:
-            error instanceof ApiError && error.status === 404
-              ? { kind: 'notYours' }
-              : {
-                  kind: 'failed',
-                  message: error instanceof ApiError ? error.message : "Can't reach SlideWorks.",
-                },
-        });
-      },
-    );
-    return () => {
-      gone = true;
-    };
-  }, [id, attempt]);
-
   // The deck going live or ending elsewhere (the presenter window's chip) changes its join slide's state, and a change
-  // to the deck (its join bar turned on or off, here or on the laptop) changes what the room sees, so the view is read
-  // again. A failed re-read keeps the talk on screen and says so; the next one that works clears the message.
+  // to the deck (its join bar turned on or off, here or on the laptop, or a file handed out) changes what is shown, so
+  // the view is read again, as it is after every join of the deck's events. A failed re-read keeps the talk on screen
+  // and says so; the next one that works clears the message.
   // Latest wins: two changes close together must not leave the older answer on screen.
-  const reread = useRef(0);
-  useDeckRealtime(id, () => {
-    const seq = ++reread.current;
-    getPresenterView(id).then(
+  const latest = useRef(0);
+  const read = useCallback(() => {
+    const seq = ++latest.current;
+    return getPresenterView(id).then(
       (view) => {
-        if (seq !== reread.current) return;
+        if (seq !== latest.current) return;
         setRefreshFailed(false);
         setResult({ id, load: { kind: 'loaded', view } });
       },
-      () => {
-        if (seq === reread.current) setRefreshFailed(true);
+      (error: unknown) => {
+        if (seq !== latest.current) return;
+        setRefreshFailed(true);
+        const failed: Load =
+          error instanceof ApiError && error.status === 404
+            ? { kind: 'notYours' }
+            : {
+                kind: 'failed',
+                message: error instanceof ApiError ? error.message : "Can't reach SlideWorks.",
+              };
+        setResult((current) =>
+          current?.id === id && current.load.kind === 'loaded' ? current : { id, load: failed },
+        );
       },
     );
-  });
+  }, [id]);
+  const onJoined = useReReadOnJoin(read, latest);
+  useDeckRealtime(id, () => void read(), onJoined);
 
   useWakeLock(presentation.status === 'live');
 
@@ -175,7 +167,7 @@ export function SpeakerPage() {
             type="button"
             data-testid="speaker-load-retry"
             className="btn-primary"
-            onClick={() => setAttempt((n) => n + 1)}
+            onClick={() => void read()}
           >
             Try loading the talk again
           </button>
@@ -528,10 +520,10 @@ function SpeakerMode({
               </div>
             )}
             {/* A foldable's cover screen is wide and short: a narrower slide leaves room for the notes. */}
-            {/* With a countdown between two other strips, or a wheel among three or more, there is a second row of them: a
-                short upright screen gives it the room from the slide, as much as its height asks, so two lines of notes
-                stay in view. */}
-            <div className="relative mx-auto w-full pointer-coarse:[@media(orientation:portrait)_and_(min-width:440px)_and_(max-width:599px)_and_(max-height:700px)]:max-w-[calc(75dvh-90px)] [@media(orientation:portrait)_and_(max-height:712px)]:[main:has(fieldset>:is(section~.countdown-strip~section,.wheel-strip~section~section,section~.wheel-strip~section,section~section~.wheel-strip))_&]:max-w-[max(14rem,calc(178dvh-870px))]">
+            {/* With a countdown between two other strips, or a wheel among three or more, there is a second row of them,
+                and the hand-out strip over any strip is another: a short upright screen gives it the room from the
+                slide, as much as its height asks, so two lines of notes stay in view. */}
+            <div className="relative mx-auto w-full pointer-coarse:[@media(orientation:portrait)_and_(min-width:440px)_and_(max-width:599px)_and_(max-height:700px)]:max-w-[calc(75dvh-90px)] [@media(orientation:portrait)_and_(max-height:712px)]:[main:has(fieldset>:is(section~.countdown-strip~section,.wheel-strip~section~section,section~.wheel-strip~section,section~section~.wheel-strip))_&]:max-w-[max(14rem,calc(178dvh-870px))] [@media(orientation:portrait)_and_(max-height:712px)]:[main[data-testid]:has(.hand-out-strip~fieldset>section)_&]:max-w-[max(9rem,calc(178dvh-870px))]">
               <FoldSwitchBar
                 to="window"
                 changed={unfolded}
@@ -560,6 +552,14 @@ function SpeakerMode({
           <div
             className={`flex grow flex-col ${other === null ? NOTES_FROM_TOP : NOTES_UNDER_BANNER} sideways:col-start-2 pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:col-start-2 sideways:min-h-0 pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:min-h-0 sideways:overflow-y-auto pointer-coarse:[@media(orientation:landscape)_and_(min-width:600px)]:overflow-y-auto`}
           >
+            {/* Outside the row, so it is readable while another phone holds control. */}
+            <HandOutStrip
+              deckId={id}
+              files={view.files ?? []}
+              slide={state.slide}
+              sessionLive={audience.live}
+              canPress={canDrive}
+            />
             {/* While another phone holds control, nothing here may change the talk: a disabled fieldset disables
                   every button inside it, the Q&A sheet's too. */}
             <StripRow disabled={other !== null}>

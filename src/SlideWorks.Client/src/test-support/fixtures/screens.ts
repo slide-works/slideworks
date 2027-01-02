@@ -80,6 +80,7 @@ type DeckFilesSample = {
   presenterFiles: PresenterFile[];
   guestFiles: GuestFilesView;
   guestFileLink: GuestFileLink;
+  notLive: { error: string; message: string };
 };
 
 export const meSending = meJson satisfies Widen<MeView> as MeView;

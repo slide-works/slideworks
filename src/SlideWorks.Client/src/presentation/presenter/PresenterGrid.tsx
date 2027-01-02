@@ -10,7 +10,7 @@ import { QUICK_POLL_TEST_IDS } from '../../quickPolls/testIds';
 import { PANEL_OPEN, presenterGridClasses, type PresenterTablet } from './presenterLayout';
 
 // The window's parts in their places: the slide now, what is next, the open panels (a poll, a word cloud or open
-// answers, the questions) and the notes. presenterLayout.ts says where each goes.
+// answers, the questions), the files to hand out and the notes. presenterLayout.ts says where each goes.
 export function PresenterGrid({
   tablet,
   deckId,
@@ -21,6 +21,8 @@ export function PresenterGrid({
   next,
   panels,
   notes,
+  handOut,
+  handOutShown,
   children,
 }: {
   tablet: PresenterTablet;
@@ -34,6 +36,10 @@ export function PresenterGrid({
   next: ReactNode;
   panels: ReactNode;
   notes: ReactNode;
+  // The hand-out card (SW-569 C9), above the notes. It stays mounted with nothing to show, and handOutShown says
+  // whether it has anything: with the notes hidden, it then has the notes' place.
+  handOut: ReactNode;
+  handOutShown: boolean;
   children: ReactNode;
 }) {
   const poll = usePollControl(deckId);
@@ -48,7 +54,8 @@ export function PresenterGrid({
     Boolean(countdown) ||
     wheel ||
     (tablet !== null && (poll.error !== null || open.error !== null));
-  const classes = presenterGridClasses(tablet, { notes: Boolean(notes), panel: panelOpen });
+  const notesPlace = Boolean(notes) || handOutShown;
+  const classes = presenterGridClasses(tablet, { notes: notesPlace, panel: panelOpen });
   const panelsBox = useRef<HTMLDivElement>(null);
   useShowOpenedQuestions(panelsBox, questionsOpen, tablet !== null);
   // The open poll or answers on the slide, whose panel is the first in the box; else a running countdown.
@@ -105,7 +112,11 @@ export function PresenterGrid({
             {below && wayBack}
           </div>
         </div>
-        {notes && <div className={classes.notes}>{notes}</div>}
+        <div className={notesPlace ? classes.notes : 'hidden'}>
+          {/* At most half of a tablet's notes' place: the notes keep the rest. */}
+          <div className="max-h-1/2 shrink-0 overflow-y-auto empty:hidden">{handOut}</div>
+          {notes}
+        </div>
         {children}
       </div>
     </div>
