@@ -164,7 +164,7 @@ export function HandOutStrip(props: HandOutSlotProps) {
             data-testid={only ? IDS.file : undefined}
             data-file={only?.id}
             tabIndex={only ? -1 : undefined}
-            className={`flex flex-wrap items-center gap-x-2 rounded-xl ${only?.audience ? 'pr-2' : ''} ${RING}`}
+            className={`flex flex-wrap items-center gap-x-2 rounded-xl py-1 ${only?.audience ? 'pr-2' : ''} ${RING}`}
           >
             <div className="min-w-0 flex-[1_1_8rem]">
               <StripFoldButton
