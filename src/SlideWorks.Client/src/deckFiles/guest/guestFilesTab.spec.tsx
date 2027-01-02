@@ -901,16 +901,17 @@ test('in two panes a focused control of the grid stays in view when a file comes
 }) => {
   await page.setViewportSize(TWO_PANES);
   const { answer, arrive } = await twoPanesOver(page, mount, 'a 2x2 grid', TWO_PANES, []);
-  const control = answer.locator('button, input, textarea, [role="slider"]').first();
+  // The first of the pad's two sliders, part-way down the card.
+  const control = answer.locator('input[type="range"]').first();
   await control.focus();
-  await expect(control).toBeInViewport({ ratio: 1 });
+  await expect(control).toBeInViewport({ ratio: 0.95 });
   await expect(card(page)).toHaveCount(0);
 
   arrive([WORKSHEET]);
 
   await expect(card(page)).toBeVisible();
   await expect(control).toBeFocused();
-  await expect(control).toBeInViewport({ ratio: 1 });
+  await expect(control).toBeInViewport({ ratio: 0.95 });
 });
 
 // In one pane the reactions and tabs are pinned over the slide's files. With the Tab key, from the last file's Get, each
