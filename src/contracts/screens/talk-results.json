@@ -1,0 +1,739 @@
+{
+  "list": {
+    "title": "Ship smaller",
+    "talks": [
+      {
+        "id": "3a8f5c1e-9b2d-4e7a-a6c4-000000000384",
+        "startedOn": "2026-12-17 14:00 UTC+07",
+        "joined": 42,
+        "live": false
+      },
+      {
+        "id": "3a8f5c1e-9b2d-4e7a-a6c4-000000000385",
+        "startedOn": "2026-12-10 10:30 UTC+07",
+        "joined": 28,
+        "live": false
+      }
+    ],
+    "withoutAnswers": 2
+  },
+  "talk": {
+    "id": "3a8f5c1e-9b2d-4e7a-a6c4-000000000384",
+    "startedOn": "2026-12-17 14:00 UTC+07",
+    "live": false,
+    "joined": 42,
+    "minutes": 48,
+    "averageAnswered": 76,
+    "questions": [
+      {
+        "id": "3a8f5c1e-9b2d-4e7a-a6c4-000000000003",
+        "quick": false,
+        "slide": 3,
+        "slideId": "3a8f5c1e-9b2d-4e7a-a6c4-000000000003",
+        "deleted": false,
+        "edited": false,
+        "rounds": [
+          {
+            "id": "3a8f5c1e-9b2d-4e7a-a6c4-000000000065",
+            "number": 1,
+            "type": "poll",
+            "question": "What slows your team down most?",
+            "open": false,
+            "answered": 38,
+            "answers": {
+              "kind": "choices",
+              "options": [
+                {
+                  "text": "Waiting for review",
+                  "count": 14
+                },
+                {
+                  "text": "Big pull requests",
+                  "count": 11
+                },
+                {
+                  "text": "Flaky tests",
+                  "count": 8
+                },
+                {
+                  "text": "Unclear work",
+                  "count": 5
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "3a8f5c1e-9b2d-4e7a-a6c4-000000000004",
+        "quick": false,
+        "slide": 4,
+        "slideId": "3a8f5c1e-9b2d-4e7a-a6c4-000000000004",
+        "deleted": false,
+        "edited": false,
+        "rounds": [
+          {
+            "id": "3a8f5c1e-9b2d-4e7a-a6c4-000000000066",
+            "number": 1,
+            "type": "poll",
+            "question": "How big is a normal change here?",
+            "open": false,
+            "answered": 33,
+            "answers": {
+              "kind": "choices",
+              "options": [
+                {
+                  "text": "Under 50 lines",
+                  "count": 9
+                },
+                {
+                  "text": "50 to 200 lines",
+                  "count": 17
+                },
+                {
+                  "text": "Over 200 lines",
+                  "count": 7
+                }
+              ]
+            }
+          },
+          {
+            "id": "3a8f5c1e-9b2d-4e7a-a6c4-000000000067",
+            "number": 2,
+            "type": "scales",
+            "question": "How big is too big?",
+            "open": false,
+            "answered": 31,
+            "answers": {
+              "kind": "scales",
+              "min": 1,
+              "max": 5,
+              "rows": [
+                {
+                  "text": "A 200-line change",
+                  "average": 2.2
+                },
+                {
+                  "text": "A 600-line change",
+                  "average": 4.4
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "3a8f5c1e-9b2d-4e7a-a6c4-000000000005",
+        "quick": false,
+        "slide": 5,
+        "slideId": "3a8f5c1e-9b2d-4e7a-a6c4-000000000005",
+        "deleted": false,
+        "edited": true,
+        "rounds": [
+          {
+            "id": "3a8f5c1e-9b2d-4e7a-a6c4-000000000068",
+            "number": 1,
+            "type": "wordCloud",
+            "question": "One word for your last release",
+            "open": false,
+            "answered": 34,
+            "answers": {
+              "kind": "words",
+              "words": [
+                {
+                  "text": "late",
+                  "count": 9
+                },
+                {
+                  "text": "stressful",
+                  "count": 7
+                },
+                {
+                  "text": "calm",
+                  "count": 6
+                },
+                {
+                  "text": "huge",
+                  "count": 5
+                },
+                {
+                  "text": "fine",
+                  "count": 4
+                },
+                {
+                  "text": "rushed",
+                  "count": 4
+                },
+                {
+                  "text": "boring",
+                  "count": 3
+                },
+                {
+                  "text": "friday",
+                  "count": 3
+                },
+                {
+                  "text": "rollback",
+                  "count": 2
+                },
+                {
+                  "text": "smooth",
+                  "count": 2
+                }
+              ],
+              "total": 10,
+              "hidden": 1
+            }
+          }
+        ]
+      },
+      {
+        "id": "3a8f5c1e-9b2d-4e7a-a6c4-000000000006",
+        "quick": false,
+        "slide": 6,
+        "slideId": "3a8f5c1e-9b2d-4e7a-a6c4-000000000006",
+        "deleted": false,
+        "edited": false,
+        "rounds": [
+          {
+            "id": "3a8f5c1e-9b2d-4e7a-a6c4-000000000069",
+            "number": 1,
+            "type": "scales",
+            "question": "How much do you agree?",
+            "open": false,
+            "answered": 35,
+            "answers": {
+              "kind": "scales",
+              "min": 1,
+              "max": 5,
+              "rows": [
+                {
+                  "text": "Our reviews are quick",
+                  "average": 2.4
+                },
+                {
+                  "text": "I know what is in each release",
+                  "average": 3.1
+                },
+                {
+                  "text": "We can roll back in minutes",
+                  "average": 3.8
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "3a8f5c1e-9b2d-4e7a-a6c4-000000000008",
+        "quick": false,
+        "slide": 8,
+        "slideId": "3a8f5c1e-9b2d-4e7a-a6c4-000000000008",
+        "deleted": false,
+        "edited": false,
+        "rounds": [
+          {
+            "id": "3a8f5c1e-9b2d-4e7a-a6c4-00000000006a",
+            "number": 1,
+            "type": "poll",
+            "question": "Which would you merge first?",
+            "open": false,
+            "answered": 37,
+            "answers": {
+              "kind": "choices",
+              "options": [
+                {
+                  "text": "The 90-line fix",
+                  "count": 12
+                },
+                {
+                  "text": "The 600-line feature",
+                  "count": 19
+                },
+                {
+                  "text": "Both at once",
+                  "count": 6
+                }
+              ]
+            }
+          },
+          {
+            "id": "3a8f5c1e-9b2d-4e7a-a6c4-00000000006b",
+            "number": 2,
+            "type": "poll",
+            "question": "Which would you merge first?",
+            "open": false,
+            "answered": 36,
+            "answers": {
+              "kind": "choices",
+              "options": [
+                {
+                  "text": "The 90-line fix",
+                  "count": 29
+                },
+                {
+                  "text": "The 600-line feature",
+                  "count": 4
+                },
+                {
+                  "text": "Both at once",
+                  "count": 3
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "3a8f5c1e-9b2d-4e7a-a6c4-000000000009",
+        "quick": false,
+        "slide": 9,
+        "slideId": "3a8f5c1e-9b2d-4e7a-a6c4-000000000009",
+        "deleted": false,
+        "edited": false,
+        "rounds": [
+          {
+            "id": "3a8f5c1e-9b2d-4e7a-a6c4-00000000006c",
+            "number": 1,
+            "type": "ranking",
+            "question": "What should we fix first?",
+            "open": false,
+            "answered": 30,
+            "answers": {
+              "kind": "ranking",
+              "find": "average",
+              "rows": [
+                {
+                  "text": "Review wait",
+                  "average": 1.6
+                },
+                {
+                  "text": "Flaky tests",
+                  "average": 2.1
+                },
+                {
+                  "text": "Release steps",
+                  "average": 2.3
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "3a8f5c1e-9b2d-4e7a-a6c4-00000000000a",
+        "quick": false,
+        "slide": 10,
+        "slideId": "3a8f5c1e-9b2d-4e7a-a6c4-00000000000a",
+        "deleted": false,
+        "edited": false,
+        "rounds": [
+          {
+            "id": "3a8f5c1e-9b2d-4e7a-a6c4-00000000006d",
+            "number": 1,
+            "type": "openText",
+            "question": "What will you try on Monday?",
+            "open": false,
+            "answered": 27,
+            "answers": {
+              "kind": "texts",
+              "answers": [
+                {
+                  "number": 1,
+                  "text": "Split the next one in two"
+                },
+                {
+                  "number": 2,
+                  "text": "Ask for review before it is finished"
+                },
+                {
+                  "number": 4,
+                  "text": "One change per pull request, even the boring ones"
+                },
+                {
+                  "number": 5,
+                  "text": "Turn off the flaky test and open a ticket for it"
+                },
+                {
+                  "number": 6,
+                  "text": "Ship behind a flag"
+                }
+              ],
+              "total": 25,
+              "hidden": 2
+            }
+          }
+        ]
+      },
+      {
+        "id": "3a8f5c1e-9b2d-4e7a-a6c4-000000000032",
+        "quick": true,
+        "slide": 11,
+        "slideId": "3a8f5c1e-9b2d-4e7a-a6c4-00000000000b",
+        "deleted": false,
+        "edited": false,
+        "rounds": [
+          {
+            "id": "3a8f5c1e-9b2d-4e7a-a6c4-00000000006e",
+            "number": 1,
+            "type": "poll",
+            "question": "Who has tried this at work?",
+            "open": false,
+            "answered": 34,
+            "answers": {
+              "kind": "choices",
+              "options": [
+                {
+                  "text": "Yes",
+                  "count": 23
+                },
+                {
+                  "text": "No",
+                  "count": 11
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "3a8f5c1e-9b2d-4e7a-a6c4-00000000000c",
+        "quick": false,
+        "slide": 12,
+        "slideId": "3a8f5c1e-9b2d-4e7a-a6c4-00000000000c",
+        "deleted": false,
+        "edited": false,
+        "rounds": [
+          {
+            "id": "3a8f5c1e-9b2d-4e7a-a6c4-00000000006f",
+            "number": 1,
+            "type": "quiz",
+            "question": "Ship smaller quiz",
+            "open": false,
+            "answered": 31,
+            "answers": {
+              "kind": "quiz",
+              "places": [
+                {
+                  "place": 1,
+                  "name": "Mei",
+                  "points": 4310
+                },
+                {
+                  "place": 2,
+                  "name": "Arun",
+                  "points": 4120
+                },
+                {
+                  "place": 3,
+                  "name": "Ploy",
+                  "points": 3980
+                }
+              ],
+              "questions": [
+                {
+                  "number": 1,
+                  "question": "Which change is reviewed fastest?",
+                  "options": [
+                    {
+                      "text": "50 lines",
+                      "count": 27
+                    },
+                    {
+                      "text": "500 lines",
+                      "count": 3
+                    },
+                    {
+                      "text": "5,000 lines",
+                      "count": 1
+                    }
+                  ],
+                  "answered": 31
+                },
+                {
+                  "number": 2,
+                  "question": "A flag lets you ship unfinished work.",
+                  "options": [
+                    {
+                      "text": "True",
+                      "count": 24
+                    },
+                    {
+                      "text": "False",
+                      "count": 6
+                    }
+                  ],
+                  "answered": 30
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "qa",
+        "quick": false,
+        "slide": 13,
+        "slideId": "3a8f5c1e-9b2d-4e7a-a6c4-00000000000d",
+        "deleted": false,
+        "edited": false,
+        "rounds": [
+          {
+            "id": "3a8f5c1e-9b2d-4e7a-a6c4-000000000070",
+            "number": 1,
+            "type": "qa",
+            "question": "Questions from the room",
+            "open": false,
+            "answered": 9,
+            "answers": {
+              "kind": "questions",
+              "items": [
+                {
+                  "text": "How small is too small?",
+                  "votes": 14,
+                  "answered": true
+                },
+                {
+                  "text": "What if the reviewer is in another time zone?",
+                  "votes": 11,
+                  "answered": true
+                },
+                {
+                  "text": "Does this work with a monorepo?",
+                  "votes": 6,
+                  "answered": false
+                }
+              ],
+              "total": 9,
+              "hidden": 1
+            }
+          }
+        ]
+      },
+      {
+        "id": "3a8f5c1e-9b2d-4e7a-a6c4-00000000000e",
+        "quick": false,
+        "slide": 14,
+        "slideId": "3a8f5c1e-9b2d-4e7a-a6c4-00000000000e",
+        "deleted": false,
+        "edited": false,
+        "rounds": [
+          {
+            "id": "3a8f5c1e-9b2d-4e7a-a6c4-000000000071",
+            "number": 1,
+            "type": "points",
+            "question": "Spend 100 points on next quarter",
+            "open": false,
+            "answered": 29,
+            "answers": {
+              "kind": "points",
+              "voting": "points",
+              "rows": [
+                {
+                  "text": "Faster reviews",
+                  "average": 44.8,
+                  "total": 1300
+                },
+                {
+                  "text": "Fewer flaky tests",
+                  "average": 34.5,
+                  "total": 1000
+                },
+                {
+                  "text": "Better docs",
+                  "average": 20.7,
+                  "total": 600
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "3a8f5c1e-9b2d-4e7a-a6c4-00000000000f",
+        "quick": false,
+        "slide": 15,
+        "slideId": "3a8f5c1e-9b2d-4e7a-a6c4-00000000000f",
+        "deleted": false,
+        "edited": false,
+        "rounds": [
+          {
+            "id": "3a8f5c1e-9b2d-4e7a-a6c4-000000000072",
+            "number": 1,
+            "type": "guess",
+            "question": "How many lines was our median pull request?",
+            "open": false,
+            "answered": 32,
+            "answers": {
+              "kind": "guess",
+              "lowest": 0,
+              "highest": 500,
+              "bins": [
+                {
+                  "from": 0,
+                  "to": 99,
+                  "count": 6
+                },
+                {
+                  "from": 100,
+                  "to": 199,
+                  "count": 11
+                },
+                {
+                  "from": 200,
+                  "to": 299,
+                  "count": 9
+                },
+                {
+                  "from": 300,
+                  "to": 399,
+                  "count": 4
+                },
+                {
+                  "from": 400,
+                  "to": 500,
+                  "count": 2
+                }
+              ],
+              "middle": 180,
+              "real": 236
+            }
+          }
+        ]
+      },
+      {
+        "id": "3a8f5c1e-9b2d-4e7a-a6c4-000000000010",
+        "quick": false,
+        "slide": 16,
+        "slideId": "3a8f5c1e-9b2d-4e7a-a6c4-000000000010",
+        "deleted": false,
+        "edited": false,
+        "rounds": [
+          {
+            "id": "3a8f5c1e-9b2d-4e7a-a6c4-000000000073",
+            "number": 1,
+            "type": "pin",
+            "question": "Where does work wait in this pipeline?",
+            "open": false,
+            "answered": 30,
+            "answers": {
+              "kind": "pin",
+              "image": "kT3mZq8VbN2x",
+              "alt": "Our pipeline from commit to release",
+              "dots": [
+                [
+                  420,
+                  310,
+                  12
+                ],
+                [
+                  450,
+                  340,
+                  9
+                ],
+                [
+                  780,
+                  520,
+                  6
+                ],
+                [
+                  150,
+                  700,
+                  3
+                ]
+              ],
+              "busiest": {
+                "region": "middle",
+                "count": 12
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "3a8f5c1e-9b2d-4e7a-a6c4-000000000028",
+        "quick": false,
+        "slide": null,
+        "slideId": null,
+        "deleted": true,
+        "edited": false,
+        "rounds": [
+          {
+            "id": "3a8f5c1e-9b2d-4e7a-a6c4-000000000074",
+            "number": 1,
+            "type": "grid",
+            "question": "Place each idea by effort and payoff",
+            "open": false,
+            "answered": 28,
+            "answers": {
+              "kind": "grid",
+              "x": [
+                "Little effort",
+                "Lots of effort"
+              ],
+              "y": [
+                "Small payoff",
+                "Big payoff"
+              ],
+              "items": [
+                {
+                  "text": "Smaller changes",
+                  "x": 250,
+                  "y": 820
+                },
+                {
+                  "text": "Review rota",
+                  "x": 380,
+                  "y": 610
+                },
+                {
+                  "text": "Rewrite the build",
+                  "x": 880,
+                  "y": 540
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "answers": {
+    "answers": [
+      {
+        "number": 1,
+        "text": "Split the next one in two"
+      },
+      {
+        "number": 2,
+        "text": "Ask for review before it is finished"
+      },
+      {
+        "number": 4,
+        "text": "One change per pull request, even the boring ones"
+      },
+      {
+        "number": 5,
+        "text": "Turn off the flaky test and open a ticket for it"
+      },
+      {
+        "number": 6,
+        "text": "Ship behind a flag"
+      },
+      {
+        "number": 7,
+        "text": "เขียน pull request ให้เล็กลง"
+      },
+      {
+        "number": 9,
+        "text": "اطلب المراجعة في وقت أبكر"
+      },
+      {
+        "number": 10,
+        "text": "Delete the release checklist nobody reads"
+      }
+    ],
+    "total": 25,
+    "next": 10
+  }
+}

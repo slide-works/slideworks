@@ -27,7 +27,7 @@ public sealed class StubCollector : IAsyncDisposable
         {
             using var batch = await JsonDocument.ParseAsync(request.Body);
             Batches.Add(batch.RootElement.Clone());
-            return Results.NoContent();
+            return Microsoft.AspNetCore.Http.Results.NoContent();
         });
         _app.Start();
     }
