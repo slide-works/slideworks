@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.Core.Polls;
+using SlideWorks.Core.Polls.Quick;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Polls;
 using SlideWorks.WebApi.Features.Polls.Data;
@@ -70,6 +71,54 @@ public class RoundKeepingTests : QuizRoundFixture
 
         reopened.ShouldBeNull();
         (await question.RoundsAsync()).ShouldHaveSingleItem().Final.ShouldNotBeNull().Question.ShouldBe(REWORDED);
+    }
+
+    [Test]
+    public async Task Close_WhenTheRoundIsAQuickPolls_ShouldKeepItsQuestionAsAChoice()
+    {
+        var poll = await SeedPollAsync();
+        var seed = new QuickPollSeed(Factory.Services);
+        var quick = await seed.QuickPollAsync(poll.DeckId, poll.SessionId, poll.Slide, QuickPreset.YesNo, ASKED);
+        var round = await seed.RoundAsync(quick.Id);
+
+        await seed.CloseAsync(round.Id);
+
+        var final = (await RoundAsync(round.Id)).Final.ShouldNotBeNull();
+        final.Question.ShouldBe(ASKED);
+        final.Form.ShouldBe(PollAnswersForm.Choice);
+    }
+
+    // The closes that nobody asks for by name.
+    [TestCase("timeLimit")]
+    [TestCase("nextSlide")]
+    [TestCase("endOfTalk")]
+    public async Task Close_WhenTheAppClosesTheRound_ShouldKeepItsQuestion(string by)
+    {
+        var poll = await SeedPollAsync();
+        await Rows.SettingsAsync(poll.SlideId, PollSettings.Default with { Limit = 10 });
+        using var opened = await Client.PostAsync($"/api/decks/{poll.DeckId}/polls/{poll.Slide}/open", null);
+        opened.EnsureSuccessStatusCode();
+        var id = await DbAsync(db => db.PollRounds.Where(r => r.SessionId == poll.SessionId && r.SlideId == poll.SlideId).Select(r => r.Id).SingleAsync());
+
+        if (by == "timeLimit")
+        {
+            Clock.Advance(TimeSpan.FromSeconds(11));
+            await WithAsync(services => services.GetRequiredService<IPolls>().CloseDueAsync(id));
+        }
+        else if (by == "nextSlide")
+        {
+            await MoveAsync(poll.DeckId, poll.OtherSlide);
+        }
+        else
+        {
+            (await EndLiveStatusAsync(poll)).ShouldBeInRange(200, 299);
+        }
+
+        var round = await RoundAsync(id);
+        round.ClosedAt.ShouldNotBeNull();
+        var final = round.Final.ShouldNotBeNull();
+        final.Question.ShouldBe(PollSeed.QUESTION);
+        final.Form.ShouldBe(PollAnswersForm.Choice);
     }
 
     [TestCase(42)]

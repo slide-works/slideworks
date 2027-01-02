@@ -1,10 +1,13 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using SlideWorks.Core.Polls;
 using SlideWorks.Core.Polls.Quick;
 using SlideWorks.WebApi.Data;
+using SlideWorks.WebApi.Features.Clock;
 using SlideWorks.WebApi.Features.Polls;
 using SlideWorks.WebApi.Tests.Support;
+using SlideWorks.WebApi.Tests.Support.ApiOnly;
 
 namespace SlideWorks.WebApi.Tests.SessionResults;
 
@@ -13,6 +16,15 @@ namespace SlideWorks.WebApi.Tests.SessionResults;
 [TestFixture]
 public class PollFormsTests : PollTestFixture
 {
+    private readonly SqlCommandCounter _commands = new();
+
+    // No deadline source, so the app's background work runs no query of its own among those counted.
+    protected override void ConfigurePollServices(IServiceCollection services)
+    {
+        services.RemoveAll<IRoundDeadlineSource>();
+        _commands.AddTo(services);
+    }
+
     private static PollSettings Taking(PollAnswersForm form) => PollSettings.Default with { Answers = form };
 
     [TestCase(true, null, false, PollAnswersForm.Cloud, PollAnswersForm.Cloud)]
@@ -93,6 +105,42 @@ public class PollFormsTests : PollTestFixture
         forms.Values.ShouldAllBe(form => form == PollAnswersForm.Choice);
         forms.Keys.ShouldNotContain(draft.Id);
         forms.Keys.ShouldNotContain(qa);
+    }
+
+    [TestCase("scales")]
+    [TestCase("guess")]
+    public async Task FormOf_WhenTheSlideIsAQuestion_ShouldReadItsRoundsAsChoices(string layout)
+    {
+        var poll = await SeedPollAsync();
+        await Rows.LayoutAsync(poll.SlideId, layout, layout == "guess" ? QuestionSeed.GUESS : QuestionSeed.SCALES);
+        var closed = await Rows.RoundAsync(poll.SlideId, poll.SessionId);
+        await Rows.ValuesAsync(closed.Id, "guest-1", layout == "guess" ? [42] : [4, 5]);
+        await Rows.CloseAsync(closed.Id, joinedAtClose: 1);
+        var open = await Rows.RoundAsync(poll.SlideId, poll.SessionId, number: 2);
+
+        var forms = await ReadAsync(poll.SessionId);
+
+        forms.Keys.ShouldBe([closed.Id, open.Id], ignoreOrder: true);
+        forms.Values.ShouldAllBe(form => form == PollAnswersForm.Choice);
+    }
+
+    [TestCase(1)]
+    [TestCase(8)]
+    public async Task ReadAsync_WhenTheTalkHasMoreRounds_ShouldStillRunOneQuery(int rounds)
+    {
+        var poll = await SeedPollAsync();
+        for (var number = 1; number <= rounds; number++)
+        {
+            var round = await Rows.RoundAsync(poll.SlideId, poll.SessionId, number: number);
+            await Rows.TextAsync(round.Id, "guest-1", "Ship it");
+            await Rows.CloseAsync(round.Id, joinedAtClose: 1, asBefore: number % 2 == 0);
+        }
+        _commands.Reset();
+
+        var forms = await ReadAsync(poll.SessionId);
+
+        forms.Count.ShouldBe(rounds);
+        _commands.Count.ShouldBe(1, string.Join("\n--\n", _commands.Texts));
     }
 
     private async Task<Guid> QaRoundIdAsync(Guid sessionId)

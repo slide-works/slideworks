@@ -9,9 +9,10 @@ namespace SlideWorks.WebApi.Features.Polls;
 // The closed rounds that phones are reading. When a round closes every phone on the slide reads it at once, so its Final is
 // loaded and parsed once on each instance, not once for each phone.
 //
-// Nothing here has to be cleared, on any instance: a Final is written together with ClosedAt and never changed. Reopening
-// clears both, and the next close has a ClosedAt of its own, which is part of the key. A singleton: a load opens a scope of
-// its own, because the reads that wait for it share it.
+// Nothing here has to be cleared, on any instance: a Final is written together with ClosedAt, and what is cached here never
+// changes after that. Only its Real is written later, when a guess's answer is shown, so don't add Real to the cached
+// facts. Reopening clears both, and the next close has a ClosedAt of its own, which is part of the key. A singleton: a load
+// opens a scope of its own, because the reads that wait for it share it.
 [RegisterSingleton]
 public sealed class ClosedRounds(IServiceScopeFactory scopes) : IDisposable
 {
