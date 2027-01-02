@@ -1,11 +1,18 @@
 import type { Page } from 'playwright/test';
-import type { DeckPageView } from '../api/types';
+import type { DeckPageView, LooksView } from '../api/types';
 import type { DeckFileView } from '../deckFiles/types';
+import { PALETTES, TEMPLATES, looksPaletteOf, looksTemplateOf } from './fixtures/lookViewOf';
 import { deckPage, me } from './fixtures/screens';
 import { stubApi } from './stubApi';
 import { stubDeckFilesApi, type DeckFilesStub } from './stubDeckFilesApi';
 import { stubDeckHub } from './stubDeckHub';
 import { gate } from './gate';
+
+// The Look panel reads the catalogue.
+const looks: LooksView = {
+  templates: TEMPLATES.map(looksTemplateOf),
+  palettes: PALETTES.map(looksPaletteOf),
+};
 
 const NAMES = [
   'exercise-4-business-model.pdf',
@@ -49,7 +56,11 @@ export async function stubDeckFilesPage(page: Page, { files = 6, view, answers }
   await stubApi(page, {
     '/api/me': { json: me },
     [`${deckPath}/feedback`]: { json: { slides: [] } },
+    '/api/looks': { json: looks },
   });
+  await page.route(`**${deckPage.look.logo!.url}`, (route) =>
+    route.fulfill({ path: 'src/test-support/fixtures/sample-image.png', contentType: 'image/png' }),
+  );
   const api = await stubDeckFilesApi(page, {
     files: { items: sampleDeckFiles(files), max: 20, bytesMax: 52428800 },
     slides: deckPage.slides.map(({ id, number }) => ({ id, number })),
