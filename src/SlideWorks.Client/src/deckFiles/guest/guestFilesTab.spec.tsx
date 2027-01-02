@@ -738,113 +738,110 @@ for (const size of [TWO_PANES, { width: 1020, height: 770 }, { width: 770, heigh
     test.use({ hasTouch: size.width < size.height });
 
     for (const what of [...ANSWERS, 'the slide’s countdown'] as const) {
-    test(`${what} is reached whole`, async ({
-      mount,
-      page,
-    }) => {
-      await page.setViewportSize(size);
-      // Upright, two panes are a pick on a touch screen.
-      if (size.width < size.height)
-        await page.addInitScript(
-          ([key, value]) => localStorage.setItem(key, value),
-          [GUEST_LAYOUT_KEY, 'two'] as const,
-        );
-      const view = guestView('live');
-      const activity =
-        what === 'a points question'
-          ? questionActivity('points')
-          : what === 'a 2x2 grid'
-            ? questionActivity('grid')
-            : null;
-      const open = what === 'an open question' || what === 'a word cloud';
-      const question = 'One word for today?';
-      const current = open
-        ? {
-            ...view.state.current!,
-            layout: what === 'a word cloud' ? ('word-cloud' as const) : ('open-text' as const),
-            slots: { question },
-          }
-        : activity
+      test(`${what} is reached whole`, async ({ mount, page }) => {
+        await page.setViewportSize(size);
+        // Upright, two panes are a pick on a touch screen.
+        if (size.width < size.height)
+          await page.addInitScript(([key, value]) => localStorage.setItem(key, value), [
+            GUEST_LAYOUT_KEY,
+            'two',
+          ] as const);
+        const view = guestView('live');
+        const activity =
+          what === 'a points question'
+            ? questionActivity('points')
+            : what === 'a 2x2 grid'
+              ? questionActivity('grid')
+              : null;
+        const open = what === 'an open question' || what === 'a word cloud';
+        const question = 'One word for today?';
+        const current = open
           ? {
               ...view.state.current!,
-              layout: 'poll' as const,
-              slots: { question: activity.question, options: activity.options },
+              layout: what === 'a word cloud' ? ('word-cloud' as const) : ('open-text' as const),
+              slots: { question },
             }
-          : view.state.current;
-      const countdown = what === 'the slide’s countdown' ? guestRunningWith(600_000) : undefined;
-      const state: AudienceState = {
-        ...view.state,
-        current,
-        room: qaRoom('open'),
-        activity,
-        countdown,
-        files: FILES_HERE,
-      };
-      const hub = await stubDeckHub(page, { audience: { state } });
-      await stubApi(page, { '/api/join/482913': { json: { ...view, state } } });
-      if (activity)
-        await stubPollApi(page, {
-          view: { activity, mine: null, tally: null, joinedLate: false },
-          hub,
-        });
-      if (open) {
-        const round = {
-          phase: 'open' as const,
-          round: 'round_1',
-          number: 1,
-          revision: 1,
-          revealed: false,
-          guests: 0,
-          question,
+          : activity
+            ? {
+                ...view.state.current!,
+                layout: 'poll' as const,
+                slots: { question: activity.question, options: activity.options },
+              }
+            : view.state.current;
+        const countdown = what === 'the slide’s countdown' ? guestRunningWith(600_000) : undefined;
+        const state: AudienceState = {
+          ...view.state,
+          current,
+          room: qaRoom('open'),
+          activity,
+          countdown,
+          files: FILES_HERE,
         };
-        await stubOpenResponses(page, {
-          slide: current!.index,
-          view:
-            what === 'a word cloud'
-              ? { ...round, kind: 'word-cloud', mineWords: [] }
-              : { ...round, kind: 'open-text', mineText: '' },
-        });
-      }
-      await mount(<AppRoutes />, { hooksConfig: { route: '/j/482913' } });
-      await expect(card(page)).toBeVisible({ timeout: 15_000 });
-      await expect(page.getByTestId(GUEST_TEST_IDS.paneRight)).toHaveCount(1);
-      const answer = activity
-        ? page.getByTestId(GUEST_TEST_IDS.activity)
-        : open
-          ? page.getByTestId(what === 'a word cloud' ? OPEN.wordCard : OPEN.answerCard)
-          : page.getByTestId(COUNTDOWN.card);
-      const heading = activity
-        ? page.getByTestId(CARD.question)
-        : open
-          ? page.getByTestId(OPEN.question)
-          : page.getByTestId(COUNTDOWN.label);
-      const first = countdown
-        ? page.getByTestId(COUNTDOWN.time)
-        : answer.locator('button, input, textarea, [role="slider"]').first();
-      if (activity) await expect(heading).toBeVisible();
-      else if (open) await expect(page.getByTestId(OPEN.input).first()).toBeEnabled();
+        const hub = await stubDeckHub(page, { audience: { state } });
+        await stubApi(page, { '/api/join/482913': { json: { ...view, state } } });
+        if (activity)
+          await stubPollApi(page, {
+            view: { activity, mine: null, tally: null, joinedLate: false },
+            hub,
+          });
+        if (open) {
+          const round = {
+            phase: 'open' as const,
+            round: 'round_1',
+            number: 1,
+            revision: 1,
+            revealed: false,
+            guests: 0,
+            question,
+          };
+          await stubOpenResponses(page, {
+            slide: current!.index,
+            view:
+              what === 'a word cloud'
+                ? { ...round, kind: 'word-cloud', mineWords: [] }
+                : { ...round, kind: 'open-text', mineText: '' },
+          });
+        }
+        await mount(<AppRoutes />, { hooksConfig: { route: '/j/482913' } });
+        await expect(card(page)).toBeVisible({ timeout: 15_000 });
+        await expect(page.getByTestId(GUEST_TEST_IDS.paneRight)).toHaveCount(1);
+        const answer = activity
+          ? page.getByTestId(GUEST_TEST_IDS.activity)
+          : open
+            ? page.getByTestId(what === 'a word cloud' ? OPEN.wordCard : OPEN.answerCard)
+            : page.getByTestId(COUNTDOWN.card);
+        const heading = activity
+          ? page.getByTestId(CARD.question)
+          : open
+            ? page.getByTestId(OPEN.question)
+            : page.getByTestId(COUNTDOWN.label);
+        const first = countdown
+          ? page.getByTestId(COUNTDOWN.time)
+          : answer.locator('button, input, textarea, [role="slider"]').first();
+        if (activity) await expect(heading).toBeVisible();
+        else if (open) await expect(page.getByTestId(OPEN.input).first()).toBeEnabled();
 
-      // Nothing is cut off: the area doesn't scroll, nothing spills out of it, and the card holds all it has.
-      const area = card(page).locator('..');
-      await expect
-        .poll(() => area.evaluate((el) => el.scrollHeight - el.clientHeight))
-        .toBeLessThanOrEqual(0);
-      expect(
-        await answer.evaluate((el) =>
-          [el, ...el.querySelectorAll('*')]
-            .filter((each) => each.tagName !== 'TEXTAREA' && each.clientHeight > 1)
-            .filter((each) => getComputedStyle(each).overflowY !== 'visible')
-            .filter((each) => each.scrollHeight > each.clientHeight + 1)
-            .map((each) => `${each.tagName} ${each.scrollHeight}/${each.clientHeight}`),
-        ),
-      ).toEqual([]);
-      // Both are in view as the page is.
-      for (const part of [heading, first]) await expect(part).toBeInViewport({ ratio: 1 });
-      for (const part of [heading, first]) {
-        await part.evaluate((el) => el.scrollIntoView({ block: 'center' }));
-        await expect(part).toBeInViewport({ ratio: 1 });
-      }
-    });
+        // Nothing is cut off: the area doesn't scroll, nothing spills out of it, and the card holds all it has.
+        const area = card(page).locator('..');
+        await expect
+          .poll(() => area.evaluate((el) => el.scrollHeight - el.clientHeight))
+          .toBeLessThanOrEqual(0);
+        expect(
+          await answer.evaluate((el) =>
+            [el, ...el.querySelectorAll('*')]
+              .filter((each) => each.tagName !== 'TEXTAREA' && each.clientHeight > 1)
+              .filter((each) => getComputedStyle(each).overflowY !== 'visible')
+              .filter((each) => each.scrollHeight > each.clientHeight + 1)
+              .map((each) => `${each.tagName} ${each.scrollHeight}/${each.clientHeight}`),
+          ),
+        ).toEqual([]);
+        // Both are in view as the page is.
+        for (const part of [heading, first]) await expect(part).toBeInViewport({ ratio: 1 });
+        for (const part of [heading, first]) {
+          await part.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+          await expect(part).toBeInViewport({ ratio: 1 });
+        }
+      });
     }
   });
 }
