@@ -286,7 +286,7 @@ test('Upload_WhenRefused_ShouldSayWhyUntilDismissed', async ({ mount, page }) =>
   await expect(part(page, IDS.sectionAdd)).toBeFocused();
 });
 
-const status = (page: Page) => section(page).getByRole('status');
+const status = (page: Page) => section(page).locator('p[role="status"]').last();
 
 test('Upload_WhenItFinishes_ShouldBeSaidOnceAndOnlyForThisSlide', async ({ mount, page }) => {
   const scene = await stubDeckFilesPage(page);
@@ -340,6 +340,8 @@ test('Upload_WhenItFinishesUnderTheFilesWindow_ShouldNotBeSaidHere', async ({ mo
   await release(page);
   await expect(page.getByTestId(IDS.button)).toHaveText('Files · 7');
   await expect(page.getByTestId(IDS.upload)).toHaveCount(0);
+  // The Files window says it while it is open over this one.
+  await expect(status(page)).toHaveText('');
   await page.getByTestId(IDS.close).click();
 
   await expect(part(page, IDS.sectionOpen)).toHaveCount(3);
