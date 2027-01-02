@@ -7,15 +7,15 @@ using SlideWorks.Core.Polls;
 using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Accounts;
 using SlideWorks.WebApi.Features.Decks;
-using SlideWorks.WebApi.Features.Live;
 using SlideWorks.WebApi.Features.Polls.Data;
+using SlideWorks.WebApi.Tests.Support;
 using SlideWorks.WebApi.Tests.Support.Storage;
 
 namespace SlideWorks.WebApi.Tests.Quiz;
 
 // Sw1882Quiz on a database with poll and Q&A rows in it, on the run's own database kind. No host starts. Polls, rounds and
-// answers, and the slide, which has gained columns since, are written with SQL in their shape from before it; the other
-// tables the migration leaves alone with the model.
+// answers, and the slide and the talk, whose tables have gained columns since, are written with SQL in their shape from
+// before it; the other tables the migration leaves alone with the model.
 [TestFixture]
 public class QuizMigrationTests
 {
@@ -84,12 +84,11 @@ public class QuizMigrationTests
     {
         var at = TimeProvider.System.GetUtcNow();
         var owner = new User { Id = Guid.NewGuid(), Email = "sam@team.example", Name = "Sam Rivera", CreatedAt = at };
-        var session = new AudienceSession { Id = Guid.NewGuid(), DeckId = DECK, StartedAt = at };
         db.AddRange(
             owner,
-            new Deck { Id = DECK, Slug = "talk", Title = "Talk", PartsJson = "[]", OwnerId = owner.Id, Template = "talk", Palette = "cobalt", JoinCode = "ABC234", CreatedAt = at, UpdatedAt = at },
-            session);
+            new Deck { Id = DECK, Slug = "talk", Title = "Talk", PartsJson = "[]", OwnerId = owner.Id, Template = "talk", Palette = "cobalt", JoinCode = "ABC234", CreatedAt = at, UpdatedAt = at });
         await db.SaveChangesAsync();
+        var session = await OldSchemaSessionSeed.InsertAsync(db, DECK, at);
         await db.Database.ExecuteSqlRawAsync(
             """INSERT INTO "Slides" ("Id", "DeckId", "Position", "Layout", "SlotsJson", "Steps", "Revision", "DeepDive") VALUES ({0}, {1}, 0, 'poll', {2}, 0, 0, FALSE)""",
             rows.Slide, DECK, """{"question":"Which?","options":["One","Two"]}""");
@@ -105,13 +104,13 @@ public class QuizMigrationTests
             rows.QaPoll, DECK);
         await db.Database.ExecuteSqlRawAsync(
             """INSERT INTO "PollRounds" ("Id", "PollId", "Kind", "SlideId", "SessionId", "Number", "OpenedAt", "ClosedAt", "JoinedAtClose", "Final") VALUES ({0}, {1}, 'Slide', {2}, {3}, 1, {4}, {4}, 2, {5})""",
-            rows.Closed, rows.Poll, rows.Slide, session.Id, time, FINAL);
+            rows.Closed, rows.Poll, rows.Slide, session, time, FINAL);
         await db.Database.ExecuteSqlRawAsync(
             """INSERT INTO "PollRounds" ("Id", "PollId", "Kind", "SlideId", "SessionId", "Number", "OpenedAt", "LimitMs", "ClosesAt") VALUES ({0}, {1}, 'Slide', {2}, {3}, 2, {4}, 30000, {4})""",
-            rows.Open, rows.Poll, rows.Slide, session.Id, time);
+            rows.Open, rows.Poll, rows.Slide, session, time);
         await db.Database.ExecuteSqlRawAsync(
             """INSERT INTO "PollRounds" ("Id", "PollId", "Kind", "SessionId", "Number", "OpenedAt") VALUES ({0}, {1}, 'Qa', {2}, 1, {3})""",
-            rows.Qa, rows.QaPoll, session.Id, time);
+            rows.Qa, rows.QaPoll, session, time);
         foreach (var round in new[] { rows.Closed, rows.Qa })
         {
             await db.Database.ExecuteSqlRawAsync(
