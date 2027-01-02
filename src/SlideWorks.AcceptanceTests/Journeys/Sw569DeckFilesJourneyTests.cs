@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
@@ -138,26 +139,19 @@ public class Sw569DeckFilesJourneyTests : AcceptanceTest
         await using var alexContext = await Browser.NewContextAsync(ContextOptions());
         var page = await alexContext.NewPageAsync();
         await SignIn.AsAsync(page, alex);
-        var reads = new List<IResponse>();
-        page.Response += (_, response) =>
-        {
-            if (new Uri(response.Url).AbsolutePath.StartsWith("/api/", StringComparison.Ordinal) && response.Status == 200)
-            {
-                reads.Add(response);
-            }
-        };
+        var answers = await ApiAnswers.KeepAsync(page);
 
         var decks = new DecksPage(page);
         await decks.GotoAsync();
         await Expect(decks.SharedRow("Answers talk")).ToBeVisibleAsync();
         await Expect(decks.Library).Not.ToContainTextAsync(NAME);
-        await ShouldNameNoFileAsync(reads, "Answers talk", NAME, fileId);
+        await answers.ShouldNameNoFileAsync("/api/decks", "Answers talk", NAME, fileId);
 
         var player = new PlayerPage(page);
         await player.GotoAsync(deckId);
         await Expect(player.Player).ToContainTextAsync("Ship often.");
         await Expect(player.Player).Not.ToContainTextAsync(NAME);
-        await ShouldNameNoFileAsync(reads, "Ship often.", NAME, fileId);
+        await answers.ShouldNameNoFileAsync($"/api/play/{deckId}", "Ship often.", NAME, fileId);
 
         var token = AcceptanceApp.Services.GetRequiredService<IRenderTokens>().Issue(deckId, RenderPurpose.Print);
         var print = new PrintPage(page);
@@ -165,7 +159,7 @@ public class Sw569DeckFilesJourneyTests : AcceptanceTest
         await Expect(print.Root).ToHaveAttributeAsync("data-ready", "true", new() { Timeout = PUSH_TIMEOUT });
         await Expect(print.Slides).ToHaveCountAsync(2);
         await Expect(print.Root).Not.ToContainTextAsync(NAME);
-        await ShouldNameNoFileAsync(reads, "Ship often.", NAME, fileId);
+        await answers.ShouldNameNoFileAsync($"/api/render/{deckId}/print", "Ship often.", NAME, fileId);
 
         // Their deck page is no way round it: it opens for editors only.
         var deck = new DeckPage(page);
@@ -173,24 +167,9 @@ public class Sw569DeckFilesJourneyTests : AcceptanceTest
         await Expect(deck.Root).ToContainTextAsync("Deck not found");
         await Expect(deck.Files).ToHaveCountAsync(0);
         await Expect(deck.FilePaperclips).ToHaveCountAsync(0);
+        await answers.ShouldNameNoFileAsync($"/api/decks/{deckId}", "Deck not found", NAME, fileId);
         var content = await page.APIRequest.GetAsync($"/api/decks/{deckId}/files/{fileId}/versions/1/content");
         content.Status.ShouldBe(403);
-    }
-
-    // Reads what the page was sent since the last call, before it navigates away and the bodies are gone. The marker shows
-    // that the bodies read are the ones that carry the deck.
-    private static async Task ShouldNameNoFileAsync(List<IResponse> reads, string marker, string name, string fileId)
-    {
-        var bodies = new StringBuilder();
-        foreach (var read in reads.ToList())
-        {
-            bodies.Append(await read.TextAsync());
-        }
-        reads.Clear();
-        var sent = bodies.ToString();
-        sent.ShouldContain(marker);
-        sent.ShouldNotContain(name);
-        sent.ShouldNotContain(fileId);
     }
 
     // A deck of the owner's with two slides, shared with one person, with "read" or "write". Leaves the owner signed in.
@@ -256,6 +235,65 @@ public class Sw569DeckFilesJourneyTests : AcceptanceTest
         finally
         {
             folder.Delete(recursive: true);
+        }
+    }
+
+    // Every answer of the API to one page, kept before the page gets it: a body asked for afterwards can be gone once the
+    // page has moved on. The live channel is under /hubs and isn't routed.
+    private sealed class ApiAnswers
+    {
+        private static readonly TimeSpan LIMIT = TimeSpan.FromMilliseconds(PUSH_TIMEOUT);
+
+        private readonly ConcurrentQueue<(string Path, string Body)> kept = new();
+        private readonly ConcurrentQueue<string> failures = new();
+        private int onTheirWay;
+
+        public static async Task<ApiAnswers> KeepAsync(IPage page)
+        {
+            var answers = new ApiAnswers();
+            await page.RouteAsync("**/api/**", answers.PassOnAsync);
+            return answers;
+        }
+
+        // Waits for the answers still on their way, then searches every answer so far. The marker, looked for in the
+        // answers of one path, shows that those are the ones that carry the deck.
+        public async Task ShouldNameNoFileAsync(string path, string marker, string name, string fileId)
+        {
+            var waited = Stopwatch.StartNew();
+            while (Volatile.Read(ref onTheirWay) > 0)
+            {
+                waited.Elapsed.ShouldBeLessThan(LIMIT, "an answer is still on its way");
+                await Task.Delay(20);
+            }
+            failures.ShouldBeEmpty();
+            var answers = kept.ToArray();
+            string.Concat(answers.Where(a => a.Path == path).Select(a => a.Body)).ShouldContain(marker);
+            foreach (var (from, body) in answers)
+            {
+                body.ShouldNotContain(name, customMessage: from);
+                body.ShouldNotContain(fileId, customMessage: from);
+            }
+        }
+
+        private async Task PassOnAsync(IRoute route)
+        {
+            Interlocked.Increment(ref onTheirWay);
+            var path = new Uri(route.Request.Url).AbsolutePath;
+            try
+            {
+                var response = await route.FetchAsync(new() { Timeout = PUSH_TIMEOUT });
+                kept.Enqueue((path, await response.TextAsync()));
+                await route.FulfillAsync(new() { Response = response });
+            }
+            catch (Exception e) when (e is PlaywrightException or TimeoutException)
+            {
+                // The page got nothing, or less than was sent: the next check fails on it.
+                failures.Enqueue($"{path}: {e.Message}");
+            }
+            finally
+            {
+                Interlocked.Decrement(ref onTheirWay);
+            }
         }
     }
 }
