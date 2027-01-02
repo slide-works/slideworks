@@ -27,8 +27,6 @@ function FilesWindow({ files, fileId }: { files: DeckFiles; fileId: string | nul
   const beforeClose = useRef<BeforeClose | null>(null);
   // A save is running: a second Esc or click waits for it.
   const leaving = useRef(false);
-  // The face the last first click was on.
-  const clicked = useRef(fileId);
 
   // The other face took away what had focus; on opening, this comes after showModal. A layout effect, so a face that
   // focuses something in its own effect comes after it and keeps the focus.
@@ -65,11 +63,11 @@ function FilesWindow({ files, fileId }: { files: DeckFiles; fileId: string | nul
     }
   }
 
-  // The second click of a double click whose first changed the face, as Remove's does: what is under the pointer now was
-  // never aimed at.
+  // The second click of a double click lands on whatever took the first one's place: the next file's row, another face,
+  // the first file under the button that opened the window. Dismissing that one too does no harm.
   function onClickCapture(event: MouseEvent) {
-    if (event.detail < 2) clicked.current = fileId;
-    else if (clicked.current !== fileId) {
+    const dismisses = (event.target as Element).closest('[data-repeatable]') !== null;
+    if (event.detail > 1 && !dismisses) {
       event.preventDefault();
       event.stopPropagation();
     }

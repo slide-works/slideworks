@@ -215,6 +215,8 @@ function NewVersion({
       <button
         type="button"
         data-testid={sending ? IDS.uploadCancel : IDS.uploadDismiss}
+        // Dismiss takes every press, the second of a double click too (DeckFilesDialog).
+        data-repeatable={!sending || undefined}
         className="btn-ghost"
         onClick={() => (sending ? files.cancel(upload.key) : files.dismiss(upload.key))}
       >

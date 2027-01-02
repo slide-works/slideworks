@@ -63,6 +63,8 @@ export function UploadRow({ upload, files, back }: UploadRowProps) {
             type="button"
             data-testid={state === 'sending' ? IDS.uploadCancel : IDS.uploadDismiss}
             aria-label={`${state === 'sending' ? 'Cancel' : 'Dismiss'} ${name}`}
+            // Dismiss takes every press, the second of a double click too (DeckFilesDialog).
+            data-repeatable={state === 'refused' || undefined}
             className="btn-ghost"
             onClick={() =>
               press(() => (state === 'sending' ? files.cancel(key) : files.dismiss(key)))

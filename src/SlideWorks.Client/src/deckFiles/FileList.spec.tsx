@@ -538,3 +538,82 @@ test('screenshot: files window with an upload, a question and a refusal', async 
 
   await expect(page).toHaveScreenshot('deck-files-list.png');
 });
+
+// The second click of a double click lands on what moved under the pointer. With a full list the window keeps its
+// height as a row goes, so the rows below move up by a row.
+
+test('DoubleClick_OnCancel_ShouldLeaveTheNextUpload', async ({ mount, page }) => {
+  const scene = await stubDeckFilesPage(page, { files: 20 });
+  await mount(<DeckFilesHarness holdAt={62} />, scene.route);
+  await open(page);
+  await choose(page, 'one.pdf', 'two.pdf');
+  await expect(uploads(page)).toHaveCount(2);
+
+  await page.getByTestId(IDS.uploadCancel).first().dblclick();
+
+  await expect(uploads(page)).toHaveCount(1);
+  await settle(page);
+  await expect(page.getByTestId(IDS.uploadName)).toHaveText('two.pdf');
+});
+
+test('DoubleClick_OnReplace_ShouldLeaveTheNextQuestion', async ({ mount, page }) => {
+  const scene = await stubDeckFilesPage(page, { files: 20 });
+  await mount(<DeckFilesHarness />, scene.route);
+  await open(page);
+  await choose(page, TAKEN, 'reading-list.pdf');
+  await expect(page.getByTestId(IDS.uploadReplace)).toHaveCount(2);
+
+  await page.getByTestId(IDS.uploadReplace).first().dblclick();
+
+  await expect(uploads(page)).toHaveCount(1);
+  await settle(page);
+  await expect(page.getByTestId(IDS.uploadName)).toHaveText('reading-list.pdf');
+  expect(posts(scene.api.writes)).toEqual(['POST /df_Sample2/versions']);
+});
+
+test('DoubleClick_OnUndo_ShouldNotOpenTheFileChooser', async ({ mount, page }) => {
+  const scene = await stubDeckFilesPage(page, { files: 19 });
+  await mount(<DeckFilesHarness />, scene.route);
+  let choosers = 0;
+  page.on('filechooser', () => (choosers += 1));
+  await open(page);
+  // The count sees a chooser that opens.
+  await add(page).click();
+  await expect.poll(() => choosers).toBe(1);
+  await page.getByTestId(IDS.rowOpen).first().click();
+  await page.getByTestId(IDS.remove).click();
+  await expect(rows(page)).toHaveCount(18);
+
+  await page.getByTestId(IDS.undo).dblclick();
+
+  await expect(rows(page)).toHaveCount(19);
+  await settle(page);
+  expect(choosers).toBe(1);
+});
+
+test('DoubleClick_OnTheHeadersButtonOnAPhone_ShouldStayOnTheList', async ({ mount, page }) => {
+  await page.setViewportSize(SMALL_PHONE.viewport);
+  const scene = await stubDeckFilesPage(page);
+  await mount(<DeckFilesHarness />, scene.route);
+
+  await page.getByTestId(IDS.button).dblclick();
+
+  await expect(rows(page)).toHaveCount(6);
+  await settle(page);
+  await expect(page.getByTestId(IDS.detail)).toHaveCount(0);
+});
+
+test('Dismiss_PressedThreeTimesInOnePlace_ShouldClearThreeRefusals', async ({ mount, page }) => {
+  const scene = await stubDeckFilesPage(page, {
+    files: 20,
+    answers: ['file_too_large', 'file_too_large', 'file_too_large'],
+  });
+  await mount(<DeckFilesHarness />, scene.route);
+  await open(page);
+  await choose(page, 'one.pdf', 'two.pdf', 'three.pdf');
+  await expect(page.getByTestId(IDS.uploadDismiss)).toHaveCount(3);
+
+  await page.getByTestId(IDS.uploadDismiss).first().click({ clickCount: 3 });
+
+  await expect(uploads(page)).toHaveCount(0);
+});
