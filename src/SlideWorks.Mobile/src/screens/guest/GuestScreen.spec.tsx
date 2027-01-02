@@ -362,6 +362,38 @@ describe('GuestScreen', () => {
       expect(screen.queryByTestId(joinTestIds.title)).toBeNull();
     });
 
+    it.each([
+      ['loaded', true],
+      ['still loading', false],
+    ])('GuestScreen_WhenLiveWithFilesEndsAndPageIs_%s_ShouldKeepTheSamePage', async (_, loaded) => {
+      const hub = joinWithFiles(live);
+      await renderScreen(screenFor());
+      await screen.findByTestId(guestScreenTestIds.pageHost);
+      if (loaded) await act(async () => webViewProps().onLoadEnd());
+
+      await act(async () =>
+        hub.emit('audienceEvent', { ...states.ended, type: 'audienceState', seq: 4 }),
+      );
+
+      // Mount index 0: the first WebView is still the one on screen.
+      expect(webViewProps()).toBe(webview.propsOf(0));
+      if (!loaded) expect(screen.getByTestId(joinTestIds.ended)).toBeOnTheScreen();
+      await act(async () => webViewProps().onLoadEnd());
+      expect(screen.queryByTestId(joinTestIds.title)).toBeNull();
+    });
+
+    it('GuestScreen_WhenPageFailedAndTheConnectionDropped_ShouldOfferOneTryAgain', async () => {
+      const hub = joinWithFiles(states.lobby);
+      await renderScreen(screenFor());
+      await screen.findByTestId(guestScreenTestIds.pageHost);
+      await act(async () => webViewProps().onError());
+
+      await act(async () => hub.drop());
+
+      expect(screen.getByTestId(guestScreenTestIds.filesFailed)).toBeOnTheScreen();
+      expect(screen.getAllByTestId(guestScreenTestIds.retry)).toHaveLength(1);
+    });
+
     it.each(['ended', 'lobby'] as const)(
       'GuestScreen_WhenPageFailsAndPhaseIs_%s_ShouldShowThatPhase',
       async (phase) => {
@@ -374,7 +406,17 @@ describe('GuestScreen', () => {
         expect(screen.queryByTestId(guestScreenTestIds.pageHost)).toBeNull();
         expect(screen.getByTestId(own[phase])).toBeOnTheScreen();
         expect(screen.queryByTestId(joinTestIds.offline)).toBeNull();
-        expect(screen.queryByTestId(guestScreenTestIds.retry)).toBeNull();
+        expect(screen.getByTestId(guestScreenTestIds.filesFailed)).toHaveTextContent(
+          "Couldn't load the files.",
+        );
+
+        await fireEvent.press(screen.getByTestId(guestScreenTestIds.retry));
+
+        expect(await screen.findByTestId(guestScreenTestIds.pageHost)).toBeOnTheScreen();
+        expect(screen.getByTestId(own[phase])).toBeOnTheScreen();
+        expect(screen.queryByTestId(guestScreenTestIds.filesFailed)).toBeNull();
+        await act(async () => webViewProps().onLoadEnd());
+        expect(screen.queryByTestId(own[phase])).toBeNull();
       },
     );
 
