@@ -30,6 +30,8 @@ export default defineConfig(({ command }) => ({
     // here. changeOrigin only rewrites the Host header Kestrel sees; the server ignores it in favour of the public URL.
     proxy: {
       '/api': API_PROXY,
+      // The same routes under a language prefix (/th/api, /zh-hans/api). /src/api is the SPA's own code.
+      '^/(?!src/)[a-z]{2,3}(-[a-z]+)?/api/': API_PROXY,
       // The realtime hubs (DeckHub), over WebSockets.
       '/hubs': { ...API_PROXY, ws: true },
       // Agents: the MCP endpoint, the OAuth server and its discovery documents. Only the server's OAuth routes are
