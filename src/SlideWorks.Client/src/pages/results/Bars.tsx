@@ -33,14 +33,14 @@ export function Bars({ rows }: { rows: BarRow[] }) {
               />
             )}
           </span>
-          <span className={styles.value}>
-            <span data-testid={IDS.barValue}>{value}</span>
-            {other && (
-              <small className={styles.other} data-testid={IDS.barOther}>
-                {other.text}
-              </small>
-            )}
+          <span className={styles.value} data-testid={IDS.barValue}>
+            {value}
           </span>
+          {other && (
+            <small className={styles.other} data-testid={IDS.barOther}>
+              {other.text}
+            </small>
+          )}
         </li>
       ))}
     </ul>

@@ -19,6 +19,7 @@
 .label {
   min-width: 0;
   overflow-wrap: anywhere;
+  text-align: left;
   color: var(--color-ink);
 }
 
@@ -37,9 +38,15 @@
   color: var(--color-ink);
 }
 
+/* Under its bar. */
 .other {
-  display: block;
+  grid-column: 1 / -1;
+  grid-row: 3;
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-ink-muted);
 }
 
 .track {
@@ -79,5 +86,10 @@
   .value {
     grid-column: 3;
     text-align: left;
+  }
+
+  .other {
+    grid-column: 2;
+    grid-row: 2;
   }
 }
