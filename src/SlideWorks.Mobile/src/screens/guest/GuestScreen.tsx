@@ -36,7 +36,8 @@ export type GuestScreenProps = {
 };
 
 // The guest's screen for a talk (C11): one hub connection, the listening controller and its sheets over the talk. The
-// lobby, ended, refused and offline states are the join screen's.
+// lobby, ended, refused and offline states are the join screen's; with files for the audience, the web page is shown in
+// the lobby and after the end too, because the files are on it.
 export function GuestScreen({
   code,
   server,
@@ -81,9 +82,10 @@ function GuestScreenBody({
   const { colors, type } = useTheme();
   const t = useT();
   const postToPage = sink.post;
-  // The page is shown once it has loaded; a load failure is the offline state, and Retry loads it again.
+  // The page is shown once it has loaded. A load failure during the live talk is the offline state, and Retry loads it
+  // again; in the lobby or after the end it leaves the join screen's state for that phase.
   const [pageLoaded, setPageLoaded] = useState(false);
-  const [pageFailed, setPageFailed] = useState(false);
+  const [pageFailure, setPageFailure] = useState<'live' | 'notLive' | null>(null);
   const [pageAttempt, setPageAttempt] = useState(0);
   const connection = useGuestConnection();
   const talk = useGuestTalk(origin, code);
@@ -103,8 +105,15 @@ function GuestScreenBody({
     });
 
   const joined = talk.status === 'joined';
+  const live = talk.status === 'joined' && talk.state.phase === 'live';
   const showPage =
-    talk.status === 'joined' && (talk.state.phase === 'live' || pageLoaded) && !pageFailed;
+    talk.status === 'joined' &&
+    (live || pageLoaded || talk.view.hasFiles === true) &&
+    pageFailure === null;
+  // A talk that goes live tries again a page that failed while it wasn't.
+  useEffect(() => {
+    if (live) setPageFailure((failure) => (failure === 'notLive' ? null : failure));
+  }, [live]);
 
   return (
     <AppListenProvider
@@ -126,7 +135,7 @@ function GuestScreenBody({
           >
             <View style={styles.content}>
               {!pageLoaded && <JoinStates code={code} origin={origin} talk={talk} />}
-              {pageFailed && (
+              {pageFailure === 'live' && (
                 <View style={styles.offline}>
                   <Text testID={joinTestIds.offline} style={[type.body, { color: colors.text }]}>
                     {t('Can’t reach the talk right now.')}
@@ -135,7 +144,7 @@ function GuestScreenBody({
                     testID={guestScreenTestIds.retry}
                     label={t('Try again')}
                     onPress={() => {
-                      setPageFailed(false);
+                      setPageFailure(null);
                       setPageLayout('one');
                       setPageAttempt((n) => n + 1);
                     }}
@@ -161,7 +170,7 @@ function GuestScreenBody({
                   onFailed={() => {
                     setPageLoaded(false);
                     setPageLayout('one');
-                    setPageFailed(true);
+                    setPageFailure(live ? 'live' : 'notLive');
                   }}
                   visible={pageLoaded}
                 />

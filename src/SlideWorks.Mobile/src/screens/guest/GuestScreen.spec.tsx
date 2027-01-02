@@ -41,14 +41,14 @@ jest.mock('../../listen/AppListenProvider', () => {
   return { ...actual, AppListenProvider: jest.fn(actual.AppListenProvider) };
 });
 type PageHooks = {
-  propsOf(target: string): {
+  propsOf(target: string | number): {
     source: unknown;
     injectedJavaScriptBeforeContentLoaded: string;
     pointerEvents?: string;
     onLoadEnd(): void;
     onError(): void;
   };
-  callsFor(target: string): { method: string; payload: string }[];
+  callsFor(target: string | number): { method: string; payload: string }[];
   emitMessage(data: string, target: string, url?: string): void;
   requestNavigation(url: string, target: string): boolean;
 };
@@ -315,6 +315,80 @@ describe('GuestScreen', () => {
     ).toBe(false);
     expect(open).toHaveBeenCalledWith('https://elsewhere.example/a');
     open.mockRestore();
+  });
+
+  describe('files outside the live talk', () => {
+    const states = {
+      lobby: anAudienceState({ phase: 'lobby', seq: 3, current: null }),
+      ended: anAudienceState({ phase: 'ended', seq: 3, current: null }),
+    };
+    const own = { lobby: joinTestIds.lobby, ended: joinTestIds.ended };
+    const joinWithFiles = (state: typeof live) => {
+      const hub = fakeHub();
+      hub.respond('JoinAudience', state);
+      fakeApi({ [joinRoute]: aJoinSummary({ state, hasFiles: true }) });
+      return hub;
+    };
+    const goLive = (hub: ReturnType<typeof fakeHub>) =>
+      act(async () => hub.emit('audienceEvent', { ...live, type: 'audienceState', seq: 4 }));
+
+    it.each(['ended', 'lobby'] as const)(
+      'GuestScreen_WhenFilesAndPhaseIs_%s_ShouldShowTheWebPage',
+      async (phase) => {
+        joinWithFiles(states[phase]);
+        await renderScreen(screenFor());
+
+        expect(await screen.findByTestId(guestScreenTestIds.pageHost)).toBeOnTheScreen();
+        expect(webViewProps().source).toMatchObject({ uri: pageUrl });
+        // The app's own state stays in view until the page has loaded.
+        expect(screen.getByTestId(own[phase])).toBeOnTheScreen();
+        await act(async () => webViewProps().onLoadEnd());
+        expect(screen.queryByTestId(own[phase])).toBeNull();
+        expect(webViewProps().pointerEvents).toBe('auto');
+      },
+    );
+
+    it('GuestScreen_WhenLobbyWithFilesGoesLive_ShouldKeepTheSamePage', async () => {
+      const hub = joinWithFiles(states.lobby);
+      await renderScreen(screenFor());
+      await screen.findByTestId(guestScreenTestIds.pageHost);
+      await act(async () => webViewProps().onLoadEnd());
+
+      await goLive(hub);
+
+      // Mount index 0: the first WebView is still the one on screen (a second load would have unmounted it).
+      expect(webViewProps()).toBe(webview.propsOf(0));
+      expect(webViewProps().pointerEvents).toBe('auto');
+      expect(screen.queryByTestId(joinTestIds.title)).toBeNull();
+    });
+
+    it.each(['ended', 'lobby'] as const)(
+      'GuestScreen_WhenPageFailsAndPhaseIs_%s_ShouldShowThatPhase',
+      async (phase) => {
+        joinWithFiles(states[phase]);
+        await renderScreen(screenFor());
+        await screen.findByTestId(guestScreenTestIds.pageHost);
+
+        await act(async () => webViewProps().onError());
+
+        expect(screen.queryByTestId(guestScreenTestIds.pageHost)).toBeNull();
+        expect(screen.getByTestId(own[phase])).toBeOnTheScreen();
+        expect(screen.queryByTestId(joinTestIds.offline)).toBeNull();
+        expect(screen.queryByTestId(guestScreenTestIds.retry)).toBeNull();
+      },
+    );
+
+    it('GuestScreen_WhenPageFailedInTheLobbyAndTheTalkGoesLive_ShouldLoadItAgain', async () => {
+      const hub = joinWithFiles(states.lobby);
+      await renderScreen(screenFor());
+      await screen.findByTestId(guestScreenTestIds.pageHost);
+      await act(async () => webViewProps().onError());
+
+      await goLive(hub);
+
+      expect(await screen.findByTestId(guestScreenTestIds.pageHost)).toBeOnTheScreen();
+      expect(screen.queryByTestId(joinTestIds.offline)).toBeNull();
+    });
   });
 
   describe('navigation', () => {
