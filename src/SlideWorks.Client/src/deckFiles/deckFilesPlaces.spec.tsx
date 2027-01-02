@@ -204,6 +204,45 @@ test('LeaveGuard_WhileAFileUploads_ShouldAskForAnotherPageAndNotForASlide', asyn
   await expect(page.getByText('Decks list')).toBeVisible();
 });
 
+// The question is open over an upload that is still going.
+async function askToStop(page: Page, mount: () => Promise<unknown>) {
+  await mount();
+  await button(page).click();
+  await choose(page, 'notes.pdf');
+  await page.getByTestId(IDS.close).click();
+  await page.getByRole('link', { name: 'All decks' }).click();
+  await expect(page.getByTestId('leave-dialog')).toBeVisible();
+}
+
+test('LeaveGuard_WhenTheUploadIsRefusedWhileItAsks_ShouldStayToShowIt', async ({ mount, page }) => {
+  const scene = await stubDeckFilesPage(page, { answers: ['file_too_large'] });
+  await askToStop(page, () => mount(<DeckFilesHarness holdAt={10} />, scene.route));
+
+  await release(page);
+
+  await expect(page.getByTestId('leave-dialog')).toHaveCount(0);
+  // Long enough for a page that left to have gone.
+  await settle(page);
+  await expect(page.getByTestId('deck-title')).toBeVisible();
+  await button(page).click();
+  await expect(page.getByTestId(IDS.uploadMessage)).toHaveText(
+    'That file is over 50 MB. Link to it from a slide instead.',
+  );
+  // With nothing left to lose, the next try leaves.
+  await page.getByTestId(IDS.close).click();
+  await page.getByRole('link', { name: 'All decks' }).click();
+  await expect(page.getByText('Decks list')).toBeVisible();
+});
+
+test('LeaveGuard_WhenTheUploadFinishesWhileItAsks_ShouldLeave', async ({ mount, page }) => {
+  const scene = await stubDeckFilesPage(page);
+  await askToStop(page, () => mount(<DeckFilesHarness holdAt={10} />, scene.route));
+
+  await release(page);
+
+  await expect(page.getByText('Decks list')).toBeVisible();
+});
+
 const openSlide = async (page: Page, number: number) => {
   await page.locator(`[data-testid="deck-thumb"][data-slide="${number}"]`).click();
   await expect(page.getByTestId('slide-dialog-title')).toContainText(`Slide ${number}`);

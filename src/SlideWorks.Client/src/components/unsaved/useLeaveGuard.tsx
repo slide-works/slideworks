@@ -30,16 +30,26 @@ export function useLeaveGuard({
   unsaved,
   busy = false,
   what,
+  failed = 0,
 }: {
   unsaved: boolean;
   // A save is running: only the browser asks.
   busy?: boolean;
   what: keyof typeof WORDS;
+  // How many of the things that would be lost have failed. One that fails while the question is open keeps the person
+  // here to see it.
+  failed?: number;
 }): { dialog: ReactNode; leave(go: () => void): void } {
   const unsavedRef = useRef(unsaved);
   useLayoutEffect(() => {
     unsavedRef.current = unsaved;
   });
+  const failedRef = useRef(failed);
+  useLayoutEffect(() => {
+    failedRef.current = failed;
+  });
+  // failed, as it was when the question was asked.
+  const failedBefore = useRef(failed);
   const off = useRef(false);
   // Set after askToLeave is answered with "Leave": the move the caller then makes is not asked about. It lasts until
   // the next navigation, whatever the person taps meanwhile, or until the caller says with askAgain that it failed.
@@ -62,16 +72,22 @@ export function useLeaveGuard({
       passed.current = false;
       return false;
     }
-    return !off.current && unsavedRef.current;
+    if (off.current || !unsavedRef.current) return false;
+    failedBefore.current = failedRef.current;
+    return true;
   }, []);
   const blocker = useBlocker(shouldBlock);
 
-  // Saved while the question was open: there is nothing to ask about, so what was waiting goes ahead.
+  // Saved while the question was open: there is nothing to ask about, so what was waiting goes ahead. Failed instead:
+  // it is called off, so that the failure is seen.
   useEffect(() => {
     if (unsaved) return;
-    pending.current?.resolve(true);
+    const go = failedRef.current <= failedBefore.current;
+    pending.current?.resolve(go);
     pending.current = null;
-    if (blocker.state === 'blocked') blocker.proceed();
+    if (blocker.state !== 'blocked') return;
+    if (go) blocker.proceed();
+    else blocker.reset();
   }, [unsaved, blocker]);
 
   useEffect(() => {
@@ -84,6 +100,7 @@ export function useLeaveGuard({
             resolve = done;
           });
           pending.current = { promise, resolve };
+          failedBefore.current = failedRef.current;
           setAsking(true);
         }
         return pending.current.promise;

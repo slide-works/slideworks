@@ -204,6 +204,7 @@ export function DeckPage({ measure = measureSlide }: { measure?: Measure }) {
   const guard = useLeaveGuard({
     unsaved: files.uploads.some((upload) => upload.state !== 'refused'),
     what: 'upload',
+    failed: files.uploads.filter((upload) => upload.state === 'refused').length,
   });
   const onDeleted = () => {
     if (activeDeck.current === id) guard.leave(() => void navigate('/decks', { replace: true }));
