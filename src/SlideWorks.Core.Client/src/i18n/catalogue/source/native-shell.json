@@ -13,6 +13,7 @@
     "Allow the camera": "Button on the scan screen after the camera was refused once; asks the phone for the camera again. About 20 characters of room.",
     "Can’t reach the talk right now.": "Message on the guest screen when the talk's page fails to load, above a Try again button. Keep the curly apostrophe. One line, about 40 characters of room.",
     "Check the code on the screen. Did you swap two digits?": "Advice on the join screen when no live talk uses the typed code. Same words as the web join page. About 2 lines of room.",
+    "Couldn't load the files.": "Message on the app's guest screen when the page with the talk's files fails to load before the talk starts or after it has ended, above a Try again button. Same words as the web page. 1 or 2 lines.",
     "Delete": "Spoken label of the keypad's delete key (the key shows a glyph). Heard by a screen reader only.",
     "Join a talk": "Heading of the card on the signed-out home screen. Short, about 20 characters of room.",
     "Join code, empty, 0 of {total, plural, one {# digit} other {# digits}}": "Spoken label of the six code boxes when nothing is typed yet. Heard by a screen reader only. {total} is 6.",
