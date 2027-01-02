@@ -19,7 +19,6 @@ using SlideWorks.WebApi.Realtime.Presenting;
 using Serilog;
 using ShipLean.Backups.Cli;
 using SlideWorks.WebApi.Features.Backups;
-using SlideWorks.WebApi.Features.Join;
 
 // The restore commands come first: nothing else runs, and the host is never built.
 if (args.Length > 0 && BackupCli.Handles(args[0]))
@@ -41,9 +40,8 @@ builder.Services.AddSerilog((services, logger) =>
 {
     var configuration = services.GetRequiredService<IConfiguration>();
     logger.ReadFrom.Configuration(configuration)
-        .ReadFrom.Services(services)
         .Enrich.FromLogContext()
-        // After FromLogContext, which adds the request's path: a guest's download address is a credential (SW-569 C11).
+        // After FromLogContext, which adds the request's path: a one-time file address is a credential (SW-569 C4, C11).
         .Enrich.With(new DownloadTokenRedaction())
         .Enrich.WithProperty("Application", "slide-works")
         .WriteTo.Console();

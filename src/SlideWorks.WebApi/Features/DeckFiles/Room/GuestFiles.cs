@@ -26,7 +26,8 @@ public class GuestFiles(
     IDeckFileCopies copies,
     ILiveStore store,
     FilesCookie cookie,
-    TimeProvider clock) : IGuestFiles
+    TimeProvider clock,
+    ILogger<GuestFiles> logger) : IGuestFiles
 {
     public const string DOWNLOAD_PATH = "/api/join/downloads/";
     public static readonly TimeSpan LINK_LIFETIME = TimeSpan.FromMinutes(10);
@@ -116,7 +117,7 @@ public class GuestFiles(
             .Join(db.AudienceSessions.Where(s => s.DeckId == deckId), j => j.SessionId, s => s.Id, (j, s) => new { j.GuestId, s.StartedAt })
             .ToListAsync(cancellationToken);
         var seated = seats.OrderByDescending(s => s.StartedAt).Select(s => s.GuestId).Distinct().ToList();
-        cookie.Keep(response, code, deckId, seated, [.. guests.Except(seated)]);
+        cookie.Keep(response, code, deckId, seated, guests);
     }
 
     private async Task<Seat?> SeatAsync(AudienceSessionRef found, IReadOnlyList<string> guests, CancellationToken cancellationToken)
@@ -137,15 +138,13 @@ public class GuestFiles(
         }
         // The roster counts a guest even when its row couldn't be saved. The row is saved now, as it is what says after the
         // session that the guest was there.
-        foreach (var id in guests)
+        var places = await AudienceRoster.PlacesAsync(store, deckId, open);
+        if (guests.FirstOrDefault(places.Contains) is not { } counted)
         {
-            if (await AudienceRoster.HasPlaceAsync(store, deckId, open, id))
-            {
-                await SaveSeatAsync(sessionId, id, cancellationToken);
-                return new Seat(sessionId, id, null);
-            }
+            return null;
         }
-        return null;
+        await SaveSeatAsync(sessionId, counted, cancellationToken);
+        return new Seat(sessionId, counted, null);
     }
 
     private async Task<Seat?> EndedSeatAsync(string deckId, IReadOnlyList<string> guests, CancellationToken cancellationToken)
@@ -171,16 +170,21 @@ public class GuestFiles(
         {
             await db.SaveChangesAsync(cancellationToken);
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException e)
         {
             row.State = EntityState.Detached;
-            // The roster, or the phone's other request, may have saved it first. Any other failure is the caller's.
+            // The roster, or the phone's other request, may have saved it first. Any other failure is logged and the guest
+            // still has the seat: the roster counted it.
             if (!await db.AudienceJoins.AsNoTracking().AnyAsync(j => j.SessionId == sessionId && j.GuestId == guestId, cancellationToken))
             {
-                throw;
+                LogUnsavedSeat(sessionId, e.GetType().Name);
             }
         }
     }
+
+    // Not the exception itself: its message can hold the guest's id.
+    private void LogUnsavedSeat(Guid sessionId, string exceptionType)
+        => logger.LogWarning("Couldn't save a seat in audience session {SessionId} ({ExceptionType})", sessionId, exceptionType);
 
     private async Task<RoomFile> FileAsync(string deckId, Seat? seat, string fileId)
         => (seat is null ? null : (await room.ForSessionAsync(deckId, seat.SessionId)).SingleOrDefault(f => f.Id == fileId))

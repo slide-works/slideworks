@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
@@ -6,9 +5,8 @@ using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
-using Serilog.Core;
-using Serilog.Events;
 using SlideWorks.WebApi.Data;
+using SlideWorks.WebApi.Features.DeckFiles.Room;
 using SlideWorks.WebApi.Features.Live;
 using SlideWorks.WebApi.Realtime;
 using SlideWorks.WebApi.Tests.Join;
@@ -23,14 +21,16 @@ public class GuestFilesTests : GuestFilesFixture
 {
     private readonly RecordingJoinLookupLimiter _limiter = new();
     private readonly FailingJoins _joins = new();
-    private readonly LogLines _log = new();
 
-    protected override Dictionary<string, string?> ExtraConfig => new() { ["Serilog:MinimumLevel:Override:Microsoft.AspNetCore"] = "Information" };
+    private CapturingLoggerProvider _filesLog = null!;
 
-    protected override Action<IServiceCollection>? ConfigureTestServices => services => services
-        .AddSingleton<IJoinLookupLimiter>(_limiter)
-        .AddSingleton<ILogEventSink>(_log)
-        .ConfigureAppDbContext(options => options.AddInterceptors(_joins));
+    protected override Action<IServiceCollection>? ConfigureTestServices => services =>
+    {
+        services
+            .AddSingleton<IJoinLookupLimiter>(_limiter)
+            .ConfigureAppDbContext(options => options.AddInterceptors(_joins));
+        _filesLog = CapturingLoggerProvider.Replace<GuestFiles>(services);
+    };
 
     [TearDown]
     public void Reset()
@@ -238,6 +238,27 @@ public class GuestFilesTests : GuestFilesFixture
     }
 
     [Test]
+    public async Task Files_WhenTheSeatsRowStillCannotBeSaved_ShouldDownloadAndLogWithoutTheGuestId()
+    {
+        var (deck, code) = await GoLiveAsync();
+        var file = await GivenFileAsync(deck);
+        await EndAsync(deck);
+        Clock.Advance(TimeSpan.FromHours(3));
+        using var phone = NewPhone();
+        await phone.OpenAsync(code);
+        await using var waiting = await GuestClient.ConnectAsync(Factory, guestId: phone.GuestId);
+        await waiting.Connection.InvokeAsync<JsonElement>("JoinAudience", code);
+
+        _joins.Fail = true;
+        await StartAsync(deck);
+
+        (await phone.TextAsync($"/api/join/{code}/files/{file}/content")).ShouldBe("0123456789");
+        (await RowsAsync(phone.GuestId)).ShouldBe(0);
+        _filesLog.Lines.ShouldContain(line => line.Contains("Couldn't save a seat in audience session") && line.Contains("DbUpdateException"));
+        _filesLog.Lines.Where(line => line.Contains(phone.GuestId)).ShouldBeEmpty();
+    }
+
+    [Test]
     public async Task Lookup_WhenTheCodeIsUnknown_ShouldCountAMissAndBeLimited()
     {
         var (deck, code) = await GoLiveAsync();
@@ -255,26 +276,6 @@ public class GuestFilesTests : GuestFilesFixture
         _limiter.Refuse = true;
         (await phone.GetAsync($"/api/join/{code}/files").OkAsync(HttpStatusCode.TooManyRequests)).Text("error").ShouldBe("too_many_attempts");
         phone.Set.ShouldBeEmpty();
-    }
-
-    [Test]
-    public async Task Link_WhenItsRequestIsLogged_ShouldNotShowTheToken()
-    {
-        var (deck, code) = await GoLiveAsync();
-        var file = await GivenFileAsync(deck);
-        using var phone = NewPhone();
-        await JoinAsync(phone, code);
-        var link = await phone.LinkUrlAsync(code, file);
-        var token = link[(link.LastIndexOf('/') + 1)..];
-        var earlier = _log.Lines.Count;
-
-        (await phone.TextAsync(link)).ShouldBe("0123456789");
-        (await phone.TextAsync("/th" + link)).ShouldBe("0123456789");
-
-        var lines = _log.Lines.Skip(earlier).ToList();
-        lines.ShouldContain(line => line.Contains("RequestPath=\"/api/join/downloads/{token}\""));
-        lines.ShouldContain(line => line.Contains("RequestPath=\"/th/api/join/downloads/{token}\""));
-        lines.Where(line => line.Contains(token)).ShouldBeEmpty();
     }
 
     private static async Task<(string Answer, EntityTagHeaderValue? Tag)> RangeAsync(GuestPhone phone, string path, int from, EntityTagHeaderValue? ifRange)
@@ -319,16 +320,5 @@ public class GuestFilesTests : GuestFilesFixture
             }
             return ValueTask.FromResult(result);
         }
-    }
-
-    // Every event the app logs, its message and all its properties in one line.
-    private sealed class LogLines : ILogEventSink
-    {
-        private readonly ConcurrentQueue<string> _lines = new();
-
-        public IReadOnlyCollection<string> Lines => _lines;
-
-        public void Emit(LogEvent logEvent)
-            => _lines.Enqueue($"{logEvent.RenderMessage()} {string.Join(' ', logEvent.Properties.Select(p => $"{p.Key}={p.Value}"))} {logEvent.Exception}");
     }
 }

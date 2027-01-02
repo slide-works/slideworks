@@ -464,6 +464,8 @@ SlideWorks logs no request query strings, but a reverse proxy usually does. On `
 
 A path under `/api/join/downloads/` (with or without a language segment before `/api`) ends in a token that gets its holder one file for 10 minutes. SlideWorks cuts the token from its own logs; do the same in your proxy's, or leave those requests out.
 
+The file addresses an agent gets also end in a token. They're under `/api/deck-files/uploads/` and `/api/deck-files/downloads/`, and each lasts 10 minutes. An upload address adds one file once, and a download address reads one file. SlideWorks cuts these tokens from its logs too. Do the same in your proxy's logs for both paths, or leave those requests out.
+
 ## Translation models
 
 SlideWorks translates live speech and audience questions with models you run yourself, on CPU. Each model is one [llama.cpp](https://github.com/ggml-org/llama.cpp) `llama-server` container on a private network; SlideWorks calls its OpenAI-compatible `/v1/chat/completions`. With only these models, nothing leaves your host; [OpenRouter models](#openrouter-models) are the one exception, and are off until you set a key. This is optional: with no models configured the server runs as before, nothing is translated, and the admin page at `/admin/translations` says so.

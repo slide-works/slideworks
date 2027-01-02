@@ -107,6 +107,60 @@ public class GuestFilesAfterTests : GuestFilesFixture
         until.ShouldBe(FilesUntil.Label(Clock.GetUtcNow().AddDays(-6), null));
     }
 
+    // The page makes no file call during these talks, so the cookie is set only as the phone opens the join page.
+    [Test]
+    public async Task Files_WhenItIsAWeeklyTalksFourthSession_ShouldStillListSixDaysLater()
+    {
+        var (deck, code) = await GoLiveAsync();
+        await GivenFileAsync(deck);
+        using var phone = NewPhone();
+        for (var week = 0; week < 4; week++)
+        {
+            if (week > 0)
+            {
+                Clock.Advance(TimeSpan.FromDays(7));
+                phone.ForgetGuestId();
+                await StartAsync(deck);
+            }
+            await JoinAsync(phone, code);
+            await EndAsync(deck);
+        }
+
+        Clock.Advance(TimeSpan.FromDays(6));
+        phone.ForgetGuestId();
+
+        (await phone.ListAsync(code)).Names.ShouldBe(["handout.pdf"]);
+    }
+
+    [Test]
+    public async Task Files_WhenOnlyADailyTalksFourthSessionHandedOneOut_ShouldDownloadTheNextDay()
+    {
+        var (deck, code) = await GoLiveAsync();
+        var held = (await DeckFileSeed.AddAsync(Factory, deck, "answers.pdf", slides: [1], toAudience: true)).Id;
+        using var phone = NewPhone();
+        for (var day = 0; day < 4; day++)
+        {
+            if (day > 0)
+            {
+                Clock.Advance(TimeSpan.FromDays(1));
+                phone.ForgetGuestId();
+                await StartAsync(deck);
+            }
+            await JoinAsync(phone, code);
+            if (day == 3)
+            {
+                await DeckFileSeed.HandOutAsync(Factory, deck, held);
+            }
+            await EndAsync(deck);
+        }
+
+        Clock.Advance(TimeSpan.FromDays(1));
+        phone.ForgetGuestId();
+
+        (await phone.ListAsync(code)).Names.ShouldBe(["answers.pdf"]);
+        (await phone.TextAsync($"/api/join/{code}/files/{held}/content")).ShouldBe("answers.pdf");
+    }
+
     [Test]
     public async Task Files_WhenOnePhoneWasAtTwoDecks_ShouldEachKeepItsOwn()
     {

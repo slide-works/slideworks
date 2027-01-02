@@ -14,6 +14,7 @@ public sealed class FilesCookie(IDataProtectionProvider protection)
 {
     public const string PREFIX = "sw_files_";
     public const int MAX_GUESTS = 3;
+    public const int MAX_SEATED = 2;
     public static readonly TimeSpan LIFETIME = TimeSpan.FromDays(10);
 
     private const string PURPOSE = "guest-files";
@@ -39,10 +40,13 @@ public sealed class FilesCookie(IDataProtectionProvider protection)
         }
     }
 
-    // Sets the cookie on this answer. The ids with a seat in one of the deck's sessions, best first, are kept before the others.
-    public void Keep(HttpResponse response, string code, string deckId, IReadOnlyList<string> seated, IReadOnlyList<string> others)
+    // Sets the cookie on this answer. seated are the ids with a seat in one of the deck's sessions, the latest session first;
+    // guests are all the ids the phone shows, the one it has now first. At most MAX_SEATED seated ids lead, as only the open
+    // session and the latest ended one can give files; the id the phone has now follows, so its next seat isn't lost.
+    public void Keep(HttpResponse response, string code, string deckId, IReadOnlyList<string> seated, IReadOnlyList<string> guests)
     {
-        _kept = new Kept(code, deckId, seated, [.. others]);
+        IReadOnlyList<string> first = [.. seated.Take(MAX_SEATED)];
+        _kept = new Kept(code, deckId, first, [.. guests.Except(first)]);
         response.OnStarting(() =>
         {
             Write(response);
@@ -50,7 +54,7 @@ public sealed class FilesCookie(IDataProtectionProvider protection)
         });
     }
 
-    // A guest id minted for this answer: it goes in front of the ids without a seat. Nothing happens when none are kept.
+    // A guest id minted for this answer: it goes right after the seated ids. Nothing happens when none are kept.
     public void Add(string guestId) => _kept?.Others.Insert(0, guestId);
 
     private void Write(HttpResponse response)
