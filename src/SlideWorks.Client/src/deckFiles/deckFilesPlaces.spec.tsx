@@ -130,7 +130,7 @@ test('Upload_WhenTheWindowCloses_ShouldGoOnAndShowAgain', async ({ mount, page }
   await mount(<DeckFilesHarness holdAt={62} />, scene.route);
   await button(page).click();
   await choose(page, 'notes.pdf');
-  await expect(page.getByTestId(IDS.uploadProgress)).toHaveText('62%');
+  await expect(page.getByTestId(IDS.uploadProgress)).toHaveText('Uploading, 62% of 6 B');
 
   await page.getByTestId(IDS.close).click();
   await expect(page.getByTestId(IDS.dialog)).toHaveCount(0);

@@ -146,7 +146,7 @@ test('Remove_ShouldGoBackToTheList', async ({ mount, page }) => {
 
   await expect(page.getByTestId(IDS.list)).toBeVisible();
   await expect(page.getByTestId(IDS.row)).toHaveCount(5);
-  await expect(page.getByTestId(IDS.title)).toBeFocused();
+  await expect(page.getByTestId(IDS.undo)).toBeFocused();
 });
 
 test('Remove_WhenTheCallFails_ShouldKeepTheFileAndSayWhy', async ({ mount, page }) => {

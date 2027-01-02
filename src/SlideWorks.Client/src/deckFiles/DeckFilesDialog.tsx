@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, type KeyboardEvent } from 'react';
 import { ModalDialog } from '../components/sharing/ModalDialog';
+import { DropArea } from './DropArea';
 import { FileDetail } from './FileDetail';
 import { FileList } from './FileList';
 import { DECK_FILES_TEST_IDS as IDS } from './testIds';
@@ -67,47 +68,52 @@ function FilesWindow({ files, fileId }: { files: DeckFiles; fileId: string | nul
         widthClassName={FRAME}
         onClose={close}
       >
-        <div className="sticky top-0 z-10 flex items-center gap-3 border-b border-edge bg-panel px-4 py-3">
-          {fileId !== null && (
-            <button
-              type="button"
-              data-testid={IDS.back}
-              className="btn-ghost shrink-0"
-              onClick={() => void leave(() => files.backToList())}
-            >
-              ‹ Files
-            </button>
-          )}
-          <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3">
-            <h3
-              id="deck-files-title"
-              ref={heading}
-              tabIndex={-1}
-              data-testid={IDS.title}
-              className="text-base font-semibold outline-none"
-            >
-              {fileId === null ? 'Files' : 'File'}
-            </h3>
-            <span id="deck-files-deck" className="min-w-0 truncate text-xs text-ink-muted">
-              {files.title}
-            </span>
+        <DropArea drop={fileId === null ? files.drop : null}>
+          <div className="@container sticky top-0 z-10 border-b border-edge bg-panel px-[min(1rem,4vw)] py-3">
+            <div className="flex flex-wrap items-center gap-[min(0.75rem,2vw)]">
+              {fileId !== null && (
+                <button
+                  type="button"
+                  data-testid={IDS.back}
+                  className="btn-ghost shrink-0"
+                  onClick={() => void leave(() => files.backToList())}
+                >
+                  ‹ Files
+                </button>
+              )}
+              {/* In a narrow window, or with large text, on a line of its own under the buttons. */}
+              <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 @max-[17rem]:order-last @max-[17rem]:basis-full">
+                <h3
+                  id="deck-files-title"
+                  ref={heading}
+                  tabIndex={-1}
+                  data-testid={IDS.title}
+                  className="text-base font-semibold outline-none"
+                >
+                  {fileId === null ? 'Files' : 'File'}
+                </h3>
+                <span id="deck-files-deck" className="min-w-0 truncate text-xs text-ink-muted">
+                  {files.title}
+                </span>
+              </div>
+              <button
+                type="button"
+                data-testid={IDS.close}
+                className="btn-ghost ml-auto shrink-0"
+                onClick={close}
+              >
+                ✕ Close
+              </button>
+            </div>
           </div>
-          <button
-            type="button"
-            data-testid={IDS.close}
-            className="btn-ghost shrink-0"
-            onClick={close}
-          >
-            ✕ Close
-          </button>
-        </div>
-        <div className="p-4">
-          {fileId === null ? (
-            <FileList />
-          ) : (
-            <FileDetail key={fileId} fileId={fileId} guardClose={guardClose} />
-          )}
-        </div>
+          <div className="p-4">
+            {fileId === null ? (
+              <FileList />
+            ) : (
+              <FileDetail key={fileId} fileId={fileId} guardClose={guardClose} />
+            )}
+          </div>
+        </DropArea>
       </ModalDialog>
     </div>
   );
