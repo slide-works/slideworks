@@ -1,7 +1,14 @@
 // Every call about a deck's files, one function per route. A refused call throws; deckFileFailure turns what it threw into
 // { status, error, file, message } for the part that shows it.
 import { ApiError, api, redirectToSignIn } from '../api/client';
-import type { DeckFileChange, DeckFileDetail, DeckFileFailure, DeckFileView } from './types';
+import type {
+  DeckFileChange,
+  DeckFileDetail,
+  DeckFileFailure,
+  DeckFileView,
+  GuestFileLink,
+  GuestFilesView,
+} from './types';
 
 const files = (deckId: string) => `/api/decks/${encodeURIComponent(deckId)}/files`;
 const of = (deckId: string, fileId: string) => `${files(deckId)}/${encodeURIComponent(fileId)}`;
@@ -48,6 +55,18 @@ export const switchDeckFileVersion = (deckId: string, fileId: string, number: nu
 export const removeDeckFile = (deckId: string, fileId: string) => api.del<void>(of(deckId, fileId));
 export const restoreDeckFile = (deckId: string, fileId: string) =>
   api.post<DeckFileView>(`${of(deckId, fileId)}/restore`);
+export const handOutDeckFile = (deckId: string, fileId: string) =>
+  api.post<void>(`${of(deckId, fileId)}/hand-out`);
+
+// A guest's routes, by join code; lang is the page's language path segment, such as th.
+const joined = (code: string, lang?: string) =>
+  `${lang === undefined ? '' : `/${encodeURIComponent(lang)}`}/api/join/${encodeURIComponent(code)}/files`;
+export const getGuestFiles = (code: string, lang?: string) =>
+  api.get<GuestFilesView>(joined(code, lang));
+export const guestFileContentUrl = (code: string, fileId: string, lang?: string) =>
+  `${joined(code, lang)}/${encodeURIComponent(fileId)}/content`;
+export const linkGuestFile = (code: string, fileId: string, lang?: string) =>
+  api.post<GuestFileLink>(`${joined(code, lang)}/${encodeURIComponent(fileId)}/link`);
 // A download is a plain link.
 export const deckFileContentUrl = (deckId: string, fileId: string, number: number) =>
   `${of(deckId, fileId)}/versions/${number}/content`;

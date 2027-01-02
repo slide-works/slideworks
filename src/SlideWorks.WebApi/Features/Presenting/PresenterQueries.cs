@@ -2,6 +2,7 @@ using Agoda.IoC.Core;
 using Microsoft.EntityFrameworkCore;
 using SlideWorks.Core.Look;
 using SlideWorks.WebApi.Data;
+using SlideWorks.WebApi.Features.DeckFiles.Room;
 using SlideWorks.WebApi.Features.Decks;
 using SlideWorks.WebApi.Features.Live;
 using SlideWorks.WebApi.Features.Look;
@@ -29,7 +30,8 @@ public class PresenterQueries(
     IDeckLooks looks,
     ITemplates templates,
     IDeckTranslations translations,
-    IPresentations presentations)
+    IPresentations presentations,
+    IHandOuts handOuts)
 {
     public async Task<PresenterView> PresenterAsync(string deckId)
     {
@@ -44,7 +46,8 @@ public class PresenterQueries(
             .ToListAsync();
         var template = await templates.ForDeckAsync(deck, CancellationToken.None);
         return PresenterView.From(deck, slides, template, looks.Of(deck, template), await joinViews.ForAsync(deck), urls,
-            ScreenCaptionsView.From(ChromeOverridesView.From(deck.ChromeJson), await translations.ForDeckAsync(deck.Id)));
+            ScreenCaptionsView.From(ChromeOverridesView.From(deck.ChromeJson), await translations.ForDeckAsync(deck.Id)),
+            await handOuts.ForPresenterAsync(deck.Id, CancellationToken.None));
     }
 
     public Task<LivePresentationsView> LiveAsync()

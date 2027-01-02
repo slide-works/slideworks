@@ -3,6 +3,7 @@ using Agoda.IoC.Core;
 using Microsoft.EntityFrameworkCore;
 using SlideWorks.Core.Look;
 using SlideWorks.WebApi.Data;
+using SlideWorks.WebApi.Features.DeckFiles.Room;
 using SlideWorks.WebApi.Features.Look;
 using SlideWorks.WebApi.Features.Quiz;
 using SlideWorks.WebApi.Features.Render;
@@ -32,6 +33,7 @@ public class GuestViews(
     IDeckLooks looks,
     LinkDecks links,
     GuestTranslationsBuilder translations,
+    RoomFiles files,
     TimeProvider clock)
 {
     public const string NO_SESSION = "no_session";
@@ -54,6 +56,7 @@ public class GuestViews(
         var look = await looks.ForAsync(deck, CancellationToken.None);
         var guestTranslations = found.Phase == AudiencePhase.Live ? await translations.ForDeckAsync(found.DeckId) : null;
         var deckUrl = await links.IsLinkSharedAsync(deck.Id) ? publicUrls.Deck(deck.Id, deck.Slug) : null;
+        var hasFiles = await files.OfferedAsync(found.DeckId);
         return new GuestView(
             deck.Title,
             presenter,
@@ -63,6 +66,7 @@ public class GuestViews(
             joinUrls.HostLabel(),
             // Restamped last, after every read, so the clock's now is the moment of sending.
             AudienceCountdowns.Restamp(state, clock.GetUtcNow()),
-            guestTranslations);
+            guestTranslations,
+            hasFiles);
     }
 }

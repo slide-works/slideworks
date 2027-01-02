@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using SlideWorks.Core.Slides.Layouts;
 using SlideWorks.Core.Slides;
 using SlideWorks.WebApi.Data;
+using SlideWorks.WebApi.Features.DeckFiles.Room;
 using SlideWorks.WebApi.Features.Decks.Views;
 using SlideWorks.WebApi.Features.Polls;
 using SlideWorks.WebApi.Features.Qa;
@@ -275,7 +276,9 @@ public sealed class AudienceFeed : IDisposable
         var db = services.GetRequiredService<AppDbContext>();
         var revision = await db.Decks.AsNoTracking().Where(d => d.Id == found.DeckId).Select(d => d.Revision).SingleAsync();
         var snapshot = await services.GetRequiredService<TranslationMerge>().LoadAsync(found.DeckId);
-        return new LiveDeck(snapshot, presentation, revision, await RoomAsync(services, found.DeckId));
+        // Every caller reaches this with a live session, which has an id.
+        var files = await services.GetRequiredService<RoomFiles>().ForSessionAsync(found.DeckId, Guid.Parse(found.SessionId!));
+        return new LiveDeck(snapshot, presentation, revision, await RoomAsync(services, found.DeckId), files);
     }
 
     // One effective language's live state, routed to its slide-state group. Language and the activity's language are set only
@@ -304,7 +307,11 @@ public sealed class AudienceFeed : IDisposable
             language != settings.Primary || settings.Enabled ? new AudienceLanguage(language, fallbackLines) : null,
             AudienceCountdowns.Of(live.Presentation?.Countdown, slide?.Id, current?.Timer is not null),
             // The slide's stored slots are read only when a wheel is on: this runs for every publish and language.
-            current is null || live.Presentation?.Wheel is not { } wheel ? null : AudienceWheels.Of(wheel, slide, SlideJson.Slots(slide!), current.Slots));
+            current is null || live.Presentation?.Wheel is not { } wheel ? null : AudienceWheels.Of(wheel, slide, SlideJson.Slots(slide!), current.Slots),
+            // The room's files, the same in every language, marked for the slide on screen. Null, and so off the wire, for none.
+            live.Files.Count == 0
+                ? null
+                : [.. live.Files.Select(f => new AudienceFile(f.Id, f.Name, f.Kind, f.Size, slide is not null && f.SlideIds.Contains(slide.Id)))]);
         return state with { Group = AudienceSlideGroups.Name(deckId, language) };
     }
 
@@ -388,5 +395,5 @@ public sealed class AudienceFeed : IDisposable
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.JoinSlideFirstShownAt, now));
     }
 
-    private sealed record LiveDeck(DeckSnapshot Snapshot, PresentationState? Presentation, long Revision, JsonElement? Room);
+    private sealed record LiveDeck(DeckSnapshot Snapshot, PresentationState? Presentation, long Revision, JsonElement? Room, IReadOnlyList<RoomFile> Files);
 }

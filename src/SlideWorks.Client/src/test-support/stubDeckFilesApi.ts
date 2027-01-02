@@ -13,6 +13,8 @@ const REFUSALS = {
   file_name_taken: [409, 'This deck already has {name}.'],
   files_full: [409, 'This deck has 20 files, which is the most it can hold. Remove one first.'],
   file_too_large: [413, 'That file is over 50 MB. Link to it from a slide instead.'],
+  not_live: [409, 'Start the live session first. Nobody has joined yet.'],
+  not_for_audience: [409, 'That file is for presenters only.'],
 } as const;
 
 export type DeckFileRefusal = keyof typeof REFUSALS;
@@ -28,6 +30,8 @@ export type DeckFilesStub = {
   answers?: (
     Exclude<DeckFileRefusal, 'file_name_taken'> | 'network-down' | { held: Promise<void> } | 'ok'
   )[];
+  // Whether a live session is open, for Hand out. It is unless this says false.
+  live?: boolean;
 };
 
 export type DeckFilesStubState = {
@@ -35,12 +39,14 @@ export type DeckFilesStubState = {
   view: () => DeckFilesView;
   // Each write asked for, as "METHOD path-after-files".
   writes: string[];
+  // The ids of the files handed out.
+  handedOut: Set<string>;
 };
 
 type Kept = { detail: DeckFileDetail; removed: boolean };
 
 // Answers the deck file routes at the network boundary, keeping what was done: add, replace, change, link, unlink,
-// use a version, remove and restore, with the refusals a stateful server gives.
+// use a version, hand out, remove and restore, with the refusals a stateful server gives.
 export async function stubDeckFilesApi(
   page: Page,
   stub: DeckFilesStub,
@@ -59,6 +65,7 @@ export async function stubDeckFilesApi(
   let added = 0;
   const state: DeckFilesStubState = {
     writes: [],
+    handedOut: new Set(),
     view: () => ({
       ...stub.files,
       items: kept.filter((k) => !k.removed).map((k) => k.detail.file),
@@ -132,6 +139,15 @@ export async function stubDeckFilesApi(
       return route.fulfill({ json: file });
     }
     if (found.removed) return refuse(route, 'file_not_found');
+    if (part === 'hand-out') {
+      if (!file.audience) return refuse(route, 'not_for_audience');
+      // A file that goes with no slide is the audience's already.
+      if (file.slides.length > 0) {
+        if (stub.live === false) return refuse(route, 'not_live');
+        state.handedOut.add(file.id);
+      }
+      return route.fulfill({ status: 204 });
+    }
     if (part === undefined) {
       if (method === 'DELETE') {
         found.removed = true;
@@ -146,6 +162,7 @@ export async function stubDeckFilesApi(
       }
       if (change.name !== undefined) file.name = change.name;
       if (change.note !== undefined) file.note = change.note === '' ? null : change.note;
+      if (change.audience !== undefined) file.audience = change.audience;
     } else if (part === 'slides') {
       const slide = slides.find((s) => s.id === arg);
       if (!slide) return refuse(route, 'slide_unknown');

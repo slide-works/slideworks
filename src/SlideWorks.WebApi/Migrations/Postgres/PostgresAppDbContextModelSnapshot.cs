@@ -373,6 +373,57 @@ namespace SlideWorks.WebApi.Migrations.Postgres
                     b.ToTable("DeckFileDownloads", (string)null);
                 });
 
+            modelBuilder.Entity("SlideWorks.WebApi.Features.DeckFiles.Data.DeckFileGuestLink", b =>
+                {
+                    b.Property<string>("TokenHash")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FileId")
+                        .IsRequired()
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)");
+
+                    b.Property<string>("GuestId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("TokenHash");
+
+                    b.HasIndex("FileId");
+
+                    b.HasIndex("SessionId");
+
+                    b.ToTable("DeckFileGuestLinks", (string)null);
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.DeckFiles.Data.DeckFileHandout", b =>
+                {
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("FileId")
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("SessionId", "FileId");
+
+                    b.HasIndex("FileId");
+
+                    b.ToTable("DeckFileHandouts", (string)null);
+                });
+
             modelBuilder.Entity("SlideWorks.WebApi.Features.DeckFiles.Data.DeckFileSlide", b =>
                 {
                     b.Property<string>("FileId")
@@ -3336,6 +3387,36 @@ namespace SlideWorks.WebApi.Migrations.Postgres
                     b.HasOne("SlideWorks.WebApi.Features.DeckFiles.Data.DeckFileVersion", null)
                         .WithMany()
                         .HasForeignKey("VersionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.DeckFiles.Data.DeckFileGuestLink", b =>
+                {
+                    b.HasOne("SlideWorks.WebApi.Features.DeckFiles.Data.DeckFile", null)
+                        .WithMany()
+                        .HasForeignKey("FileId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SlideWorks.WebApi.Features.Live.AudienceSession", null)
+                        .WithMany()
+                        .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SlideWorks.WebApi.Features.DeckFiles.Data.DeckFileHandout", b =>
+                {
+                    b.HasOne("SlideWorks.WebApi.Features.DeckFiles.Data.DeckFile", null)
+                        .WithMany()
+                        .HasForeignKey("FileId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SlideWorks.WebApi.Features.Live.AudienceSession", null)
+                        .WithMany()
+                        .HasForeignKey("SessionId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

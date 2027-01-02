@@ -33,5 +33,19 @@
     "expires": "in 10 minutes"
   },
   "updateDeckFile": { "file": "df_3kLm9QpXa2Bz", "name": "worksheet.pdf", "slides": [3], "note": "One copy for each table." },
-  "removeDeckFile": { "file": "df_3kLm9QpXa2Bz", "removed": true }
+  "removeDeckFile": { "file": "df_3kLm9QpXa2Bz", "removed": true },
+  "audienceFiles": [
+    { "id": "df_3kLm9QpXa2Bz", "name": "worksheet.pdf", "kind": "PDF", "size": "1.2 MB", "here": true },
+    { "id": "df_8sTv4WnRc6Ya", "name": "budget.xlsx", "kind": "XLSX", "size": "84 KB", "here": false }
+  ],
+  "presenterFiles": [
+    { "id": "df_3kLm9QpXa2Bz", "name": "worksheet.pdf", "size": "1.2 MB", "audience": true, "note": "One copy for each table.", "slides": [3], "handedOut": false }
+  ],
+  "guestFiles": {
+    "files": [{ "id": "df_3kLm9QpXa2Bz", "name": "worksheet.pdf", "kind": "PDF", "size": "1.2 MB" }],
+    "until": "4 January"
+  },
+  "guestFileLink": { "url": "/api/join/downloads/sample-link" },
+  "notLive": { "error": "not_live", "message": "Start the live session first. Nobody has joined yet." },
+  "notForAudience": { "error": "not_for_audience", "message": "That file is for presenters only." }
 }

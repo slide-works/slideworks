@@ -6,6 +6,7 @@ import type { AvatarView } from '@slideworks/core/me';
 import type { CustomLayoutView } from '../slides/custom/layoutTree';
 import type { SlideTimer } from '../countdown/types';
 import type { SlideWheel } from '../wheel/types';
+import type { PresenterFile } from '../deckFiles/types';
 import type { LayoutName, Slots } from '../slides/slots';
 import type { LookArt, LookExtra, LookFont, LookLogos, LookOrnament, TopBar } from './look';
 import type { DeckPart } from './parts';
@@ -833,6 +834,8 @@ export type PresenterView = {
   audienceUrl: string;
   remoteUrl: string;
   screenCaptions: ScreenCaptions;
+  // Left off when the deck has no files (SW-569 C9).
+  files?: PresenterFile[];
 };
 
 // The language the big screen shows the speaker's words in (null: as heard) and the ones it can be set to: the deck's

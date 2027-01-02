@@ -31,6 +31,12 @@ public static class DeckFileRefusals
     public static DeckFileRefusedException Full()
         => new(StatusCodes.Status409Conflict, "files_full", "This deck has 20 files, which is the most it can hold. Remove one first.");
 
+    public static DeckFileRefusedException NotLive()
+        => new(StatusCodes.Status409Conflict, "not_live", "Start the live session first. Nobody has joined yet.");
+
+    public static DeckFileRefusedException NotForAudience()
+        => new(StatusCodes.Status409Conflict, "not_for_audience", "That file is for presenters only.");
+
     public static DeckFileRefusedException TooLarge()
         => new(StatusCodes.Status413PayloadTooLarge, "file_too_large", "That file is over 50 MB. Link to it from a slide instead.");
 

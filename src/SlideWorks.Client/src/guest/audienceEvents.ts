@@ -33,6 +33,9 @@ export type AudienceCurrent = {
 // lines, which the phone shows in the primary language; untranslated emphasis entries are not counted (D24).
 export type AudienceLanguage = { code: string; fallbackLines: number };
 
+// A file the room may download (SW-569 C10). here means it goes with the slide on screen.
+export type AudienceFile = { id: string; name: string; kind: string; size: string; here: boolean };
+
 // The guest's view of the talk: a position, not content. seq only increases; current is null unless phase is "live";
 // activity is the poll on screen (SW-6 V5), and null on a slide with no poll and in every phase but "live". room is
 // what the room may do with questions and reactions on the slide on screen (SW-9 Q1), null in every phase but "live".
@@ -46,6 +49,8 @@ export type AudienceState = {
   activity: PollActivity | null;
   room: QaRoom | null;
   language: AudienceLanguage | null;
+  // The files the room has (SW-569 C10), left off when it has none and in every phase but "live".
+  files?: AudienceFile[];
   // Left off when there is nothing to show (C3).
   countdown?: Countdown & { here: boolean };
   // There only when the slide on screen is a wheel, without key, picked, stays or canSpin (C5).

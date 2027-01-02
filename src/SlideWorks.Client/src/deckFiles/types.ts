@@ -30,7 +30,7 @@ export type DeckFileVersion = {
 export type DeckFileDetail = { file: DeckFileView; versions: DeckFileVersion[] };
 
 // A member left out stays; an empty note clears it.
-export type DeckFileChange = { name?: string; note?: string };
+export type DeckFileChange = { name?: string; note?: string; audience?: boolean };
 
 // What a failed deck file call is, for the screen. status is 0 when the call never got an answer. file is the id of the file
 // that already has the name, which only a refused upload gives.
@@ -40,3 +40,24 @@ export type DeckFileFailure = {
   file: string | null;
   message: string;
 };
+
+// A file as the presenter window and the remote see it (PresenterView.files). handedOut is for the open session.
+export type PresenterFile = {
+  id: string;
+  name: string;
+  size: string;
+  audience: boolean;
+  note: string | null;
+  // The numbers of the slides it goes with.
+  slides: number[];
+  handedOut: boolean;
+};
+
+// A file on a guest's phone after or during the talk.
+export type GuestFile = { id: string; name: string; kind: string; size: string };
+
+// GET /api/join/{code}/files. until is a day, such as 4 January, once the session has ended.
+export type GuestFilesView = { files: GuestFile[]; until: string | null };
+
+// An address on the same origin that gives one file for 10 minutes.
+export type GuestFileLink = { url: string };
