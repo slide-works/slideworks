@@ -542,6 +542,25 @@ test('screenshot: files window with an upload, a question and a refusal', async 
 // The second click of a double click lands on what moved under the pointer. With a full list the window keeps its
 // height as a row goes, so the rows below move up by a row.
 
+// A press, then the second press of a double click, sent once the answer to the first has moved another button under
+// the pointer: dblclick sends both before any answer.
+async function pressAgainAfter(page: Page, button: string, moved: () => Promise<void>) {
+  const pressed = page.getByTestId(button).first();
+  await pressed.scrollIntoViewIfNeeded();
+  const box = (await pressed.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.click(x, y);
+  await moved();
+  const under = await page.evaluate(
+    ([x, y]) => document.elementFromPoint(x!, y!)?.closest('button')?.dataset.testid,
+    [x, y],
+  );
+  await page.mouse.down({ clickCount: 2 });
+  await page.mouse.up({ clickCount: 2 });
+  return under;
+}
+
 test('DoubleClick_OnCancel_ShouldLeaveTheNextUpload', async ({ mount, page }) => {
   const scene = await stubDeckFilesPage(page, { files: 20 });
   await mount(<DeckFilesHarness holdAt={62} />, scene.route);
@@ -563,9 +582,12 @@ test('DoubleClick_OnReplace_ShouldLeaveTheNextQuestion', async ({ mount, page })
   await choose(page, TAKEN, 'reading-list.pdf');
   await expect(page.getByTestId(IDS.uploadReplace)).toHaveCount(2);
 
-  await page.getByTestId(IDS.uploadReplace).first().dblclick();
+  const under = await pressAgainAfter(page, IDS.uploadReplace, () =>
+    expect(uploads(page)).toHaveCount(1),
+  );
 
-  await expect(uploads(page)).toHaveCount(1);
+  // The next question's Replace was there to take it.
+  expect(under).toBe(IDS.uploadReplace);
   await settle(page);
   await expect(page.getByTestId(IDS.uploadName)).toHaveText('reading-list.pdf');
   expect(posts(scene.api.writes)).toEqual(['POST /df_Sample2/versions']);
@@ -584,9 +606,10 @@ test('DoubleClick_OnUndo_ShouldNotOpenTheFileChooser', async ({ mount, page }) =
   await page.getByTestId(IDS.remove).click();
   await expect(rows(page)).toHaveCount(18);
 
-  await page.getByTestId(IDS.undo).dblclick();
+  const under = await pressAgainAfter(page, IDS.undo, () => expect(rows(page)).toHaveCount(19));
 
-  await expect(rows(page)).toHaveCount(19);
+  // Add files was there to take it.
+  expect(under).toBe(IDS.add);
   await settle(page);
   expect(choosers).toBe(1);
 });
