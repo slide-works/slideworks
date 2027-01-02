@@ -43,7 +43,8 @@
 }
 
 /* The slide shrinks to make room for the card, which takes what is left and scrolls its options with Send in view. */
-.grid[data-poll] .slide {
+.grid[data-poll] .slide,
+.grid[data-files-first] .slide {
   max-width: calc(30dvh * 16 / 9);
   margin-inline: auto;
 }

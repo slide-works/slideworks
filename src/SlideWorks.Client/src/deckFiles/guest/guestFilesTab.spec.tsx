@@ -2,10 +2,13 @@ import { test, expect } from '@playwright/experimental-ct-react';
 import type { Page } from 'playwright/test';
 import { createI18n } from '@slideworks/core/i18n/i18n';
 import { AppRoutes } from '../../AppRoutes';
+import { GUEST_COUNTDOWN_TEST_IDS as COUNTDOWN } from '../../countdown/guest/testIds';
 import type { AudienceFile, AudienceState } from '../../guest/audienceEvents';
 import { expectEveryControlFits } from '../../guest/i18nFit';
 import { GUEST_LAYOUT_KEY } from '../../guest/layout/guestLayout';
 import { GUEST_TEST_IDS } from '../../guest/testIds';
+import { stubOpenResponses } from '../../openResponses/stubOpenResponses';
+import { OPEN_RESPONSE_TEST_IDS as OPEN } from '../../openResponses/testIds';
 import type { AudienceStatus } from '../../guest/useAudience';
 import { POLL_CARD_TEST_IDS, pollOptionTestId } from '../../polls/testIds';
 import type { PollActivity } from '../../polls/types';
@@ -17,10 +20,15 @@ import {
   QA_LIST_TEST_IDS,
 } from '../../qa/testIds';
 import type { QaRoom } from '../../qa/types';
+import { QUESTION_CARD_TEST_IDS as CARD } from '../../questions/guest/testIds';
 import { AskSheetProbe } from '../../test-support/AskSheetProbe';
+import { guestRunningWith } from '../../test-support/fixtures/countdown';
 import { audienceState, guestView } from '../../test-support/fixtures/guestStates';
+import { readyWheel } from '../../test-support/fixtures/wheel';
+import { GUEST_WHEEL_TEST_IDS as WHEEL } from '../../wheel/guest/testIds';
 import { guestPoll, pollActivity } from '../../test-support/fixtures/pollStates';
 import { guestQuestions, qaRoom } from '../../test-support/fixtures/qaStates';
+import { questionActivity } from '../../test-support/fixtures/questionStates';
 import { deckFiles } from '../../test-support/fixtures/screens';
 import { stubApi } from '../../test-support/stubApi';
 import { stubDeckHub, type StubAudienceOptions } from '../../test-support/stubDeckHub';
@@ -721,3 +729,209 @@ test('three tabs in German at 320 px and 200% text: no cut words', async ({ moun
   await expect(rows(page)).toHaveCount(2);
   expect(await cut(page)).toEqual([]);
 });
+
+// In two panes side by side the guest's answer comes first: over something to answer, or the slide's own countdown, the
+// page grows for the file card and the card under it, and nothing is cut off inside the activity area.
+const ANSWERS = ['a points question', 'a 2x2 grid', 'an open question', 'a word cloud'] as const;
+for (const what of [...ANSWERS, 'the slide’s countdown'] as const) {
+  for (const size of [TWO_PANES, { width: 1020, height: 770 }]) {
+    test(`two panes with a file here: ${what} is reached whole, ${size.width}x${size.height}`, async ({
+      mount,
+      page,
+    }) => {
+      await page.setViewportSize(size);
+      const view = guestView('live');
+      const activity =
+        what === 'a points question'
+          ? questionActivity('points')
+          : what === 'a 2x2 grid'
+            ? questionActivity('grid')
+            : null;
+      const open = what === 'an open question' || what === 'a word cloud';
+      const question = 'One word for today?';
+      const current = open
+        ? {
+            ...view.state.current!,
+            layout: what === 'a word cloud' ? ('word-cloud' as const) : ('open-text' as const),
+            slots: { question },
+          }
+        : activity
+          ? {
+              ...view.state.current!,
+              layout: 'poll' as const,
+              slots: { question: activity.question, options: activity.options },
+            }
+          : view.state.current;
+      const countdown = what === 'the slide’s countdown' ? guestRunningWith(600_000) : undefined;
+      const state: AudienceState = {
+        ...view.state,
+        current,
+        room: qaRoom('open'),
+        activity,
+        countdown,
+        files: FILES_HERE,
+      };
+      const hub = await stubDeckHub(page, { audience: { state } });
+      await stubApi(page, { '/api/join/482913': { json: { ...view, state } } });
+      if (activity)
+        await stubPollApi(page, {
+          view: { activity, mine: null, tally: null, joinedLate: false },
+          hub,
+        });
+      if (open) {
+        const round = {
+          phase: 'open' as const,
+          round: 'round_1',
+          number: 1,
+          revision: 1,
+          revealed: false,
+          guests: 0,
+          question,
+        };
+        await stubOpenResponses(page, {
+          slide: current!.index,
+          view:
+            what === 'a word cloud'
+              ? { ...round, kind: 'word-cloud', mineWords: [] }
+              : { ...round, kind: 'open-text', mineText: '' },
+        });
+      }
+      await mount(<AppRoutes />, { hooksConfig: { route: '/j/482913' } });
+      await expect(card(page)).toBeVisible({ timeout: 15_000 });
+      const answer = activity
+        ? page.getByTestId(GUEST_TEST_IDS.activity)
+        : open
+          ? page.getByTestId(what === 'a word cloud' ? OPEN.wordCard : OPEN.answerCard)
+          : page.getByTestId(COUNTDOWN.card);
+      const heading = activity
+        ? page.getByTestId(CARD.question)
+        : open
+          ? page.getByTestId(OPEN.question)
+          : page.getByTestId(COUNTDOWN.label);
+      const first = countdown
+        ? page.getByTestId(COUNTDOWN.time)
+        : answer.locator('button, input, textarea, [role="slider"]').first();
+      if (activity) await expect(heading).toBeVisible();
+      else if (open) await expect(page.getByTestId(OPEN.input).first()).toBeEnabled();
+
+      // Nothing is cut off: the area doesn't scroll, nothing spills out of it, and the card holds all it has.
+      const area = card(page).locator('..');
+      await expect
+        .poll(() => area.evaluate((el) => el.scrollHeight - el.clientHeight))
+        .toBeLessThanOrEqual(0);
+      expect(
+        await answer.evaluate((el) =>
+          [el, ...el.querySelectorAll('*')]
+            .filter((each) => each.tagName !== 'TEXTAREA' && each.clientHeight > 1)
+            .filter((each) => getComputedStyle(each).overflowY !== 'visible')
+            .filter((each) => each.scrollHeight > each.clientHeight + 1)
+            .map((each) => `${each.tagName} ${each.scrollHeight}/${each.clientHeight}`),
+        ),
+      ).toEqual([]);
+      // Both are in view as the page is.
+      for (const part of [heading, first]) await expect(part).toBeInViewport({ ratio: 1 });
+      for (const part of [heading, first]) {
+        await part.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+        await expect(part).toBeInViewport({ ratio: 1 });
+      }
+    });
+  }
+}
+
+test('two panes with a file here and nothing to answer: the tabs stay and the area scrolls', async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize(TWO_PANES);
+  await follow(page, mount, { room: qaRoom('open') });
+  await expect(card(page)).toBeVisible();
+  await expect(bar(page)).toBeInViewport({ ratio: 1 });
+  await expect(card(page).locator('..')).toHaveCSS('overflow-y', 'auto');
+});
+
+// Tab through the page until every Get has had the focus: each is whole on the screen, with nothing over it.
+async function expectEveryGetUncovered(page: Page, count: number) {
+  const seen = new Set<string>();
+  const covered: string[] = [];
+  for (let press = 0; press < count * 2 + 20 && seen.size < count; press += 1) {
+    await page.keyboard.press('Tab');
+    const at = await page.evaluate((get) => {
+      const el = document.activeElement as HTMLElement;
+      if (el.dataset.testid !== get) return null;
+      const { x, top, bottom, width } = el.getBoundingClientRect();
+      const under = [top + 2, (top + bottom) / 2, bottom - 2].filter(
+        (y) => !el.contains(document.elementFromPoint(x + width / 2, y)),
+      );
+      return { name: el.getAttribute('aria-label')!, top, bottom, under: under.length };
+    }, FILES.get);
+    if (at === null) continue;
+    seen.add(at.name);
+    if (at.under > 0) covered.push(`${at.name} at ${at.top}-${at.bottom}`);
+  }
+  expect(seen.size).toBe(count);
+  expect(covered).toEqual([]);
+}
+
+for (const [size, text] of [
+  [{ width: 390, height: 844 }, '100%'],
+  [{ width: 320, height: 568 }, '200%'],
+] as const) {
+  for (const where of ['the Files tab', 'the card'] as const) {
+    test(`a focused Get is never under the foot: ${where}, ${size.width}px, ${text} text`, async ({
+      mount,
+      page,
+    }) => {
+      await page.setViewportSize(size);
+      await follow(page, mount, {
+        room: qaRoom('open'),
+        files: manyFiles(where === 'the card'),
+      });
+      await expect(filesTab(page)).toBeVisible();
+      // After follow, whose stub hub reloads the page.
+      await page.addStyleTag({ content: `html { font-size: ${text} }` });
+      if (where === 'the Files tab') {
+        await filesTab(page).click();
+        await expect(rows(page)).toHaveCount(20);
+      } else await expect(card(page).getByTestId(FILES.row)).toHaveCount(20);
+
+      await expectEveryGetUncovered(page, 20);
+    });
+  }
+}
+
+// The wheel sets its own height, and the smaller slide makes room for it under the file.
+for (const size of [TWO_PANES, { width: 1020, height: 770 }]) {
+  test(`two panes with a file here over the wheel: the tabs stay and the wheel is whole, ${size.width}x${size.height}`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    const view = guestView('live');
+    const current = {
+      ...view.state.current!,
+      layout: 'wheel' as const,
+      slots: {
+        headline: 'Who presents next?',
+        entries: ['Sam Rivera', 'Alex Chen', 'Mira Okafor'],
+      },
+    };
+    const state: AudienceState = {
+      ...view.state,
+      current,
+      room: qaRoom('open'),
+      wheel: readyWheel(),
+      files: FILES_HERE,
+    };
+    const hub = await stubDeckHub(page, { audience: { state } });
+    await stubApi(page, { '/api/join/482913': { json: { ...view, state } } });
+    await mount(<AppRoutes />, { hooksConfig: { route: '/j/482913' } });
+    await expect(card(page)).toBeVisible({ timeout: 15_000 });
+    await expect.poll(() => hub.audienceJoins.length).toBeGreaterThan(0);
+    const wheel = page.getByTestId(WHEEL.card);
+
+    await expect(wheel).toBeInViewport({ ratio: 1 });
+    await expect(bar(page)).toBeInViewport({ ratio: 1 });
+    const area = card(page).locator('..');
+    expect(await area.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
+  });
+}

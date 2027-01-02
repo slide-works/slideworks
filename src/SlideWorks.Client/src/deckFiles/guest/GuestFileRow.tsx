@@ -10,8 +10,9 @@ export type GuestFile = { id: string; name: string; kind: string; size: string }
 
 export type GuestFileRowProps = { file: GuestFile; code: string };
 
+// The scroll margin keeps a focused Get clear of what is pinned at the foot of the talk's page (--sw-covered).
 const GET =
-  'ml-auto flex min-h-11 min-w-11 items-center justify-center rounded-[9px] bg-white px-3 font-[650] text-[#111827] no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sw-accent-glow) aria-disabled:opacity-60';
+  'scroll-mb-[calc(var(--sw-covered,0px)+0.25rem)] ml-auto flex min-h-11 min-w-11 items-center justify-center rounded-[9px] bg-white px-3 font-[650] text-[#111827] no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sw-accent-glow) aria-disabled:opacity-60';
 
 // One file with Get, on the dark guest page: the talk's Files tab and card, and the list after the talk. In the app
 // (window.slideWorksApp) Get asks for a link and goes to it; in a browser it is a plain link. Where the words or the

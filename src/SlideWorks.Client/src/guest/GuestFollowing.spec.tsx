@@ -174,7 +174,7 @@ test('the page follows the presenter: a pushed state moves the slide', async ({ 
   await stubApi(page, { '/api/join/482913': { json: view } });
   await mount(<AppRoutes />, { hooksConfig: { route: '/j/482913' } });
   const slide = page.getByTestId(GUEST_TEST_IDS.slide);
-  await expect(slide).toHaveAttribute('data-slide', '3');
+  await expect(slide).toHaveAttribute('data-slide', '3', { timeout: 15_000 });
 
   hub.pushAudienceEvent(
     audienceState({

@@ -315,9 +315,11 @@ export function GuestFollowing({
           },
         }
       : null;
-  // In two panes the files over the activity card must not make the page taller and push the tabs off it: the area takes
-  // the room there is and scrolls. A choice poll's page is bounded already, and the wheel sets its own height.
-  const filesRoom = wheel || choiceCard ? '' : 'min-h-28! [contain:size]';
+  // In two panes the guest's answer comes first. With nothing to answer and no countdown of the slide's own, the files
+  // over the activity card take the room there is and the area scrolls, so the tabs stay on the screen. Otherwise the
+  // area is as tall as the files and the card, and the page scrolls (a question's card too). A choice poll's page is bounded already, and the
+  // wheel sets its own height.
+  const heldRoom = answering || ownCountdown ? '' : wheel ? 'min-h-0' : 'min-h-28! [contain:size]';
   // The listen controller wraps the captions and the landscape layer; without a subtitles source there is nothing to
   // listen to and the page reads as off.
   const withListen = (node: ReactNode) =>
@@ -340,6 +342,12 @@ export function GuestFollowing({
       data-testid={GUEST_TEST_IDS.following}
       // In two panes a quick choice is held to the screen as a poll is: its answers scroll in the card.
       data-poll={choicePoll || (two && choiceCard) || undefined}
+      // In two panes, files over something to answer, or the slide's countdown or wheel: the slide is smaller, so what is
+      // under them is in view.
+      data-files-first={
+        (two && !choiceCard && filesHere.length > 0 && (answering || ownCountdown || wheel)) ||
+        undefined
+      }
       style={
         two ? ({ '--sw-right-pane': `${GUEST_RIGHT_PANE_WIDTH}px` } as CSSProperties) : undefined
       }
@@ -487,7 +495,7 @@ export function GuestFollowing({
               </div>
             )}
             <div
-              className={`order-2 flex flex-1 flex-col ${(question || ownCountdown || wheel || filesHere.length > 0) && !two ? '' : 'min-h-0'} [@media(orientation:landscape)_and_(max-height:500px)]:hidden ${two ? `${styles.act} min-h-0 ${filesHere.length > 0 ? `overflow-y-auto ${filesRoom}` : ''}` : ''}`}
+              className={`order-2 flex flex-1 flex-col ${(question || ownCountdown || wheel || filesHere.length > 0) && !two ? '' : 'min-h-0'} [@media(orientation:landscape)_and_(max-height:500px)]:hidden ${two ? `${styles.act} ${filesHere.length === 0 ? 'min-h-0' : choiceCard ? 'min-h-0 overflow-y-auto' : heldRoom && `overflow-y-auto ${heldRoom}`}` : ''}`}
             >
               <SlideFilesCard code={code} files={filesHere} />
               {otherCountdown && <CountdownStrip countdown={otherCountdown} />}
@@ -521,7 +529,8 @@ export function GuestFollowing({
                   presenter={view.presenterName}
                   onPollBars={setBars}
                   onPollPicked={onPollPicked}
-                  questionScroll={two ? 'own' : 'page'}
+                  // With files over it in two panes the card isn't held to the room left: the page scrolls, as in one.
+                  questionScroll={two && (choiceCard || filesHere.length === 0) ? 'own' : 'page'}
                 />
               )}
             </div>

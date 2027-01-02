@@ -107,7 +107,9 @@ export function GuestTabs({
   const slideTabButton = useRef<HTMLButtonElement>(null);
   const slideStart = useRef<HTMLSpanElement>(null);
   const foot = useRef<HTMLDivElement>(null);
-  const [footHeight, setFootHeight] = useState(0);
+  const reactions = useRef<HTMLDivElement>(null);
+  // The heights of the bar's box and of the reactions pinned above it, while they are pinned over files.
+  const [pinnedHeights, setPinnedHeights] = useState({ bar: 0, reactions: 0 });
 
   const on = room !== null && room.questions !== 'off';
   const hasFiles = files !== null && files.length > 0;
@@ -201,15 +203,25 @@ export function GuestTabs({
   // Not on a screen too short to spare the room.
   const filesHere = files !== null && files.some((file) => file.here);
   const pinned = !two && (activity?.type === 'poll' || filesHere || (tab === 'files' && hasFiles));
-  // Three tabs can wrap onto two rows, so with files the reactions stick above whatever height the bar's box has.
+  // Three tabs can wrap onto two rows, so with files the reactions stick above whatever height the bar's box has, and a
+  // file's Get that takes the focus is scrolled clear of both.
   const followsFoot = pinned && hasFiles;
   useLayoutEffect(() => {
     const box = foot.current;
+    const row = reactions.current!;
     if (!followsFoot || box === null) return;
-    const observer = new ResizeObserver(() => setFootHeight(box.offsetHeight));
+    const observer = new ResizeObserver(() =>
+      setPinnedHeights({ bar: box.offsetHeight, reactions: row.offsetHeight }),
+    );
     observer.observe(box);
+    observer.observe(row);
     return () => observer.disconnect();
   }, [followsFoot]);
+  // Read by GuestFileRow's Get as its scroll margin.
+  const covered =
+    followsFoot && pinnedHeights.bar > 0
+      ? ({ '--sw-covered': `${pinnedHeights.bar + pinnedHeights.reactions}px` } as CSSProperties)
+      : undefined;
   // For the card under a Q&A slide. Focus was in the panel that hides, so it goes to the tab that is now selected.
   const openQuestions = useCallback(() => {
     setSwitchNote(false);
@@ -263,7 +275,7 @@ export function GuestTabs({
 
   return (
     <AskSheetContext value={sheet}>
-      <div {...slidePanel}>
+      <div {...slidePanel} style={covered}>
         {landed && (
           <span
             ref={slideStart}
@@ -281,9 +293,10 @@ export function GuestTabs({
         {/* A box of its own so it can be placed in the right pane and ordered after the activity card; empty (no
             reactions) it takes no room. */}
         <div
+          ref={reactions}
           style={
-            followsFoot && footHeight > 0
-              ? ({ '--sw-foot': `${footHeight}px` } as CSSProperties)
+            followsFoot && pinnedHeights.bar > 0
+              ? ({ '--sw-foot': `${pinnedHeights.bar}px` } as CSSProperties)
               : undefined
           }
           className={`empty:hidden [@media(orientation:landscape)_and_(max-height:500px)]:hidden ${two ? `${styles.react} mb-3` : 'order-3 shrink-0'} ${
@@ -332,6 +345,7 @@ export function GuestTabs({
           id="qa-panel-files"
           role="tabpanel"
           aria-labelledby="qa-tab-files"
+          style={covered}
           data-testid={GUEST_FILE_TEST_IDS.panel}
           className={`${tab === 'files' ? 'flex' : 'hidden'} min-h-0 flex-1 flex-col overflow-y-auto [@media(orientation:landscape)_and_(max-height:500px)]:hidden ${two ? `${styles.q} mb-3 min-h-40! [contain:size]` : ''}`}
         >
