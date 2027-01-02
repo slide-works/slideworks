@@ -12,7 +12,16 @@ import { GUEST_TEST_IDS } from './testIds';
 // the screen, so the pad is given back.
 const TOP_PAD = 'pt-16 [@media(orientation:landscape)_and_(max-height:500px)]:pt-0';
 
-export function GuestShell({ fill = false, children }: { fill?: boolean; children: ReactNode }) {
+export function GuestShell({
+  fill = false,
+  files = false,
+  children,
+}: {
+  fill?: boolean;
+  // The talk has files for this phone, which the privacy sheet then says something about.
+  files?: boolean;
+  children: ReactNode;
+}) {
   const t = useT();
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const privacyButton = useRef<HTMLButtonElement>(null);
@@ -24,7 +33,8 @@ export function GuestShell({ fill = false, children }: { fill?: boolean; childre
 
   return (
     <div
-      className={`flex min-h-dvh flex-col [background:var(--sw-night-surface)] text-(--sw-night-ink) ${TOP_PAD} ${fill ? '[@media(orientation:landscape)_and_(max-height:500px)]:h-dvh [@media(orientation:landscape)_and_(max-height:500px)]:min-h-0' : ''}`}
+      data-guest-shell
+      className={`flex min-h-dvh flex-col outline-none [background:var(--sw-night-surface)] text-(--sw-night-ink) ${TOP_PAD} ${fill ? '[@media(orientation:landscape)_and_(max-height:500px)]:h-dvh [@media(orientation:landscape)_and_(max-height:500px)]:min-h-0' : ''}`}
     >
       {children}
       <footer className="flex items-center justify-between px-5 text-xs text-(--sw-night-muted) [@media(orientation:landscape)_and_(max-height:500px)]:hidden">
@@ -40,7 +50,7 @@ export function GuestShell({ fill = false, children }: { fill?: boolean; childre
           {t('Privacy')}
         </button>
       </footer>
-      {privacyOpen && <PrivacySheet onClose={closePrivacy} />}
+      {privacyOpen && <PrivacySheet files={files} onClose={closePrivacy} />}
     </div>
   );
 }

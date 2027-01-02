@@ -1,12 +1,23 @@
 import { useEffect, useRef } from 'react';
+import { FilesAfterList } from '../deckFiles/guest/FilesAfter';
+import type { GuestFilesView } from '../deckFiles/types';
 import { useT } from '../i18n/useT';
 import type { GuestView } from './guestView';
 import { GUEST_TEST_IDS } from './testIds';
 
 // The session ended: a thank-you, linking to the slides only when the deck is shared by link. deckUrl is an absolute
 // app URL, so it is a plain anchor: the guest page may be on the join host, where a router link would stay on the wrong
-// host. The deck's logo is not shown, because guest images are only served while the session is live.
-export function GuestEnded({ view }: { view: GuestView }) {
+// host. The deck's logo is not shown, because guest images are only served while the session is live. files are the
+// guest's own (SW-569 C11), null when there are none to show.
+export function GuestEnded({
+  view,
+  code,
+  files,
+}: {
+  view: GuestView;
+  code: string;
+  files: GuestFilesView | null;
+}) {
   const t = useT();
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
@@ -43,6 +54,7 @@ export function GuestEnded({ view }: { view: GuestView }) {
         <br />
         {t('You can close this page.')}
       </p>
+      {files && <FilesAfterList code={code} files={files.files} until={files.until} />}
       {view.deckUrl && (
         <a
           data-testid={GUEST_TEST_IDS.endedSlides}
