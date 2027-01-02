@@ -478,7 +478,7 @@
   "You can change it while the poll is open.": "Puoi cambiarla finché il sondaggio è aperto.",
   "You can change your answer now.": "Ora puoi cambiare la tua risposta.",
   "You can close this page.": "Puoi chiudere questa pagina.",
-  "You can download these until {date}.": "Puoi scaricarli fino al {date}.",
+  "You can download these until {date}.": "Disponibili fino a questa data: {date}.",
   "You can't edit a question after sending it.": "Non puoi modificare una domanda dopo averla inviata.",
   "You didn’t send an answer for this one.": "Non hai inviato una risposta per questo.",
   "You didn’t tap Send, so nothing was sent.": "Non hai toccato “Invia risposta”, quindi non è stato inviato nulla.",
