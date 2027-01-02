@@ -440,6 +440,18 @@ test('Thumbnail_WithLargeTextOnAPhone_ShouldKeepTheFeedbackBadgeOffThePaperclip'
   const apart =
     a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
   expect(apart, JSON.stringify({ clip: a, badge: b })).toBe(true);
+  // The badge keeps its corner and the paperclip stays left.
+  expect(a.x).toBeLessThan(b.x);
+  expect(a.y).toBeLessThan(b.y);
+  // And both whole: the picture clips what sticks out of it.
+  const frame = (await thumb.getByTestId('deck-thumb-select').boundingBox())!;
+  for (const box of [a, b]) {
+    const where = JSON.stringify({ frame, box });
+    expect(box.y, where).toBeGreaterThanOrEqual(frame.y);
+    expect(box.x, where).toBeGreaterThanOrEqual(frame.x);
+    expect(box.x + box.width, where).toBeLessThanOrEqual(frame.x + frame.width);
+    expect(box.y + box.height, where).toBeLessThanOrEqual(frame.y + frame.height);
+  }
 });
 
 for (const width of [320, 360, 768]) {
@@ -464,6 +476,26 @@ for (const width of [320, 360, 768]) {
     await expectNoSidewaysScroll(page);
   });
 }
+
+test('Thumbnail_WithRoomForBoth_ShouldPutThePaperclipLeftOfTheFeedbackBadge', async ({
+  mount,
+  page,
+}) => {
+  const scene = await stubDeckFilesPage(page);
+  await page.route(`**/api/decks/${scene.deckId}/feedback`, (route) =>
+    route.fulfill({ json: { slides: [{ slide: 3, threads: [{ resolved: false }] }] } }),
+  );
+  await mount(<DeckFilesHarness />, scene.route);
+
+  const thumb = page.locator('[data-testid="deck-thumb"][data-slide="3"]');
+  await expect(thumb.getByTestId('feedback-count-badge')).toHaveText('1');
+  const frame = (await thumb.getByTestId('deck-thumb-select').boundingBox())!;
+  const clip = (await thumb.getByTestId(IDS.paperclip).boundingBox())!;
+  const badge = (await thumb.getByTestId('feedback-count-badge').boundingBox())!;
+  expect(clip.y).toBeCloseTo(badge.y, 0);
+  expect(clip.x - frame.x).toBeLessThan(8);
+  expect(frame.x + frame.width - (badge.x + badge.width)).toBeLessThan(8);
+});
 
 test('screenshot: deck page with files', async ({ mount, page }) => {
   const scene = await stubDeckFilesPage(page);

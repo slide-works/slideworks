@@ -72,11 +72,19 @@ export const SlideThumb = memo(function SlideThumb({
         <label htmlFor={selectId} className="absolute top-1 right-1 flex cursor-pointer">
           <SlideChecksBadge slide={slide.number} findings={findings} />
         </label>
-        {/* One row along the foot: with large text on a narrow screen the two don't fit side by side, and the
-            feedback badge goes above the paperclip rather than over its number. */}
-        <div className="pointer-events-none absolute inset-x-1 bottom-1 flex flex-wrap-reverse items-end gap-1">
+        {/* One row along the foot. With large text on a narrow screen the two don't fit side by side: the paperclip goes
+            up into the empty top left corner, so the badge covers none of its number. The bottom gap is in pixels, as the
+            two stacked only just fit the picture. */}
+        <div className="pointer-events-none absolute inset-x-1 bottom-[4px] flex flex-row-reverse flex-wrap-reverse items-end gap-x-1">
+          <label htmlFor={selectId} className="pointer-events-auto flex cursor-pointer">
+            <FeedbackCountBadge
+              slide={slide.number}
+              count={feedbackCount}
+              waiting={feedbackWaiting}
+            />
+          </label>
           {fileCount > 0 && (
-            <label htmlFor={selectId} className="pointer-events-auto flex cursor-pointer">
+            <label htmlFor={selectId} className="pointer-events-auto mr-auto flex cursor-pointer">
               <span
                 role="img"
                 aria-label={fileCount === 1 ? '1 file' : `${fileCount} files`}
@@ -88,13 +96,6 @@ export const SlideThumb = memo(function SlideThumb({
               </span>
             </label>
           )}
-          <label htmlFor={selectId} className="pointer-events-auto ml-auto flex cursor-pointer">
-            <FeedbackCountBadge
-              slide={slide.number}
-              count={feedbackCount}
-              waiting={feedbackWaiting}
-            />
-          </label>
         </div>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-x-2 text-xs text-ink-muted">
