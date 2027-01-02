@@ -3,29 +3,28 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
-namespace SlideWorks.WebApi.Migrations
+namespace SlideWorks.WebApi.Migrations.Postgres
 {
     /// <inheritdoc />
-    public partial class Sw2307UsageSettings : Migration
+    public partial class Sw2307ServerSettings : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.CreateTable(
-                name: "UsageSettings",
+                name: "ServerSettings",
                 columns: table => new
                 {
-                    Id = table.Column<int>(type: "INTEGER", nullable: false),
-                    On = table.Column<bool>(type: "INTEGER", nullable: false),
-                    ChangedAt = table.Column<long>(type: "INTEGER", nullable: false),
-                    ChangedByUserId = table.Column<Guid>(type: "TEXT", nullable: true)
+                    Key = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
+                    Value = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
+                    ChangedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    ChangedByUserId = table.Column<Guid>(type: "uuid", nullable: true)
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("PK_UsageSettings", x => x.Id);
-                    table.CheckConstraint("CK_UsageSettings_Single", "\"Id\" = 1");
+                    table.PrimaryKey("PK_ServerSettings", x => x.Key);
                     table.ForeignKey(
-                        name: "FK_UsageSettings_Users_ChangedByUserId",
+                        name: "FK_ServerSettings_Users_ChangedByUserId",
                         column: x => x.ChangedByUserId,
                         principalTable: "Users",
                         principalColumn: "Id",
@@ -33,8 +32,8 @@ namespace SlideWorks.WebApi.Migrations
                 });
 
             migrationBuilder.CreateIndex(
-                name: "IX_UsageSettings_ChangedByUserId",
-                table: "UsageSettings",
+                name: "IX_ServerSettings_ChangedByUserId",
+                table: "ServerSettings",
                 column: "ChangedByUserId");
         }
 
@@ -42,7 +41,7 @@ namespace SlideWorks.WebApi.Migrations
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.DropTable(
-                name: "UsageSettings");
+                name: "ServerSettings");
         }
     }
 }

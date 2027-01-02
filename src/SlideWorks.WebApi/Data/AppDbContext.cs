@@ -25,6 +25,7 @@ using SlideWorks.WebApi.Features.Qa.Data;
 using SlideWorks.WebApi.Features.QuickPolls.Data;
 using SlideWorks.WebApi.Features.Quiz.Data;
 using SlideWorks.WebApi.Features.Translations.Data;
+using SlideWorks.WebApi.Features.Settings.Data;
 using SlideWorks.WebApi.Features.Sharing;
 using SlideWorks.WebApi.Features.Sharing.Email;
 using SlideWorks.WebApi.Features.Sharing.Limits;
@@ -38,7 +39,6 @@ using SlideWorks.WebApi.Features.Templates.Data;
 using SlideWorks.WebApi.Infrastructure.Identity;
 using SlideWorks.WebApi.Features.TranslationEngine;
 using SlideWorks.WebApi.Features.TranslationEngine.Data;
-using SlideWorks.WebApi.Features.Usage.Data;
 using ShipLean.Backups;
 
 namespace SlideWorks.WebApi.Data;
@@ -151,7 +151,7 @@ public abstract class AppDbContext(DbContextOptions options) : DbContext(options
 
     public DbSet<TranslationEngineSettingsRow> TranslationEngineSettings => Set<TranslationEngineSettingsRow>();
 
-    public DbSet<UsageSettingsRow> UsageSettings => Set<UsageSettingsRow>();
+    public DbSet<ServerSettingRow> ServerSettings => Set<ServerSettingRow>();
 
     public DbSet<TranslationDebugSettingsRow> TranslationDebugSettings => Set<TranslationDebugSettingsRow>();
 
@@ -315,7 +315,7 @@ public abstract class AppDbContext(DbContextOptions options) : DbContext(options
         modelBuilder.ApplyConfiguration(new DeviceSignInCodeConfiguration());
 
         ConfigureTranslationEngine(modelBuilder);
-        ConfigureUsage(modelBuilder);
+        ConfigureServerSettings(modelBuilder);
         ConfigureLiveSpeech(modelBuilder);
     }
 
@@ -822,15 +822,15 @@ public abstract class AppDbContext(DbContextOptions options) : DbContext(options
         });
     }
 
-    // SW-2307: the admin's answer about usage counts, at most one row.
-    private static void ConfigureUsage(ModelBuilder modelBuilder)
-        => modelBuilder.Entity<UsageSettingsRow>(usage =>
+    // The server's simple settings, one row per key (SW-2307).
+    private static void ConfigureServerSettings(ModelBuilder modelBuilder)
+        => modelBuilder.Entity<ServerSettingRow>(setting =>
         {
-            usage.ToTable("UsageSettings", table =>
-                table.HasCheckConstraint("CK_UsageSettings_Single", $"\"Id\" = {UsageSettingsRow.SINGLE_ID}"));
-            usage.HasKey(u => u.Id);
-            usage.Property(u => u.Id).ValueGeneratedNever();
-            usage.HasOne<User>().WithMany().HasForeignKey(u => u.ChangedByUserId).OnDelete(DeleteBehavior.Restrict);
+            setting.ToTable("ServerSettings");
+            setting.HasKey(s => s.Key);
+            setting.Property(s => s.Key).HasMaxLength(ServerSettingRow.KEY_LENGTH);
+            setting.Property(s => s.Value).HasMaxLength(ServerSettingRow.VALUE_LENGTH);
+            setting.HasOne<User>().WithMany().HasForeignKey(s => s.ChangedByUserId).OnDelete(DeleteBehavior.Restrict);
         });
 
     // SW-943's translation engine rows (K8): the one settings row and the language-pair overrides. A pair is stored once with

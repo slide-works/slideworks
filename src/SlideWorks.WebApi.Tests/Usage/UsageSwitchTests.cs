@@ -1,6 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using SlideWorks.WebApi.Data;
 using SlideWorks.WebApi.Features.Usage;
 using SlideWorks.WebApi.Tests.Support;
 
@@ -96,6 +99,28 @@ public static class UsageSwitchTests
             var me = await MeAsync(Client);
             me.GetProperty("usageNotice").GetBoolean().ShouldBeFalse();
             me.GetProperty("usage").ValueKind.ShouldBe(JsonValueKind.Object);
+        }
+    }
+
+    [TestFixture]
+    public class StoredByANewerVersion : ApiTestFixture
+    {
+        protected override TestUser SignedInAs => TestUser.Ada;
+
+        // No route can store this: it is what a newer version's third choice leaves behind after a rollback.
+        [Test]
+        public async Task Get_WhenTheStoredChoiceIsUnknown_ShouldReadAsOff()
+        {
+            (await Client.PutAsJsonAsync(ADMIN, new { on = true })).EnsureSuccessStatusCode();
+            using (var scope = Factory.Services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                (await db.ServerSettings.ExecuteUpdateAsync(set => set.SetProperty(row => row.Value, "Paused"))).ShouldBe(1);
+            }
+
+            var view = await Client.GetFromJsonAsync<JsonElement>(ADMIN);
+
+            view.GetProperty("on").GetBoolean().ShouldBeFalse();
         }
     }
 

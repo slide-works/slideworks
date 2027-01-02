@@ -1,6 +1,5 @@
 using Agoda.IoC.Core;
-using Microsoft.EntityFrameworkCore;
-using SlideWorks.WebApi.Data;
+using SlideWorks.WebApi.Features.Settings;
 using SlideWorks.WebApi.Realtime.LiveState;
 
 namespace SlideWorks.WebApi.Features.Usage;
@@ -43,9 +42,9 @@ public sealed class UsageSwitchReader : BackgroundService
         try
         {
             using var scope = _scopes.CreateScope();
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            // No row: no admin has answered, and the counts are on.
-            _admin.On = await db.UsageSettings.AsNoTracking().Select(row => (bool?)row.On).SingleOrDefaultAsync(cancellationToken) ?? true;
+            var server = scope.ServiceProvider.GetRequiredService<ServerSettings>();
+            // Until an admin has chosen, the counts are on.
+            _admin.On = (await server.FindAsync<UsageCounts>(ServerSettingKeys.USAGE_COUNTS, cancellationToken) ?? UsageCounts.On) == UsageCounts.On;
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
