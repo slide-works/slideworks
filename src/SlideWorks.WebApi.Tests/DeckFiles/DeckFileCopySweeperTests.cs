@@ -50,6 +50,18 @@ public class DeckFileCopySweeperTests
         await sweeper.StopAsync(CancellationToken.None);
     }
 
+    // A host that is disposed twice stops its services again after it disposed them.
+    [Test]
+    public async Task Stop_WhenAskedAgainAfterDispose_ShouldDoNothing()
+    {
+        var sweeper = new DeckFileCopySweeper(_copies, _clock, NullLogger<DeckFileCopySweeper>.Instance);
+        await sweeper.StartAsync(CancellationToken.None);
+        await sweeper.StopAsync(CancellationToken.None);
+        sweeper.Dispose();
+
+        await Should.NotThrowAsync(() => sweeper.StopAsync(CancellationToken.None));
+    }
+
     [Test]
     public async Task Sweep_WhenACopyWasReadWithinTheHour_ShouldKeepIt()
     {

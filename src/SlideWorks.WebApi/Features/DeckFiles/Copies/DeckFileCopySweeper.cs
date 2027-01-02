@@ -10,6 +10,7 @@ public sealed class DeckFileCopySweeper(DeckFileCopies copies, TimeProvider time
 
     private readonly CancellationTokenSource _stopping = new();
     private Task _sweeping = Task.CompletedTask;
+    private bool _disposed;
 
     public Task StartAsync(CancellationToken cancellationToken)
     {
@@ -19,13 +20,22 @@ public sealed class DeckFileCopySweeper(DeckFileCopies copies, TimeProvider time
         return Task.CompletedTask;
     }
 
+    // The host may ask again after it was disposed: a test host that is disposed twice does.
     public async Task StopAsync(CancellationToken cancellationToken)
     {
+        if (_disposed)
+        {
+            return;
+        }
         await _stopping.CancelAsync();
         await _sweeping;
     }
 
-    public void Dispose() => _stopping.Dispose();
+    public void Dispose()
+    {
+        _disposed = true;
+        _stopping.Dispose();
+    }
 
     private Task NextAsync() => Task.Delay(INTERVAL, time, _stopping.Token);
 

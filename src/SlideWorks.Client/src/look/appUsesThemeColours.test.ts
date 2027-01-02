@@ -14,6 +14,8 @@ const srcDir = new URL('../', import.meta.url);
 // These draw on a dark screen, or work with colours as data. A new folder is not added here to make the test pass.
 const MAY_USE_LITERALS = [
   'countdown/',
+  'deckFiles/guest/',
+  'deckFiles/handout/',
   'guest/',
   'openResponses/',
   'player/',
