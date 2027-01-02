@@ -6,10 +6,10 @@ export type BarRow = {
   key: string;
   label: string;
   value: ReactNode;
-  // 0 to 1.
-  share: number;
+  // 0 to 1, or null where nobody answered: no bar is drawn then, only the text.
+  share: number | null;
   // The other talk's bar, and the text that says which talk and how much.
-  other?: { text: string; share: number };
+  other?: { text: string; share: number | null };
 };
 
 const width = (share: number) => ({ width: `${share * 100}%` });
@@ -23,16 +23,20 @@ export function Bars({ rows }: { rows: BarRow[] }) {
           <span className={styles.label} dir="auto" data-testid={IDS.barLabel}>
             {label}
           </span>
-          <span className={styles.track} aria-hidden="true">
-            <span className={styles.fill} style={width(share)} data-testid={IDS.barFill} />
-            {other && (
-              <span
-                className={styles.otherFill}
-                style={width(other.share)}
-                data-testid={IDS.barOtherFill}
-              />
-            )}
-          </span>
+          {(share !== null || (other && other.share !== null)) && (
+            <span className={styles.track} aria-hidden="true">
+              {share !== null && (
+                <span className={styles.fill} style={width(share)} data-testid={IDS.barFill} />
+              )}
+              {other && other.share !== null && (
+                <span
+                  className={styles.otherFill}
+                  style={width(other.share)}
+                  data-testid={IDS.barOtherFill}
+                />
+              )}
+            </span>
+          )}
           <span className={styles.value} data-testid={IDS.barValue}>
             {value}
           </span>

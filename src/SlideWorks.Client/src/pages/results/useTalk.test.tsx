@@ -35,5 +35,10 @@ it('asks for nothing without a talk, then counts each answer accepted', async ()
 
   await act(async () => seen.retry());
   expect(seen).toMatchObject({ state: 'loaded', readAt: 2 });
+
+  api.get.mockImplementation(() => Promise.reject(new TypeError('offline')));
+  await act(async () => seen.retry());
+  expect(api.get).toHaveBeenCalledTimes(3);
+  expect(seen).toMatchObject({ state: 'loaded', readAt: 2 });
   await act(() => root.unmount());
 });

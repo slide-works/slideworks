@@ -103,6 +103,8 @@ public sealed class ResultsPage(IPage page)
 
     public ILocator WordItems => page.GetByTestId("results-word");
 
+    public ILocator WordsToggle => page.GetByTestId("results-words-toggle");
+
     public ILocator Texts => page.GetByTestId("results-texts");
 
     public ILocator TextItems => page.GetByTestId("results-text");
@@ -119,7 +121,7 @@ public sealed class ResultsPage(IPage page)
 
     public ILocator QuestionItems => page.GetByTestId("results-question");
 
-    public ILocator QuestionsToggle => page.GetByTestId("results-questions-toggle");
+    public ILocator QuestionsTop => page.GetByTestId("results-questions-top");
 
     public ILocator Quiz => page.GetByTestId("results-quiz");
 

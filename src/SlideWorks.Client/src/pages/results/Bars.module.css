@@ -70,7 +70,7 @@
 
 .otherFill {
   height: 0.5rem;
-  background: color-mix(in srgb, var(--color-accent) 35%, var(--color-panel));
+  background: var(--color-accent-pale);
 }
 
 @container (min-width: 32rem) {
@@ -91,5 +91,16 @@
   .other {
     grid-column: 2;
     grid-row: 2;
+    align-self: start;
+  }
+
+  /* A label of several lines takes both rows, so that it doesn't push the second text away from its bar. */
+  .row:has(.other) {
+    grid-template-rows: auto 1fr;
+  }
+
+  .row:has(.other) .label {
+    grid-row: 1 / span 2;
+    align-self: start;
   }
 }

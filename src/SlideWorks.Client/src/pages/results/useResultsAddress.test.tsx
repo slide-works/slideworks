@@ -68,6 +68,16 @@ describe('useResultsAddress', () => {
     expect(changes).toEqual(['?talk=old']);
   });
 
+  it('gives the picked talk that the address gave the newest for', async () => {
+    await show(two, '?talk=x');
+    await readAgain(listOf(talk('x'), ...two.talks));
+    expect(seen.talk).toBe('new');
+
+    await act(async () => seen.pickTalk('x'));
+
+    expect(seen.talk).toBe('x');
+  });
+
   it('compares with neither the chosen talk nor a running one', async () => {
     await show(listOf(talk('running', true), talk('old')), '?talk=old&compare=old');
     expect(seen.compare).toBeNull();

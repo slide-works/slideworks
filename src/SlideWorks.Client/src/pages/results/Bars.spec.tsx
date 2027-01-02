@@ -66,3 +66,61 @@ test('draws a sliver for 0 and the whole track for 1', async ({ mount, page }) =
   expect(all!.width).toBeCloseTo(track!.width, 0);
   await expect(page.getByTestId(IDS.barValue).nth(2)).toHaveText('0%');
 });
+
+test('draws no bar for a null share, only the text', async ({ mount, page }) => {
+  await mount(
+    <div className="w-[600px]">
+      <Bars
+        rows={[
+          { key: 'a', label: 'Nobody', value: '–', share: null },
+          {
+            key: 'b',
+            label: 'Only now',
+            value: '50%',
+            share: 0.5,
+            other: { text: 'Then: –', share: null },
+          },
+          {
+            key: 'c',
+            label: 'Only then',
+            value: '–',
+            share: null,
+            other: { text: 'Then: 25%', share: 0.25 },
+          },
+        ]}
+      />
+    </div>,
+  );
+
+  const rows = page.getByTestId(IDS.bar);
+  await expect(rows.nth(0).getByTestId(IDS.barFill)).toHaveCount(0);
+  await expect(rows.nth(0).getByTestId(IDS.barValue)).toHaveText('–');
+  await expect(rows.nth(1).getByTestId(IDS.barFill)).toHaveCount(1);
+  await expect(rows.nth(1).getByTestId(IDS.barOtherFill)).toHaveCount(0);
+  await expect(rows.nth(1).getByTestId(IDS.barOther)).toHaveText('Then: –');
+  await expect(rows.nth(2).getByTestId(IDS.barFill)).toHaveCount(0);
+  await expect(rows.nth(2).getByTestId(IDS.barOtherFill)).toHaveCount(1);
+});
+
+for (const width of [720, 360]) {
+  test(`keeps the second text under its bar with a long label at ${width}`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+
+    await mount(
+      <div className="bg-panel p-4">
+        <Bars rows={[{ ...two[1], label: 'A long label. '.repeat(15).slice(0, 200) }]} />
+      </div>,
+    );
+
+    const bar = await page.getByTestId(IDS.barOtherFill).boundingBox();
+    const text = await page.getByTestId(IDS.barOther).boundingBox();
+    expect(text!.y - (bar!.y + bar!.height)).toBeLessThan(8);
+    await expect(page.getByTestId(IDS.barOtherFill)).not.toHaveCSS(
+      'background-color',
+      'rgba(0, 0, 0, 0)',
+    );
+  });
+}

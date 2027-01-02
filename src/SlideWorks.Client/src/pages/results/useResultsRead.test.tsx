@@ -64,6 +64,78 @@ describe('useResultsRead', () => {
     expect(seen).toMatchObject({ state: 'loaded', value: 'B' });
   });
 
+  it('shows nothing of the last key while the next one loads', async () => {
+    await show('a', () => Promise.resolve('A'));
+
+    await show('b', () => new Promise<never>(() => undefined));
+
+    expect(seen.state).toBe('loading');
+    expect(seen).not.toHaveProperty('value');
+  });
+
+  it('fails for a new key even when the last one had loaded', async () => {
+    await show('a', () => Promise.resolve('A'));
+
+    await show('b', () => Promise.reject(new TypeError('offline')));
+
+    expect(seen).toMatchObject({ state: 'failed', status: null });
+  });
+
+  // Loads 'old', then retries with an answer the test gives when it wants to.
+  async function retryHeld() {
+    let resolve: (value: string) => void = () => undefined;
+    let reject: (error: Error) => void = () => undefined;
+    const answer = new Promise<string>((...settle) => ([resolve, reject] = settle));
+    const read = vi
+      .fn<() => Promise<string>>()
+      .mockResolvedValueOnce('old')
+      .mockReturnValueOnce(answer);
+    await show('a', read);
+    await act(async () => seen.retry());
+    expect(read).toHaveBeenCalledTimes(2);
+    return { resolve, reject };
+  }
+
+  it('keeps the loaded value on retry until the new answer is there', async () => {
+    const held = await retryHeld();
+    expect(seen).toMatchObject({ state: 'loaded', value: 'old' });
+
+    await act(async () => held.resolve('new'));
+
+    expect(seen).toMatchObject({ state: 'loaded', value: 'new' });
+  });
+
+  it.each([401, 403, 404])('drops the loaded value when reading again gives %i', async (status) => {
+    const held = await retryHeld();
+
+    await act(async () => held.reject(new ApiError('No', status)));
+
+    expect(seen).toMatchObject({ state: 'failed', status });
+  });
+
+  it.each([new ApiError('Broken', 500), new TypeError('offline')])(
+    'keeps the loaded value when reading again fails with %o',
+    async (error) => {
+      const held = await retryHeld();
+
+      await act(async () => held.reject(error));
+
+      expect(seen).toMatchObject({ state: 'loaded', value: 'old' });
+    },
+  );
+
+  it('goes back to loading on retry after a failure', async () => {
+    const read = vi
+      .fn<() => Promise<string>>()
+      .mockRejectedValueOnce(new TypeError('offline'))
+      .mockReturnValueOnce(new Promise<never>(() => undefined));
+    await show('a', read);
+
+    await act(async () => seen.retry());
+
+    expect(seen.state).toBe('loading');
+  });
+
   it('reads again on retry', async () => {
     const read = vi
       .fn<() => Promise<string>>()

@@ -11,7 +11,11 @@ export type ResultsRead<T> =
 
 const LOADING = { state: 'loading' } as const;
 
-function failureOf(error: unknown): ResultsRead<never> {
+// A read again that is refused, or finds nothing, takes the loaded value away. Any other failure leaves it.
+const ENDS_THE_VALUE: (number | null)[] = [401, 403, 404];
+
+// What a failed request says on this page.
+export function failureOf(error: unknown): Extract<ResultsRead<never>, { state: 'failed' }> {
   if (!(error instanceof ApiError))
     return { state: 'failed', status: null, message: COULD_NOT_LOAD };
   // A refusal with no body of its own has the client's generic sentence and no code.
@@ -22,8 +26,8 @@ function failureOf(error: unknown): ResultsRead<never> {
   };
 }
 
-// One GET for what `key` names, read again when the key changes or on retry(). An answer for an earlier key is never
-// shown.
+// One GET for what `key` names, read again when the key changes or on retry(). A loaded value stays while it is read
+// again. An answer for an earlier key is never shown.
 export function useResultsRead<T>(
   key: string,
   read: () => Promise<T>,
@@ -41,7 +45,15 @@ export function useResultsRead<T>(
         if (current) setResult({ key, attempt, read: { state: 'loaded', value } });
       },
       (error: unknown) => {
-        if (current) setResult({ key, attempt, read: failureOf(error) });
+        if (!current) return;
+        const failure = failureOf(error);
+        setResult((before) =>
+          before?.key === key &&
+          before.read.state === 'loaded' &&
+          !ENDS_THE_VALUE.includes(failure.status)
+            ? { ...before, attempt }
+            : { key, attempt, read: failure },
+        );
       },
     );
     return () => {
@@ -51,6 +63,9 @@ export function useResultsRead<T>(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, attempt]);
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
-  const shown = result?.key === key && result.attempt === attempt ? result.read : LOADING;
+  const held = result?.key === key ? result : null;
+  // While it is read again, a loaded value is still shown and a failure isn't.
+  const shown =
+    held && (held.attempt === attempt || held.read.state === 'loaded') ? held.read : LOADING;
   return { ...shown, retry };
 }

@@ -21,13 +21,16 @@ export function useResultsAddress(list: TalkList | null) {
   const compare = other && !other.live && other.id !== talk ? other.id : null;
 
   const pickTalk = useCallback(
-    (id: string) =>
+    (id: string) => {
+      // What this address gave before, such as the newest while the id wasn't listed, must not win over the pick.
+      setGiven((before) => ({ ...before, [id]: id }));
       setParams((before) => {
         const after = new URLSearchParams(before);
         after.set('talk', id);
         after.delete('compare');
         return after;
-      }),
+      });
+    },
     [setParams],
   );
   const pickCompare = useCallback(
