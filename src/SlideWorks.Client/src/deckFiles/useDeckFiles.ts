@@ -134,10 +134,16 @@ const emptyState = (deck: string): State => ({
   window: null,
 });
 
+const KB = 1024;
+const MB = KB * KB;
+const tenth = (value: number) => Math.round(value * 10) / 10;
+
+// The server's DeckFileNames.SizeLabel, so an upload reads as its file will.
 const sizeLabel = (bytes: number) => {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  if (bytes < KB) return `${bytes} B`;
+  // Under a MB only while the KB shown stays under 1024.
+  if (tenth(bytes / KB) < KB) return `${tenth(bytes / KB)} KB`;
+  return `${tenth(bytes / MB)} MB`;
 };
 
 // The server's order: first slide number, files with no slide last, then name.
@@ -253,15 +259,16 @@ export function useDeckFiles(deckId: string, page: DeckFilesPage): DeckFiles {
           : await replaceDeckFile(deckId, job.fileId, job.source!, progress, request.signal);
       if (dropped()) return;
       const { linkTo } = job;
+      // The upload is in, whatever a link after it answers.
+      const { name } = file;
+      patch(() => ({ finished: { name } }));
       if (linkTo !== undefined && !file.slides.some((slide) => slide.id === linkTo)) {
-        // The new version is in, whatever the link answers.
         apply((list) => put(list, file));
         file = await linkDeckFile(deckId, file.id, linkTo);
         if (dropped()) return;
       }
       drop(job);
       apply((list) => put(list, file));
-      patch(() => ({ finished: { name: file.name } }));
     } catch (error) {
       if (dropped()) return;
       const failure = deckFileFailure(error);
@@ -317,7 +324,12 @@ export function useDeckFiles(deckId: string, page: DeckFilesPage): DeckFiles {
     publish();
   };
 
-  const run = async <T>(call: () => Promise<T>, done: (answer: T) => void): DeckFileResult => {
+  // A call about one file.
+  const run = async <T>(
+    fileId: string,
+    call: () => Promise<T>,
+    done: (answer: T) => void,
+  ): DeckFileResult => {
     const started = generation.current;
     try {
       const answer = await call();
@@ -325,22 +337,25 @@ export function useDeckFiles(deckId: string, page: DeckFilesPage): DeckFiles {
       return null;
     } catch (error) {
       const failure = deckFileFailure(error);
-      // The file, or the deck, is gone: the window leaves it and the list says why.
+      // The file, or the deck, is gone: the window leaves it and the list says why. A window that has moved on to
+      // another file stays there.
       if (
         generation.current === started &&
         failure.status === 404 &&
         failure.error !== 'version_not_found'
       ) {
         patch((current) =>
-          current.window === null ? {} : { window: { fileId: null, message: failure.message } },
+          current.window === null || (current.window.fileId ?? fileId) !== fileId
+            ? {}
+            : { window: { fileId: null, message: failure.message } },
         );
         latestPage.current.reread();
       }
       return failure;
     }
   };
-  const changed = (call: () => Promise<DeckFileView>) =>
-    run(call, (file) => apply((list) => put(list, file)));
+  const changed = (fileId: string, call: () => Promise<DeckFileView>) =>
+    run(fileId, call, (file) => apply((list) => put(list, file)));
 
   return {
     deckId,
@@ -414,8 +429,9 @@ export function useDeckFiles(deckId: string, page: DeckFilesPage): DeckFiles {
       job.request?.abort();
       if (active.current === job) {
         active.current = null;
-        // The server may have had all of it already: the read decides what shows.
-        latestPage.current.reread();
+        // With all of it sent the server may have it already: the read decides what shows. Before that it can't, and
+        // with the network down a read would only put its error in place of the page.
+        if (job.percent === 100) latestPage.current.reread();
       }
       pump();
     },
@@ -424,20 +440,23 @@ export function useDeckFiles(deckId: string, page: DeckFilesPage): DeckFiles {
       publish();
     },
 
-    change: (fileId, change) => changed(() => changeDeckFile(deckId, fileId, change)),
-    link: (fileId, slideId) => changed(() => linkDeckFile(deckId, fileId, slideId)),
-    unlink: (fileId, slideId) => changed(() => unlinkDeckFile(deckId, fileId, slideId)),
-    use: (fileId, number) => changed(() => switchDeckFileVersion(deckId, fileId, number)),
+    change: (fileId, change) => changed(fileId, () => changeDeckFile(deckId, fileId, change)),
+    link: (fileId, slideId) => changed(fileId, () => linkDeckFile(deckId, fileId, slideId)),
+    unlink: (fileId, slideId) => changed(fileId, () => unlinkDeckFile(deckId, fileId, slideId)),
+    use: (fileId, number) => changed(fileId, () => switchDeckFileVersion(deckId, fileId, number)),
     remove: (fileId) => {
       const name = items.current.find((item) => item.id === fileId)?.name ?? '';
       return run(
+        fileId,
         () => removeDeckFile(deckId, fileId),
         () => {
           patch((current) => ({
             removed: { id: fileId, name },
-            ...(current.window?.fileId === fileId && {
-              window: { fileId: null, message: null },
-            }),
+            // On the file or on the list: a filesChanged read that beat this answer may have said the file is gone.
+            ...(current.window !== null &&
+              (current.window.fileId ?? fileId) === fileId && {
+                window: { fileId: null, message: null },
+              }),
           }));
           apply((list) => list.filter((item) => item.id !== fileId));
         },
@@ -445,6 +464,7 @@ export function useDeckFiles(deckId: string, page: DeckFilesPage): DeckFiles {
     },
     restore: (fileId) =>
       run(
+        fileId,
         () => restoreDeckFile(deckId, fileId),
         (file) => {
           patch(() => ({ removed: null }));

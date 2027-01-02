@@ -368,6 +368,80 @@ test('SlideWindow_WhenItsSlideIsDeleted_ShouldShowTheFilesOfTheSlideNowShown', a
   ]);
 });
 
+test('SlideWindow_WhenAnotherSlideTakesItsNumber_ShouldStartItsFilesAfresh', async ({
+  mount,
+  page,
+}) => {
+  const scene = await stubDeckFilesPage(page);
+  await mount(<DeckFilesHarness />, scene.route);
+  await joined(scene.reads);
+  await openSlide(page, 2);
+  await expect(section(page).getByTestId(IDS.sectionOpen)).toHaveCount(1);
+  // What the section holds of its own goes with its element.
+  await section(page).evaluate((element) => element.setAttribute('data-first', 'true'));
+  await expect(section(page)).toHaveAttribute('data-first', 'true');
+
+  const [, second, third] = deckPage.slides;
+  await page.route(`**/api/decks/${scene.deckId}`, (route) =>
+    route.fulfill({
+      json: {
+        ...deckPage,
+        slides: [
+          { ...second, number: 1 },
+          { ...third, number: 2 },
+        ],
+        files: {
+          ...scene.api.view(),
+          items: sampleDeckFiles(2).map((item) => ({
+            ...item,
+            slides: [{ id: third.id, number: 2 }],
+          })),
+        },
+      },
+    }),
+  );
+  scene.hub.push({ type: 'deckChanged', deckId: scene.deckId });
+
+  await expect(section(page).getByTestId(IDS.sectionOpen)).toHaveCount(2);
+  await expect(slideTitle(page)).toContainText('Slide 2 of 2');
+  await expect(section(page)).not.toHaveAttribute('data-first');
+});
+
+test('Thumbnail_WithLargeTextOnAPhone_ShouldKeepTheFeedbackBadgeOffThePaperclip', async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  const scene = await stubDeckFilesPage(page);
+  const third = deckPage.slides[2];
+  scene.others.push(
+    ...sampleDeckFiles(20)
+      .slice(6)
+      .concat(sampleDeckFiles(20).slice(2, 6))
+      .map((item, i) => ({ ...item, id: `df_More${i}`, slides: [{ id: third.id, number: 3 }] })),
+  );
+  await page.route(`**/api/decks/${scene.deckId}/feedback`, (route) =>
+    route.fulfill({
+      json: {
+        slides: [{ slide: 3, threads: Array.from({ length: 12 }, () => ({ resolved: false })) }],
+      },
+    }),
+  );
+  await mount(<DeckFilesHarness />, scene.route);
+  await page.addStyleTag({ content: 'html { font-size: 200% }' });
+
+  const thumb = page.locator('[data-testid="deck-thumb"][data-slide="3"]');
+  const clip = thumb.getByTestId(IDS.paperclip);
+  const badge = thumb.getByTestId('feedback-count-badge');
+  await expect(clip).toHaveText('20');
+  await expect(badge).toHaveText('12');
+  const a = (await clip.boundingBox())!;
+  const b = (await badge.boundingBox())!;
+  const apart =
+    a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
+  expect(apart, JSON.stringify({ clip: a, badge: b })).toBe(true);
+});
+
 for (const width of [320, 360, 768]) {
   test(`DeckHeader_At${width}_ShouldKeepFilesInItsPlace`, async ({ mount, page }) => {
     await page.setViewportSize({ width, height: 800 });

@@ -286,6 +286,101 @@ describe('useDeckFiles', () => {
     });
   });
 
+  const gone = () =>
+    new ApiError('gone', 404, {
+      code: 'file_not_found',
+      detail: 'That file is no longer in this deck.',
+    });
+
+  it('leaves the window on another file when a late 404 is about the one before', async () => {
+    let refuse!: (error: unknown) => void;
+    vi.mocked(api.changeDeckFile).mockReturnValue(
+      new Promise((_resolve, reject) => (refuse = reject)),
+    );
+    act(() => files.open('df_notes.pdf'));
+    let answer!: Promise<unknown>;
+    act(() => {
+      answer = files.change('df_notes.pdf', { note: 'Print it' });
+    });
+    act(() => files.open('df_other'));
+
+    await act(async () => {
+      refuse(gone());
+      await answer;
+    });
+
+    expect(files.window).toEqual({ fileId: 'df_other', message: null });
+    expect(page.rereads).toBe(1);
+  });
+
+  it('says only that the file was removed when the read of its going came first', async () => {
+    let answer!: () => void;
+    vi.mocked(api.removeDeckFile).mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    act(() => files.open('df_notes.pdf'));
+    let removing!: Promise<unknown>;
+    act(() => {
+      removing = files.remove('df_notes.pdf');
+    });
+    act(() => files.backToList('That file is no longer in this deck.'));
+    expect(files.window?.message).toBe('That file is no longer in this deck.');
+
+    await act(async () => {
+      answer();
+      await removing;
+    });
+
+    expect(files.window).toEqual({ fileId: null, message: null });
+    expect(files.removed?.name).toBe('notes.pdf');
+  });
+
+  it('does not read the page again for a file cancelled before all of it was sent', async () => {
+    await add(['a.pdf']);
+    sent[0].progress(62);
+
+    act(() => files.cancel(files.uploads[0].key));
+
+    expect(sent[0].signal.aborted).toBe(true);
+    expect(files.uploads).toEqual([]);
+    expect(page.rereads).toBe(0);
+  });
+
+  it('says a replacement is in when the link after it is refused', async () => {
+    vi.mocked(api.linkDeckFile).mockRejectedValue(
+      new ApiError('unknown', 400, {
+        code: 'slide_unknown',
+        detail: 'That slide is no longer in the deck.',
+      }),
+    );
+    await add(['notes.pdf'], { slide: 's1' });
+    act(() => files.answer(files.uploads[0].key, 'replace'));
+
+    await sent[0].answer(file('notes.pdf', { version: 2 }));
+
+    expect(files.finished).toEqual({ name: 'notes.pdf' });
+    expect(files.uploads[0].message).toBe('That slide is no longer in the deck.');
+  });
+
+  // The server's own examples: DeckFileNamesTests.Size_ShouldReadInTheNearestUnit.
+  it.each([
+    [1, '1 B'],
+    [86016, '84 KB'],
+    [1023, '1023 B'],
+    [1024, '1 KB'],
+    [1_048_524, '1023.9 KB'],
+    [1_048_525, '1 MB'],
+    [1_048_575, '1 MB'],
+    [1_048_576, '1 MB'],
+    [1_258_291, '1.2 MB'],
+    [52_428_800, '50 MB'],
+  ])('labels %i bytes as %s, as the server does', async (bytes, label) => {
+    const sized = chosen('a.pdf');
+    Object.defineProperty(sized, 'size', { value: bytes });
+
+    await act(() => files.add([sized]));
+
+    expect(files.uploads.map((upload) => upload.size)).toEqual([label]);
+  });
+
   it('refuses a dropped folder and adds the files beside it', async () => {
     const item = (name: string, isDirectory: boolean) => ({
       getAsFile: () => chosen(name),

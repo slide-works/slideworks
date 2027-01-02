@@ -67,7 +67,7 @@ export function SlideDetails({
           <NotesText text={slide.notes} />
         </div>
       )}
-      <SlideFiles key={slide.number} slideId={slide.id} />
+      <SlideFiles key={slide.id} slideId={slide.id} />
     </div>
   );
 

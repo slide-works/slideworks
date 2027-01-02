@@ -72,26 +72,30 @@ export const SlideThumb = memo(function SlideThumb({
         <label htmlFor={selectId} className="absolute top-1 right-1 flex cursor-pointer">
           <SlideChecksBadge slide={slide.number} findings={findings} />
         </label>
-        {fileCount > 0 && (
-          <label htmlFor={selectId} className="absolute bottom-1 left-1 flex cursor-pointer">
-            <span
-              role="img"
-              aria-label={fileCount === 1 ? '1 file' : `${fileCount} files`}
-              data-testid={FILES_IDS.paperclip}
-              className="inline-flex items-center gap-1 rounded-full border border-edge bg-panel px-2 py-0.5 text-xs font-semibold text-accent"
-            >
-              <PaperclipIcon />
-              {fileCount}
-            </span>
+        {/* One row along the foot: with large text on a narrow screen the two don't fit side by side, and the
+            feedback badge goes above the paperclip rather than over its number. */}
+        <div className="pointer-events-none absolute inset-x-1 bottom-1 flex flex-wrap-reverse items-end gap-1">
+          {fileCount > 0 && (
+            <label htmlFor={selectId} className="pointer-events-auto flex cursor-pointer">
+              <span
+                role="img"
+                aria-label={fileCount === 1 ? '1 file' : `${fileCount} files`}
+                data-testid={FILES_IDS.paperclip}
+                className="inline-flex items-center gap-1 rounded-full border border-edge bg-panel px-2 py-0.5 text-xs font-semibold text-accent"
+              >
+                <PaperclipIcon />
+                {fileCount}
+              </span>
+            </label>
+          )}
+          <label htmlFor={selectId} className="pointer-events-auto ml-auto flex cursor-pointer">
+            <FeedbackCountBadge
+              slide={slide.number}
+              count={feedbackCount}
+              waiting={feedbackWaiting}
+            />
           </label>
-        )}
-        <label htmlFor={selectId} className="absolute right-1 bottom-1 flex cursor-pointer">
-          <FeedbackCountBadge
-            slide={slide.number}
-            count={feedbackCount}
-            waiting={feedbackWaiting}
-          />
-        </label>
+        </div>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-x-2 text-xs text-ink-muted">
         <span>{slide.number}</span>
