@@ -6,7 +6,7 @@ import { RESULTS_TEST_IDS as IDS } from '../testIds';
 import type { KindProps } from '../types';
 import { placesOf } from './places';
 
-// The width of the dot with the most pins, in rem.
+// The width of the dot with the most pins, in rem, and less on a narrow box.
 const LARGEST = 2.25;
 // The tallest the picture is drawn, in rem.
 const TALLEST = 20;
@@ -53,7 +53,7 @@ export function Pin({ answers }: KindProps<'pin'>) {
               left: `${places[index]!.left * 100}%`,
               top: `${places[index]!.top * 100}%`,
               // The dot's area goes with its pins.
-              width: `${LARGEST * Math.sqrt(count / most)}rem`,
+              width: `calc(clamp(1rem, 18%, ${LARGEST}rem) * ${Math.sqrt(count / most)})`,
               aspectRatio: 1,
             }}
           />

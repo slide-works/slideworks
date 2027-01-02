@@ -52,7 +52,10 @@ function End({ text, arrow }: { text: string; arrow: '↑' | '↓' | '←' | '�
   const mark = <span aria-hidden="true">{arrow}</span>;
   return (
     <span className="min-w-0 wrap-anywhere">
-      {arrow !== '→' && mark} <bdi>{text}</bdi> {arrow === '→' && mark}
+      {/* No break between the arrow and its label. */}
+      {arrow !== '→' && <>{mark}&nbsp;</>}
+      <bdi>{text}</bdi>
+      {arrow === '→' && <>&nbsp;{mark}</>}
     </span>
   );
 }
