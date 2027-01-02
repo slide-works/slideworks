@@ -3,8 +3,8 @@ using SlideWorks.WebApi.Infrastructure.Identity;
 
 namespace SlideWorks.WebApi.Tests.DeckFiles;
 
-// The real IDeckAccess with a test's hold in front of CanPresentAsync, the last thing a press asks before it writes.
-public sealed class HeldDeckAccess(IDeckAccess inner, Func<string, Task> before) : IDeckAccess
+// The real IDeckAccess with a test's holds around CanPresentAsync, which a press asks before it writes.
+public sealed class HeldDeckAccess(IDeckAccess inner, Func<string, Task> before, Func<string, Task>? after = null) : IDeckAccess
 {
     public Task<bool> CanViewAsync(string deckId, ICurrentActor actor) => inner.CanViewAsync(deckId, actor);
 
@@ -21,6 +21,8 @@ public sealed class HeldDeckAccess(IDeckAccess inner, Func<string, Task> before)
     public async Task<bool> CanPresentAsync(string deckId, ICurrentActor actor)
     {
         await before(deckId);
-        return await inner.CanPresentAsync(deckId, actor);
+        var can = await inner.CanPresentAsync(deckId, actor);
+        await (after?.Invoke(deckId) ?? Task.CompletedTask);
+        return can;
     }
 }

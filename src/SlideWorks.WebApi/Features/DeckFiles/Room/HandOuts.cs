@@ -28,6 +28,8 @@ public class HandOuts(AppDbContext db, IDeckAccess access, DeckFileWrites writes
             tool: null,
             async token =>
             {
+                // Asked again under the lock: the right to present may have been taken away while this press waited.
+                await RequirePresenterAsync(deckId, actor);
                 var summary = await InsertAsync(deckId, fileId, actor, token);
                 wrote = summary is not null;
                 return summary;

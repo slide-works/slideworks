@@ -134,7 +134,7 @@ public class HandOutContractTests : ApiTestFixture
         });
         _refreshFails.Add(deck);
 
-        await Should.ThrowAsync<LiveUnavailableException>(() => KeepForPresentersAsync(deck, file));
+        await KeepForPresentersAsync(deck, file);
 
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         (await changed.Reader.ReadAsync(timeout.Token)).DeckId.ShouldBe(deck);

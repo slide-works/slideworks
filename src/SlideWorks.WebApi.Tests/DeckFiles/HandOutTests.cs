@@ -244,7 +244,7 @@ public class HandOutTests : HandOutFixture
         (await HandedOutEntriesAsync(deck)).ShouldBe(["handed out worksheet.pdf"]);
     }
 
-    // The first press is committed when the phones' refresh fails, so only a second press can still reach them.
+    // Pressing again tells the phones at once, without waiting for the retry of a first press whose telling failed.
     [Test]
     public async Task HandOut_WhenTheFirstRefreshFails_ShouldReachThePhonesOnTheNextPress()
     {
@@ -261,7 +261,7 @@ public class HandOutTests : HandOutFixture
         await changed.NextAsync();
         var pushed = await guest.NextAudienceAsync();
 
-        (first, second).ShouldBe((503, 204));
+        (first, second).ShouldBe((204, 204));
         FileIds(joined).ShouldBeEmpty();
         FileIds(pushed).ShouldBe([file]);
         (await HandoutCountAsync(file)).ShouldBe(1);
@@ -269,7 +269,7 @@ public class HandOutTests : HandOutFixture
     }
 
     [Test]
-    public async Task HandOut_WhenTheRefreshFailsOnARepeatedPress_ShouldStillSayTheFilesChanged()
+    public async Task HandOut_WhenTheRefreshFailsOnARepeatedPress_ShouldAnswer204AndSayTheFilesChanged()
     {
         var (deck, _) = await GoLiveWithTwoSlidesAsync();
         var file = await GivenWaitingFileAsync(deck);
@@ -280,7 +280,7 @@ public class HandOutTests : HandOutFixture
 
         var again = await StatusOfPressAsync(deck, file);
 
-        again.ShouldBe(503);
+        again.ShouldBe(204);
         await changed.NextAsync();
     }
 
@@ -325,7 +325,35 @@ public class HandOutTests : HandOutFixture
         (await RoomAsync(deck, session)).ShouldBe([file]);
     }
 
-    // C8: a press that found the session open counts for it. Here End starts while the press is inside its write.
+    // The right to present goes after the press's first check, before it has the deck's lock: the check under the lock says so.
+    [Test]
+    public async Task HandOut_WhenAccessIsTakenAwayWhileItWaits_ShouldBeRefused()
+    {
+        var person = TestUser.NewApproved();
+        var (deck, _) = await GoLiveWithTwoSlidesAsync();
+        var file = await GivenWaitingFileAsync(deck);
+        await GiveAsync(deck, "named write", person);
+        using var client = ClientFor(person);
+        var gate = new Gate();
+        gate.Arm(deck);
+        AfterAccess = gate.PassAsync;
+        var press = PressAsync(client, deck, file);
+        await gate.EnteredAsync();
+
+        await SharePeopleAsync(deck, "named", "read", person);
+        gate.Release();
+
+        using var response = await press;
+        var body = await response.Content.ReadAsStringAsync();
+        response.StatusCode.ShouldBe(HttpStatusCode.Forbidden, body);
+        body.ShouldContain("Only a person who can present the deck can hand out its files");
+        (await HandoutCountAsync(file)).ShouldBe(0);
+        (await HandedOutEntriesAsync(deck)).ShouldBeEmpty();
+    }
+
+    // C8: a press that found the session open counts for it. On Postgres the session's end is committed while the press,
+    // which has read it as open, is held before its own commit. SQLite has one writer, which the press holds, so End is
+    // only sent there and lands after the press.
     [Test]
     public async Task HandOut_WhenTheTalkEndsWhileItIsWriting_ShouldCountForThatSession()
     {
@@ -338,12 +366,21 @@ public class HandOutTests : HandOutFixture
         var press = StatusOfPressAsync(deck, file);
         await gate.EnteredAsync();
 
-        var end = Client.DeleteAsync($"/api/decks/{deck}/live");
+        Task end;
+        if (TestDb.IsPostgres)
+        {
+            await DeckFileSeed.EndSessionAsync(Factory, deck);
+            end = Task.CompletedTask;
+        }
+        else
+        {
+            end = EndAsync(deck);
+        }
         gate.Release();
 
         (await press).ShouldBe(204);
-        using var ended = await end;
-        ended.IsSuccessStatusCode.ShouldBeTrue();
+        await end;
+        (await HandoutCountAsync(file)).ShouldBe(1);
         (await RoomAsync(deck, session)).ShouldBe([file]);
     }
 

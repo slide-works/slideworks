@@ -1,9 +1,13 @@
+using SlideWorks.WebApi.Tests.Support;
+
 namespace SlideWorks.WebApi.Tests.DeckFiles;
 
-// How many more refreshes of each deck's phones FaultyRelay fails.
+// How many more refreshes of each deck's phones FaultyRelay fails, and how many it was asked for.
 public sealed class RefreshFaults
 {
     private readonly Dictionary<string, int> _left = [];
+
+    public CallCounter Asked { get; } = new();
 
     public void Fail(string deckId, int times = 1)
     {
@@ -23,6 +27,7 @@ public sealed class RefreshFaults
 
     public bool Take(string deckId)
     {
+        Asked.Record(deckId);
         lock (_left)
         {
             if (!_left.TryGetValue(deckId, out var left) || left == 0)

@@ -17,32 +17,40 @@ using SlideWorks.WebApi.Tests.Support.Storage;
 namespace SlideWorks.WebApi.Tests.DeckFiles;
 
 // What the Hand out tests share: a live deck of two slides, the press, and holds on the real services. BeforeAccess runs
-// before a press's last access check, so before it reads or writes anything; BeforeEntry runs inside its write, under the
-// deck's lock and before the commit.
+// before each of a press's access checks, and AfterAccess after each has its answer. The first of them is made before the
+// deck's lock; BeforeEntry runs inside the write, under the lock and before the commit.
 public abstract class HandOutFixture : GuestFilesFixture
 {
     protected Func<string, Task>? BeforeAccess { get; set; }
+
+    protected Func<string, Task>? AfterAccess { get; set; }
 
     protected Func<string, Task>? BeforeEntry { get; set; }
 
     // The decks whose next refreshes of the phones fail.
     protected RefreshFaults Faults { get; } = new();
 
+    // What the retries of a failed refresh log.
+    protected CapturingLoggerProvider RefreshLog { get; private set; } = null!;
+
     protected override Action<IServiceCollection>? ConfigureTestServices => services =>
     {
         services.AddScoped<DeckAccess>();
         services.AddScoped<IDeckAccess>(provider => new HeldDeckAccess(
-            provider.GetRequiredService<DeckAccess>(), deck => BeforeAccess?.Invoke(deck) ?? Task.CompletedTask));
+            provider.GetRequiredService<DeckAccess>(), deck => BeforeAccess?.Invoke(deck) ?? Task.CompletedTask,
+            deck => AfterAccess?.Invoke(deck) ?? Task.CompletedTask));
         services.AddScoped<IActivityLog>(provider => new HeldActivityLog(
             new EfActivityLog(provider.GetRequiredService<AppDbContext>(), provider.GetRequiredService<TimeProvider>()),
             deck => BeforeEntry?.Invoke(deck) ?? Task.CompletedTask));
         services.Decorate<IAudienceRelay>((_, inner) => new FaultyRelay(inner, Faults));
+        RefreshLog = CapturingLoggerProvider.Replace<PhoneRefreshes>(services);
     };
 
     [TearDown]
     public void Unhook()
     {
         BeforeAccess = null;
+        AfterAccess = null;
         BeforeEntry = null;
         Faults.Clear();
     }

@@ -10,7 +10,7 @@ namespace SlideWorks.WebApi.Features.DeckFiles;
 // the audience refreshed and
 // one DeckFilesChanged after the commit. Deck.Revision and UpdatedAt never move for a file.
 [RegisterPerRequest]
-public class DeckFileWrites(AppDbContext db, IActivityLog activity, IDeckEvents events, IAudienceRelay audience)
+public class DeckFileWrites(AppDbContext db, IActivityLog activity, IDeckEvents events, PhoneRefreshes phones)
 {
     public const string ACTIVITY_PREFIX = "files: ";
 
@@ -59,15 +59,9 @@ public class DeckFileWrites(AppDbContext db, IActivityLog activity, IDeckEvents 
     // finds its write already made does it too, since the first telling may have failed.
     public async Task AnnounceAsync(string deckId)
     {
-        // The phones first (C7): the room's files are part of its state, which no deck event makes it compose again.
-        try
-        {
-            await audience.RefreshAsync(deckId);
-        }
-        finally
-        {
-            // The write is committed and a repeat of it changes nothing, so the event goes out also when the refresh failed.
-            await events.PublishAsync(new DeckFilesChanged(deckId));
-        }
+        // The phones first (C7): the room's files are part of its state, which no deck event makes it compose again. A failed
+        // refresh doesn't fail the committed write: it is tried again later, and the event goes out now.
+        await phones.RefreshAsync(deckId);
+        await events.PublishAsync(new DeckFilesChanged(deckId));
     }
 }
