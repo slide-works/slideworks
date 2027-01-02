@@ -23,7 +23,7 @@ function FilesWindow({ files, fileId }: { files: DeckFiles; fileId: string | nul
   const back = useRef<HTMLButtonElement>(null);
   const onFile = fileId !== null;
   // The page's list has it; "File" only for one it has not read yet.
-  const name = files.items?.find((item) => item.id === fileId)?.name ?? 'File';
+  const name = files.items.find((item) => item.id === fileId)?.name ?? 'File';
   // One for each part of the file's face that has something to finish first: the note, a rename.
   const beforeClose = useRef(new Set<BeforeClose>());
   // A save is running: a second Esc or click waits for it.

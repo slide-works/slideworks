@@ -185,7 +185,7 @@ The Postgres blob store may use the app database or another one. Its user needs 
 
 People who can edit a deck, and their agents, can keep files with it, such as handouts, worksheets and sources. A file can be up to 50 MB (50 x 1024 x 1024 bytes), and a deck can have 20. People who can only view the deck don't see them. The bytes go to the [blob store](#blob-stores) under `deck-files/<deck id>/`, and the database holds each file's name, note and versions. Back up both together. [Built-in backups](backups.md) copy the files from the data folder or the Postgres table, but not from an S3 bucket, which needs its own versioning or replication.
 
-Versions are never removed. Replacing a file adds a version and keeps the earlier ones. Removing a file keeps all of them too, so that it can be put back. There is no limit on the number of versions, so disk use only grows: a 50 MB file that has been replaced 20 times takes just over 1 GB. The 20-file limit doesn't count removed files or earlier versions. Watch the size of the store.
+Versions are never removed. Replacing a file adds a version and keeps the earlier ones. Removing a file keeps all of them too, but the only way to put a removed file back is Undo in the Files window, which goes when that window closes. No later screen and no agent tool restores a file. There is no limit on the number of versions, so disk use only grows: a 50 MB file that has been replaced 20 times takes just over 1 GB. The 20-file limit doesn't count removed files or earlier versions. Watch the size of the store.
 
 An upload needs temporary disk, which depends on the blob store:
 
@@ -310,7 +310,7 @@ The server deletes what has expired at start and then every 15 minutes, both the
 People can upload templates: fonts, logos, title art, custom layouts and whole bundles. The files go to the configured
 [blob store](#blob-stores), and the database holds each file's row.
 
-- **Where they live.** The blob store is authoritative for template files, deck images, profile photos, files on pages and files kept with a deck. The key is
+- **Where they live.** The blob store is authoritative for template files, deck images, profile photos, files on pages and files kept with a deck. A template file's key is
   `templates/<template id>/<asset id>`: a file under `<SLIDEWORKS_DATA_PATH>/templates/` (default `/data`) in the data
   folder store, an object in the S3 bucket, or a row in the `slideworks_blob` table. The asset id is the first 32 hex
   characters of the file's SHA-256, so a file is named by its content and is never replaced. Files being uploaded wait in
