@@ -1,13 +1,14 @@
-import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import type { BeforeClose } from './DeckFilesDialog';
 import { FileNote } from './FileNote';
-import { FileVersions } from './FileVersions';
+import { FileVersions, type VersionFailure } from './FileVersions';
 import { RenameFile } from './RenameFile';
 import { SlideChips } from './SlideChips';
 import { DECK_FILES_TEST_IDS as IDS } from './testIds';
 import type { DeckFileDetail } from './types';
 import { UploadBar } from './UploadBar';
 import { useDeckFile } from './useDeckFile';
+import { useHandOnFocus } from './useHandOnFocus';
 import {
   useDeckFilesContext,
   type DeckFileResult,
@@ -55,21 +56,23 @@ function OneFile({ files, detail: { file, versions }, guardClose }: OneFileProps
   const rename = useRef<HTMLButtonElement>(null);
   const replace = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLInputElement>(null);
+  // Where focus goes when a new version's row goes with it.
+  const toReplace = useCallback(() => replace.current?.focus(), []);
   const [renaming, setRenaming] = useState(false);
-  // Why the last press failed.
-  const [failure, setFailure] = useState<string | null>(null);
+  // Why the last press failed, and the version it was for if it was one's.
+  const [failure, setFailure] = useState<VersionFailure | { message: string } | null>(null);
 
-  const press = async (call: DeckFileResult) => {
+  const press = async (call: DeckFileResult, version?: number) => {
     setFailure(null);
     const failed = await call;
-    if (failed !== null) setFailure(failed.message);
+    if (failed !== null) setFailure({ message: failed.message, version });
   };
   // The calls on their way, which a second press doesn't send again.
   const running = useRef(new Set<string>());
-  const once = async (key: string, call: () => DeckFileResult) => {
+  const once = async (key: string, call: () => DeckFileResult, version?: number) => {
     if (running.current.has(key)) return;
     running.current.add(key);
-    await press(call());
+    await press(call(), version);
     running.current.delete(key);
   };
 
@@ -79,9 +82,9 @@ function OneFile({ files, detail: { file, versions }, guardClose }: OneFileProps
         <RenameFile
           name={file.name}
           save={(name) => files.change(file.id, { name })}
-          done={() => {
+          done={(focused) => {
             setRenaming(false);
-            rename.current?.focus();
+            if (focused) rename.current?.focus();
           }}
         />
       ) : (
@@ -140,9 +143,9 @@ function OneFile({ files, detail: { file, versions }, guardClose }: OneFileProps
           Remove
         </button>
       </div>
-      {failure !== null && (
+      {failure !== null && !('version' in failure && failure.version !== undefined) && (
         <p role="alert" data-testid={IDS.error} className="text-bad">
-          {failure}
+          {failure.message}
         </p>
       )}
       <SlideChips
@@ -159,12 +162,13 @@ function OneFile({ files, detail: { file, versions }, guardClose }: OneFileProps
       {files.uploads
         .filter((upload) => upload.fileId === file.id)
         .map((upload) => (
-          <NewVersion key={upload.key} upload={upload} files={files} back={replace} />
+          <NewVersion key={upload.key} upload={upload} files={files} back={toReplace} />
         ))}
       <FileVersions
         versions={versions}
         contentUrl={(number) => files.contentUrl(file.id, number)}
-        use={(number) => void once(`use ${number}`, () => files.use(file.id, number))}
+        use={(number) => void once(`use ${number}`, () => files.use(file.id, number), number)}
+        failure={failure !== null && 'version' in failure ? failure : null}
       />
     </>
   );
@@ -179,16 +183,10 @@ function NewVersion({
   upload: DeckFileUpload;
   files: DeckFiles;
   // Takes the focus when the row goes with it.
-  back: RefObject<HTMLButtonElement | null>;
+  back(): void;
 }) {
   const row = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const element = row.current!;
-    const button = back.current;
-    return () => {
-      if (element.contains(document.activeElement)) button?.focus();
-    };
-  }, [back]);
+  useHandOnFocus(row, back);
   const sending = upload.state === 'sending';
   return (
     <div

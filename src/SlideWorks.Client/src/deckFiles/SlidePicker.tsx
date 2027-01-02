@@ -25,6 +25,8 @@ export function SlidePicker({ slides, pick, close }: SlidePickerProps) {
     words(`${slide.number} ${slide.headline ?? ''}`).includes(words(filter)),
   );
   const found = shown.findIndex((slide) => slide.id === activeId);
+  // The first one shown, by id too: a swap of numbers must not move the highlight to another slide.
+  if (found === -1 && shown.length > 0) setActiveId(shown[0]!.id);
   const at = found === -1 ? 0 : found;
   const active = shown[at];
   const optionId = (slideId: string) => `${id}-${slideId}`;
@@ -102,11 +104,11 @@ export function SlidePicker({ slides, pick, close }: SlidePickerProps) {
           </li>
         ))}
       </ul>
-      {shown.length === 0 && (
-        <p className="px-2 text-ink-muted">
-          {slides.length === 0 ? 'Every slide has this file.' : 'No slide matches.'}
-        </p>
-      )}
+      {/* Always there, so a screen reader hears it fill. */}
+      <p role="status" className="px-2 text-ink-muted empty:sr-only">
+        {shown.length === 0 &&
+          (slides.length === 0 ? 'Every slide has this file.' : 'No slide matches.')}
+      </p>
     </div>
   );
 }

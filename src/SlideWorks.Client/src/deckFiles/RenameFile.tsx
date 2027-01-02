@@ -5,14 +5,17 @@ import type { DeckFileResult } from './useDeckFiles';
 type RenameFileProps = {
   name: string;
   save(name: string): DeckFileResult;
-  // Saved, cancelled or left as it was.
-  done(): void;
+  // Saved, cancelled or left as it was. focused: the focus was still in the field or its buttons.
+  done(focused: boolean): void;
 };
 
 // The file's name as a field. A refused name, such as a taken one, keeps the field open with the reason.
 export function RenameFile({ name, save, done }: RenameFileProps) {
   const input = useRef<HTMLInputElement>(null);
   const saving = useRef(false);
+  const form = useRef<HTMLFormElement>(null);
+  // The name the field opened with: left as it was, it is not written over one changed meanwhile.
+  const [opened] = useState(name);
   const [draft, setDraft] = useState(name);
   const [error, setError] = useState<string | null>(null);
 
@@ -21,30 +24,41 @@ export function RenameFile({ name, save, done }: RenameFileProps) {
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (saving.current) return;
-    if (draft === name) {
-      done();
+    if (draft === opened) {
+      leave();
       return;
     }
     saving.current = true;
     setError(null);
     const failure = await save(draft);
     saving.current = false;
-    if (failure === null) done();
+    if (failure === null) leave();
     else {
       setError(failure.message);
       input.current?.focus();
     }
   }
 
+  // A press elsewhere during a save, such as into the note, keeps the focus there.
+  function leave() {
+    const focus = document.activeElement;
+    done(focus === document.body || (form.current?.contains(focus) ?? false));
+  }
+
+  // Not while a save is running: its refusal would have nowhere to show.
+  function cancel() {
+    if (!saving.current) leave();
+  }
+
   // Esc is the field's own here: without preventDefault it would close the Files window.
   function onKeyDown(event: KeyboardEvent) {
     if (event.key !== 'Escape') return;
     event.preventDefault();
-    done();
+    cancel();
   }
 
   return (
-    <form className="grid grid-cols-1 gap-2" onSubmit={submit} onKeyDown={onKeyDown}>
+    <form ref={form} className="grid grid-cols-1 gap-2" onSubmit={submit} onKeyDown={onKeyDown}>
       <div className="flex flex-wrap gap-2">
         <input
           ref={input}
@@ -59,7 +73,7 @@ export function RenameFile({ name, save, done }: RenameFileProps) {
         <button type="submit" data-testid={IDS.renameSave} className="btn-primary">
           Save
         </button>
-        <button type="button" data-testid={IDS.renameCancel} className="btn-ghost" onClick={done}>
+        <button type="button" data-testid={IDS.renameCancel} className="btn-ghost" onClick={cancel}>
           Cancel
         </button>
       </div>

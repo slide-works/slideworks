@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
+import { HandOnFocus } from './HandOnFocus';
 import { SlidePicker } from './SlidePicker';
 import { DECK_FILES_TEST_IDS as IDS } from './testIds';
 import type { DeckFileSlide } from './types';
@@ -16,6 +17,9 @@ type SlideChipsProps = {
 export function SlideChips({ linked, slides, link, unlink }: SlideChipsProps) {
   const add = useRef<HTMLButtonElement>(null);
   const [picking, setPicking] = useState(false);
+
+  // A slide taken off by someone else takes its ✕ with it.
+  const keep = useCallback(() => add.current?.focus(), []);
 
   // The button pressed is about to go.
   const done = () => {
@@ -39,18 +43,20 @@ export function SlideChips({ linked, slides, link, unlink }: SlideChipsProps) {
             <span className="max-w-64 min-w-0 truncate">
               {slides.find((slide) => slide.id === id)?.headline}
             </span>
-            <button
-              type="button"
-              data-testid={IDS.slideRemove}
-              aria-label={`Take off slide ${number}`}
-              className="min-h-8 min-w-8 shrink-0 cursor-pointer text-ink-muted hover:text-ink pointer-coarse:min-h-11 pointer-coarse:min-w-11"
-              onClick={() => {
-                done();
-                unlink(id);
-              }}
-            >
-              ✕
-            </button>
+            <HandOnFocus back={keep}>
+              <button
+                type="button"
+                data-testid={IDS.slideRemove}
+                aria-label={`Take off slide ${number}`}
+                className="min-h-8 min-w-8 shrink-0 cursor-pointer text-ink-muted hover:text-ink pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+                onClick={() => {
+                  done();
+                  unlink(id);
+                }}
+              >
+                ✕
+              </button>
+            </HandOnFocus>
           </li>
         ))}
         <li>

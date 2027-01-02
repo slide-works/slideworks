@@ -89,8 +89,7 @@ test('Replace_WhileItUploads_ShouldShowProgressAboveVersionsAndCancel', async ({
   const download = page.waitForEvent('download');
   await part(page, IDS.download).click();
   expect((await download).url()).toContain(content(scene, 1));
-  await expect(page.getByTestId('unsaved-dialog')).toHaveCount(0);
-  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  await expect(page.getByTestId('leave-dialog')).toHaveCount(0);
   await expect(part(page, IDS.upload)).toHaveCount(1);
 
   await part(page, IDS.uploadCancel).click();
@@ -383,7 +382,7 @@ test('SlidePicker_ShouldFilterAndTakeASlideByKeyboard', async ({ mount, page }) 
   await part(page, IDS.slideFilter).fill('one story. ship half');
   await expect(part(page, IDS.slideChoice)).toHaveCount(1);
   await part(page, IDS.slideFilter).fill('no such slide');
-  await expect(part(page, IDS.slidePicker)).toContainText('No slide matches.');
+  await expect(part(page, IDS.slidePicker).getByRole('status')).toHaveText('No slide matches.');
   await part(page, IDS.slideFilter).fill('');
   await part(page, IDS.slideChoice).last().click();
   await expect(part(page, IDS.slide).locator('b')).toHaveText(['2', '3']);
@@ -439,6 +438,123 @@ test('UseThisOne_ShouldMoveInUseAndDownloadThatVersion', async ({ mount, page })
   const download = page.waitForEvent('download');
   await link.click();
   expect((await download).url()).toContain(content(scene, 2));
+});
+
+test('UseThisOne_WhenItFails_ShouldSayWhyInSight', async ({ mount, page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  const answers = Array.from({ length: 29 }, () => 'ok' as const);
+  const scene = await stubDeckFilesPage(page, { answers: [...answers, 'network-down'] });
+  for (let i = 2; i <= 30; i += 1) await elsewhere(page, scene, 'POST', '/versions', 'next');
+  await mount(<DeckFilesHarness />, scene.route);
+  await openFirst(page);
+
+  await part(page, IDS.versionUse).last().click();
+
+  await expect(part(page, IDS.error)).toHaveText("Can't reach SlideWorks.");
+  await expect(part(page, IDS.error)).toBeInViewport({ ratio: 1 });
+});
+
+test('FocusedControl_WhenSomeoneElsesChangeTakesIt_ShouldKeepTheFocusNearby', async ({
+  mount,
+  page,
+}) => {
+  const scene = await stubDeckFilesPage(page);
+  await mount(<DeckFilesHarness />, scene.route);
+  await joined(scene);
+  await openFirst(page);
+
+  await part(page, IDS.versionDownload).focus();
+  await elsewhere(page, scene, 'POST', '/versions', 'second');
+  pushed(scene);
+  await expect(part(page, IDS.version)).toHaveCount(2);
+  await expect(part(page, IDS.version).nth(1)).toBeFocused();
+
+  await part(page, IDS.slideRemove).first().focus();
+  await elsewhere(page, scene, 'DELETE', `/slides/${deckPage.slides[1]!.id}`);
+  pushed(scene);
+  await expect(part(page, IDS.slide)).toHaveCount(1);
+  await expect(part(page, IDS.slideAdd)).toBeFocused();
+});
+
+test('SlidePicker_WhenNumbersSwapUnderAnUntouchedPicker_ShouldKeepTheSameSlideActive', async ({
+  mount,
+  page,
+}) => {
+  const view: { slides?: typeof deckPage.slides } = {};
+  const scene = await stubDeckFilesPage(page, { view });
+  await mount(<DeckFilesHarness />, scene.route);
+  await joined(scene);
+  await openFirst(page);
+  await part(page, IDS.slideRemove).first().click();
+  await part(page, IDS.slideRemove).first().click();
+  await expect(part(page, IDS.slide)).toHaveCount(0);
+  await part(page, IDS.slideAdd).click();
+  const active = part(page, IDS.slidePicker).getByRole('option', { selected: true });
+  const [one, two, three] = deckPage.slides;
+  await expect(active).toHaveText(`1${one!.headline}`);
+
+  view.slides = [{ ...two!, number: 1 }, { ...one!, number: 2 }, three!];
+  pushed(scene);
+
+  await expect(active).toHaveText(`2${one!.headline}`);
+});
+
+for (const [how, act] of [
+  ['Enter on an untouched field', (page: Page) => part(page, IDS.nameInput).press('Enter')],
+  ['Save on an untouched field', (page: Page) => part(page, IDS.renameSave).click()],
+] as const) {
+  test(`Rename_WhenAnAgentRenamesThen ${how}, ShouldKeepTheAgentsName`, async ({ mount, page }) => {
+    const scene = await stubDeckFilesPage(page);
+    await mount(<DeckFilesHarness />, scene.route);
+    await joined(scene);
+    await openFirst(page);
+    await part(page, IDS.rename).click();
+    await elsewhere(page, scene, 'PUT', '', { name: 'agents.pdf' });
+    pushed(scene);
+    await expect(page.getByTestId(IDS.title)).toHaveText('agents.pdf');
+
+    await act(page);
+
+    await expect(part(page, IDS.name)).toHaveText('agents.pdf');
+    await settle(page);
+    expect(scene.api.view().items[0]!.name).toBe('agents.pdf');
+  });
+}
+
+test('Rename_EscWhileItSaves_ShouldKeepTheFieldForTheRefusal', async ({ mount, page }) => {
+  const saved = gate();
+  const scene = await stubDeckFilesPage(page, { answers: [{ held: saved.opened }] });
+  await mount(<DeckFilesHarness />, scene.route);
+  await openFirst(page);
+  await part(page, IDS.rename).click();
+  await part(page, IDS.nameInput).fill('reading-list.pdf');
+  await part(page, IDS.nameInput).press('Enter');
+
+  await page.keyboard.press('Escape');
+  await part(page, IDS.renameCancel).click();
+  await expect(part(page, IDS.nameInput)).toHaveCount(1);
+  saved.release();
+
+  await expect(part(page, IDS.nameError)).toHaveText('This deck already has reading-list.pdf.');
+});
+
+test('Rename_WhenItSavesAfterTheNoteIsEntered_ShouldLeaveTheFocusThere', async ({
+  mount,
+  page,
+}) => {
+  const saved = gate();
+  const scene = await stubDeckFilesPage(page, { answers: [{ held: saved.opened }] });
+  await mount(<DeckFilesHarness />, scene.route);
+  await openFirst(page);
+  await part(page, IDS.rename).click();
+  await part(page, IDS.nameInput).fill('canvas.pdf');
+  await part(page, IDS.nameInput).press('Enter');
+  await part(page, IDS.note).focus();
+
+  saved.release();
+
+  await expect(part(page, IDS.nameInput)).toHaveCount(0);
+  await expect(part(page, IDS.note)).toBeFocused();
 });
 
 test('Versions_ByAnAgent_ShouldSayForYouOrItsName', async ({ mount, page }) => {
