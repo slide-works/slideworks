@@ -83,6 +83,7 @@ test('SlideFiles_WhenARowIsPressedBesideItsName_ShouldOpenTheFileAndComeBackToIt
   await openSlide(page, 3);
 
   // The size, which is under the name's button.
+  await part(page, IDS.sectionMeta).nth(1).scrollIntoViewIfNeeded();
   const box = (await part(page, IDS.sectionMeta).nth(1).boundingBox())!;
   await page.mouse.click(box.x + 2, box.y + box.height / 2);
 
