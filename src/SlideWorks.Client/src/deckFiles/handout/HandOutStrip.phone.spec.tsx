@@ -21,7 +21,9 @@ import {
 } from '../../test-support/phone';
 import { notesInView, previewCovered } from '../../test-support/remoteInView';
 import { deckId, POLL_SLIDE, stubRemote } from '../../test-support/remoteLive';
+import { stubPollControlApi } from '../../test-support/stubPollControlApi';
 import { stubQaControlApi } from '../../test-support/stubQaControlApi';
+import { COUNTDOWN_STRIP_TEST_IDS } from '../../countdown/remote/testIds';
 import { POLL_STRIP_TEST_IDS } from '../../polls/testIds';
 import type { PresenterFile } from '../types';
 import { HAND_OUT_STRIP_TEST_IDS as IDS } from './testIds';
@@ -203,7 +205,8 @@ test('HandOutStrip_WithSeveralFiles_ShouldGiveEachItsButtonWhenOpened', async ({
   expect(talk.writes).toEqual(['POST /df_0/hand-out', 'POST /df_1/hand-out']);
 
   await page.getByTestId(FOLD).tap();
-  await expect(page.getByTestId(IDS.strip)).toContainText('3 files, 1 not handed out');
+  await expect(page.getByTestId(FOLD)).toContainText('Hand out now: 3 files');
+  await expect(page.getByTestId(FOLD)).toContainText('1 refused');
   await expect(page.getByTestId(FOLD)).toBeFocused();
 });
 
@@ -228,21 +231,26 @@ test('HandOutStrip_WhenARefusalArrivesWithSeveralFilesFolded_ShouldSayItAndStayF
 
   release();
 
-  await expect(page.getByTestId(FOLD)).toContainText('3 files, 1 not handed out');
-  await expect(page.getByTestId(FOLD)).toHaveAttribute('aria-label', /3 files, 1 not handed out/);
+  await expect(page.getByTestId(FOLD)).toContainText('Hand out now: 3 files');
+  await expect(page.getByTestId(FOLD)).toContainText('1 refused');
+  await expect(page.getByTestId(FOLD)).toHaveAttribute(
+    'aria-label',
+    'Hand out now, 3 files, 1 refused',
+  );
   await expect(page.getByTestId(FOLD)).toHaveAttribute('aria-expanded', 'false');
   await expectNoSidewaysScroll(page);
 });
 
-// Files on the slide in front and one that comes with the next.
+// Files on the slide in front, one that comes with the next and one the slide after.
 const withNext = (now: PresenterFile[]) => [
   ...now,
   file({ id: 'df_next', name: 'next.pdf', slides: [FILE_SLIDE + 1] }),
+  file({ id: 'df_two', name: 'two.pdf', slides: [FILE_SLIDE + 2] }),
 ];
 
 for (const [what, files, words] of [
-  ['APaperFile', [file({ audience: false })], ['Hand out now', 'On paper.', '+1 next slide']],
-  ['AFileOnThePhones', [file({ handedOut: true })], ['+1 next slide']],
+  ['APaperFile', [file({ audience: false })], ['Hand out now', 'On paper.', '+2 coming up']],
+  ['AFileOnThePhones', [file({ handedOut: true })], ['+2 coming up']],
   [
     'SeveralOfEachKind',
     [
@@ -250,12 +258,21 @@ for (const [what, files, words] of [
       file({ id: 'df_b', handedOut: true }),
       file({ id: 'df_c' }),
     ],
-    ['Hand out now', '3 files', '1 on paper, 1 on the phones, +1 next slide'],
+    ['Hand out now', '3 files', '1 on paper, 1 on the phones, +2 coming up'],
   ],
   [
     'SeveralAllOnThePhones',
     [file({ id: 'df_a', handedOut: true }), file({ id: 'df_b', handedOut: true })],
-    ['2 files, 2 on the phones', '+1 next slide'],
+    ['2 files, 2 on the phones', '+2 coming up'],
+  ],
+  [
+    'SeveralWithEverythingToSay',
+    [
+      ...some(10, { audience: false }),
+      file({ id: 'df_given', handedOut: true }),
+      file({ id: 'df_c' }),
+    ],
+    ['Hand out now', '12 files', '10 on paper, 1 on the phones, +2 coming up'],
   ],
 ] as const) {
   test(`HandOutStrip_Folded_With${what}_ShouldSayWhatIsLeft`, async ({ mount, page }) => {
@@ -306,10 +323,84 @@ for (const [what, files] of [
   });
 }
 
-// The point a thumb taps to fold or open: the arrow, at the right end of the fold button.
-const arrow = async (page: Page) => {
-  const { x, y, width, height } = await at(page.getByTestId(FOLD));
-  return [x + width - 15, y + height / 2] as const;
+test('HandOutStrip_WithNoLiveSessionAndMoreComing_ShouldKeepHandOutNowBesideTheReason', async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await remote(page, mount, { live: false, files: withNext([file({})]) });
+
+  await expect(page.getByTestId(IDS.when)).toHaveText('Hand out now');
+  await expect(page.getByTestId(FOLD)).toContainText(
+    'Works once the session is live. +2 coming up',
+  );
+  await expect(page.getByTestId(IDS.press)).toHaveAccessibleDescription(
+    `${sample.name} Works once the session is live.`,
+  );
+  // Neither the reason nor the count is cut off.
+  expect(
+    await page
+      .getByTestId(IDS.notLive)
+      .locator('..')
+      .evaluate((el) => el.scrollHeight - el.clientHeight),
+  ).toBeLessThanOrEqual(1);
+});
+
+test('HandOutStrip_WithOneFileOnThePhones_ShouldSayItOnceToAScreenReader', async ({
+  mount,
+  page,
+}) => {
+  await remote(page, mount, { files: [file({ handedOut: true })] });
+
+  await expect(page.getByTestId(IDS.given)).toHaveText("✓ On the audience's phones");
+  await expect(page.getByTestId(FOLD)).toHaveAccessibleName(`${sample.name}, ${sample.note}`);
+});
+
+test('HandOutStrip_Opened_ShouldSayHowManyFilesToHandOut', async ({ mount, page }) => {
+  await remote(page, mount, { files: withNext(some(8)) });
+
+  await page.getByTestId(FOLD).tap();
+
+  await expect(page.getByTestId(FOLD)).toHaveText('8 files to hand out');
+  await expect(page.getByTestId(FOLD)).toHaveAccessibleName('8 files to hand out');
+});
+
+for (const count of [1, 3]) {
+  test(`HandOutStrip_With${count}Files_WhenTheArrowIsTapped_ShouldKeepTheFocusOnTheOneFoldButton`, async ({
+    mount,
+    page,
+  }) => {
+    await remote(page, mount, { files: some(count) });
+    const fold = page.getByTestId(FOLD);
+
+    for (const expanded of ['true', 'false']) {
+      await page.touchscreen.tap(...(await arrow(fold)));
+      await expect(fold).toHaveAttribute('aria-expanded', expanded);
+      await expect(fold).toBeFocused();
+    }
+    // One button folds and opens, and nothing else in the strip can take a press or the focus but Hand out.
+    await expect(page.getByTestId(IDS.strip).locator('[aria-expanded]')).toHaveCount(1);
+    await expect(page.getByTestId(IDS.strip).locator('button')).toHaveCount(count === 1 ? 2 : 1);
+    await expect(
+      page.getByTestId(IDS.strip).locator('button[aria-hidden], [aria-hidden] button'),
+    ).toHaveCount(0);
+  });
+}
+
+// The column of a strip's arrow, at the right end of its fold button: 40px, and 48px at large text.
+const arrowColumn = async (fold: Locator) => {
+  const box = await at(fold);
+  const rem = await fold.evaluate((el) =>
+    parseFloat(getComputedStyle(el.ownerDocument.documentElement).fontSize),
+  );
+  const width = Math.min(2.5 * rem, 48);
+  return { x: box.x + box.width - width, y: box.y, width, height: box.height };
+};
+
+// The point a thumb taps to fold or open.
+const arrow = async (fold: Locator) => {
+  const { x, y, width, height } = await arrowColumn(fold);
+  return [x + width / 2, y + height / 2] as const;
 };
 
 for (const [width, height] of [
@@ -331,7 +422,7 @@ for (const [width, height] of [
         await expect(fold).toHaveAttribute('aria-expanded', expanded);
         if (count === 1 || from === 'open')
           await expect(page.getByTestId(IDS.press).first()).toBeEnabled();
-        const [x, y] = await arrow(page);
+        const [x, y] = await arrow(fold);
 
         // Far enough apart that the second is not a double click, which the button refuses by itself.
         await page.waitForTimeout(700);
@@ -344,46 +435,6 @@ for (const [width, height] of [
         expect(talk.writes).toEqual([]);
       });
     }
-  }
-}
-
-// Hand out is never in the same column as the fold button, so no scrolling and no height of the strip puts one where
-// the other was.
-for (const text of [100, 200]) {
-  for (const count of [1, 3]) {
-    test(`HandOutStrip_At${text}PercentTextWith${count}Files_ShouldKeepHandOutBesideTheFoldButton`, async ({
-      mount,
-      page,
-    }) => {
-      await remote(page, mount, { files: some(count) });
-      await expect(page.getByTestId(FOLD)).toBeVisible();
-      await page.addStyleTag({ content: `html { font-size: ${text}% }` });
-      for (const [width, height] of [
-        [320, 568],
-        [360, 640],
-        [360, 740],
-        [375, 667],
-        [390, 664],
-        [390, 844],
-        [412, 785],
-        [430, 739],
-        [740, 360],
-      ]) {
-        await page.setViewportSize({ width, height });
-        const folds: number[] = [];
-        const presses: number[] = [];
-        for (let state = 0; state < 2; state++) {
-          const fold = await at(page.getByTestId(FOLD));
-          folds.push(fold.x + fold.width);
-          for (const press of await page.getByTestId(IDS.press).all())
-            presses.push((await at(press)).x);
-          await page.getByTestId(FOLD).click();
-        }
-        // Both states were seen: with one file, Hand out folded and open; with more, each one open.
-        expect(presses.length).toBe(count === 1 ? 2 : count);
-        expect(Math.max(...folds), `${width}x${height}`).toBeLessThan(Math.min(...presses));
-      }
-    });
   }
 }
 
@@ -485,8 +536,15 @@ test('HandOutStrip_WhenTheLastRowLeavesWhileAnotherPhoneDrives_ShouldPutTheFocus
 });
 
 // The remote as busy as a hand-out finds it: a timed poll, a countdown and the files, over long notes.
-async function busy(page: Page, files: PresenterFile[]) {
+async function busy(page: Page, files: PresenterFile[], { poll = true, countdown = true } = {}) {
   const hub = await stubRemote(page, true);
+  if (!poll) await stubPollControlApi(page, deckId, { polls: [] });
+  // The hand-outs asked for.
+  const writes: string[] = [];
+  await page.route('**/hand-out', (route) => {
+    writes.push(route.request().url());
+    return route.fulfill({ status: 204 });
+  });
   await stubQaControlApi(page, deckId, {
     control: qaControlView('live', { live: false, questions: [] }),
   });
@@ -504,18 +562,146 @@ async function busy(page: Page, files: PresenterFile[]) {
       },
     }),
   );
-  return async () => {
-    await expect(page.getByTestId(POLL_STRIP_TEST_IDS.fold)).toContainText('s left');
-    hub.pushState({
-      ...presentationState({ slide: POLL_SLIDE, timer: { state: 'paused', elapsedMs: 760000 } }),
-      seq: undefined,
-      countdown: runningWith(18 * 60_000),
-    });
-    await expect(page.locator('fieldset > section')).toHaveCount(2);
+  const settle = async () => {
+    // The first state is on screen before the countdown is pushed over it.
     await expect(page.getByTestId(IDS.strip)).toBeVisible();
+    if (poll) await expect(page.getByTestId(POLL_STRIP_TEST_IDS.fold)).toContainText('s left');
+    if (countdown)
+      hub.pushState({
+        ...presentationState({ slide: POLL_SLIDE, timer: { state: 'paused', elapsedMs: 760000 } }),
+        seq: undefined,
+        countdown: runningWith(18 * 60_000),
+      });
+    await expect(page.locator('fieldset > section')).toHaveCount(Number(poll) + Number(countdown));
     await fontsLoaded(page);
     return hub;
   };
+  return Object.assign(settle, { writes });
+}
+
+const STRIPS = {
+  APoll: { poll: true, countdown: false },
+  ACountdown: { poll: false, countdown: true },
+  Both: { poll: true, countdown: true },
+} as const;
+
+const PHONE_SIZES = [
+  [320, 568],
+  [360, 640],
+  [390, 664],
+  [360, 740],
+  [412, 785],
+  [390, 844],
+  [412, 915],
+] as const;
+
+// Closing or opening a strip moves what is below it, so each arrow is checked against where Hand out is afterwards.
+for (const text of [100, 200]) {
+  for (const count of [1, 3]) {
+    for (const [what, strips] of Object.entries(STRIPS)) {
+      test(`HandOutStrip_At${text}PercentTextWith${count}FilesAnd${what}_ShouldNeverPutHandOutWhereAnArrowWasTapped`, async ({
+        mount,
+        page,
+      }) => {
+        test.setTimeout(90_000);
+        const settle = await busy(page, some(count), strips);
+        await mount(<AppRoutes />, { hooksConfig: { route: `/remote/${deckId}` } });
+        await settle();
+        await page.addStyleTag({ content: `html { font-size: ${text}% }` });
+        // The countdown takes no press just after its buttons arrive.
+        await page.waitForTimeout(600);
+        const own = page.getByTestId(FOLD);
+        const folds = [
+          ...(strips.poll ? [page.getByTestId(POLL_STRIP_TEST_IDS.fold)] : []),
+          ...(strips.countdown ? [page.getByTestId(COUNTDOWN_STRIP_TEST_IDS.fold)] : []),
+          own,
+        ];
+        // Without moving the pointer: at large text Hand out is over the middle of this strip's button.
+        const toggle = async (fold: Locator) => {
+          const was = await fold.getAttribute('aria-expanded');
+          await fold.dispatchEvent('click');
+          await expect(fold).toHaveAttribute('aria-expanded', String(was !== 'true'));
+        };
+        for (const [width, height] of PHONE_SIZES) {
+          await page.setViewportSize({ width, height });
+          let checked = 0;
+          for (const open of [false, true]) {
+            if ((await own.getAttribute('aria-expanded')) !== String(open)) await toggle(own);
+            for (const fold of folds)
+              // Once each way, which leaves the strip as it was.
+              for (let turn = 0; turn < 2; turn++) {
+                const column = await arrowColumn(fold);
+                await toggle(fold);
+                for (const press of await page.getByTestId(IDS.press).all()) {
+                  const box = await at(press);
+                  const shared =
+                    box.x < column.x + column.width &&
+                    column.x < box.x + box.width &&
+                    box.y < column.y + column.height &&
+                    column.y < box.y + box.height;
+                  expect(shared, `${width}x${height}, strip ${open ? 'open' : 'folded'}`).toBe(
+                    false,
+                  );
+                  // The column alone, whatever the height of the parts above.
+                  expect(box.x + box.width).toBeLessThanOrEqual((await arrowColumn(own)).x + 0.5);
+                  checked++;
+                }
+              }
+          }
+          // There was a Hand out to look at.
+          expect(checked).toBeGreaterThan(0);
+        }
+      });
+    }
+  }
+}
+
+for (const [what, fold, strips, width, height] of [
+  ['ThePolls', POLL_STRIP_TEST_IDS.fold, STRIPS.APoll, 360, 640],
+  ['ThePolls', POLL_STRIP_TEST_IDS.fold, STRIPS.APoll, 390, 844],
+  ['TheCountdowns', COUNTDOWN_STRIP_TEST_IDS.fold, STRIPS.ACountdown, 360, 740],
+] as const) {
+  for (const count of [1, 3]) {
+    for (const open of [false, true]) {
+      test(`HandOutStrip_At${width}x${height}With${count}FilesStripOpen${open}_When${what}ArrowIsTappedTwice_ShouldSendNothing`, async ({
+        mount,
+        page,
+      }) => {
+        await page.setViewportSize({ width, height });
+        const settle = await busy(page, some(count), strips);
+        await mount(<AppRoutes />, { hooksConfig: { route: `/remote/${deckId}` } });
+        await settle();
+        const own = page.getByTestId(FOLD);
+        if ((await own.getAttribute('aria-expanded')) !== String(open)) await own.tap();
+        await expect(own).toHaveAttribute('aria-expanded', String(open));
+        if (count === 1 || open) await expect(page.getByTestId(IDS.press).first()).toBeEnabled();
+        const other = page.getByTestId(fold);
+
+        // Closing it, and then opening it: the two ways it moves what is below.
+        if ((await other.getAttribute('aria-expanded')) === 'false') {
+          await page.waitForTimeout(700);
+          await other.tap();
+        }
+        for (const from of ['true', 'false']) {
+          await expect(other).toHaveAttribute('aria-expanded', from);
+          await other.scrollIntoViewIfNeeded();
+          const point = await arrow(other);
+          await page.waitForTimeout(700);
+          await page.touchscreen.tap(...point);
+          await expect(other).toHaveAttribute('aria-expanded', String(from !== 'true'));
+          await page.waitForTimeout(700);
+          await page.touchscreen.tap(...point);
+          await page.waitForTimeout(200);
+          expect(settle.writes).toEqual([]);
+          // The second tap may have landed on the arrow again.
+          if ((await other.getAttribute('aria-expanded')) === from) {
+            await page.waitForTimeout(700);
+            await other.tap();
+          }
+        }
+      });
+    }
+  }
 }
 
 const SHORT_PHONES = [
