@@ -37,8 +37,18 @@ export const replaceDeckFile = (
 
 export const getDeckFile = (deckId: string, fileId: string) =>
   api.get<DeckFileDetail>(of(deckId, fileId));
-export const changeDeckFile = (deckId: string, fileId: string, change: DeckFileChange) =>
-  api.put<DeckFileView>(of(deckId, fileId), change);
+// A save of the note or the name that gets no answer gives up, as one that couldn't reach the server: the Files window
+// waits for it before it closes.
+const SAVE_LIMIT_MS = 15_000;
+
+export function changeDeckFile(deckId: string, fileId: string, change: DeckFileChange) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('The save got no answer.')), SAVE_LIMIT_MS);
+  });
+  const saved = api.put<DeckFileView>(of(deckId, fileId), change);
+  return Promise.race([saved, late]).finally(() => clearTimeout(timer));
+}
 export const linkDeckFile = (deckId: string, fileId: string, slideId: string) =>
   api.put<DeckFileView>(`${of(deckId, fileId)}/slides/${encodeURIComponent(slideId)}`, undefined);
 export const unlinkDeckFile = (deckId: string, fileId: string, slideId: string) =>
