@@ -17,18 +17,22 @@ const NONE = 'No files for this slide yet.';
 const section = (page: Page) => page.getByTestId(IDS.section);
 const part = (page: Page, id: string) => section(page).getByTestId(id);
 const title = (page: Page) => page.getByTestId('slide-dialog-title');
+// The section's one status line.
+const status = (page: Page) => section(page).locator('p[role="status"]');
 const release = (page: Page) =>
   page.evaluate(() => window.dispatchEvent(new Event('harness:release')));
 // The deck is joined and read again for the join: only now does a pushed event arrive.
 const joined = (scene: Scene) => expect.poll(scene.reads).toBe(2);
 const pushed = (scene: Scene) => scene.hub.push({ type: 'filesChanged', deckId: scene.deckId });
 
-const choose = (page: Page, name = 'notes.pdf') =>
-  part(page, IDS.sectionInput).setInputFiles({
-    name,
-    mimeType: 'application/pdf',
-    buffer: Buffer.from('sample'),
-  });
+const choose = (page: Page, ...names: string[]) =>
+  part(page, IDS.sectionInput).setInputFiles(
+    (names.length === 0 ? ['notes.pdf'] : names).map((name) => ({
+      name,
+      mimeType: 'application/pdf',
+      buffer: Buffer.from('sample'),
+    })),
+  );
 
 async function openSlide(page: Page, number: number) {
   await page.locator(`[data-testid="deck-thumb"][data-slide="${number}"]`).click();
@@ -51,6 +55,7 @@ test('SlideFiles_WithNoFiles_ShouldSaySo', async ({ mount, page }) => {
   await expect(part(page, IDS.sectionRow)).toHaveCount(0);
   await part(page, IDS.sectionUse).click();
   await expect(part(page, IDS.sectionAllUsed)).toHaveText('This deck has no files yet.');
+  await expect(status(page)).toHaveText('This deck has no files yet.');
 });
 
 test('SlideFiles_WithFiles_ShouldShowEachNameSizeAndNote', async ({ mount, page }) => {
@@ -132,6 +137,7 @@ test('UseOneFromThisDeck_ShouldOfferTheOthersAndKeepThePickedFilesSlides', async
 
   await expect(part(page, IDS.sectionOpen)).toHaveText([FIRST]);
   expect(slidesOf(scene, FIRST)).toEqual([1, 2, 3]);
+  await expect(status(page)).toHaveText(`${FIRST} goes with this slide now.`);
   await expect(choices).toHaveCount(0);
   await expect(use).toBeFocused();
 });
@@ -147,6 +153,7 @@ test('UseOneFromThisDeck_WhenEveryFileGoesWithTheSlide_ShouldSaySo', async ({ mo
   await expect(part(page, IDS.sectionAllUsed)).toHaveText(
     'Every file already goes with this slide.',
   );
+  await expect(status(page)).toHaveText('Every file already goes with this slide.');
   await expect(part(page, IDS.sectionChoice)).toHaveCount(0);
 });
 
@@ -197,6 +204,104 @@ test('Keys_InTheSection_ShouldLeaveTheSlideAndEscShouldCloseOnlyTheList', async 
   // With the list closed, Esc is the slide window's.
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('slide-dialog')).toHaveCount(0);
+});
+
+test('AddSeveralFiles_ShouldLinkEachToThisSlide', async ({ mount, page }) => {
+  const scene = await stubDeckFilesPage(page);
+  await mount(<DeckFilesHarness />, scene.route);
+  await openSlide(page, 1);
+
+  await choose(page, 'one.pdf', 'two.pdf', 'three.pdf');
+
+  await expect(part(page, IDS.sectionOpen)).toHaveText(['one.pdf', 'two.pdf', 'three.pdf']);
+  for (const name of ['one.pdf', 'two.pdf', 'three.pdf'])
+    expect(slidesOf(scene, name)).toEqual([1]);
+});
+
+for (const viewport of [
+  { width: 1280, height: 720 },
+  { width: 768, height: 1024 },
+]) {
+  test(`UseOneFromThisDeck_At${viewport.width}_ShouldNotMakeTheSlideWindowScroll`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    const scene = await stubDeckFilesPage(page);
+    await mount(<DeckFilesHarness holdAt={62} />, scene.route);
+    await openSlide(page, 1);
+    await choose(page, 'one.pdf', 'two.pdf', 'three.pdf', 'four.pdf');
+    await expect(part(page, IDS.upload)).toHaveCount(4);
+    await part(page, IDS.sectionUse).click();
+    await expect(part(page, IDS.sectionChoice)).toHaveCount(6);
+
+    const spare = (testId: string) =>
+      page.getByTestId(testId).evaluate((el) => el.scrollHeight - el.clientHeight);
+    // The details hold more than they show, so what escapes them would show in the dialog.
+    expect(await spare('slide-dialog-details')).toBeGreaterThan(0);
+    expect(await spare('slide-dialog')).toBe(0);
+  });
+}
+
+test('Keys_AfterAPressOnTheSectionsText_ShouldStayInTheSection', async ({ mount, page }) => {
+  const scene = await stubDeckFilesPage(page);
+  await mount(<DeckFilesHarness />, scene.route);
+  await openSlide(page, 2);
+  const heading = section(page).getByRole('heading', { name: 'Files for this slide' });
+
+  await heading.click();
+  await expect(section(page)).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await settle(page);
+  await expect(title(page)).toContainText('Slide 2');
+  // No ring around the whole section, which a key press would bring out.
+  await expect(section(page)).toHaveCSS('outline-style', 'none');
+
+  await part(page, IDS.sectionUse).click();
+  await heading.click();
+  await page.keyboard.press('Escape');
+
+  await expect(part(page, IDS.sectionChoice)).toHaveCount(0);
+  await expect(part(page, IDS.sectionUse)).toBeFocused();
+  await settle(page);
+  await expect(title(page)).toContainText('Slide 2');
+});
+
+test('UseOneFromThisDeck_WhenTheFocusedFileIsRemoved_ShouldDropItAndMoveTheFocus', async ({
+  mount,
+  page,
+}) => {
+  const scene = await stubDeckFilesPage(page);
+  await mount(<DeckFilesHarness />, scene.route);
+  await joined(scene);
+  await openSlide(page, 1);
+  await part(page, IDS.sectionUse).click();
+  await expect(part(page, IDS.sectionChoice).first()).toBeFocused();
+
+  await page.evaluate(
+    (deck) => fetch(`/api/decks/${deck}/files/df_Sample1`, { method: 'DELETE' }),
+    scene.deckId,
+  );
+  pushed(scene);
+
+  await expect(part(page, IDS.sectionChoice)).toHaveCount(5);
+  await expect(part(page, IDS.sectionUse)).toBeFocused();
+});
+
+test('Dismiss_PressedThreeTimesInOnePlace_ShouldClearThreeRefusals', async ({ mount, page }) => {
+  // Tall enough that the details don't scroll: the next row moves up under the pointer.
+  await page.setViewportSize({ width: 1280, height: 1400 });
+  const scene = await stubDeckFilesPage(page, {
+    answers: ['file_too_large', 'file_too_large', 'file_too_large'],
+  });
+  await mount(<DeckFilesHarness />, scene.route);
+  await openSlide(page, 1);
+  await choose(page, 'one.pdf', 'two.pdf', 'three.pdf');
+  await expect(part(page, IDS.uploadDismiss)).toHaveCount(3);
+
+  await part(page, IDS.uploadDismiss).first().click({ clickCount: 3 });
+
+  await expect(part(page, IDS.upload)).toHaveCount(0);
 });
 
 test('Upload_ForOneSlide_ShouldShowOnlyThereWhileTheWindowMoves', async ({ mount, page }) => {
@@ -286,8 +391,6 @@ test('Upload_WhenRefused_ShouldSayWhyUntilDismissed', async ({ mount, page }) =>
   await expect(part(page, IDS.sectionAdd)).toBeFocused();
 });
 
-const status = (page: Page) => section(page).locator('p[role="status"]').last();
-
 test('Upload_WhenItFinishes_ShouldBeSaidOnceAndOnlyForThisSlide', async ({ mount, page }) => {
   const scene = await stubDeckFilesPage(page);
   await mount(<DeckFilesHarness holdAt={62} />, scene.route);
@@ -326,6 +429,59 @@ test('Upload_ThatReplacesAFile_ShouldBeSaidWhenItsVersionIsIn', async ({ mount, 
   await part(page, IDS.uploadReplace).click();
 
   await expect(status(page)).toHaveText(`${SECOND} is uploaded.`);
+});
+
+test('Upload_ThatReplacesTheSameFileFromTwoSlides_ShouldBeSaidOnlyForItsOwn', async ({
+  mount,
+  page,
+}) => {
+  const scene = await stubDeckFilesPage(page);
+  await mount(<DeckFilesHarness holdAt={62} />, scene.route);
+  await openSlide(page, 1);
+  await choose(page, SECOND);
+  await part(page, IDS.uploadReplace).click();
+  await expect(part(page, IDS.uploadProgress)).toContainText('62%');
+  await page.getByTestId('slide-dialog-next').click();
+  await expect(title(page)).toContainText('Slide 2');
+  await choose(page, SECOND);
+  await part(page, IDS.uploadReplace).click();
+  await expect(part(page, IDS.uploadProgress)).toContainText(' 0%');
+
+  // The first slide's goes in, and this one's starts.
+  await release(page);
+  await expect(part(page, IDS.uploadProgress)).toContainText('62%');
+  await expect(status(page)).toHaveText('');
+
+  await release(page);
+  await expect(status(page)).toHaveText(`${SECOND} is uploaded.`);
+});
+
+test('Upload_ThatReplacesAFileRenamedMeanwhile_ShouldBeSaidByItsNewName', async ({
+  mount,
+  page,
+}) => {
+  const scene = await stubDeckFilesPage(page);
+  await mount(<DeckFilesHarness holdAt={62} />, scene.route);
+  await joined(scene);
+  await openSlide(page, 3);
+  await choose(page, SECOND);
+  await part(page, IDS.uploadReplace).click();
+  await expect(part(page, IDS.uploadProgress)).toContainText('62%');
+
+  await page.evaluate(
+    (deck) =>
+      fetch(`/api/decks/${deck}/files/df_Sample2`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name: 'renamed.pdf' }),
+      }),
+    scene.deckId,
+  );
+  pushed(scene);
+  await expect(part(page, IDS.sectionOpen)).toHaveText([FIRST, 'renamed.pdf']);
+  await release(page);
+
+  await expect(status(page)).toHaveText('renamed.pdf is uploaded.');
 });
 
 test('Upload_WhenItFinishesUnderTheFilesWindow_ShouldNotBeSaidHere', async ({ mount, page }) => {

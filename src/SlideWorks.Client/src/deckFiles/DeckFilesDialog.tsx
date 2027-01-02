@@ -87,7 +87,10 @@ function FilesWindow({ files, fileId }: { files: DeckFiles; fileId: string | nul
       >
         {/* Outside both faces, so an upload is said on either, and not again when they change. */}
         <p role="status" data-testid={IDS.finished} className="sr-only">
-          {files.finished && `${files.finished.name} is uploaded.`}
+          {/* Keyed, so the same sentence for another upload is said again. */}
+          {files.finished && (
+            <span key={files.finished.key}>{`${files.finished.name} is uploaded.`}</span>
+          )}
         </p>
         <DropArea
           drop={onFile ? null : files.drop}

@@ -7,9 +7,9 @@ type UseExistingProps = {
   id: string;
   // The deck's files that don't go with this slide.
   others: DeckFileView[];
-  // The deck has no files at all.
-  none: boolean;
-  pick(fileId: string): void;
+  // Why there are none to offer. The section's status line says it too.
+  nothing: string | null;
+  pick(file: DeckFileView): void;
   // To "Use one from this deck".
   back(): void;
 };
@@ -21,7 +21,7 @@ const goesWith = ({ slides }: DeckFileView) => {
 };
 
 // What "Use one from this deck" offers.
-export function UseExisting({ id, others, none, pick, back }: UseExistingProps) {
+export function UseExisting({ id, others, nothing, pick, back }: UseExistingProps) {
   const box = useRef<HTMLDivElement>(null);
   const title = useId();
 
@@ -34,9 +34,9 @@ export function UseExisting({ id, others, none, pick, back }: UseExistingProps) 
 
   return (
     <div ref={box} id={id} className="rounded-panel border border-edge-strong p-2">
-      {others.length === 0 ? (
-        <p data-testid={IDS.sectionAllUsed} role="status" className="px-2 text-ink-muted">
-          {none ? 'This deck has no files yet.' : 'Every file already goes with this slide.'}
+      {nothing !== null ? (
+        <p data-testid={IDS.sectionAllUsed} className="px-2 text-ink-muted">
+          {nothing}
         </p>
       ) : (
         <>
@@ -50,7 +50,7 @@ export function UseExisting({ id, others, none, pick, back }: UseExistingProps) 
                   type="button"
                   data-testid={IDS.sectionChoice}
                   className="flex min-h-9 w-full cursor-pointer flex-wrap items-baseline justify-between gap-x-3 rounded-panel px-2 py-1.5 text-left hover:bg-panel-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent pointer-coarse:min-h-11"
-                  onClick={() => pick(file.id)}
+                  onClick={() => pick(file)}
                 >
                   <span className="min-w-0 wrap-anywhere">{file.name}</span>
                   <span className="text-xs text-ink-muted">{goesWith(file)}</span>

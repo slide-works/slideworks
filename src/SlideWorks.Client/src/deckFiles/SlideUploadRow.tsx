@@ -87,6 +87,8 @@ export function SlideUploadRow({ upload, files, back }: SlideUploadRowProps) {
           type="button"
           data-testid={state === 'refused' ? IDS.uploadDismiss : IDS.uploadCancel}
           aria-label={`${state === 'refused' ? 'Dismiss' : 'Cancel'} ${upload.name}`}
+          // Dismiss takes every press, the second of a double click too (SlideFiles).
+          data-repeatable={state === 'refused' || undefined}
           className="btn-ghost"
           onClick={end}
         >

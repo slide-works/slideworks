@@ -143,7 +143,19 @@ describe('useDeckFiles', () => {
 
     expect(sent.map((s) => s.target)).toEqual(['a.pdf', 'b.pdf']);
     expect(states()).toEqual(['b.pdf sending']);
-    expect(files.finished).toEqual({ name: 'a.pdf' });
+    expect(files.finished).toEqual({ key: 'upload-1', name: 'a.pdf' });
+  });
+
+  it('tells two replacements of one file apart', async () => {
+    const replace = async (slide: string) => {
+      await add(['notes.pdf'], { slide });
+      act(() => files.answer(files.uploads[0].key, 'replace'));
+      await sent.at(-1)!.answer(file('notes.pdf', { slides: [{ id: slide, number: 1 }] }));
+      return files.finished;
+    };
+
+    expect(await replace('s1')).toEqual({ key: 'upload-1', name: 'notes.pdf', slide: 's1' });
+    expect(await replace('s2')).toEqual({ key: 'upload-2', name: 'notes.pdf', slide: 's2' });
   });
 
   it('shows a finished upload at once and reads the page again', async () => {
@@ -356,7 +368,7 @@ describe('useDeckFiles', () => {
 
     await sent[0].answer(file('notes.pdf', { version: 2 }));
 
-    expect(files.finished).toEqual({ name: 'notes.pdf' });
+    expect(files.finished).toEqual({ key: 'upload-1', name: 'notes.pdf', slide: 's1' });
     expect(files.uploads[0].message).toBe('That slide is no longer in the deck.');
   });
 

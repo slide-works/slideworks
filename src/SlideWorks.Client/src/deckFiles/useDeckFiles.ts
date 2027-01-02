@@ -31,6 +31,9 @@ export type DeckFileUpload = {
   fileId?: string;
 };
 
+// An upload that went in: its own key, and the slide it started from.
+export type DeckFileFinished = { key: string; name: string; slide?: string };
+
 export type DeckFilesSlide = { id: string; number: number; headline: string | null };
 
 // The Files window: on the list (fileId null) or on one file. message is shown on the list.
@@ -50,7 +53,7 @@ export type DeckFiles = {
   full: string | null;
   uploads: DeckFileUpload[];
   // The last upload that went in, to be said once.
-  finished: { name: string } | null;
+  finished: DeckFileFinished | null;
   // The file just removed, for Undo.
   removed: { id: string; name: string } | null;
   // Goes up when a file may have changed: a change of ours, a filesChanged event, a reconnect.
@@ -119,7 +122,7 @@ type Job = DeckFileUpload & {
 type State = {
   deck: string;
   uploads: DeckFileUpload[];
-  finished: { name: string } | null;
+  finished: DeckFileFinished | null;
   removed: { id: string; name: string } | null;
   changes: number;
   window: DeckFilesWindow | null;
@@ -260,8 +263,9 @@ export function useDeckFiles(deckId: string, page: DeckFilesPage): DeckFiles {
       if (dropped()) return;
       const { linkTo } = job;
       // The upload is in, whatever a link after it answers.
+      const { key, slide } = job;
       const { name } = file;
-      patch(() => ({ finished: { name } }));
+      patch(() => ({ finished: { key, name, ...(slide !== undefined && { slide }) } }));
       if (linkTo !== undefined && !file.slides.some((slide) => slide.id === linkTo)) {
         apply((list) => put(list, file));
         file = await linkDeckFile(deckId, file.id, linkTo);

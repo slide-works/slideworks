@@ -20,11 +20,11 @@ vi.mock('./FileDetail', () => ({ FileDetail: () => <Face name="on the file" /> }
 let container: HTMLDivElement;
 let root: Root;
 
-const show = (fileId: string | null) =>
+const show = (fileId: string | null, finished: DeckFiles['finished'] = null) =>
   act(() =>
     root.render(
       <DeckFilesContext.Provider
-        value={{ title: 'Sample', window: { fileId, message: null } } as DeckFiles}
+        value={{ title: 'Sample', window: { fileId, message: null }, finished } as DeckFiles}
       >
         <DeckFilesDialog />
       </DeckFilesContext.Provider>,
@@ -56,5 +56,20 @@ describe('DeckFilesDialog', () => {
 
     await show('df_one');
     expect(document.activeElement?.textContent).toBe('on the file');
+  });
+
+  // The same file replaced twice with the window open: a live region says a sentence again only if it changes.
+  it('says the same sentence again for another upload', async () => {
+    const said = () => container.querySelector('[data-testid="deck-files-finished"] > span');
+
+    await show('df_one', { key: 'upload-1', name: 'notes.pdf' });
+    const first = said();
+    expect(first?.textContent).toBe('notes.pdf is uploaded.');
+    await show('df_one', { key: 'upload-1', name: 'notes.pdf' });
+    expect(said()).toBe(first);
+
+    await show('df_one', { key: 'upload-2', name: 'notes.pdf' });
+    expect(said()?.textContent).toBe('notes.pdf is uploaded.');
+    expect(said()).not.toBe(first);
   });
 });

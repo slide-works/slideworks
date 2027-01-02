@@ -13,10 +13,6 @@ public sealed class SlideFilesSection(IPage page)
 
     public ILocator Meta => Root.GetByTestId("slide-file-meta");
 
-    public ILocator Download => Root.GetByTestId("slide-file-download");
-
-    public ILocator Unlink => Root.GetByTestId("slide-file-unlink");
-
     public ILocator Add => Root.GetByTestId("slide-files-add");
 
     public ILocator Full => Root.GetByTestId("slide-files-full");

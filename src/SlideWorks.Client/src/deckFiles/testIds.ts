@@ -69,8 +69,6 @@ export const DECK_FILES_TEST_IDS = {
   sectionRow: 'slide-file-row',
   sectionOpen: 'slide-file-open',
   sectionMeta: 'slide-file-meta',
-  sectionDownload: 'slide-file-download',
-  sectionUnlink: 'slide-file-unlink',
   sectionAdd: 'slide-files-add',
   sectionFull: 'slide-files-full',
   sectionInput: 'slide-files-input',

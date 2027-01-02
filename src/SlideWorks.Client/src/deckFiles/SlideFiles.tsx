@@ -4,7 +4,6 @@ import { SlideUploadRow } from './SlideUploadRow';
 import { DECK_FILES_TEST_IDS as IDS } from './testIds';
 import { UseExisting } from './UseExisting';
 import { useDeckFilesContext, type DeckFiles } from './useDeckFiles';
-import { useFinishedHere } from './useFinishedHere';
 
 type SlideFilesProps = { slideId: string };
 
@@ -13,6 +12,10 @@ export function SlideFiles({ slideId }: SlideFilesProps) {
   const files = useDeckFilesContext();
   return files === null ? null : <Section files={files} slideId={slideId} />;
 }
+
+// What the status line says. turn goes up with each sentence, and the key is new with it, so the same sentence twice is
+// said twice.
+type Said = { turn: number; key: string; text: string };
 
 function Section({ files, slideId }: SlideFilesProps & { files: DeckFiles }) {
   const add = useRef<HTMLButtonElement>(null);
@@ -31,19 +34,52 @@ function Section({ files, slideId }: SlideFilesProps & { files: DeckFiles }) {
   const goesHere = (file: DeckFiles['items'][number]) =>
     file.slides.some((slide) => slide.id === slideId);
   const linked = files.items.filter(goesHere);
+  const others = files.items.filter((file) => !goesHere(file));
   const uploads = files.uploads.filter((upload) => upload.slide === slideId);
-  const finished = useFinishedHere(files, slideId);
+
+  const [said, setSaid] = useState<Said | null>(null);
+  const say = useCallback((text: string, key?: string) => {
+    setSaid((last) => {
+      const turn = (last?.turn ?? 0) + 1;
+      return { turn, key: key ?? `said-${turn}`, text };
+    });
+  }, []);
+
+  // An upload of this slide's that goes in while the section shows: not one from before it was drawn, and not one the
+  // open Files window says itself.
+  const { finished } = files;
+  const [heard, setHeard] = useState(finished?.key);
+  if (finished?.key !== heard) {
+    setHeard(finished?.key);
+    if (finished?.slide === slideId && files.window === null)
+      say(`${finished.name} is uploaded.`, finished.key);
+  }
+
+  // The open list has nothing to offer.
+  let nothing: string | null = null;
+  if (picking && others.length === 0) {
+    nothing =
+      files.items.length === 0
+        ? 'This deck has no files yet.'
+        : 'Every file already goes with this slide.';
+  }
+  const [saidNothing, setSaidNothing] = useState(nothing);
+  if (nothing !== saidNothing) {
+    setSaidNothing(nothing);
+    if (nothing !== null) say(nothing);
+  }
 
   const close = () => {
     use.current?.focus();
     setPicking(false);
   };
 
-  const pick = async (fileId: string) => {
+  const pick = async ({ id, name }: DeckFiles['items'][number]) => {
     close();
     setFailure(null);
-    const failed = await files.link(fileId, slideId);
-    if (failed !== null) setFailure(failed.message);
+    const failed = await files.link(id, slideId);
+    if (failed === null) say(`${name} goes with this slide now.`);
+    else setFailure(failed.message);
   };
 
   function onKeyDown(event: KeyboardEvent) {
@@ -57,17 +93,22 @@ function Section({ files, slideId }: SlideFilesProps & { files: DeckFiles }) {
     }
   }
 
-  // The second click of a double click lands on whatever took the first one's place.
+  // The second click of a double click lands on whatever took the first one's place. Dismissing that one too does no
+  // harm, and quick presses are how several refusals are cleared.
   function onClickCapture(event: MouseEvent) {
-    if (event.detail > 1) event.stopPropagation();
+    const dismisses = (event.target as Element).closest('[data-repeatable]') !== null;
+    if (event.detail > 1 && !dismisses) event.stopPropagation();
   }
 
   return (
     <div
       role="group"
       aria-labelledby={titleId}
+      // A press on its text keeps the focus, and so Esc and the arrows, in the section.
+      tabIndex={-1}
       data-testid={IDS.section}
-      className="grid min-w-0 grid-cols-1 gap-2 border-t border-edge pt-3"
+      // relative: holds the list's screen-reader label, which would otherwise make the slide window scroll.
+      className="relative grid min-w-0 grid-cols-1 gap-2 border-t border-edge pt-3 outline-none"
       onKeyDown={onKeyDown}
       onClickCapture={onClickCapture}
     >
@@ -138,14 +179,14 @@ function Section({ files, slideId }: SlideFilesProps & { files: DeckFiles }) {
       {picking && (
         <UseExisting
           id={listId}
-          others={files.items.filter((file) => !goesHere(file))}
-          none={files.items.length === 0}
-          pick={(fileId) => void pick(fileId)}
+          others={others}
+          nothing={nothing}
+          pick={(file) => void pick(file)}
           back={toUse}
         />
       )}
       <p role="status" className="sr-only">
-        {finished}
+        {said && <span key={said.key}>{said.text}</span>}
       </p>
       {failure !== null && (
         <p role="alert" data-testid={IDS.sectionError} className="text-bad">
