@@ -4,9 +4,26 @@ import { useBlocker, type BlockerFunction } from 'react-router-dom';
 import { ModalDialog } from '../sharing/ModalDialog';
 import { registerAsk } from './askToLeave';
 
+// The question for each kind of thing that leaving would lose.
+const typed = (what: string) => ({
+  title: 'Leave without saving?',
+  body: `Your changes to this ${what} aren't saved.`,
+  go: 'Leave without saving',
+});
+const WORDS = {
+  playbook: typed('playbook'),
+  page: typed('page'),
+  template: typed('template'),
+  upload: {
+    title: 'Stop the upload?',
+    body: "Your files aren't all uploaded. Leaving this page stops them.",
+    go: 'Stop and leave',
+  },
+};
+
 type Pending = { promise: Promise<boolean>; resolve(leave: boolean): void };
 
-// Stops text that is typed and not saved from being lost: asks before a move to another pathname, and has the browser
+// Stops typed text or a running upload from being lost: asks before a move to another pathname, and has the browser
 // ask before a reload, a close or an outside address. One per screen (the router allows one blocker); render `dialog`
 // once. `leave(go)` is for the app's own moves after a create or a delete: what `go` navigates to is not asked about.
 export function useLeaveGuard({
@@ -17,7 +34,7 @@ export function useLeaveGuard({
   unsaved: boolean;
   // A save is running: only the browser asks.
   busy?: boolean;
-  what: 'playbook' | 'page' | 'template';
+  what: keyof typeof WORDS;
 }): { dialog: ReactNode; leave(go: () => void): void } {
   const unsavedRef = useRef(unsaved);
   useLayoutEffect(() => {
@@ -128,17 +145,17 @@ export function useLeaveGuard({
     >
       <div className="grid grid-cols-1 gap-4 p-5">
         <h2 id={titleId} className="text-base font-bold text-ink">
-          Leave without saving?
+          {WORDS[what].title}
         </h2>
         <p id={bodyId} className="text-meta text-ink-muted">
-          Your changes to this {what} aren&apos;t saved.
+          {WORDS[what].body}
         </p>
         <div className="flex flex-wrap justify-end gap-2">
           <button type="button" data-testid="leave-stay" className="btn-ghost" onClick={stay}>
             Stay
           </button>
           <button type="button" data-testid="leave-go" className="btn-danger" onClick={go}>
-            Leave without saving
+            {WORDS[what].go}
           </button>
         </div>
       </div>

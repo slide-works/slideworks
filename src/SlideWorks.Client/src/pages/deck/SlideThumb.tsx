@@ -1,5 +1,7 @@
 import { memo, useId } from 'react';
 import type { DeckPageSlide, SlideFinding } from '../../api/types';
+import { PaperclipIcon } from '../../deckFiles/PaperclipIcon';
+import { DECK_FILES_TEST_IDS as FILES_IDS } from '../../deckFiles/testIds';
 import { SlideRenderer } from '../../slides/SlideRenderer';
 import type { SlideDeck } from '../../slides/slots';
 import { DeepDiveTag } from './DeepDiveTag';
@@ -17,6 +19,8 @@ type SlideThumbProps = {
   // D12: this slide's open feedback, for the badge on its corner, and how much of it needs approval. 0 draws nothing.
   feedbackCount?: number;
   feedbackWaiting?: number;
+  // How many of the deck's files go with this slide. 0 draws nothing.
+  fileCount?: number;
   selected: boolean;
   onSelect(slideNumber: number): void;
 };
@@ -31,6 +35,7 @@ export const SlideThumb = memo(function SlideThumb({
   findings = [],
   feedbackCount = 0,
   feedbackWaiting = 0,
+  fileCount = 0,
   selected,
   onSelect,
 }: SlideThumbProps) {
@@ -67,6 +72,19 @@ export const SlideThumb = memo(function SlideThumb({
         <label htmlFor={selectId} className="absolute top-1 right-1 flex cursor-pointer">
           <SlideChecksBadge slide={slide.number} findings={findings} />
         </label>
+        {fileCount > 0 && (
+          <label htmlFor={selectId} className="absolute bottom-1 left-1 flex cursor-pointer">
+            <span
+              role="img"
+              aria-label={fileCount === 1 ? '1 file' : `${fileCount} files`}
+              data-testid={FILES_IDS.paperclip}
+              className="inline-flex items-center gap-1 rounded-full border border-edge bg-panel px-2 py-0.5 text-xs font-semibold text-accent"
+            >
+              <PaperclipIcon />
+              {fileCount}
+            </span>
+          </label>
+        )}
         <label htmlFor={selectId} className="absolute right-1 bottom-1 flex cursor-pointer">
           <FeedbackCountBadge
             slide={slide.number}

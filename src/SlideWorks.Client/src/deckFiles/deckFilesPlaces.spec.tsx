@@ -1,0 +1,234 @@
+import { test, expect } from '@playwright/experimental-ct-react';
+import type { Page } from 'playwright/test';
+import { DeckFilesHarness } from '../test-support/DeckFilesHarness';
+import { expectNoSidewaysScroll } from '../test-support/phone';
+import { sampleDeckFiles, stubDeckFilesPage } from '../test-support/stubDeckFilesPage';
+import { DECK_FILES_TEST_IDS as IDS } from './testIds';
+
+const file = (name: string) => ({
+  name,
+  mimeType: 'application/pdf',
+  buffer: Buffer.from('sample'),
+});
+
+const choose = (page: Page, ...names: string[]) =>
+  page.getByTestId(IDS.input).setInputFiles(names.map(file));
+
+// The deck is joined and read again for the join: only now does a pushed event arrive, and alone bring a read.
+const joined = (reads: () => number) => expect.poll(reads).toBe(2);
+
+const button = (page: Page) => page.getByTestId(IDS.button);
+const release = (page: Page) =>
+  page.evaluate(() => window.dispatchEvent(new Event('harness:release')));
+
+test('FilesButton_WithFiles_ShouldShowTheCountAndMarkTheirSlides', async ({ mount, page }) => {
+  const scene = await stubDeckFilesPage(page);
+  await mount(<DeckFilesHarness />, scene.route);
+
+  await expect(button(page)).toHaveText('Files · 6');
+  await expect(page.getByTestId(IDS.paperclip)).toHaveCount(2);
+  const second = page.locator('[data-testid="deck-thumb"][data-slide="2"]');
+  await expect(second.getByRole('img', { name: '1 file' })).toBeVisible();
+  const third = page.locator('[data-testid="deck-thumb"][data-slide="3"]');
+  await expect(third.getByRole('img', { name: '2 files' })).toBeVisible();
+  // Not a button: a click on it opens the slide.
+  await third.getByRole('img', { name: '2 files' }).click();
+  await expect(page.getByTestId('slide-dialog-title')).toContainText('Slide 3');
+});
+
+test('FilesButton_WithNoFiles_ShouldSayFiles', async ({ mount, page }) => {
+  const scene = await stubDeckFilesPage(page, { files: 0 });
+  await mount(<DeckFilesHarness />, scene.route);
+
+  await expect(button(page)).toHaveText('Files');
+  await expect(page.getByTestId(IDS.paperclip)).toHaveCount(0);
+});
+
+test('DeckPage_ForAReader_ShouldShowNothingOfTheFiles', async ({ mount, page }) => {
+  const scene = await stubDeckFilesPage(page, {
+    view: { canEdit: false, isOwner: false, access: 'read' },
+  });
+  const answered = page.waitForResponse((r) => r.url().endsWith(`/api/decks/${scene.deckId}`));
+  await mount(<DeckFilesHarness />, scene.route);
+
+  // The view it drew from held files, some on slides.
+  const view = (await (await answered).json()) as { files: { items: { slides: unknown[] }[] } };
+  expect(view.files.items.filter((item) => item.slides.length > 0)).toHaveLength(2);
+  await expect(page.getByTestId('deck-thumb')).toHaveCount(3);
+  await expect(button(page)).toHaveCount(0);
+  await expect(page.getByTestId(IDS.paperclip)).toHaveCount(0);
+  await expect(page.getByTestId(IDS.section)).toHaveCount(0);
+});
+
+test('FilesWindow_ShouldTrapTabCloseOnEscAndGiveFocusBack', async ({ mount, page }) => {
+  const scene = await stubDeckFilesPage(page);
+  await mount(<DeckFilesHarness />, scene.route);
+
+  await button(page).click();
+  const dialog = page.getByRole('dialog', { name: 'Files' });
+  await expect(page.getByTestId(IDS.title)).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(page.getByTestId(IDS.title)).toBeFocused();
+  // Round the window twice over: focus never leaves it.
+  const stops = await dialog.locator('button, input').count();
+  expect(stops).toBeGreaterThan(6);
+  for (let i = 0; i < stops * 2; i += 1) {
+    await page.keyboard.press('Tab');
+    await expect(dialog.locator(':focus')).toHaveCount(1);
+  }
+
+  await page.keyboard.press('Escape');
+
+  await expect(dialog).toHaveCount(0);
+  await expect(button(page)).toBeFocused();
+});
+
+test('FilesWindow_ShouldShowOneFileAndGoBack', async ({ mount, page }) => {
+  const scene = await stubDeckFilesPage(page);
+  await mount(<DeckFilesHarness />, scene.route);
+  await button(page).click();
+
+  await page.getByTestId(IDS.rowOpen).first().click();
+
+  await expect(page.getByTestId(IDS.detail).getByTestId(IDS.name)).toHaveText(
+    'exercise-4-business-model.pdf',
+  );
+  await expect(page.getByTestId(IDS.title)).toBeFocused();
+  await page.getByTestId(IDS.back).click();
+  await expect(page.getByTestId(IDS.list)).toBeVisible();
+  await expect(page.getByTestId(IDS.title)).toBeFocused();
+});
+
+test('FilesWindow_WhenAnotherPersonRemovesTheOpenFile_ShouldGoToTheListAndSayWhy', async ({
+  mount,
+  page,
+}) => {
+  const scene = await stubDeckFilesPage(page);
+  await mount(<DeckFilesHarness />, scene.route);
+  await joined(scene.reads);
+  await button(page).click();
+  await page.getByTestId(IDS.rowOpen).first().click();
+  await expect(page.getByTestId(IDS.name)).toBeVisible();
+
+  await page.evaluate(
+    (deck) => fetch(`/api/decks/${deck}/files/df_Sample1`, { method: 'DELETE' }),
+    scene.deckId,
+  );
+  scene.hub.push({ type: 'filesChanged', deckId: scene.deckId });
+
+  await expect(page.getByTestId(IDS.notice)).toHaveText('That file is no longer in this deck.');
+  await expect(page.getByTestId(IDS.row)).toHaveCount(5);
+});
+
+test('Upload_WhenTheWindowCloses_ShouldGoOnAndShowAgain', async ({ mount, page }) => {
+  const scene = await stubDeckFilesPage(page);
+  await mount(<DeckFilesHarness holdAt={62} />, scene.route);
+  await button(page).click();
+  await choose(page, 'notes.pdf');
+  await expect(page.getByTestId(IDS.uploadProgress)).toHaveText('62%');
+
+  await page.getByTestId(IDS.close).click();
+  await expect(page.getByTestId(IDS.dialog)).toHaveCount(0);
+  await button(page).click();
+
+  await expect(page.getByTestId(IDS.upload)).toContainText('notes.pdf');
+  await release(page);
+  await expect(page.getByTestId(IDS.upload)).toHaveCount(0);
+  await expect(button(page)).toHaveText('Files · 7');
+});
+
+test('Upload_WhenAPageReadBeganBeforeItFinished_ShouldKeepTheNewFile', async ({ mount, page }) => {
+  const scene = await stubDeckFilesPage(page);
+  await mount(<DeckFilesHarness holdAt={62} />, scene.route);
+  await button(page).click();
+  await choose(page, 'notes.pdf');
+  await expect(page.getByTestId(IDS.upload)).toHaveCount(1);
+  await joined(scene.reads);
+  const before = scene.reads();
+  const answer = scene.holdNextRead();
+  scene.hub.push({ type: 'filesChanged', deckId: scene.deckId });
+  await expect.poll(scene.reads).toBe(before + 1);
+
+  await release(page);
+  await expect(button(page)).toHaveText('Files · 7');
+  await expect.poll(scene.reads).toBe(before + 2);
+  const old = page.waitForResponse((r) => r.url().endsWith(`/api/decks/${scene.deckId}`));
+  answer();
+  await (await old).finished();
+
+  await expect(button(page)).toHaveText('Files · 7');
+});
+
+test('FilesChanged_ShouldBringInAnotherPersonsFile', async ({ mount, page }) => {
+  const scene = await stubDeckFilesPage(page);
+  await mount(<DeckFilesHarness />, scene.route);
+  await expect(button(page)).toHaveText('Files · 6');
+  await joined(scene.reads);
+
+  scene.others.push({ ...sampleDeckFiles(1)[0], id: 'df_Theirs', name: 'theirs.pdf' });
+  scene.hub.push({ type: 'filesChanged', deckId: scene.deckId });
+
+  await expect(button(page)).toHaveText('Files · 7');
+});
+
+test('LeaveGuard_WhileAFileUploads_ShouldAskForAnotherPageAndNotForASlide', async ({
+  mount,
+  page,
+}) => {
+  const scene = await stubDeckFilesPage(page);
+  await mount(<DeckFilesHarness holdAt={10} />, scene.route);
+  await button(page).click();
+  await choose(page, 'notes.pdf');
+  await expect(page.getByTestId(IDS.upload)).toHaveCount(1);
+  await page.getByTestId(IDS.close).click();
+
+  await page.getByTestId('deck-thumb-select').first().click();
+  await expect(page.getByTestId('slide-dialog-title')).toContainText('Slide 1');
+  await expect(page.getByTestId('leave-dialog')).toHaveCount(0);
+  await page.getByTestId('slide-dialog-close').click();
+  await expect(page.getByTestId('slide-dialog')).toHaveCount(0);
+
+  await page.getByRole('link', { name: 'All decks' }).click();
+
+  const dialog = page.getByRole('dialog', { name: 'Stop the upload?' });
+  await expect(dialog).toBeVisible();
+  await page.getByTestId('leave-stay').click();
+  await expect(page.getByTestId('deck-title')).toBeVisible();
+  await page.getByRole('link', { name: 'All decks' }).click();
+  await page.getByTestId('leave-go').click();
+  await expect(page.getByText('Decks list')).toBeVisible();
+});
+
+for (const width of [320, 360, 768]) {
+  test(`DeckHeader_At${width}_ShouldKeepFilesInItsPlace`, async ({ mount, page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const scene = await stubDeckFilesPage(page, { files: 20 });
+    await mount(<DeckFilesHarness />, scene.route);
+    await expect(button(page)).toHaveText('Files · 20');
+
+    const order = await button(page)
+      .locator('..')
+      .locator('button, a[data-testid="deck-present"]')
+      .evaluateAll((all) => all.map((element) => element.getAttribute('data-testid')));
+    const at = (id: string) => order.indexOf(id);
+    // Stacked under 640 px: Present, Files, Share, the talk length, Delete.
+    const expected =
+      width < 640
+        ? ['deck-present', IDS.button, 'deck-share', 'talk-length', 'deck-delete']
+        : [IDS.button, 'deck-share', 'deck-delete', 'talk-length', 'deck-present'];
+    expect(expected.map(at)).not.toContain(-1);
+    expect([...expected].sort((a, b) => at(a) - at(b))).toEqual(expected);
+    await expectNoSidewaysScroll(page);
+  });
+}
+
+test('screenshot: deck page with files', async ({ mount, page }) => {
+  const scene = await stubDeckFilesPage(page);
+  await mount(<DeckFilesHarness />, scene.route);
+  await expect(page.getByTestId(IDS.paperclip)).toHaveCount(2);
+  await expect(page.locator('[data-testid="deck-thumbs"]')).toHaveAttribute(
+    'data-checks-measured',
+    'true',
+  );
+  await expect(page).toHaveScreenshot('deck-page-files.png');
+});

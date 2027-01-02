@@ -1,0 +1,113 @@
+import { useCallback, useEffect, useRef, type KeyboardEvent } from 'react';
+import { ModalDialog } from '../components/sharing/ModalDialog';
+import { FileDetail } from './FileDetail';
+import { FileList } from './FileList';
+import { DECK_FILES_TEST_IDS as IDS } from './testIds';
+import { useDeckFilesContext, type DeckFiles } from './useDeckFiles';
+
+// Run before a file is left: false keeps the file open (it says why itself).
+export type BeforeClose = () => Promise<boolean>;
+
+const FRAME =
+  'max-w-[880px] max-sm:m-0 max-sm:h-dvh max-sm:max-h-dvh max-sm:w-full max-sm:max-w-full max-sm:rounded-none';
+
+// The Files window: one modal with two faces, the list and one file. Draws nothing while it is closed.
+export function DeckFilesDialog() {
+  const files = useDeckFilesContext();
+  return files?.window ? <FilesWindow files={files} fileId={files.window.fileId} /> : null;
+}
+
+function FilesWindow({ files, fileId }: { files: DeckFiles; fileId: string | null }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  const beforeClose = useRef<BeforeClose | null>(null);
+  // A save is running: a second Esc or click waits for it.
+  const leaving = useRef(false);
+
+  // The other face took away what had focus; on opening, this comes after showModal.
+  useEffect(() => heading.current?.focus(), [fileId]);
+
+  const guardClose = useCallback((check: BeforeClose) => {
+    beforeClose.current = check;
+    return () => {
+      if (beforeClose.current === check) beforeClose.current = null;
+    };
+  }, []);
+
+  const leave = async (go: () => void) => {
+    if (leaving.current) return;
+    leaving.current = true;
+    try {
+      if ((await beforeClose.current?.()) === false) return;
+      go();
+    } finally {
+      leaving.current = false;
+    }
+  };
+  const close = () => void leave(files.close);
+
+  function onKeyDown(event: KeyboardEvent) {
+    if (event.key === 'Escape' && !event.defaultPrevented) {
+      // Also stops the browser's own cancel, which it won't let a page refuse twice.
+      event.preventDefault();
+      close();
+    } else if (event.key === 'Tab' && event.shiftKey && event.target === heading.current) {
+      // The heading is not a tab stop, so ModalDialog's wrap doesn't see it.
+      event.preventDefault();
+    }
+  }
+
+  return (
+    // Not a box of its own: it only hears what bubbles up from the dialog.
+    <div className="contents" onKeyDown={onKeyDown}>
+      <ModalDialog
+        labelledBy="deck-files-title"
+        describedBy="deck-files-deck"
+        testId={IDS.dialog}
+        widthClassName={FRAME}
+        onClose={close}
+      >
+        <div className="sticky top-0 z-10 flex items-center gap-3 border-b border-edge bg-panel px-4 py-3">
+          {fileId !== null && (
+            <button
+              type="button"
+              data-testid={IDS.back}
+              className="btn-ghost shrink-0"
+              onClick={() => void leave(() => files.backToList())}
+            >
+              ‹ Files
+            </button>
+          )}
+          <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3">
+            <h3
+              id="deck-files-title"
+              ref={heading}
+              tabIndex={-1}
+              data-testid={IDS.title}
+              className="text-base font-semibold outline-none"
+            >
+              {fileId === null ? 'Files' : 'File'}
+            </h3>
+            <span id="deck-files-deck" className="min-w-0 truncate text-xs text-ink-muted">
+              {files.title}
+            </span>
+          </div>
+          <button
+            type="button"
+            data-testid={IDS.close}
+            className="btn-ghost shrink-0"
+            onClick={close}
+          >
+            ✕ Close
+          </button>
+        </div>
+        <div className="p-4">
+          {fileId === null ? (
+            <FileList />
+          ) : (
+            <FileDetail key={fileId} fileId={fileId} guardClose={guardClose} />
+          )}
+        </div>
+      </ModalDialog>
+    </div>
+  );
+}
