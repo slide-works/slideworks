@@ -37,6 +37,9 @@ const some = (count: number, change: Partial<PresenterFile> = {}) =>
 const LONG = `${'x'.repeat(116)}.pdf`;
 const PRESS = [`POST /${sample.id}/hand-out`];
 const FOLD = IDS.fold;
+// A point on the fold button's words. On a narrow screen or at large text its middle is under the box that keeps Hand
+// out's place, which takes no press.
+const WORDS = { position: { x: 20, y: 20 } };
 
 test.use(PHONE);
 
@@ -105,7 +108,7 @@ test('HandOutStrip_ForFilesAhead_ShouldNameTheSlideTheyComeWith', async ({ mount
   });
 
   await expect(page.getByTestId(IDS.strip)).toContainText('Next slide · next.pdf +1');
-  await page.getByTestId(FOLD).tap();
+  await page.getByTestId(FOLD).tap(WORDS);
 
   await expect(page.getByTestId(IDS.when)).toHaveText(['Next slide', 'In 2 slides']);
   await expect(page.getByTestId(IDS.name)).toHaveText(['next.pdf', 'two.pdf']);
@@ -189,7 +192,7 @@ test('HandOutStrip_WithSeveralFiles_ShouldGiveEachItsButtonWhenOpened', async ({
   await expect(page.getByTestId(IDS.strip)).toContainText('3 files');
   await expect(page.getByTestId(IDS.press)).toHaveCount(0);
 
-  await page.getByTestId(FOLD).tap();
+  await page.getByTestId(FOLD).tap(WORDS);
 
   await expect(page.getByTestId(IDS.press)).toHaveCount(3);
   const rows = page.getByTestId(IDS.file);
@@ -204,7 +207,7 @@ test('HandOutStrip_WithSeveralFiles_ShouldGiveEachItsButtonWhenOpened', async ({
   await expect(status(page)).toHaveText(`exercise-2.pdf: ${deckFiles.notLive.message}`);
   expect(talk.writes).toEqual(['POST /df_0/hand-out', 'POST /df_1/hand-out']);
 
-  await page.getByTestId(FOLD).tap();
+  await page.getByTestId(FOLD).tap(WORDS);
   await expect(page.getByTestId(FOLD)).toContainText('Hand out now: 3 files');
   await expect(page.getByTestId(FOLD)).toContainText('1 refused');
   await expect(page.getByTestId(FOLD)).toBeFocused();
@@ -222,11 +225,11 @@ test('HandOutStrip_WhenARefusalArrivesWithSeveralFilesFolded_ShouldSayItAndStayF
     await held;
     await route.fulfill({ status: 409, json: deckFiles.notLive });
   });
-  await page.getByTestId(FOLD).tap();
+  await page.getByTestId(FOLD).tap(WORDS);
   const press = page.getByTestId(IDS.press).first();
   await expect(press).toBeEnabled();
   await press.tap();
-  await page.getByTestId(FOLD).tap();
+  await page.getByTestId(FOLD).tap(WORDS);
   await expect(page.getByTestId(IDS.press)).toHaveCount(0);
 
   release();
@@ -359,10 +362,10 @@ test('HandOutStrip_WithOneFileOnThePhones_ShouldSayItOnceToAScreenReader', async
 test('HandOutStrip_Opened_ShouldSayHowManyFilesToHandOut', async ({ mount, page }) => {
   await remote(page, mount, { files: withNext(some(8)) });
 
-  await page.getByTestId(FOLD).tap();
+  await page.getByTestId(FOLD).tap(WORDS);
 
-  await expect(page.getByTestId(FOLD)).toHaveText('8 files to hand out');
-  await expect(page.getByTestId(FOLD)).toHaveAccessibleName('8 files to hand out');
+  await expect(page.getByTestId(FOLD)).toHaveText('8 files');
+  await expect(page.getByTestId(FOLD)).toHaveAccessibleName('8 files');
 });
 
 for (const count of [1, 3]) {
@@ -418,7 +421,7 @@ for (const [width, height] of [
         const talk = await remote(page, mount, { files: some(count) });
         const fold = page.getByTestId(FOLD);
         const expanded = String(from === 'open');
-        if ((await fold.getAttribute('aria-expanded')) !== expanded) await fold.click();
+        if ((await fold.getAttribute('aria-expanded')) !== expanded) await fold.click(WORDS);
         await expect(fold).toHaveAttribute('aria-expanded', expanded);
         if (count === 1 || from === 'open')
           await expect(page.getByTestId(IDS.press).first()).toBeEnabled();
@@ -450,7 +453,7 @@ for (const [count, width, height] of [
     // Notes of two lines, so that three rows already fill the box.
     const note = 'One copy for each table, passed round from the front.';
     await remote(page, mount, { files: some(count, { note }), answers: ['not_live'] });
-    await page.getByTestId(FOLD).tap();
+    await page.getByTestId(FOLD).tap(WORDS);
     const press = page.getByTestId(IDS.press).last();
     await expect(press).toBeEnabled();
     await press.scrollIntoViewIfNeeded();
@@ -672,7 +675,7 @@ for (const [what, fold, strips, width, height] of [
         await mount(<AppRoutes />, { hooksConfig: { route: `/remote/${deckId}` } });
         await settle();
         const own = page.getByTestId(FOLD);
-        if ((await own.getAttribute('aria-expanded')) !== String(open)) await own.tap();
+        if ((await own.getAttribute('aria-expanded')) !== String(open)) await own.tap(WORDS);
         await expect(own).toHaveAttribute('aria-expanded', String(open));
         if (count === 1 || open) await expect(page.getByTestId(IDS.press).first()).toBeEnabled();
         const other = page.getByTestId(fold);
@@ -702,6 +705,125 @@ for (const [what, fold, strips, width, height] of [
       });
     }
   }
+}
+
+// Every point of the line that takes a tap, along its top, middle and bottom.
+const tappable = (fold: Locator) =>
+  fold.evaluate((button) => {
+    button.scrollIntoView({ block: 'nearest' });
+    const { left, right, top, bottom } = button.getBoundingClientRect();
+    const points: [number, number][] = [];
+    for (const y of [top + 1, (top + bottom) / 2, bottom - 1])
+      for (let x = left + 1; x < right + 3; x += 4) {
+        const at = [Math.min(x, right - 1), y] as [number, number];
+        if (button.contains(document.elementFromPoint(...at))) points.push(at);
+      }
+    return { points, left, width: right - left, middle: (top + bottom) / 2 };
+  });
+
+// The points that are Hand out, or within 8px of it.
+const onHandOut = (page: Page, points: [number, number][]) =>
+  page.evaluate(
+    ([points, press]) =>
+      points.flatMap(([x, y]) => {
+        for (let dx = -8; dx <= 8; dx += 2)
+          for (let dy = -8; dy <= 8; dy += 2)
+            if (
+              Math.hypot(dx, dy) <= 8 &&
+              document.elementFromPoint(x + dx, y + dy)?.closest(`[data-testid="${press}"]`)
+            )
+              return [{ x, y, dx, dy }];
+        return [];
+      }),
+    [points, IDS.press] as const,
+  );
+
+// A tap on the line folds or opens the strip, and a second tap in the same place must not find Hand out there.
+for (const count of [1, 3, 8]) {
+  for (const [what, strips] of [
+    ['APollAndACountdown', STRIPS.Both],
+    ['NoOtherStrip', { poll: false, countdown: false }],
+  ] as const) {
+    test(`HandOutStrip_With${count}FilesAnd${what}_ShouldHaveNoHandOutWhereItsLineWasTapped`, async ({
+      mount,
+      page,
+    }) => {
+      test.setTimeout(90_000);
+      const settle = await busy(page, some(count), strips);
+      await mount(<AppRoutes />, { hooksConfig: { route: `/remote/${deckId}` } });
+      await settle();
+      const fold = page.getByTestId(FOLD);
+      const toggle = async () => {
+        const was = await fold.getAttribute('aria-expanded');
+        await fold.dispatchEvent('click');
+        await expect(fold).toHaveAttribute('aria-expanded', String(was !== 'true'));
+      };
+      const found: string[] = [];
+      for (const text of [100, 200]) {
+        await page.addStyleTag({ content: `html { font-size: ${text}% }` });
+        for (const [width, height] of PHONE_SIZES) {
+          await page.setViewportSize({ width, height });
+          for (const open of [false, true]) {
+            if ((await fold.getAttribute('aria-expanded')) !== String(open)) await toggle();
+            const { points, left, width: line, middle } = await tappable(fold);
+            const where = `${width}x${height} ${text}% from ${open ? 'open' : 'folded'}`;
+            // The line still takes taps, on the words and on the arrow.
+            const xs = points.filter(([, y]) => y === middle).map(([x]) => x - left);
+            expect(xs[0], where).toBeLessThan(8);
+            expect(xs.at(-1), where).toBeGreaterThan(line - 8);
+            if (width === 320)
+              console.log(
+                `MEASURE ${where}: line ${Math.round(line)}px, taps ${xs.length * 4}px, words to ${Math.round(Math.max(...xs.filter((x) => x < line / 2 + 60)))}px`,
+              );
+            await toggle();
+            // There is a Hand out to keep away from: on the line or in a row.
+            if (!open || count === 1)
+              await expect(page.getByTestId(IDS.press).first(), where).toBeAttached();
+            const bad = await onHandOut(page, points);
+            if (bad.length > 0) {
+              const xs = bad.map((p) => Math.round(p.x - left));
+              found.push(
+                `${where}: ${bad.length} of ${points.length} points, x ${Math.min(...xs)}..${Math.max(...xs)} of ${Math.round(line)}`,
+              );
+            }
+          }
+        }
+      }
+      expect(found).toEqual([]);
+    });
+  }
+}
+
+for (const [count, width, height] of [
+  [3, 360, 640],
+  [1, 390, 844],
+] as const) {
+  test(`HandOutStrip_At${width}x${height}With${count}Files_WhenTheLineIsTappedTwiceBesideItsArrow_ShouldSendNothing`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    const talk = await remote(page, mount, { files: some(count) });
+    const fold = page.getByTestId(FOLD);
+    if (count === 1) await expect(page.getByTestId(IDS.press)).toBeEnabled();
+    const line = await at(fold);
+    const point = [line.x + line.width * 0.7, line.y + line.height / 2] as const;
+
+    await page.waitForTimeout(700);
+    await page.touchscreen.tap(...point);
+    await page.waitForTimeout(700);
+    await page.touchscreen.tap(...point);
+    await page.waitForTimeout(200);
+
+    expect(talk.writes).toEqual([]);
+    // The words still fold or open the strip, and a Hand out does send.
+    const was = await fold.getAttribute('aria-expanded');
+    await fold.tap(WORDS);
+    await expect(fold).toHaveAttribute('aria-expanded', String(was !== 'true'));
+    if (count > 1) await page.getByTestId(IDS.press).first().tap();
+    else await page.getByTestId(IDS.press).click();
+    await expect.poll(() => talk.writes.length).toBe(1);
+  });
 }
 
 const SHORT_PHONES = [
@@ -767,7 +889,7 @@ for (const [width, height] of SHORT_PHONES) {
       await mount(<AppRoutes />, { hooksConfig: { route: `/remote/${deckId}` } });
       await settle();
 
-      await page.getByTestId(FOLD).tap();
+      await page.getByTestId(FOLD).tap(WORDS);
 
       await expect(page.getByTestId(IDS.press)).toHaveCount(count);
       console.log(
@@ -836,7 +958,7 @@ for (const [what, files] of [
     const small = await at(page.getByTestId(FOLD));
 
     await page.addStyleTag({ content: 'html { font-size: 200% }' });
-    if (files.length > 1) await page.getByTestId(FOLD).tap();
+    if (files.length > 1) await page.getByTestId(FOLD).tap(WORDS);
 
     // In rem: the words grow with the text.
     expect((await at(page.getByTestId(FOLD))).height).toBeGreaterThanOrEqual(small.height);
@@ -878,7 +1000,7 @@ test.describe('held sideways', () => {
     await expectUncovered(page.getByTestId('speaker-next'));
     console.log(`MEASURE 740x360 folded: ${(await notesInView(page)).lines} lines`);
 
-    await page.getByTestId(FOLD).tap();
+    await page.getByTestId(FOLD).tap(WORDS);
 
     await expect(page.getByTestId(IDS.note)).toBeVisible();
     await expectUncovered(page.getByTestId(IDS.press));
@@ -897,7 +1019,7 @@ test('HandOutStrip_WithALongNameFoldedAndOpen_ShouldClampItThenShowItWhole', asy
   const folded = await at(page.getByTestId(IDS.name));
   await expectNoSidewaysScroll(page);
 
-  await page.getByTestId(FOLD).tap();
+  await page.getByTestId(FOLD).tap(WORDS);
 
   expect((await at(page.getByTestId(IDS.name))).height).toBeGreaterThan(folded.height * 2);
   await expectNoSidewaysScroll(page);
@@ -927,7 +1049,7 @@ test('screenshot: the strip folded and open on a short phone', async ({ mount, p
   await expect(page.getByTestId(IDS.press)).toBeEnabled();
   await expect(page).toHaveScreenshot('remote-strip-folded.png');
 
-  await page.getByTestId(FOLD).tap();
+  await page.getByTestId(FOLD).tap(WORDS);
 
   await expect(page).toHaveScreenshot('remote-strip-open.png');
 });

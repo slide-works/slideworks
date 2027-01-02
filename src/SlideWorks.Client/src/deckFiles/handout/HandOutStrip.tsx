@@ -19,6 +19,10 @@ const COLUMN = 'w-[min(6rem,40cqw)] shrink-0';
 // Right of Hand out in the line, and in a row, which the list already keeps 0.5rem from the edge.
 const ARROW = 'mr-[min(2.5rem,48px)]';
 const ARROW_IN_LIST = 'mr-[calc(min(2.5rem,48px)-0.5rem)]';
+// Lies over the fold button where Hand out is, or would be, and a little to each side (1rem left, 9px right), so that no
+// tap there folds or opens the strip: Hand out would arrive under the thumb. The browser moves a near miss to the nearest
+// button.
+const GUARD = 'mr-[calc(min(2.5rem,48px)-9px)] w-[calc(min(6rem,40cqw)+1rem+9px)]';
 // What the fold button's words leave for Hand out, which lies over the button: both columns, less the 1.5rem that the
 // button's padding, arrow and gap take up, and 0.25rem between the words and Hand out.
 const FOR_HAND_OUT = 'w-[calc(min(6rem,40cqw)+min(2.5rem,48px)-1.5rem)] shrink-0';
@@ -188,7 +192,7 @@ export function HandOutStrip(props: HandOutSlotProps) {
   };
 
   // The count, since the open strip's box may end where a row does, and then the rows in it look like all of them.
-  const heading = now.length > 1 ? `${now.length} files to hand out` : 'Files to hand out';
+  const heading = now.length > 1 ? `${now.length} files` : 'Files to hand out';
 
   // The name replaces what the button holds, so it says all of the folded line. Not that one file is on the audience's
   // phones: that is read beside the button.
@@ -232,8 +236,8 @@ export function HandOutStrip(props: HandOutSlotProps) {
           data-file=""
           className="hand-out-strip @container mx-4 mt-3 shrink-0 rounded-xl border border-indigo-400/50 bg-indigo-950/60 wrap-anywhere [@media(max-height:600px)]:mt-1"
         >
-          {/* The same elements folded and open, so that the fold button keeps the focus. The button is the whole line, and
-            Hand out lies over it, to the left of its arrow. */}
+          {/* The same elements folded and open, so that the fold button keeps the focus. The button is the whole line. Hand
+            out lies over it, to the left of its arrow, and so does an empty box, under Hand out. */}
           <div
             data-testid={only ? IDS.file : undefined}
             data-file={only?.id}
@@ -248,6 +252,10 @@ export function HandOutStrip(props: HandOutSlotProps) {
                 </span>
               </StripFoldButton>
             </div>
+            <span
+              aria-hidden
+              className={`relative col-start-1 row-start-1 justify-self-end ${GUARD}`}
+            />
             {only?.audience && (
               <div
                 className={`relative col-start-1 row-start-1 self-start justify-self-end ${COLUMN} ${ARROW}`}
