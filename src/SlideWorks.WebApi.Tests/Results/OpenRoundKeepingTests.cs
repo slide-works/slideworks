@@ -3,7 +3,9 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using SlideWorks.WebApi.Data;
+using SlideWorks.WebApi.Features.OpenResponses;
 using SlideWorks.WebApi.Features.OpenResponses.Data;
+using SlideWorks.WebApi.Realtime.Presenting;
 using SlideWorks.WebApi.Tests.Decks;
 using SlideWorks.WebApi.Tests.Mcp;
 using SlideWorks.WebApi.Tests.Slides;
@@ -12,8 +14,8 @@ using SlideWorks.WebApi.Tests.Support;
 // Not ...Tests.Results: that namespace would hide the Results class that other tests here call.
 namespace SlideWorks.WebApi.Tests.SessionResults;
 
-// A word cloud's or open text's round keeps the question it opened with. Rounds open through the presenter's routes, and
-// no view shows the kept wording.
+// A word cloud's or open text's round keeps the question it opened with. Rounds open through the presenter's routes or by
+// arriving on the slide, and no view shows the kept wording.
 [TestFixture]
 [CancelAfter(30000)]
 public class OpenRoundKeepingTests : ApiTestFixture
@@ -38,6 +40,18 @@ public class OpenRoundKeepingTests : ApiTestFixture
         var live = await GoLiveAsync("word-cloud", QUESTION);
 
         await PostAsync(live.DeckId, "open");
+
+        (await RoundsAsync(live.DeckId)).ShouldHaveSingleItem().Question.ShouldBe(QUESTION);
+    }
+
+    [TestCase("word-cloud")]
+    [TestCase("open-text")]
+    public async Task Arrive_WhenThePresenterMovesToTheSlide_ShouldStoreItsQuestion(string layout)
+    {
+        var live = await GoLiveAsync(layout, QUESTION);
+        (await RoundsAsync(live.DeckId)).ShouldBeEmpty();
+
+        await ArriveAsync(live.DeckId);
 
         (await RoundsAsync(live.DeckId)).ShouldHaveSingleItem().Question.ShouldBe(QUESTION);
     }
@@ -67,10 +81,11 @@ public class OpenRoundKeepingTests : ApiTestFixture
         rounds.Select(round => (round.Number, round.Question)).ShouldBe([(1, QUESTION), (2, REWORDED)]);
     }
 
-    [Test]
-    public async Task Views_WhenARoundKeepsItsQuestion_ShouldReadAsBefore()
+    [TestCase("word-cloud")]
+    [TestCase("open-text")]
+    public async Task Views_WhenARoundKeepsItsQuestion_ShouldReadAsBefore(string layout)
     {
-        var live = await GoLiveAsync("word-cloud", QUESTION);
+        var live = await GoLiveAsync(layout, QUESTION);
         await PostAsync(live.DeckId, "open");
         await RewordAsync(live.DeckId, REWORDED);
         (await RoundsAsync(live.DeckId)).ShouldHaveSingleItem().Question.ShouldBe(QUESTION);
@@ -132,6 +147,14 @@ public class OpenRoundKeepingTests : ApiTestFixture
     {
         using var response = await Client.PostAsync($"/api/decks/{deckId}/slides/{SLIDE}/response/{action}", null);
         response.IsSuccessStatusCode.ShouldBeTrue(await response.Content.ReadAsStringAsync());
+    }
+
+    // The deck's presentation moved to the asking slide: the change as the registry would announce it.
+    private async Task ArriveAsync(string deckId)
+    {
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var state = (await scope.ServiceProvider.GetRequiredService<IPresentations>().GetAsync(deckId))! with { Slide = SLIDE };
+        await Factory.Services.GetServices<IPresentationObserver>().OfType<OpenResponseArrival>().Single().OnChangedAsync(state);
     }
 
     private async Task RewordAsync(string deckId, string question)

@@ -449,10 +449,15 @@ public class OpenResponseControls(
     };
 
     // Every word-cloud and open-text slide has the slot: both layouts require it.
-    private static string? QuestionOf(string slotsJson)
+    private static string QuestionOf(string slotsJson)
     {
         using var slots = JsonDocument.Parse(slotsJson);
-        return slots.RootElement.GetProperty(QUESTION_SLOT).GetString();
+        if (!slots.RootElement.TryGetProperty(QUESTION_SLOT, out var question) || question.GetString() is not { } text)
+        {
+            throw new InvalidOperationException("A word-cloud or open-text slide is stored without its question.");
+        }
+
+        return text;
     }
 
     // Null without the slot. The slot's validation keeps it a whole number, which may be written as 30.0.
