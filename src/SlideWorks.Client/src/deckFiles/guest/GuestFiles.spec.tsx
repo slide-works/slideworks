@@ -283,11 +283,15 @@ for (const where of ['card', 'panel'] as const) {
     await expect(
       (where === 'card' ? card(page) : panel(page)).getByTestId(FILES.size).last(),
     ).toHaveText('3 MB');
-    // The same file under a new name is not news: the line says only the new file pushed after it.
-    push([B, C, renamed, BUDGET]);
-    await expect(page.getByRole('status').filter({ hasText: 'New file' })).toHaveText(
-      `New file: ${BUDGET.name}`,
+    // The same file under a new name is not news. The line is filled a frame after its render, so frames pass first.
+    await page.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
     );
+    const news = page.getByRole('status').filter({ hasText: 'New file' });
+    await expect(news).toHaveCount(0);
+    // A file that is new is said, so the line was there to be filled.
+    push([B, C, renamed, BUDGET]);
+    await expect(news).toHaveText(`New file: ${BUDGET.name}`);
   });
 }
 
