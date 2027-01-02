@@ -493,3 +493,24 @@ test('screenshot: the strip folded and open on a short phone', async ({ mount, p
 
   await expect(page).toHaveScreenshot('remote-strip-open.png');
 });
+
+for (const [width, height] of SHORT_PHONES) {
+  test(`HandOutStrip_At${width}x${height}WithAnotherPhoneInControl_ShouldLeaveNotesInView`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    const settle = await busy(page, some(1));
+    await mount(<AppRoutes />, { hooksConfig: { route: `/remote/${deckId}` } });
+    const hub = await settle();
+
+    hub.pushPresentationControl(presentationControl());
+
+    await expect(page.getByTestId(IDS.press)).toBeDisabled();
+    await page.waitForFunction(() => document.querySelector('fieldset:disabled') !== null);
+    const notes = await notesInView(page);
+    console.log(`MEASURE ${width}x${height} another phone folded: ${notes.lines} lines`);
+    // The banner takes a line of the shortest screen.
+    expect(notes.lines).toBeGreaterThanOrEqual(width === 320 ? 1 : 2);
+  });
+}
