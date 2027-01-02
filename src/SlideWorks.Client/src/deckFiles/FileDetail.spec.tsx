@@ -745,6 +745,46 @@ test('screenshot: a file’s window', async ({ mount, page }) => {
   await expect(page.getByTestId(IDS.dialog)).toHaveScreenshot('file-window.png');
 });
 
+const UNREACHABLE = "Can't reach SlideWorks.";
+
+test('Note_WhenTheSaveNeverAnswers_ShouldGiveUpAndLetTheWindowClose', async ({ mount, page }) => {
+  await page.clock.install();
+  const scene = await stubDeckFilesPage(page, { answers: [{ held: gate().opened }] });
+  await mount(<DeckFilesHarness />, scene.route);
+  await openFirst(page);
+  await part(page, IDS.note).fill('One each');
+  await page.keyboard.press('Escape');
+  await expect.poll(() => scene.api.writes.length).toBe(1);
+
+  await page.clock.fastForward(14_000);
+  await expect(part(page, IDS.noteError)).toHaveCount(0);
+  await page.clock.fastForward(1_000);
+
+  await expect(part(page, IDS.noteError)).toHaveText(UNREACHABLE);
+  await expect(part(page, IDS.note)).toHaveValue('One each');
+  // The next close sends it again, and this one is answered.
+  await page.getByTestId(IDS.close).click();
+  await expect(page.getByTestId(IDS.dialog)).toHaveCount(0);
+});
+
+test('Rename_WhenTheSaveNeverAnswers_ShouldGiveUpAndKeepTheField', async ({ mount, page }) => {
+  await page.clock.install();
+  const scene = await stubDeckFilesPage(page, { answers: [{ held: gate().opened }] });
+  await mount(<DeckFilesHarness />, scene.route);
+  await openFirst(page);
+  await part(page, IDS.rename).click();
+  await part(page, IDS.nameInput).fill('canvas.pdf');
+  await part(page, IDS.nameInput).press('Enter');
+  await expect(part(page, IDS.renameSave)).toHaveText('Saving…');
+
+  await page.clock.fastForward(15_000);
+
+  await expect(part(page, IDS.nameError)).toHaveText(UNREACHABLE);
+  await expect(part(page, IDS.renameSave)).toHaveText('Save');
+  await page.getByTestId(IDS.back).click();
+  await expect(page.getByTestId(IDS.list)).toBeVisible();
+});
+
 // Closing waits for a rename on its way, as for the note.
 for (const leave of [IDS.back, IDS.close]) {
   test(`Rename_LeftBy ${leave} WhileItSaves, ShouldWaitForIt`, async ({ mount, page }) => {
