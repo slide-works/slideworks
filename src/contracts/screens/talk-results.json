@@ -417,17 +417,17 @@
                 {
                   "place": 1,
                   "name": "Mei",
-                  "points": 4310
+                  "points": 1786
                 },
                 {
                   "place": 2,
                   "name": "Arun",
-                  "points": 4120
+                  "points": 1642
                 },
                 {
                   "place": 3,
                   "name": "Ploy",
-                  "points": 3980
+                  "points": 1515
                 }
               ],
               "questions": [
@@ -502,6 +502,16 @@
                   "text": "Does this work with a monorepo?",
                   "votes": 6,
                   "answered": false
+                },
+                {
+                  "text": "Who reviews the reviewer's own changes?",
+                  "votes": 4,
+                  "answered": false
+                },
+                {
+                  "text": "How do you split a database migration?",
+                  "votes": 3,
+                  "answered": false
                 }
               ],
               "total": 9,
@@ -571,28 +581,103 @@
               "bins": [
                 {
                   "from": 0,
-                  "to": 99,
-                  "count": 6
+                  "to": 25,
+                  "count": 0
+                },
+                {
+                  "from": 25,
+                  "to": 50,
+                  "count": 1
+                },
+                {
+                  "from": 50,
+                  "to": 75,
+                  "count": 2
+                },
+                {
+                  "from": 75,
+                  "to": 100,
+                  "count": 3
                 },
                 {
                   "from": 100,
-                  "to": 199,
-                  "count": 11
+                  "to": 125,
+                  "count": 2
                 },
                 {
-                  "from": 200,
-                  "to": 299,
-                  "count": 9
+                  "from": 125,
+                  "to": 150,
+                  "count": 2
                 },
                 {
-                  "from": 300,
-                  "to": 399,
+                  "from": 150,
+                  "to": 175,
+                  "count": 3
+                },
+                {
+                  "from": 175,
+                  "to": 200,
                   "count": 4
                 },
                 {
-                  "from": 400,
-                  "to": 500,
+                  "from": 200,
+                  "to": 225,
+                  "count": 4
+                },
+                {
+                  "from": 225,
+                  "to": 250,
                   "count": 2
+                },
+                {
+                  "from": 250,
+                  "to": 275,
+                  "count": 2
+                },
+                {
+                  "from": 275,
+                  "to": 300,
+                  "count": 1
+                },
+                {
+                  "from": 300,
+                  "to": 325,
+                  "count": 2
+                },
+                {
+                  "from": 325,
+                  "to": 350,
+                  "count": 1
+                },
+                {
+                  "from": 350,
+                  "to": 375,
+                  "count": 1
+                },
+                {
+                  "from": 375,
+                  "to": 400,
+                  "count": 0
+                },
+                {
+                  "from": 400,
+                  "to": 425,
+                  "count": 1
+                },
+                {
+                  "from": 425,
+                  "to": 450,
+                  "count": 0
+                },
+                {
+                  "from": 450,
+                  "to": 475,
+                  "count": 0
+                },
+                {
+                  "from": 475,
+                  "to": 500,
+                  "count": 1
                 }
               ],
               "middle": 180,
@@ -622,29 +707,29 @@
               "alt": "Our pipeline from commit to release",
               "dots": [
                 [
-                  420,
-                  310,
+                  150,
+                  710,
+                  3
+                ],
+                [
+                  430,
+                  350,
                   12
                 ],
                 [
                   450,
-                  340,
+                  390,
                   9
                 ],
                 [
-                  780,
-                  520,
+                  770,
+                  510,
                   6
-                ],
-                [
-                  150,
-                  700,
-                  3
                 ]
               ],
               "busiest": {
                 "region": "middle",
-                "count": 12
+                "count": 21
               }
             }
           }
@@ -701,26 +786,6 @@
   "answers": {
     "answers": [
       {
-        "number": 1,
-        "text": "Split the next one in two"
-      },
-      {
-        "number": 2,
-        "text": "Ask for review before it is finished"
-      },
-      {
-        "number": 4,
-        "text": "One change per pull request, even the boring ones"
-      },
-      {
-        "number": 5,
-        "text": "Turn off the flaky test and open a ticket for it"
-      },
-      {
-        "number": 6,
-        "text": "Ship behind a flag"
-      },
-      {
         "number": 7,
         "text": "เขียน pull request ให้เล็กลง"
       },
@@ -731,9 +796,77 @@
       {
         "number": 10,
         "text": "Delete the release checklist nobody reads"
+      },
+      {
+        "number": 11,
+        "text": "Review one before I start my own"
+      },
+      {
+        "number": 12,
+        "text": "Write the description before the code"
+      },
+      {
+        "number": 13,
+        "text": "Merge the refactor on its own, then the feature"
+      },
+      {
+        "number": 14,
+        "text": "Agree with my team that a review waits no longer than half a day, and when it does, say so out loud at stand-up instead of quietly starting the next thing and letting the pile grow until Friday."
+      },
+      {
+        "number": 15,
+        "text": "Pair on the risky part"
+      },
+      {
+        "number": 16,
+        "text": "Delete dead code in a separate change"
+      },
+      {
+        "number": 17,
+        "text": "Time how long our build takes"
+      },
+      {
+        "number": 18,
+        "text": "Ask what the smallest useful version is"
+      },
+      {
+        "number": 19,
+        "text": "Release on a Tuesday"
+      },
+      {
+        "number": 20,
+        "text": "Draft pull request on day one"
+      },
+      {
+        "number": 21,
+        "text": "No more than one thing in progress"
+      },
+      {
+        "number": 22,
+        "text": "Practise a rollback"
+      },
+      {
+        "number": 23,
+        "text": "Fix the slowest test first"
+      },
+      {
+        "number": 24,
+        "text": "Say which lines I want a second pair of eyes on"
+      },
+      {
+        "number": 25,
+        "text": "Add the flag before the feature"
+      },
+      {
+        "number": 26,
+        "text": "Cut the next ticket into three"
+      },
+      {
+        "number": 27,
+        "text": "Review at the same two times every day"
       }
     ],
     "total": 25,
-    "next": 10
+    "next": null
   }
 }
