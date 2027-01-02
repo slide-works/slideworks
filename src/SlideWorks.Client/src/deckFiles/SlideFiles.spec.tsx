@@ -363,7 +363,8 @@ test.describe('on a touch screen', () => {
 });
 
 test('screenshot: slide window files', async ({ mount, page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
+  // Tall enough that the slide window's details show the whole section.
+  await page.setViewportSize({ width: 1280, height: 1400 });
   const scene = await stubDeckFilesPage(page);
   await mount(<DeckFilesHarness holdAt={62} />, scene.route);
   await openSlide(page, 3);
