@@ -902,6 +902,19 @@ for (const [size, text] of [
         await expect(rows(page)).toHaveCount(20);
       } else await expect(card(page).getByTestId(FILES.row)).toHaveCount(20);
 
+      // The foot's new height has reached the Gets: Tab is not pressed before the page has measured it.
+      const get = (where === 'the card' ? card(page) : panel(page)).getByTestId(FILES.get).first();
+      await expect
+        .poll(async () => {
+          const margin = await get.evaluate((el) =>
+            parseFloat(getComputedStyle(el).scrollMarginBottom),
+          );
+          const reactions = page.getByTestId(QA_REACTION_ROW_TEST_IDS.row);
+          const over = (await reactions.isVisible()) ? (await reactions.boundingBox())!.height : 0;
+          return margin - over - (await bar(page).boundingBox())!.height;
+        })
+        .toBeGreaterThanOrEqual(0);
+
       await expectEveryGetUncovered(page, 20);
     });
   }
