@@ -93,15 +93,21 @@ const valueOf = (figure: Figure): ReactNode =>
     ? NO_ANSWERS
     : [createElement('b', { key: 'strong' }, figure.strong), figure.rest];
 
+// The place stays on the left of an Arabic item too: a <bdi> takes its own direction and leaves the label's alone.
+const placed = (place: number, text: string): ReactNode => [
+  `${place}. `,
+  createElement('bdi', { key: 'text' }, text),
+];
+
 // The rows of Bars for a round's answers (SW-12 K9), each beside the row of the same text in the other talk (K10).
 export function barsOf(answers: BarAnswers, answered: number, other?: BarOther): BarRow[] {
   const theirs = other ? figuresOf(other.answers, other.answered) : [];
   return figuresOf(answers, answered).map(({ text, figure }, index) => {
     const match = theirs.find((row) => row.text === text);
     return {
-      // Two options can have the same words.
       key: String(index),
-      label: answers.kind === 'ranking' ? `${index + 1}. ${text}` : text,
+      // An item nobody ranked has no place.
+      label: answers.kind === 'ranking' && figure ? placed(index + 1, text) : text,
       value: valueOf(figure),
       share: figure?.share ?? null,
       other:

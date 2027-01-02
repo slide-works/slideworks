@@ -86,6 +86,131 @@ test('BarKinds_WhenOneTalkHadNoAnswers_ShouldStillShowTheOther: the other had no
   await expect(page.getByTestId(IDS.barOther).first()).toHaveText('10 Dec: no answers');
 });
 
+const noneRanked: Of<'ranking'> = {
+  ...ranking.answers,
+  find: 'winner',
+  rows: ranking.answers.rows.map((row) => ({ ...row, average: null })),
+};
+const noneScaled: Of<'scales'> = {
+  ...scales.answers,
+  rows: scales.answers.rows.map((row) => ({ ...row, average: null })),
+};
+const nonePointed: Of<'points'> = {
+  ...points.answers,
+  rows: points.answers.rows.map((row) => ({ ...row, average: null, total: 0 })),
+};
+const winner: Of<'ranking'> = { ...ranking.answers, find: 'winner' };
+
+// One talk with answers and one without, for the three other kinds, both ways round.
+const oneEmpty = [
+  {
+    name: 'scales: this one had none',
+    rows: noneScaled.rows.length,
+    card: (
+      <Scales
+        {...shared}
+        round={nobody}
+        answers={noneScaled}
+        other={{ ...scales, answered: 9, label }}
+      />
+    ),
+    filled: 'other',
+  },
+  {
+    name: 'scales: the other had none',
+    rows: noneScaled.rows.length,
+    card: <Scales {...shared} {...scales} other={{ answers: noneScaled, answered: 0, label }} />,
+    filled: 'this',
+  },
+  {
+    name: 'ranking: this one had none',
+    rows: noneRanked.rows.length,
+    card: (
+      <Ranking
+        {...shared}
+        round={nobody}
+        answers={noneRanked}
+        other={{ answers: winner, answered: 9, label }}
+      />
+    ),
+    filled: 'other',
+  },
+  {
+    name: 'ranking: the other had none',
+    rows: noneRanked.rows.length,
+    card: (
+      <Ranking
+        {...shared}
+        {...ranking}
+        answers={winner}
+        other={{ answers: noneRanked, answered: 0, label }}
+      />
+    ),
+    filled: 'this',
+  },
+  {
+    name: 'points: this one had none',
+    rows: nonePointed.rows.length,
+    card: (
+      <Points
+        {...shared}
+        round={nobody}
+        answers={nonePointed}
+        other={{ ...points, answered: 9, label }}
+      />
+    ),
+    filled: 'other',
+  },
+  {
+    name: 'points: the other had none',
+    rows: nonePointed.rows.length,
+    card: <Points {...shared} {...points} other={{ answers: nonePointed, answered: 0, label }} />,
+    filled: 'this',
+  },
+] as const;
+
+for (const { name, rows, card, filled } of oneEmpty) {
+  test(`BarKinds_WhenOneTalkHadNoAnswers_ShouldStillShowTheOther: ${name}`, async ({
+    mount,
+    page,
+  }) => {
+    await mount(card);
+
+    await expect(page.getByTestId(IDS.barFill)).toHaveCount(filled === 'this' ? rows : 0);
+    await expect(page.getByTestId(IDS.barOtherFill)).toHaveCount(filled === 'other' ? rows : 0);
+    const empty = filled === 'this' ? IDS.barOther : IDS.barValue;
+    await expect(page.getByTestId(empty).first()).toContainText(/no answers/i);
+  });
+}
+
+test('gives a ranking nobody answered no places and no run-off line', async ({ mount, page }) => {
+  const component = await mount(
+    <Ranking
+      {...shared}
+      round={nobody}
+      answers={noneRanked}
+      other={{ answers: winner, answered: 9, label }}
+    />,
+  );
+
+  await expect(page.getByTestId(IDS.barLabel)).toHaveText(noneRanked.rows.map((row) => row.text));
+  await expect(component).not.toContainText('run-off');
+});
+
+test('puts an Arabic item’s place on the left, as every other row’s', async ({ mount, page }) => {
+  await mount(
+    <Ranking
+      {...shared}
+      {...ranking}
+      answers={{ ...ranking.answers, rows: [{ text: 'اطلب المراجعة', average: 1 }] }}
+    />,
+  );
+
+  const label = page.getByTestId(IDS.barLabel);
+  await expect(label).toHaveText('1. اطلب المراجعة');
+  await expect(label).toHaveCSS('direction', 'ltr');
+});
+
 test('says the order is the run-off’s only for a ranking that looked for a winner', async ({
   mount,
 }) => {

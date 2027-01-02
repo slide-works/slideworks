@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/experimental-ct-react';
+import type { Page } from 'playwright/test';
 import { Bars, type BarRow } from './Bars';
 import { RESULTS_TEST_IDS as IDS } from './testIds';
 
@@ -50,6 +51,52 @@ test('fits 320 px with a label of 60 characters and no spaces', async ({ mount, 
   const fill = await page.getByTestId(IDS.barFill).last().boundingBox();
   expect(fill!.y).toBeGreaterThanOrEqual(label!.y + label!.height);
 });
+
+// The words that a line break falls inside.
+const brokenWords = (page: Page) =>
+  page.getByTestId(IDS.barLabel).evaluateAll((labels) =>
+    labels.flatMap((label) => {
+      const text = label.firstChild as Text;
+      return [...text.data.matchAll(/\S+/g)]
+        .filter((word) => {
+          const range = document.createRange();
+          range.setStart(text, word.index);
+          range.setEnd(text, word.index + word[0].length);
+          return new Set([...range.getClientRects()].map((rect) => Math.round(rect.y))).size > 1;
+        })
+        .map((word) => word[0]);
+    }),
+  );
+
+for (const width of [320, 360]) {
+  test(`breaks labels between words at ${width} px with 200% text`, async ({ mount, page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.addStyleTag({ content: ':root { font-size: 32px }' });
+    const long = 'x'.repeat(60);
+
+    await mount(
+      <div className="p-4">
+        <div className="panel p-4">
+          <Bars
+            rows={['Waiting for review', 'Smaller pull requests', long].map((label) => ({
+              key: label,
+              label,
+              value: '37% · 14',
+              share: 0.37,
+            }))}
+          />
+        </div>
+      </div>,
+    );
+
+    // Only the word that is wider than the card breaks.
+    await expect.poll(() => brokenWords(page)).toEqual([long]);
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBe(0);
+  });
+}
 
 test('draws a sliver for 0 and the whole track for 1', async ({ mount, page }) => {
   await mount(

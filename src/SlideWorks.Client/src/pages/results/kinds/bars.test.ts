@@ -1,14 +1,39 @@
-import { createElement, Fragment } from 'react';
+import { createElement, Fragment, type ComponentProps, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { pollSlidePercentTestId } from '../../../polls/testIds';
+import { PollLayout } from '../../../slides/layouts/PollLayout';
+import { PollScreenFixture } from '../../../slides/PollScreenFixture';
+import { SlideNumberContext } from '../../../slides/slideNumber';
+import { LAYOUT_SLOTS } from '../../../test-support/fixtures/layoutSlots';
+import { pollControlView } from '../../../test-support/fixtures/pollStates';
 import type { BarRow } from '../Bars';
 import type { PointsAnswers, RankingAnswers } from '../types';
 import { barsOf, type BarAnswers, type BarOther } from './bars';
 
-const textOf = (row: BarRow) =>
-  renderToStaticMarkup(createElement(Fragment, null, row.value)).replace(/<[^>]+>/g, '');
+const textOf = (node: ReactNode) =>
+  renderToStaticMarkup(createElement(Fragment, null, node)).replace(/<[^>]+>/g, '');
 
-const drawn = (rows: BarRow[]) => rows.map((row) => [row.label, textOf(row), row.share]);
+const drawn = (rows: BarRow[]) =>
+  rows.map((row) => [textOf(row.label), textOf(row.value), row.share]);
+
+// The percent the poll slide itself shows for the first option.
+function bigScreenPercent(count: number, answered: number): string {
+  const slide = createElement(SlideNumberContext, {
+    value: 4,
+    children: createElement(PollLayout, {
+      slots: LAYOUT_SLOTS.poll,
+    } as ComponentProps<typeof PollLayout>),
+  });
+  const html = renderToStaticMarkup(
+    createElement(PollScreenFixture, {
+      control: pollControlView('closed', { answered, counts: [count, 0, 0, 0] }),
+      children: slide,
+    }),
+  );
+  const page = new DOMParser().parseFromString(html, 'text/html');
+  return page.querySelector(`[data-testid="${pollSlidePercentTestId(0)}"]`)!.textContent;
+}
 
 const other = (answers: BarAnswers, answered = 10) =>
   ({ answers, answered, label: '10 Dec' }) as BarOther;
@@ -34,15 +59,14 @@ const points = (
 });
 
 it('barsOf_WhenChoices_ShouldRoundAsTheBigScreen', () => {
-  // The big screen's own sum (PollLayout's percentsOf). 23 of 40 is 57.5%, which a float holds a hair under, so both
-  // say 57% where 57.5 rounded by hand would be 58%.
-  const bigScreen = Math.round((23 / 40) * 100);
+  // 23 of 40 is 57.5%, which a float holds a hair under, so both say 57% where 57.5 rounded by hand would be 58%.
+  const bigScreen = bigScreenPercent(23, 40);
 
   const [row] = barsOf(choices(23), 40);
 
-  expect(bigScreen).toBe(57);
-  expect(textOf(row)).toBe(`${bigScreen}% · 23`);
-  expect(row.share).toBe(bigScreen / 100);
+  expect(bigScreen).toBe('57%');
+  expect(textOf(row.value)).toBe(`${bigScreen} · 23`);
+  expect(row.share).toBe(0.57);
 });
 
 it('lets several picks add up to more than everyone', () => {
@@ -65,7 +89,7 @@ it.each([
 ])('puts a scale from %i to %i between its ends', (min, max, average, words, share) => {
   const [row] = barsOf({ kind: 'scales', min, max, rows: [{ text: 'Fast', average }] }, 3);
 
-  expect(textOf(row)).toBe(words);
+  expect(textOf(row.value)).toBe(words);
   expect(row.share).toBeCloseTo(share);
 });
 
@@ -134,7 +158,9 @@ describe('barsOf_WhenAverageIsNull_ShouldHaveNoBar', () => {
     const [row] = barsOf(answers, 0);
 
     expect(row.share).toBeNull();
-    expect(textOf(row)).toBe('No answers');
+    expect(textOf(row.value)).toBe('No answers');
+    // No place either: nobody gave it one.
+    expect(textOf(row.label)).toBe('A');
   });
 
   it('and choices that nobody answered', () => {

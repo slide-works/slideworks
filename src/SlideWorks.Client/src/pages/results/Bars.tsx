@@ -4,7 +4,7 @@ import { RESULTS_TEST_IDS as IDS } from './testIds';
 
 export type BarRow = {
   key: string;
-  label: string;
+  label: ReactNode;
   value: ReactNode;
   // 0 to 1, or null where nobody answered: no bar is drawn then, only the text.
   share: number | null;
