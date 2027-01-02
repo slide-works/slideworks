@@ -615,7 +615,7 @@ test('DoubleClick_OnUndo_ShouldNotOpenTheFileChooser', async ({ mount, page }) =
 });
 
 test('DoubleClick_OnTheHeadersButtonOnAPhone_ShouldStayOnTheList', async ({ mount, page }) => {
-  await page.setViewportSize(SMALL_PHONE.viewport);
+  await page.setViewportSize(PHONE.viewport);
   const scene = await stubDeckFilesPage(page);
   await mount(<DeckFilesHarness />, scene.route);
 
