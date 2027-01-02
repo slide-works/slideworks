@@ -148,3 +148,34 @@ it('takes the answers away when the list is refused', async () => {
   expect(seen.problem).not.toBeNull();
   expect(api.get).toHaveBeenCalledTimes(2);
 });
+
+it('drops the pages read when the list is gone', async () => {
+  await draw();
+  answerWith(page([1], null));
+  await act(async () => seen.show());
+  failWith(new ApiError('No such round.', 404));
+
+  await draw('r1', 2);
+
+  expect(seen.answers).toBeNull();
+  expect(seen.problem).not.toBeNull();
+});
+
+it('is waited for when asked, not on a refresh, and keeps a press made during one', async () => {
+  await draw();
+  answerWith(page([1], 1));
+  await act(async () => seen.show());
+  held();
+  await draw('r1', 2);
+  expect(seen).toMatchObject({ reading: true, waiting: false });
+
+  const first = held();
+  const second = held();
+  await act(async () => seen.more());
+  expect(seen.waiting).toBe(true);
+  await first(page([1], 1));
+  await second(page([2], null));
+
+  expect(numbers()).toEqual([1, 2]);
+  expect(seen).toMatchObject({ reading: false, waiting: false });
+});

@@ -2,6 +2,9 @@ import { Link } from 'react-router-dom';
 import { RESULTS_TEST_IDS as IDS } from '../testIds';
 import type { KindProps } from '../types';
 
+// As the quiz results page writes points.
+const POINTS = new Intl.NumberFormat('en');
+
 export function Quiz({ answers, round, deckId }: KindProps<'quiz'>) {
   const run = `/decks/${encodeURIComponent(deckId)}/quiz-results?run=${encodeURIComponent(round.id)}`;
   return (
@@ -21,7 +24,7 @@ export function Quiz({ answers, round, deckId }: KindProps<'quiz'>) {
               <span dir="auto" className="min-w-0 flex-1 text-left wrap-anywhere">
                 {row.name}
               </span>
-              <b className="shrink-0 tabular-nums">{row.points}</b>
+              <b className="shrink-0 tabular-nums">{POINTS.format(row.points)}</b>
             </li>
           ))}
         </ol>

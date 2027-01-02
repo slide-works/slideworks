@@ -170,6 +170,175 @@ test('keeps the focus in the card when every answer is hidden while the list is 
   await expect(page.getByTestId(IDS.texts)).toBeFocused();
 });
 
+// A fetch of a page that waits until the test lets it go.
+async function holdPages(page: Page, all: () => TextAnswer[]) {
+  const gate = { held: false, waiting: [] as (() => void)[] };
+  await page.route(/\/answers\?after=\d+$/, async (route) => {
+    const after = Number(new URL(route.request().url()).searchParams.get('after'));
+    if (gate.held) await new Promise<void>((resolve) => gate.waiting.push(resolve));
+    const rest = all().filter((answer) => answer.number > after);
+    const answers = rest.slice(0, 100);
+    const next = rest.length > 100 ? answers[99].number : null;
+    await route.fulfill({ json: { answers, total: all().length, next } });
+  });
+  return {
+    hold: () => {
+      gate.held = true;
+    },
+    release: () => {
+      gate.held = false;
+      gate.waiting.splice(0).forEach((resolve) => resolve());
+    },
+    waiting: () => gate.waiting.length,
+  };
+}
+
+test('says Loading for a read that was asked for, and not for a refresh', async ({
+  mount,
+  page,
+}) => {
+  const pages = await holdPages(page, () => numbered(250));
+  const component = await mount(<Texts {...shared} round={texts.round} answers={many(250)} />);
+  const loading = component.getByRole('status');
+  const toggle = page.getByTestId(IDS.textsToggle);
+  const more = page.getByTestId(IDS.textsMore);
+
+  pages.hold();
+  await toggle.click();
+  await expect(loading).toHaveText('Loading…');
+  pages.release();
+  await expect(page.getByTestId(IDS.text)).toHaveCount(100);
+
+  pages.hold();
+  await component.update(<Texts deckId="d1" readAt={2} round={texts.round} answers={many(250)} />);
+  await expect.poll(() => pages.waiting()).toBe(1);
+  await expect(loading).toHaveCount(0);
+  await expect(more).toHaveAttribute('aria-disabled', 'false');
+
+  // Pressed while the refresh is on its way.
+  await more.click();
+  await expect(loading).toHaveText('Loading…');
+  pages.release();
+  await expect(page.getByTestId(IDS.text)).toHaveCount(200);
+  await expect(loading).toHaveCount(0);
+});
+
+for (const width of [1280, 360]) {
+  test(`brings Show fewer back into view at ${width}`, async ({ mount, page }) => {
+    await page.setViewportSize({ width, height: 700 });
+    await stubPages(page, () => numbered(100));
+    await mount(
+      <div>
+        <div style={{ height: 900 }} />
+        <Texts {...shared} round={texts.round} answers={many(100)} />
+        <div style={{ height: 2000 }} />
+      </div>,
+    );
+    const toggle = page.getByTestId(IDS.textsToggle);
+    await toggle.click();
+    await expect(page.getByTestId(IDS.text)).toHaveCount(100);
+
+    await toggle.click();
+
+    await expect(page.getByTestId(IDS.text)).toHaveCount(5);
+    // Scrolling stops on whole pixels, so a fraction of one can be left over.
+    await expect(toggle).toBeInViewport({ ratio: 0.95 });
+    await expect(toggle).toBeFocused();
+  });
+}
+
+test('leaves the focus where it is when a button goes long after its press', async ({
+  mount,
+  page,
+}) => {
+  let total = 250;
+  await stubPages(page, () => numbered(total));
+  const component = await mount(<Texts {...shared} round={texts.round} answers={many(total)} />);
+  await page.getByTestId(IDS.textsToggle).click();
+  await page.getByTestId(IDS.textsMore).click();
+  await expect(page.getByTestId(IDS.text)).toHaveCount(200);
+  await expect(page.getByTestId(IDS.textsMore)).toBeFocused();
+
+  total = 150;
+  await component.update(
+    <Texts deckId="d1" readAt={2} round={texts.round} answers={many(total)} />,
+  );
+
+  await expect(page.getByTestId(IDS.textsMore)).toHaveCount(0);
+  await expect(page.getByTestId(IDS.textsToggle)).toBeFocused();
+});
+
+test('keeps the focus in the list when the focused answer is hidden', async ({ mount, page }) => {
+  let hidden = 0;
+  await stubPages(page, () => numbered(25).filter((answer) => answer.number !== hidden));
+  const component = await mount(<Texts {...shared} round={texts.round} answers={many(25)} />);
+  const items = page.getByTestId(IDS.text);
+  await page.getByTestId(IDS.textsToggle).click();
+  await expect(items).toHaveCount(25);
+  await items.nth(10).focus();
+
+  hidden = 11;
+  await component.update(
+    <Texts deckId="d1" readAt={2} round={texts.round} answers={many(24, 1)} />,
+  );
+
+  await expect(items).toHaveCount(24);
+  await expect(items.nth(10)).toHaveText('Answer 12');
+  await expect(items.nth(10)).toBeFocused();
+});
+
+test('puts the pill under a question when the text is large on a phone', async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.addStyleTag({ content: ':root { font-size: 32px }' });
+  await mount(
+    <div className="px-4">
+      <div className="panel p-4">
+        <Questions {...shared} round={questions.round} answers={questions.answers} />
+      </div>
+    </div>,
+  );
+
+  for (const row of await page.getByTestId(IDS.question).all()) {
+    const text = (await row.locator('span[dir]').boundingBox())!;
+    const pill = (await row.locator('.pill').boundingBox())!;
+    expect(text.width).toBeGreaterThan(200);
+    expect(pill.y).toBeGreaterThanOrEqual(text.y + text.height);
+  }
+  expect(await overflow(page)).toBe(0);
+});
+
+test('sizes words by how often they were sent, up to a limit', async ({ mount, page }) => {
+  const size = (nth: number) =>
+    page
+      .getByTestId(IDS.word)
+      .nth(nth)
+      .evaluate((item) => parseFloat(getComputedStyle(item).fontSize));
+  const cloud = (list: { text: string; count: number }[]) => (
+    <Words
+      {...shared}
+      round={words.round}
+      answers={{ kind: 'words', words: list, total: list.length, hidden: 0 }}
+    />
+  );
+  const component = await mount(
+    cloud(Array.from({ length: 40 }, (_, i) => ({ text: `word${i}`, count: 1 }))),
+  );
+  expect(await size(0)).toBeCloseTo(15.4, 1);
+
+  await component.update(
+    cloud([
+      { text: 'late', count: 340 },
+      { text: 'calm', count: 1 },
+    ]),
+  );
+
+  expect(await size(0)).toBeCloseTo(34.6, 1);
+  expect(await size(1)).toBeLessThan(15);
+});
+
 const long = 'x'.repeat(200);
 const odd = [long, 'เขียน pull request ให้เล็กลง', 'اطلب المراجعة في وقت أبكر', '<b>bold</b>'];
 
@@ -328,9 +497,9 @@ test('Quiz_WhenPlayed_ShouldLinkToWhoPickedWhat', async ({ mount, page }) => {
   await mount(<Quiz {...shared} round={quiz.round} answers={quiz.answers} />);
 
   await expect(page.getByTestId(IDS.quizPlace)).toHaveText([
-    '1.Mei1786',
-    '2.Arun1642',
-    '3.Ploy1515',
+    '1.Mei1,786',
+    '2.Arun1,642',
+    '3.Ploy1,515',
   ]);
   await expect(page.getByTestId(IDS.quizLink)).toHaveAttribute(
     'href',

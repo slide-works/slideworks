@@ -20,8 +20,11 @@ export function useAllAnswers(deckId: string, roundId: string, readAt: number) {
   const [failed, setFailed] = useState<{ readAt: number; attempt: number; message: string } | null>(
     null,
   );
+  // Somebody asked for what is being read. A refresh on its own is not waited for.
+  const [waiting, setWaiting] = useState(false);
   if (asked.roundId !== roundId) {
     setAsked({ ...CLOSED, roundId });
+    setWaiting(false);
     setHeld(null);
     setFailed(null);
   }
@@ -53,11 +56,13 @@ export function useAllAnswers(deckId: string, roundId: string, readAt: number) {
         }
         setHeld(read);
         setFailed(null);
+        setWaiting(false);
       } catch (error) {
         if (!current) return;
         const { status, message } = failureOf(error);
         if (ENDS_THE_LIST.includes(status)) setHeld(null);
         setFailed({ readAt, attempt, message });
+        setWaiting(false);
       }
     })();
     return () => {
@@ -69,6 +74,12 @@ export function useAllAnswers(deckId: string, roundId: string, readAt: number) {
     setAsked({ ...CLOSED, roundId });
     setHeld(null);
     setFailed(null);
+    setWaiting(false);
+  };
+
+  const ask = (next: { want: number; attempt: number }) => {
+    setAsked({ roundId, ...next });
+    setWaiting(true);
   };
 
   return {
@@ -77,12 +88,14 @@ export function useAllAnswers(deckId: string, roundId: string, readAt: number) {
     answers: held?.answers ?? null,
     hasMore: held !== null && held.next !== null,
     reading,
+    waiting: waiting && reading,
     problem: want > 0 ? problem : null,
-    show: () => setAsked({ roundId, want: 1, attempt }),
+    show: () => ask({ want: 1, attempt }),
     close,
+    // One page more than is on screen, also when asked during a refresh, which then reads that far.
     more: () => {
-      if (held && !reading) setAsked({ roundId, want: held.pages + 1, attempt });
+      if (held && held.next !== null) ask({ want: held.pages + 1, attempt });
     },
-    retry: () => setAsked({ roundId, want, attempt: attempt + 1 }),
+    retry: () => ask({ want, attempt: attempt + 1 }),
   };
 }

@@ -14,16 +14,19 @@ export function Questions({ answers }: KindProps<'questions'>) {
             <li
               // Two questions can have the same words.
               key={index}
-              className="flex items-baseline gap-3 py-2"
+              className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-2"
               data-testid={IDS.question}
             >
               <b className="shrink-0 tabular-nums text-ink">▲ {item.votes}</b>
-              <span dir="auto" className="min-w-0 flex-1 text-left wrap-anywhere text-ink">
-                {item.text}
-              </span>
-              <span className={`pill ${item.answered ? 'pill-ok' : 'pill-neutral'}`}>
-                {item.answered ? 'Answered' : 'Open'}
-              </span>
+              {/* The pill goes under the text, and with large text both go under the votes. */}
+              <div className="flex min-w-0 flex-1 basis-40 flex-wrap items-baseline gap-x-3 gap-y-1">
+                <span dir="auto" className="min-w-0 grow basis-48 text-left wrap-anywhere text-ink">
+                  {item.text}
+                </span>
+                <span className={`pill ${item.answered ? 'pill-ok' : 'pill-neutral'}`}>
+                  {item.answered ? 'Answered' : 'Open'}
+                </span>
+              </div>
             </li>
           ))}
         </ol>
