@@ -82,8 +82,8 @@ function GuestScreenBody({
   const { colors, type } = useTheme();
   const t = useT();
   const postToPage = sink.post;
-  // The page is shown once it has loaded. A load failure during the live talk is the offline state, and Retry loads it
-  // again; in the lobby or after the end it leaves the join screen's state for that phase.
+  // The page is shown once it has loaded. A load failure during the live talk is the offline state; in the lobby or after
+  // the end it leaves the join screen's state for that phase, and says so when there are files. Retry loads it again.
   const [pageLoaded, setPageLoaded] = useState(false);
   const [pageFailure, setPageFailure] = useState<'live' | 'notLive' | null>(null);
   const [pageAttempt, setPageAttempt] = useState(0);
@@ -110,6 +110,11 @@ function GuestScreenBody({
     talk.status === 'joined' &&
     (live || pageLoaded || talk.view.hasFiles === true) &&
     pageFailure === null;
+  const reloadPage = () => {
+    setPageFailure(null);
+    setPageLayout('one');
+    setPageAttempt((n) => n + 1);
+  };
   // A talk that goes live tries again a page that failed while it wasn't.
   useEffect(() => {
     if (live) setPageFailure((failure) => (failure === 'notLive' ? null : failure));
@@ -143,12 +148,26 @@ function GuestScreenBody({
                   <Button
                     testID={guestScreenTestIds.retry}
                     label={t('Try again')}
-                    onPress={() => {
-                      setPageFailure(null);
-                      setPageLayout('one');
-                      setPageAttempt((n) => n + 1);
-                    }}
+                    onPress={reloadPage}
                   />
+                </View>
+              )}
+              {pageFailure === 'notLive' && joined && talk.view.hasFiles && (
+                <View style={styles.offline}>
+                  <Text
+                    testID={guestScreenTestIds.filesFailed}
+                    style={[type.body, { color: colors.text }]}
+                  >
+                    {t("Couldn't load the files.")}
+                  </Text>
+                  {/* Offline, the Try again below joins again, which loads the page too. */}
+                  {!talk.offline && (
+                    <Button
+                      testID={guestScreenTestIds.retry}
+                      label={t('Try again')}
+                      onPress={reloadPage}
+                    />
+                  )}
                 </View>
               )}
               {joined && talk.offline && !pageLoaded && (
