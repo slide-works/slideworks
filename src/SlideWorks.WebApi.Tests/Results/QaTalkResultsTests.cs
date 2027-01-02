@@ -59,12 +59,13 @@ public class QaTalkResultsTests : QaTestFixture
         await AskAsync(qa.RoundId, "Shown", "Taken back");
         await QaRowSeed.QuestionAsync(qa.RoundId, "Hidden one", hidden: true);
         await QaRowSeed.QuestionAsync(qa.RoundId, "Waiting one", QuestionState.Waiting);
+        await QaRowSeed.QuestionAsync(qa.RoundId, "Hidden too", hidden: true);
         await QaRowSeed.WithdrawAsync(qa.RoundId, 2);
 
         var item = (await ReadAsync(qa)).Single();
 
         Asked(item).Items.Select(q => q.Text).ShouldBe(["Shown"]);
-        (Asked(item).Total, Asked(item).Hidden, item.Rounds.Single().Round.Answered).ShouldBe((1, 1, 1));
+        (Asked(item).Total, Asked(item).Hidden, item.Rounds.Single().Round.Answered).ShouldBe((1, 2, 1));
     }
 
     [Test]
