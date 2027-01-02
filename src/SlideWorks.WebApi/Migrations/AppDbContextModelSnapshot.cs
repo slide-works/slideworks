@@ -835,6 +835,9 @@ namespace SlideWorks.WebApi.Migrations
                     b.Property<int>("PeakJoined")
                         .HasColumnType("INTEGER");
 
+                    b.Property<long?>("ResultsFirstReadAt")
+                        .HasColumnType("INTEGER");
+
                     b.Property<long>("StartedAt")
                         .HasColumnType("INTEGER");
 
@@ -1356,6 +1359,9 @@ namespace SlideWorks.WebApi.Migrations
 
                     b.Property<long?>("OpenedAt")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("Question")
+                        .HasColumnType("TEXT");
 
                     b.Property<long?>("RevealedAt")
                         .HasColumnType("INTEGER");
