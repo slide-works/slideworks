@@ -10,7 +10,12 @@ import type { AudienceStatus } from '../../guest/useAudience';
 import { POLL_CARD_TEST_IDS, pollOptionTestId } from '../../polls/testIds';
 import type { PollActivity } from '../../polls/types';
 import { GuestQa } from '../../qa/guest/GuestQa';
-import { QA_REACTION_ROW_TEST_IDS, QA_TABS_TEST_IDS } from '../../qa/testIds';
+import {
+  QA_ASK_SHEET_TEST_IDS,
+  QA_REACTION_ROW_TEST_IDS,
+  QA_TABS_TEST_IDS,
+  QA_LIST_TEST_IDS,
+} from '../../qa/testIds';
 import type { QaRoom } from '../../qa/types';
 import { AskSheetProbe } from '../../test-support/AskSheetProbe';
 import { audienceState, guestView } from '../../test-support/fixtures/guestStates';
@@ -319,6 +324,64 @@ test('a file arriving is said once, and the files there at the join are not', as
   await expect(said).toHaveText('New file: plan.pdf');
 });
 
+// Safari before 17.4 has no checkVisibility.
+const asOldSafari = async (page: Page) => {
+  const left = await page.evaluate(() => {
+    const had = 'checkVisibility' in Element.prototype;
+    delete (Element.prototype as Partial<Element>).checkVisibility;
+    return { had, has: 'checkVisibility' in Element.prototype };
+  });
+  expect(left).toEqual({ had: true, has: false });
+};
+
+for (const gone of ['the files', 'the questions'] as const) {
+  test(`without checkVisibility, ${gone} going away leaves a focused control alone`, async ({
+    mount,
+    page,
+  }) => {
+    const errors: Error[] = [];
+    page.on('pageerror', (error) => errors.push(error));
+    await stubQuestionsApi(page, { view: VIEW });
+    const files = gone === 'the files' ? FILES_HERE : [];
+    const component = await mount(
+      guest({ questions: gone === 'the files' ? 'off' : 'open', files }),
+    );
+    await (gone === 'the files' ? filesTab(page) : questionsTab(page)).click();
+    await asOldSafari(page);
+    // A control of the page's own, outside the tabs, which stays whatever goes.
+    await page.evaluate(() => {
+      const button = document.body.appendChild(document.createElement('button'));
+      button.textContent = 'Stays';
+      button.focus();
+    });
+    const stays = page.getByRole('button', { name: 'Stays' });
+    await expect(stays).toBeFocused();
+
+    await component.update(guest({ questions: 'off', files: [], seq: 2 }));
+
+    await expect(bar(page)).toHaveCount(0);
+    await expect(stays).toBeFocused();
+    // The focus stayed, so there is no stray "Slide" for a screen reader.
+    await expect(slideStart(page)).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+}
+
+test('a file arriving with a poll is said as well as the switch', async ({ mount, page }) => {
+  await stubQuestionsApi(page, { view: VIEW });
+  const component = await mount(guest({ files: [WORKSHEET] }));
+  await questionsTab(page).click();
+
+  await component.update(guest({ activity: OPEN_POLL, seq: 2 }));
+
+  await expect(
+    page.getByRole('status').filter({ hasText: 'A poll just opened. Showing the Slide tab.' }),
+  ).toHaveCount(1);
+  await expect(page.getByRole('status').filter({ hasText: 'New file' })).toHaveText(
+    `New file: ${BUDGET.name}`,
+  );
+});
+
 const ROOM = qaRoom('off');
 
 // The whole guest page over the stub hub, with the files on the state.
@@ -443,6 +506,120 @@ test('an unsent poll pick survives a file arriving', async ({ mount, page }) => 
   await expect(filesTab(page)).toBeVisible();
   await expect(card(page)).toBeVisible();
   await expect(page.getByTestId(pollOptionTestId(1))).toBeChecked();
+});
+
+test('a language change does not say an arrived file again', async ({ mount, page }) => {
+  const { arrive } = await follow(page, mount, { files: [WORKSHEET] });
+  await expect(filesTab(page)).toBeVisible();
+  arrive(FILES_HERE);
+  const said = page.getByRole('status').filter({ hasText: BUDGET.name });
+  await expect(said).toHaveText(`New file: ${BUDGET.name}`);
+
+  await page.getByTestId(GUEST_TEST_IDS.languageChip).click();
+  await page.locator('[data-language="de"]').click();
+
+  await expect(filesTab(page)).toContainText(createI18n('de').t('Files'));
+  await expect(said).toHaveText(`New file: ${BUDGET.name}`);
+  await expect(
+    page
+      .getByRole('status')
+      .filter({ hasText: createI18n('de').t('New file: {name}', { name: BUDGET.name }) }),
+  ).toHaveCount(0);
+});
+
+for (const [change, before, after] of [
+  ['arriving', [BUDGET], FILES_HERE],
+  ['leaving', FILES_HERE, [BUDGET]],
+] as const) {
+  test(`a half-typed question survives a file ${change}`, async ({ mount, page }) => {
+    await stubQuestionsApi(page, { view: VIEW });
+    const { arrive } = await follow(page, mount, { room: qaRoom('open'), files: [...before] });
+    await questionsTab(page).click();
+    await page.getByTestId(QA_LIST_TEST_IDS.askBar).click();
+    const text = page.getByTestId(QA_ASK_SHEET_TEST_IDS.text);
+    await text.fill('Will the slides be');
+
+    arrive([...after]);
+
+    await expect(card(page)).toHaveCount(after.length > 1 ? 1 : 0);
+    await expect(text).toHaveValue('Will the slides be');
+    await expect(text).toBeFocused();
+  });
+}
+
+test('an unsent poll pick survives a file leaving', async ({ mount, page }) => {
+  const activity = pollActivity('open', { max: 2 });
+  const { arrive } = await follow(page, mount, { activity });
+  await page.getByTestId(pollOptionTestId(1)).check();
+  await expect(filesTab(page)).toBeVisible();
+
+  arrive([]);
+
+  await expect(filesTab(page)).toHaveCount(0);
+  await expect(page.getByTestId(pollOptionTestId(1))).toBeChecked();
+});
+
+const manyFiles = (here: boolean): AudienceFile[] =>
+  Array.from({ length: 20 }, (_, i) => ({ ...WORKSHEET, id: `df_${i}`, name: `${i}.pdf`, here }));
+
+test.describe('phone in Spanish at 320 px and 200% text', () => {
+  test.use({ locale: 'es-ES' });
+
+  test('tabs on two rows leave the reactions in view, above them', async ({ mount, page }) => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    await follow(page, mount, { room: qaRoom('open'), files: manyFiles(true) });
+    // After follow, whose stub hub reloads the page.
+    await page.addStyleTag({ content: 'html { font-size: 200% }' });
+    await expect(filesTab(page)).toContainText(createI18n('es').t('Files'));
+    const reactions = page.getByTestId(QA_REACTION_ROW_TEST_IDS.row);
+    // The tabs really are on two rows, and the page is longer than the screen.
+    expect((await filesTab(page).boundingBox())!.y).toBeGreaterThan(
+      (await slideTab(page).boundingBox())!.y,
+    );
+    expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeGreaterThan(800);
+
+    await expect(bar(page)).toBeInViewport({ ratio: 1 });
+    await expect(reactions).toBeInViewport({ ratio: 1 });
+    await expect
+      .poll(async () => {
+        const row = (await reactions.boundingBox())!;
+        return (await bar(page).boundingBox())!.y - (row.y + row.height);
+      })
+      .toBeGreaterThanOrEqual(0);
+  });
+});
+
+for (const size of [PHONE, TWO_PANES]) {
+  test(`the tabs stay on screen over 20 files, none for this slide, ${size.width}x${size.height}`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    await follow(page, mount, { room: qaRoom('open'), files: manyFiles(false) });
+    await filesTab(page).click();
+    await expect(rows(page)).toHaveCount(20);
+    await expect(card(page)).toHaveCount(0);
+
+    await expect(bar(page)).toBeInViewport({ ratio: 1 });
+    await rows(page).last().scrollIntoViewIfNeeded();
+    await expect(rows(page).last().getByTestId(FILES.get)).toBeInViewport({ ratio: 1 });
+    await expect(bar(page)).toBeInViewport({ ratio: 1 });
+  });
+}
+
+test('in two panes a file for the slide does not push the tabs down', async ({ mount, page }) => {
+  await page.setViewportSize(TWO_PANES);
+  const { arrive } = await follow(page, mount, { room: qaRoom('open'), files: [] });
+  await expect(bar(page)).toBeInViewport({ ratio: 1 });
+  const before = await box(page, QA_TABS_TEST_IDS.bar);
+
+  arrive(FILES_HERE);
+
+  await expect(card(page)).toBeVisible();
+  await expect(bar(page)).toBeInViewport({ ratio: 1 });
+  expect((await box(page, QA_TABS_TEST_IDS.bar)).y).toBeLessThanOrEqual(before.y + 0.5);
+  await card(page).getByTestId(FILES.get).scrollIntoViewIfNeeded();
+  await expect(card(page).getByTestId(FILES.get)).toBeInViewport({ ratio: 1 });
 });
 
 test('in two panes the slide and its card stay on the left and the files open on the right', async ({

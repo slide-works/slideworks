@@ -315,6 +315,9 @@ export function GuestFollowing({
           },
         }
       : null;
+  // In two panes the files over the activity card must not make the page taller and push the tabs off it: the area takes
+  // the room there is and scrolls. A choice poll's page is bounded already, and the wheel sets its own height.
+  const filesRoom = wheel || choiceCard ? '' : 'min-h-28! [contain:size]';
   // The listen controller wraps the captions and the landscape layer; without a subtitles source there is nothing to
   // listen to and the page reads as off.
   const withListen = (node: ReactNode) =>
@@ -484,7 +487,7 @@ export function GuestFollowing({
               </div>
             )}
             <div
-              className={`order-2 flex flex-1 flex-col ${(question || ownCountdown || wheel || filesHere.length > 0) && !two ? '' : 'min-h-0'} [@media(orientation:landscape)_and_(max-height:500px)]:hidden ${two ? `${styles.act} min-h-0 ${filesHere.length > 0 ? 'overflow-y-auto' : ''}` : ''}`}
+              className={`order-2 flex flex-1 flex-col ${(question || ownCountdown || wheel || filesHere.length > 0) && !two ? '' : 'min-h-0'} [@media(orientation:landscape)_and_(max-height:500px)]:hidden ${two ? `${styles.act} min-h-0 ${filesHere.length > 0 ? `overflow-y-auto ${filesRoom}` : ''}` : ''}`}
             >
               <SlideFilesCard code={code} files={filesHere} />
               {otherCountdown && <CountdownStrip countdown={otherCountdown} />}

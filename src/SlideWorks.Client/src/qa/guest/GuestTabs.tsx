@@ -1,9 +1,11 @@
 import {
   useCallback,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type KeyboardEvent,
   type ReactNode,
 } from 'react';
@@ -92,15 +94,20 @@ export function GuestTabs({
   const asks: boolean | 'quiz' = activity?.quiz ? 'quiz' : activity?.ask !== undefined;
   const [openedAsk, setOpenedAsk] = useState(asks);
   const [switches, setSwitches] = useState(0);
-  // What a screen reader hears: that the switch happened (the hidden panel can't say it), or the files that arrived. The
-  // switch's note is cleared when the guest leaves Slide again, so the next switch changes the text and is heard.
-  const [note, setNote] = useState<'poll' | { files: string[] } | null>(null);
+  // What a screen reader hears, in two lines so that neither hides the other. That the switch happened (the hidden panel
+  // can't say it): cleared when the guest leaves Slide again, so the next switch changes the text and is heard.
+  const [switchNote, setSwitchNote] = useState(false);
+  // And the files that arrived, as the sentence was then: a later change of language doesn't say them again.
+  const [arrival, setArrival] = useState('');
+  const [fileNote, setFileNote] = useState('');
   // Every file this phone has had since it joined, so each is said once. Those there at the join did not arrive.
   const [heard, setHeard] = useState<ReadonlySet<string> | null>(null);
   const questionsPanel = useRef<HTMLDivElement>(null);
   const filesPanel = useRef<HTMLDivElement>(null);
   const slideTabButton = useRef<HTMLButtonElement>(null);
   const slideStart = useRef<HTMLSpanElement>(null);
+  const foot = useRef<HTMLDivElement>(null);
+  const [footHeight, setFootHeight] = useState(0);
 
   const on = room !== null && room.questions !== 'off';
   const hasFiles = files !== null && files.length > 0;
@@ -124,15 +131,24 @@ export function GuestTabs({
     if (landings === 0) return;
     // Only focus that went with the tab is moved: a control that is still on the screen keeps it.
     const at = document.activeElement;
-    if (at !== null && at !== document.body && at.checkVisibility()) return;
+    if (at !== null && at !== document.body && at.getClientRects().length > 0) {
+      // The marker was rendered to take the focus: it goes again.
+      queueMicrotask(() => setLanded(false));
+      return;
+    }
     (slideTabButton.current ?? slideStart.current)?.focus();
   }, [landings]);
 
   if (files !== null && (heard === null || files.some((file) => !heard.has(file.id)))) {
     const arrived = heard === null ? [] : files.filter((file) => !heard.has(file.id));
     setHeard(new Set([...(heard ?? []), ...files.map((file) => file.id)]));
-    if (arrived.length > 0) setNote({ files: arrived.map((file) => file.name) });
+    if (arrived.length > 0) setArrival(arrived.map((file) => newFile(t, file.name)).join('. '));
   }
+  // The files' line is filled a frame after it is on the page: a screen reader may miss text that arrives with its region.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setFileNote(arrival));
+    return () => cancelAnimationFrame(frame);
+  }, [arrival]);
   if (seenPoll !== openPoll) {
     setSeenPoll(openPoll);
     if (openPoll !== null) setOpenedAsk(asks);
@@ -141,7 +157,7 @@ export function GuestTabs({
       if (open && tab === 'questions') setPollJustOpened(true);
       else {
         setSwitches((n) => n + 1);
-        setNote('poll');
+        setSwitchNote(true);
       }
     }
   }
@@ -180,14 +196,23 @@ export function GuestTabs({
 
   const openCount = questions.filter((q) => q.state === 'open').length;
   const pollDot = openPoll !== null && tab !== 'slide';
-  // A poll's or a question's card, or the slide's files over the activity card, can make the page longer than the phone,
-  // and the page does the scrolling: the reactions and tabs stay at the foot of the screen over it. Not on a screen too
-  // short to spare the room.
+  // A poll's or a question's card, the slide's files over the activity card, or the Files tab's list can make the page
+  // longer than the phone, and the page does the scrolling: the reactions and tabs stay at the foot of the screen over it.
+  // Not on a screen too short to spare the room.
   const filesHere = files !== null && files.some((file) => file.here);
-  const pinned = !two && (activity?.type === 'poll' || filesHere);
+  const pinned = !two && (activity?.type === 'poll' || filesHere || (tab === 'files' && hasFiles));
+  // Three tabs can wrap onto two rows, so with files the reactions stick above whatever height the bar's box has.
+  const followsFoot = pinned && hasFiles;
+  useLayoutEffect(() => {
+    const box = foot.current;
+    if (!followsFoot || box === null) return;
+    const observer = new ResizeObserver(() => setFootHeight(box.offsetHeight));
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [followsFoot]);
   // For the card under a Q&A slide. Focus was in the panel that hides, so it goes to the tab that is now selected.
   const openQuestions = useCallback(() => {
-    setNote(null);
+    setSwitchNote(false);
     onTab('questions');
     document.getElementById('qa-tab-questions')?.focus();
   }, [onTab]);
@@ -211,7 +236,7 @@ export function GuestTabs({
     : { className: 'contents' };
 
   const choose = (next: GuestTab) => {
-    if (next !== 'slide') setNote((said) => (said === 'poll' ? null : said));
+    if (next !== 'slide') setSwitchNote(false);
     onTab(next);
   };
 
@@ -256,9 +281,14 @@ export function GuestTabs({
         {/* A box of its own so it can be placed in the right pane and ordered after the activity card; empty (no
             reactions) it takes no room. */}
         <div
+          style={
+            followsFoot && footHeight > 0
+              ? ({ '--sw-foot': `${footHeight}px` } as CSSProperties)
+              : undefined
+          }
           className={`empty:hidden [@media(orientation:landscape)_and_(max-height:500px)]:hidden ${two ? `${styles.react} mb-3` : 'order-3 shrink-0'} ${
             pinned
-              ? `z-10 bg-(--sw-night) shadow-[-1rem_0_0_var(--sw-night),1rem_0_0_var(--sw-night)] [@media(min-height:31rem)]:sticky ${bar ? '[@media(min-height:31rem)]:bottom-[4.5rem]' : '[@media(min-height:31rem)]:bottom-2'}`
+              ? `z-10 bg-(--sw-night) shadow-[-1rem_0_0_var(--sw-night),1rem_0_0_var(--sw-night)] [@media(min-height:31rem)]:sticky ${hasFiles ? '[@media(min-height:31rem)]:bottom-[var(--sw-foot,4.5rem)]' : bar ? '[@media(min-height:31rem)]:bottom-[4.5rem]' : '[@media(min-height:31rem)]:bottom-2'}`
               : ''
           }`}
         >
@@ -266,16 +296,20 @@ export function GuestTabs({
         </div>
       </div>
       <p role="status" className="sr-only">
-        {note === null
+        {!switchNote
           ? ''
-          : note !== 'poll'
-            ? note.files.map((name) => newFile(t, name)).join('. ')
-            : openedAsk === 'quiz'
-              ? switchedToQuiz(t)
-              : openedAsk
-                ? switchedToSlide(t)
-                : t('A poll just opened. Showing the Slide tab.')}
+          : openedAsk === 'quiz'
+            ? switchedToQuiz(t)
+            : openedAsk
+              ? switchedToSlide(t)
+              : t('A poll just opened. Showing the Slide tab.')}
       </p>
+      {/* Only once the phone has had a file: a talk without files keeps its one line. */}
+      {heard !== null && heard.size > 0 && (
+        <p role="status" className="sr-only">
+          {fileNote}
+        </p>
+      )}
       {on && (
         <div
           ref={questionsPanel}
@@ -299,7 +333,7 @@ export function GuestTabs({
           role="tabpanel"
           aria-labelledby="qa-tab-files"
           data-testid={GUEST_FILE_TEST_IDS.panel}
-          className={`${tab === 'files' ? 'flex' : 'hidden'} min-h-0 flex-1 flex-col overflow-y-auto [@media(orientation:landscape)_and_(max-height:500px)]:hidden ${two ? `${styles.q} mb-3` : ''}`}
+          className={`${tab === 'files' ? 'flex' : 'hidden'} min-h-0 flex-1 flex-col overflow-y-auto [@media(orientation:landscape)_and_(max-height:500px)]:hidden ${two ? `${styles.q} mb-3 min-h-40! [contain:size]` : ''}`}
         >
           <FilesPanel code={code} files={files} />
         </div>
@@ -309,6 +343,7 @@ export function GuestTabs({
         // fills the page's side padding, as the reactions' does, so the two look like one bar and not a box on the page. It
         // is a box of its own, so the bar is no taller than its tabs; otherwise it is display: contents.
         <div
+          ref={foot}
           className={
             pinned
               ? 'z-10 -mt-3 -mb-2 shrink-0 bg-(--sw-night) pt-3 pb-2 shadow-[-1rem_0_0_var(--sw-night),1rem_0_0_var(--sw-night)] [@media(min-height:31rem)]:sticky [@media(min-height:31rem)]:bottom-0 [@media(orientation:landscape)_and_(max-height:500px)]:hidden'
