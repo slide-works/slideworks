@@ -1,6 +1,6 @@
 # Presenting
 
-This page is for the person giving the talk: the presenter window on the laptop, the audience window on the projector, the phone remote, the keys, quick polls, deep dives, the wheel, the talk length and what happens when the Wi-Fi drops.
+This page is for the person giving the talk: the presenter window on the laptop, the audience window on the projector, the phone remote, the keys, quick polls, the results after the talk, deep dives, the wheel, the talk length and what happens when the Wi-Fi drops.
 
 ## Starting a talk
 
@@ -108,7 +108,52 @@ Moving to another slide closes a quick poll and keeps its answers. So does endin
 
 A closed poll with answers can become a slide, placed after the slide you asked it on. It is a `poll`, `scales`, `guess`, `word-cloud` or `open-text` slide with the same texts, and it opens when you reach it. A poll you asked without a question needs one now. A save during the talk waits until the talk ends, so the new slide never turns up in front of the room. The answers stay with the talk they came from.
 
-After the talk, the deck page has a **Quick polls from your last talk** card under Activity, for people who can present the deck. It shows the last talk's kept polls (those somebody answered) and can save them. It is absent if that talk had none. Older talks' polls are not on the page; an agent that can edit the deck reads them all with `get_poll_results`.
+After the talk, the deck page has a **Quick polls from your last talk** card under Activity, for people who can present the deck. It shows the last talk's kept polls (those somebody answered) and can save them. It is absent if that talk had none. The card doesn't show older talks' polls. The [results page](#after-the-talk) does, and an agent that can edit the deck reads them with `get_results`.
+
+## After the talk
+
+The results page shows what the room said in one talk, one card for each question. The deck page gets a **Results** button once a talk has an answer. On a phone it comes after the talk length. The button is for people who can edit the deck (see [who can read the results](audience.md#results-of-a-talk)).
+
+**Talk** lists the deck's talks, newest first, with how many joined each. A talk nobody answered isn't listed, and a line at the foot says how many were left out. Above the cards are the number who joined, the number of questions, the average share who answered (quizzes and Q&A aren't in it) and the length in minutes. While a talk is still running the page says so and reads the answers again every 10 seconds.
+
+A card shows:
+
+- Polls, scales, rankings and 100 points as bars.
+- A grid as numbered dots with a list of names, a guess as the spread with the middle guess (and the real number if you showed it), and a pin as dots on the picture.
+- A word cloud as words with their counts. The first 40 show, with a button for the rest.
+- Typed answers five at first. **Show all** opens the list, 100 at a time.
+- Q&A as the three questions with the most votes.
+- A quiz as its first three places and **See who picked what**, which opens the quiz results. A quiz played more than once in a talk shows the last game that has results.
+
+Hidden answers are left out, and the card says how many. A pill says **Slide edited since** or **Slide deleted since** when the slide has changed. A round from before SlideWorks kept each question's wording shows the slide's question as it is now.
+
+### Rounds
+
+A question asked in more than one round shows the newest. **Round 1**, **Round 2** and so on switch between them. While you compare talks there is no switch, and each side is the newest round.
+
+While a poll that takes typed answers is open, an answer somebody changes moves to the end of the list.
+
+### Comparing two talks
+
+**Compare with** lists the other talks that have ended. Polls, scales, rankings and 100 points get a second bar for the other talk, under a legend that says which is which. Other cards say why there is none: **This talk only**, **Not asked on** the other talk's date, or **Changed between the talks** when the wording, the options or the scale differ. A quick poll belongs to its one talk, so it says **Not asked on**.
+
+### Download CSV
+
+**Download CSV** saves one talk after it has ended. While it runs the button is off and says **Ready when the talk ends**. The file is named after the deck and the day of the talk, and holds every round of every question, with these columns:
+
+| Column | Holds |
+|---|---|
+| `slide` | The slide number. Empty for a deleted slide, and for Q&A in a deck with no Q&A slide. A quick poll keeps the number of the slide it was asked on |
+| `type` | The kind of question, such as `poll` or `wordCloud` |
+| `question` | Its wording. For a quiz, the wording of each quiz question |
+| `round` | The round's number |
+| `answer` | An option, statement, item, word, typed answer or Q&A question. For a guess, a range such as `0 to 100`, or `Middle guess`. For a pin, a spot such as `x 120, y 840` |
+| `count` | Votes for an option or a Q&A question, uses of a word, 1 for a typed answer, guesses in a range or pins on a spot. For scales, rankings, points, grids and the middle guess, how many answered |
+| `value` | The average for scales, rankings and points (the total in quadratic voting), a grid item's place, or the middle guess. Otherwise empty |
+
+The file doesn't say who answered. It has no hidden answers and doesn't say how many there were. A guess's real number and a quiz's places and player names aren't in it. A cell that starts with `=`, `+`, `-` or `@` gets an apostrophe in front, so a spreadsheet doesn't run it as a formula.
+
+An agent that can edit the deck reads the same talk with [`get_results`](self-hosting.md).
 
 ## Deep dives
 
